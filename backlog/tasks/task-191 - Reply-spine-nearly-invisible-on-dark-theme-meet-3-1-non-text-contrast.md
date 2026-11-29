@@ -1,9 +1,10 @@
 ---
 id: TASK-191
 title: 'Reply spine nearly invisible on dark theme: meet 3:1 non-text contrast'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T06:23:00Z'
+updated_date: '2026-11-29T08:24:00Z'
 labels:
   - accessibility
   - ui

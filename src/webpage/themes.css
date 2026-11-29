@@ -176,7 +176,10 @@ body {
 	--spoiler-hover: color-mix(in srgb, var(--spoiler-bg), var(--primary-text-soft) 10%);
 	--spoiler-unspoiled: color-mix(in srgb, var(--primary-text-soft) 15%, var(--primary-bg));
 	--quote-line: color-mix(in srgb, var(--primary-text-soft), transparent);
-	--reply-line: color-mix(in srgb, var(--primary-text-soft) 20%, transparent);
+	/* Reply spine and thread connectors: 85% keeps 3:1 (WCAG 1.4.11) on every message backdrop in every
+	   built-in theme, Dark-Accent at its default accent (tightest: Light, on a reply to you, 3.2:1);
+	   darkThemeContrast.test.ts pins it. Bright Dark-Accent accents fail even soft text: TASK-193. */
+	--reply-line: color-mix(in srgb, var(--primary-text-soft) 85%, transparent);
 	--reply-text: var(--primary-text-soft);
 	--reply-highlight: var(--accent-color);
 	--mention: color-mix(in srgb, var(--accent-color) 80%, transparent);

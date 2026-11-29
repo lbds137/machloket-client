@@ -12,6 +12,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>${style}</style><style>${t
 afterEach(() => {
 	document.body.className = "";
 	document.body.replaceChildren();
+	document.documentElement.style.removeProperty("--accent-color");
 });
 
 /** Draws message text the way a message does, on a page in `theme`. */
@@ -32,13 +33,20 @@ function themeColor(name: string) {
 	return color;
 }
 
-/** WCAG relative luminance of an `rgb(…)` string. */
-function luminance(rgb: string) {
-	const [r, g, b] = rgb
-		.match(/\d+(\.\d+)?/g)!
+/** `[r, g, b, a]` (channels 0–255, alpha 0–1) of a computed colour: `rgb(…)`, `rgba(…)` or `color(srgb …)`. */
+function channels(color: string) {
+	const nums = color.match(/-?\d+(\.\d+)?(e-?\d+)?/g)!.map(Number);
+	const srgb = color.startsWith("color(");
+	const [r, g, b] = nums.slice(0, 3).map((v) => (srgb ? v * 255 : v));
+	return [r, g, b, nums[3] ?? 1];
+}
+
+/** WCAG relative luminance of a computed colour (its alpha is ignored). */
+function luminance(color: string) {
+	const [r, g, b] = channels(color)
 		.slice(0, 3)
 		.map((v) => {
-			const c = Number(v) / 255;
+			const c = v / 255;
 			return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 		});
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -54,6 +62,62 @@ for (const theme of ["Onyx", "Fuzzy"]) {
 		expect(luminance(bar) - luminance(page)).toBeGreaterThan(0.04);
 		// …and the words stay hidden in it.
 		expect(getComputedStyle(spoiler).color).toBe(bar);
+	});
+}
+
+/** `top` painted over the opaque `under`, as an `rgb(…)` string. */
+function over(top: string, under: string) {
+	const [r, g, b, a] = channels(top);
+	const base = channels(under);
+	const mixed = [r, g, b].map((v, i) => v * a + base[i] * (1 - a));
+	return `rgb(${mixed.join(", ")})`;
+}
+
+function contrast(a: string, b: string) {
+	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+	return (hi + 0.05) / (lo + 0.05);
+}
+
+// The reply spine is the line from a reply's avatar up to the replied-to line:
+// meaningful structure, so WCAG 1.4.11 wants 3:1 against whatever the message
+// row is painted with: the page, the hover row, a mention, a reply to you.
+for (const theme of ["Dark", "WHITE", "Light", "Onyx", "Fuzzy", "Dark-Accent"]) {
+	it(`the reply spine stands out at 3:1 on every message backdrop on ${theme}`, () => {
+		// Dark-Accent derives its surfaces from the accent: use the default one.
+		document.documentElement.style.setProperty("--accent-color", "#5865F2");
+		document.body.className = theme + "-theme";
+		const row = (cls: string) => {
+			const div = document.createElement("div");
+			div.className = "messagediv " + cls;
+			const spine = document.createElement("div");
+			spine.className = "flexltr replyflex";
+			div.append(spine);
+			document.body.append(div);
+			return {div, spine};
+		};
+		const page = themeColor("--primary-bg");
+		const hover = themeColor("--primary-hover");
+		const backdrops: Record<string, string> = {page, hover};
+		// A mention's overlay outranks the hover rule (same specificity, later), so a hovered
+		// mention still shows the page through it; `.replying:hover` mixes into the hover colour.
+		backdrops.mentioned = over(getComputedStyle(row("mentioned").div).backgroundColor, page);
+		const replying = getComputedStyle(row("replying").div).backgroundColor;
+		backdrops.replying = over(replying, page);
+		backdrops["replying + hover"] = over(replying, hover);
+		const spine = getComputedStyle(row("").spine, "::before");
+
+		for (const edge of ["Top", "Left"] as const) {
+			// The connector must actually paint, or a colour check would pass on nothing.
+			expect(parseFloat(spine[`border${edge}Width`]), `${edge} width`).toBeGreaterThan(0);
+			expect(spine[`border${edge}Style`], `${edge} style`).toBe("solid");
+			const line = spine[`border${edge}Color`];
+			for (const [name, backdrop] of Object.entries(backdrops)) {
+				expect(
+					contrast(over(line, backdrop), backdrop),
+					`${edge} on ${name} (${line} on ${backdrop})`,
+				).toBeGreaterThanOrEqual(3);
+			}
+		}
 	});
 }
 
