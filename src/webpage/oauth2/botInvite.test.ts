@@ -7,7 +7,7 @@ await I18n.done;
 
 const API = "http://bots.test/api/v9";
 const AUTHORIZE = API + "/oauth2/authorize/";
-const account = {uid: "bot-user@example.testhttp://bots.test", token: "t"};
+const account = {uid: "bot-user@example.testhttp://bots.test", token: "t", serverurls: {api: API}};
 const unknownApp = () =>
 	Response.json({code: 10002, message: "Unknown Application"}, {status: 404});
 

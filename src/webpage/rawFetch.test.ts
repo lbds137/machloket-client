@@ -213,13 +213,13 @@ const ALLOWED: Allowed[] = [
 	},
 	{
 		file: "./utils/apiFetch.ts",
-		snippet: 'fetch(input, {...restInit, redirect: "error", signal: initSignal',
+		snippet: 'fetch(input, {...sendInit, redirect: "error", signal: initSignal',
 		count: 1,
 		reason: "apiFetch's own internals",
 	},
 	{
 		file: "./utils/apiFetch.ts",
-		snippet: 'fetch(input, {...restInit, redirect: "error", signal});',
+		snippet: 'fetch(input, {...sendInit, redirect: "error", signal});',
 		count: 1,
 		reason: "apiFetch's own internals",
 	},
