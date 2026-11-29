@@ -8,11 +8,11 @@
 # host's hostname). Installs are best effort and reported, so the
 # suite run shows what is still missing. As root, it also copies the repo to an
 # unprivileged test user (CLOUD_TEST_USER, default cloudtest), runs `npm ci` there,
-# installs the chromium browser as the test user into the user's own browser dir and
-# writes its PLAYWRIGHT_BROWSERS_PATH into the user's env file (the image's shared
-# /opt/pw-browsers is root-owned: a test-user install there dies on EACCES, run 1, and
-# a root-side download died mid-download, run 2), writes the user's env file
-# ($CLOUD_ENV_FILE.user) and prints "suite as <user>:" and "e2e as <user>:" lines (best effort).
+# fetches the locked Playwright's chromium + headless shell from Chrome for Testing into
+# the user's own browser dir (the VM proxy blocks Playwright's CDN, DP TASK-406; the
+# image's shared /opt/pw-browsers is root-owned and holds an older revision), checks both
+# launch as that user, writes the user's env file ($CLOUD_ENV_FILE.user, which exports
+# that PLAYWRIGHT_BROWSERS_PATH) and prints "suite as <user>:" and "e2e as <user>:" lines (best effort).
 # machloket-client needs no seyag clone: its gate chain (format:check, check, test, build,
 # e2e) is self-contained. CI=1 keeps the Deck-local screenshot pins skipped (its
 # CLAUDE.md), so the DOM asserts still run.
@@ -42,7 +42,7 @@ echo "== installs (best effort)"
 # command:package pairs the gate chain calls; playwright's own installer names its apt
 # deps, so the system libraries come from the copy's playwright install-deps below, not here.
 need=()
-for t in git; do
+for t in git unzip; do   # unzip: the Chrome for Testing zips below (TASK-406)
   command -v "$t" >/dev/null || need+=("$t")
 done
 if [ ${#need[@]} -gt 0 ]; then
@@ -140,22 +140,77 @@ else
   rc=$?; echo "playwright install-deps FAILED (status $rc); tail:"
   tail -n 5 "$depout" 2>/dev/null | cut -c1-200 | sed 's/^/  pw: /'; echo "  pw: full log kept at $depout"
 fi
-brout=$(mktemp) || user_fail "temp file for the chromium log"
-# Install the browser as the same user that runs the suite, into a directory that user owns,
-# and point BOTH the install and the suite's lookups (the uenv export below) at it: run 1
-# died on EACCES (a test-user install defaults to the image's root-owned /opt/pw-browsers)
-# and run 2 died downloading as root ("Failed to download Chrome for Testing", code=1) —
-# npm ci as this user reaches the registry fine, so the download gets the suite's own
-# environment rather than root's. The dir sits in $twork, outside the repo copy, so reruns
-# reuse an already-downloaded browser.
+# --- TASK-406 browser block (replaces the `playwright install chromium` step) ---
+# The VM's egress proxy refuses Playwright's own CDN (403 'no rule or allowlist entry allows
+# host "cdn.playwright.dev"', DP probe-406 11-28), and that CDN only redirects to Google's
+# Chrome for Testing bucket, which the proxy does allow. So fetch the two zips of the
+# revision the LOCKED playwright-core names straight from that bucket (the same bytes),
+# into the test user's own browser dir, in the layout Playwright looks up. Downloads run
+# as root: the test user gets no route through the proxy (probe-406, block D). The
+# revision comes from the copy's node_modules, so a Playwright bump moves it on its own.
+# A revision with no Chrome for Testing build, a missing zip, a launch that fails, or a
+# launched browser whose version is not the one Playwright locks each print an
+# "install FAILED: chromium ..." line (suite.md reports every install FAILED line).
+cft_fail() { echo "install FAILED: chromium: $1"; }
+cft_install() {   # cft_install BROWSER_NAME DIR_PREFIX ZIP_STEM EXE_RELPATH
+  local name=$1 dirp=$2 stem=$3 exe=$4 meta rev ver dest url work
+  meta=$(node -e 'const b=require(process.argv[1]).browsers.find(x=>x.name===process.argv[2]); if(!b) process.exit(3); console.log(b.revision+" "+(b.browserVersion||""))' \
+    "$trepo/node_modules/playwright-core/browsers.json" "$name") \
+    || { cft_fail "cannot read the $name entry from the locked playwright-core's browsers.json (node rc $?)"; return 1; }
+  rev=${meta%% *}; ver=${meta#* }
+  [[ $rev =~ ^[0-9]+$ ]] || { cft_fail "$name: unexpected revision '$rev' in browsers.json"; return 1; }
+  [[ $ver =~ ^[0-9]+(\.[0-9]+){3}$ ]] \
+    || { cft_fail "$name revision $rev has no Chrome for Testing browserVersion ('$ver'), so the open route cannot serve it; the proxy blocks Playwright's CDN (DP TASK-406)"; return 1; }
+  dest="$bdir/$dirp-$rev"
+  if [ -e "$dest/INSTALLATION_COMPLETE" ] && [ -x "$dest/$exe" ]; then
+    echo "$name $rev ($ver) already in $dest"; return 0
+  fi
+  url="https://storage.googleapis.com/chrome-for-testing-public/$ver/linux64/$stem.zip"
+  work=$(mktemp -d "$bdir/.cft.XXXXXX") || { cft_fail "$name: temp dir in $bdir"; return 1; }
+  if ! curl -fsSL --proto =https --proto-redir =https --retry 3 --max-time 600 -o "$work/b.zip" "$url" 2>"$work/err"; then
+    cft_fail "$name revision $rev ($ver): download of $url failed: $(tail -c 300 "$work/err")"
+    rm -rf -- "$work"; return 1
+  fi
+  # Unpack beside the destination, check the executable is there, then rename into place:
+  # an interrupted or bad unpack never leaves a half-filled revision dir behind.
+  if mkdir "$work/x" && unzip -q "$work/b.zip" -d "$work/x" && [ -x "$work/x/$exe" ] \
+     && touch "$work/x/INSTALLATION_COMPLETE" && rm -rf -- "$dest" && mv -T "$work/x" "$dest"; then
+    rm -rf -- "$work"; echo "$name $rev ($ver) installed from Chrome for Testing into $dest"
+  else
+    rm -rf -- "$work"; cft_fail "$name: unpacking $stem.zip into $dest (expected $exe inside)"; return 1
+  fi
+}
 bdir="$twork/pw-browsers"
-if runuser -u "$tuser" -- bash -c "cd $(printf %q "$trepo") && PLAYWRIGHT_BROWSERS_PATH=$(printf %q "$bdir") $(printf %q "$trepo")/node_modules/.bin/playwright install chromium" >"$brout" 2>&1; then
-  echo "chromium browser ok"
-  rm -f "$brout"
-else
-  rc=$?; echo "chromium install FAILED (status $rc); tail:"
-  tail -n 5 "$brout" 2>/dev/null | cut -c1-200 | sed 's/^/  pw: /'; echo "  pw: full log kept at $brout"
+cft_ok=1
+case $(uname -m) in
+  x86_64) mkdir -p "$bdir" || { cft_fail "cannot create $bdir"; cft_ok=; } ;;
+  *) cft_fail "this VM is $(uname -m); the Chrome for Testing route here fetches linux64 only"; cft_ok= ;;
+esac
+[ -z "$cft_ok" ] || cft_install chromium chromium chrome-linux64 chrome-linux64/chrome || cft_ok=
+[ -z "$cft_ok" ] || cft_install chromium-headless-shell chromium_headless_shell chrome-headless-shell-linux64 \
+  chrome-headless-shell-linux64/chrome-headless-shell || cft_ok=
+[ -z "$cft_ok" ] || chown -R "$tuser:" "$bdir" || { cft_fail "chown $bdir"; cft_ok=; }
+# Launch both browsers as the test user, through the locked playwright, from the dir the
+# suite will use, and require each to report the version Playwright locks.
+if [ -n "$cft_ok" ]; then
+  if lout=$(runuser -u "$tuser" -- env PLAYWRIGHT_BROWSERS_PATH="$bdir" bash -c 'cd "$1" && node -e "$2"' _ "$trepo" '
+    const {chromium}=require("playwright");
+    const {browsers}=require("./node_modules/playwright-core/browsers.json");
+    (async()=>{
+      for (const [name,o] of [["chromium-headless-shell",{}],["chromium",{channel:"chromium"}]]) {
+        const want=browsers.find(x=>x.name===name).browserVersion;
+        const b=await chromium.launch({...o,timeout:60000});
+        const got=b.version(); await b.close();
+        if (got!==want) throw new Error(name+" launched "+got+", the locked playwright wants "+want);
+        console.log(name+" "+got);
+      }
+    })().catch(e=>{console.error(String(e.message).split("\n").slice(0,3).join(" | ")); process.exit(1);});' 2>&1); then
+    echo "chromium browser ok: $(printf %s "$lout" | tr '\n' ' ')"
+  else
+    cft_fail "launch as $tuser: $(printf %s "$lout" | tail -c 400)"
+  fi
 fi
+# --- end TASK-406 block ---
 uenv="$envf.user"
 { echo "# written by .claude/cloud/setup.sh for $tuser; source before running repo tools"
   echo 'export CI=1'
