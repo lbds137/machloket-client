@@ -4363,11 +4363,6 @@ span .quote:last-of-type .quoteline {
 	display: inline;
 }
 
-.reply {
-	flex: 1;
-	background: var(--reply-line);
-}
-
 .replying {
 	border-color: var(--reply-highlight);
 	background: color-mix(in srgb, var(--reply-highlight) 10%, transparent);
