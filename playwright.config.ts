@@ -21,8 +21,11 @@ export default defineConfig({
 	reporter: process.env.CI ? [["list"], ["html", {open: "never"}]] : "list",
 	// 14 GB Deck: one Chromium at a time. Two workers ran the phone suite ~2× faster but
 	// reproduced a 30 s menu-open stall under swap pressure (icons:101, three 10-26
-	// sightings, always concurrent, never solo); solo is the supported mode.
-	workers: 1,
+	// sightings, always concurrent, never solo); solo is the supported mode there. GitHub's
+	// runner has no swap pressure, so it runs two (TASK-58 Unit A; a stall there means the
+	// race is not only memory, and it goes back to one). Keyed on GITHUB_ACTIONS, not CI:
+	// CI=1 also runs locally and on the cloud VM (.claude/cloud/setup.sh), to skip pins.
+	workers: process.env.GITHUB_ACTIONS === "true" ? 2 : 1,
 	use: {
 		baseURL: "http://localhost:4173",
 		// The app registers a precaching service worker, and route() cannot intercept

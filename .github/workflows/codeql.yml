@@ -6,6 +6,8 @@ name: CodeQL
 on:
   push:
     branches: [main]
+    # The only direct pushes to main are backlog-only commits (CLAUDE.md, Workflow): no code to scan.
+    paths-ignore: ["backlog/**"]
   pull_request:
   schedule:
     - cron: "17 4 * * 1"
@@ -16,10 +18,18 @@ on:
 permissions:
   contents: read
 
+# Same shape as ci.yml: a newer push to a PR cancels its running scan; main, schedule and
+# dispatch runs each keep their own (grouped by commit, never cancelled).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
+    # A scan takes about 1-2 min (PR #241); this bounds a hung one well under the 6 h default.
+    timeout-minutes: 30
     permissions:
       contents: read
       security-events: write
