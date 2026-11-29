@@ -4,7 +4,7 @@ title: CI/perf routine units (measured 11-10)
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-27T08:28:00Z'
+updated_date: '2026-11-29T07:15:00Z'
 labels:
   - tooling
   - e2e
@@ -26,6 +26,12 @@ Config-only units; prove each with a CI timing on its PR (no red-first for confi
 
 Known and accepted: the backlog.md devDependency adds one platform binary to every npm ci (CI included, CLI never run there) — exact pin kept for store-layout integrity; revisit here if install time ever registers.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Unit A landed 11-29 in PR #242 (be3d3879): GitHub Actions e2e workers 2 (keyed on GITHUB_ACTIONS, so the cloud VM and local CI=1 runs stay at 1), Playwright browser cache, PR-only cancel concurrency, separate build step dropped; codeql.yml timeout/concurrency/backlog paths-ignore folded in (#227 low). Measured on the PR run (gh run view 46236371050): test:e2e 438s to 259s (-41%), no stall at retries 0; gate job about 9m to 6m02s. Cache: cold run only; main rarely seeds it (review low, carried-lows.md #242). Remaining: F5, Unit B (measure first), Unit C.
+<!-- SECTION:NOTES:END -->
 
 ## Comments
 
