@@ -585,7 +585,10 @@ it("the security key prompt's request keeps the account tag, so its 401 can log 
 	await fetchWithMfa(
 		{factor: "webauthn"},
 		API,
-		buildAccountHeaders({uid: "mfa-tag-uid", token: "t"}) as Record<string, string>,
+		buildAccountHeaders({uid: "mfa-tag-uid", token: "t", serverurls: {api: API}}) as Record<
+			string,
+			string
+		>,
 		async () => Response.json({code: 60003, message: "Two factor required"}, {status: 400}),
 		() => {},
 	);

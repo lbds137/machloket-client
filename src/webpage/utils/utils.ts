@@ -215,26 +215,37 @@ const liveSpecialUserRegistry = new FinalizationRegistry<WeakRef<Specialuser>>((
 	liveSpecialUsers.delete(ref);
 });
 export class Specialuser {
-	serverurls: InstanceUrls;
 	email: string;
 	/** A header account's token; a cookie account has none. */
 	token?: string;
 	json;
+	/** The account's instance URLs: its stored record's, read live, so a reconnect recovery that
+	 * stores moved URLs (Localuser's errorBackoff) moves the account with it — apiFetch's
+	 * credential guard and the 401 probe compare against these. */
+	get serverurls(): InstanceUrls {
+		return this.json.serverurls;
+	}
+	set serverurls(urls: InstanceUrls) {
+		this.json.serverurls = urls;
+	}
+	/** The wellknown the account was constructed with: its uid (the stored record's key) stays the
+	 * same when a recovery stores moved URLs, as it did while serverurls was a field of its own. */
+	private readonly uidWellknown: string;
 	constructor(json: any) {
 		if (json instanceof Specialuser) {
 			console.error("specialuser can't construct from another specialuser");
 		}
 		if (!json.serverurls) throw new Error("nope");
-		this.serverurls = json.serverurls;
+		this.json = json;
 		let apistring = new URL(json.serverurls.api).toString();
 		apistring = apistring.replace(/\/(v\d+\/?)?$/, "") + "/v9";
 		this.serverurls.api = apistring;
 		this.serverurls.cdn = new URL(json.serverurls.cdn).toString().replace(/\/$/, "");
 		this.serverurls.gateway = new URL(json.serverurls.gateway).toString().replace(/\/$/, "");
 		this.serverurls.wellknown = new URL(json.serverurls.wellknown).toString().replace(/\/$/, "");
+		this.uidWellknown = this.serverurls.wellknown;
 		this.email = json.email;
 		this.token = json.token;
-		this.json = json;
 		this.json.loggedin ??= true;
 		this.json.localuserStore ??= {};
 		const ref = new WeakRef(this);
@@ -400,7 +411,7 @@ export class Specialuser {
 		return this.json.id;
 	}
 	get uid() {
-		return this.email + this.serverurls.wellknown;
+		return this.email + this.uidWellknown;
 	}
 	toJSON() {
 		return this.json;
