@@ -6,6 +6,7 @@ await import("./localuser");
 const {Channel, createMachloketNonce} = await import("./channel");
 const {I18n} = await import("./i18n");
 await I18n.done;
+const {applyAccountHeaders} = await import("./utils/accountHeaders");
 
 /** An XMLHttpRequest that answers every send with `status` and `response`. */
 function fakeXHR(status: number, response: unknown) {
@@ -957,5 +958,64 @@ describe("message nonce", () => {
 		const [a, b] = await Promise.all([createMachloketNonce(), createMachloketNonce()]);
 
 		expect(a).not.toBe(b);
+	});
+});
+
+describe("the send's credential guard", () => {
+	it("judges the API the send actually goes to, reading it fresh on a resent bubble", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const account = {
+			uid: "send-guard",
+			token: "fake-send-tok",
+			serverurls: {api: "http://send.test/api/v9"},
+		};
+		// Every open records where the request went and which send it belonged to; every header
+		// records the send it was set on. A 403 on every send drives the failed-bubble retry.
+		const opens: string[] = [];
+		const set_: [number, string, string][] = [];
+		class GuardXHR {
+			status = 0;
+			response: unknown = null;
+			responseType = "";
+			upload = {onprogress: null};
+			withCredentials: boolean | undefined;
+			onload: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			open(_method: string, url: string) {
+				opens.push(url);
+			}
+			setRequestHeader(name: string, value: string) {
+				set_.push([opens.length, name, value]);
+			}
+			getResponseHeader() {
+				return null;
+			}
+			send() {
+				this.status = 403;
+				this.response = {code: 50013, message: "Missing Permissions"};
+				queueMicrotask(() => this.onload?.());
+			}
+		}
+		vi.stubGlobal("XMLHttpRequest", GuardXHR);
+		const {channel, bubble} = sendingChannel();
+		applyAccountHeaders(channel.headers, account);
+		try {
+			void channel.sendMessage("hi", {nonce: "n1"}, () => false);
+			await vi.waitFor(() => expect(opens).toHaveLength(1));
+			await vi.waitFor(() => expect(bubble.failed).toHaveBeenCalledTimes(1));
+			expect(opens).toEqual(["http://send.test/api/v9/channels/200/messages"]);
+
+			// A recovery moves the account's API: the resent bubble goes to the new one, and the
+			// guard judges that new origin, so the old credential stays off it.
+			channel.owner.info.api = "http://recovered.test/api/v9";
+			bubble.failed.mock.calls[0][0]();
+			await vi.waitFor(() => expect(opens).toHaveLength(2));
+
+			expect(opens[1]).toBe("http://recovered.test/api/v9/channels/200/messages");
+			expect(set_.filter(([, name]) => name === "Authorization").map(([n]) => n)).toEqual([1]);
+			expect(set_.filter(([, name]) => name === "Content-type").map(([n]) => n)).toEqual([1, 2]);
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });

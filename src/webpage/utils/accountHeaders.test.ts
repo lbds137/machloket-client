@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {captureRequests} from "../test/setup.js";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -17,6 +17,7 @@ const {
 	credentialsFor,
 	deriveHeaders,
 	readHeader,
+	resetCredentialWarnOnceForTests,
 	setXhrAccountHeaders,
 } = await import("./accountHeaders.js");
 
@@ -170,6 +171,11 @@ describe("account uid tagging", () => {
 });
 
 describe("setXhrAccountHeaders", () => {
+	// The strip warning fires once per target origin per module state: every row judges fresh,
+	// and no row leaks its warn spy.
+	beforeEach(() => resetCredentialWarnOnceForTests());
+	afterEach(() => vi.restoreAllMocks());
+
 	function makeFakeXhr() {
 		const calls: [string, unknown][] = [];
 		return {
@@ -184,14 +190,22 @@ describe("setXhrAccountHeaders", () => {
 	it("sets Authorization for a header account, leaves withCredentials false, and skips Content-type and undefined", () => {
 		const user = makeHeaderUser("fake-xhr-tok");
 		const xhr = makeFakeXhr();
-		setXhrAccountHeaders(xhr as unknown as XMLHttpRequest, buildAccountHeaders(user));
+		setXhrAccountHeaders(
+			xhr as unknown as XMLHttpRequest,
+			buildAccountHeaders(user),
+			"https://account-headers.test/api/v9/channels/1/messages",
+		);
 
 		expect(xhr.calls).toEqual([["Authorization", "fake-xhr-tok"]]);
 		expect(xhr.withCredentials).toBe(false);
 
 		const emptyXhr = makeFakeXhr();
 		const undefHeaders = {"Content-type": "application/json", Authorization: undefined};
-		setXhrAccountHeaders(emptyXhr as unknown as XMLHttpRequest, undefHeaders);
+		setXhrAccountHeaders(
+			emptyXhr as unknown as XMLHttpRequest,
+			undefHeaders,
+			"https://account-headers.test/api/v9/channels/1/messages",
+		);
 		expect(emptyXhr.calls).toEqual([]);
 		expect(emptyXhr.withCredentials).toBe(false);
 	});
@@ -199,10 +213,68 @@ describe("setXhrAccountHeaders", () => {
 	it("sets the CSRF header and withCredentials = true for a cookie account without calling Authorization", () => {
 		const user = makeCookieUser();
 		const xhr = makeFakeXhr();
-		setXhrAccountHeaders(xhr as unknown as XMLHttpRequest, buildAccountHeaders(user));
+		setXhrAccountHeaders(
+			xhr as unknown as XMLHttpRequest,
+			buildAccountHeaders(user),
+			"https://account-headers.test/api/v9/channels/1/messages",
+		);
 
 		expect(xhr.calls).toEqual([[CSRF_HEADER, "1"]]);
 		expect(xhr.withCredentials).toBe(true);
+	});
+
+	it("keeps the credential on a URL whose origin is the account's own API", () => {
+		const user = makeHeaderUser("fake-xhr-tok");
+		const xhr = makeFakeXhr();
+		setXhrAccountHeaders(
+			xhr as unknown as XMLHttpRequest,
+			buildAccountHeaders(user),
+			"https://account-headers.test/api/v9/channels/1/messages",
+		);
+
+		expect(xhr.calls).toEqual([["Authorization", "fake-xhr-tok"]]);
+		expect(xhr.withCredentials).toBe(false);
+	});
+
+	it("sets no credential header for a header account on another origin, and still sets the non-credential ones", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const user = makeHeaderUser("fake-xhr-tok");
+		const xhr = makeFakeXhr();
+		setXhrAccountHeaders(
+			xhr as unknown as XMLHttpRequest,
+			buildAccountHeaders(user),
+			"http://elsewhere.test/x",
+		);
+
+		expect(xhr.calls).toEqual([]);
+		expect(xhr.withCredentials).toBe(false);
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining("credential"),
+			"http://elsewhere.test",
+		);
+
+		// The guard takes only the credential: every other header still goes (Content-type stays
+		// the caller's to set, as before).
+		const traced = deriveHeaders(buildAccountHeaders(user), {
+			extra: {"X-Custom-Trace": "trace"},
+		});
+		const tracedXhr = makeFakeXhr();
+		setXhrAccountHeaders(tracedXhr as unknown as XMLHttpRequest, traced, "http://elsewhere.test/x");
+		expect(tracedXhr.calls).toEqual([["X-Custom-Trace", "trace"]]);
+	});
+
+	it("sets no CSRF header and leaves withCredentials false for a cookie account on another origin", () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const user = makeCookieUser();
+		const xhr = makeFakeXhr();
+		setXhrAccountHeaders(
+			xhr as unknown as XMLHttpRequest,
+			buildAccountHeaders(user),
+			"http://elsewhere.test/x",
+		);
+
+		expect(xhr.calls).toEqual([]);
+		expect(xhr.withCredentials).toBe(false);
 	});
 });
 

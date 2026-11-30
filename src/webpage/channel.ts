@@ -4645,10 +4645,13 @@ class Channel extends SnowFlake {
 		// for its window; the history reads (GET) are a bucket of their own.
 		const sendUrl = this.info.api + "/channels/" + this.id + "/messages";
 		const resend = () => {
-			res.open("POST", this.info.api + "/channels/" + this.id + "/messages");
+			// A fresh read per send: a recovery can move this.info.api between sends, and the
+			// credential guard must judge the very URL open() goes to.
+			const url = this.info.api + "/channels/" + this.id + "/messages";
+			res.open("POST", url);
 			// The timeout the send was configured with stands: the attachment path is untimed
 			// (configureApiXhr), and re-capping it here would hang the bubble with no handler.
-			setXhrAccountHeaders(res, this.headers);
+			setXhrAccountHeaders(res, this.headers, url);
 			if (ctype) {
 				res.setRequestHeader("Content-type", ctype);
 			}
@@ -4763,11 +4766,14 @@ class Channel extends SnowFlake {
 			res.upload.onprogress = progress;
 			configureApiXhr(res, fail);
 			prom = new Promise<void>(promiseHandler);
-			res.open("POST", this.info.api + "/channels/" + this.id + "/messages");
+			// A fresh read per send: a recovery can move this.info.api between sends, and the
+			// credential guard must judge the very URL open() goes to.
+			const url = this.info.api + "/channels/" + this.id + "/messages";
+			res.open("POST", url);
 			if ((ctype = this.headers["Content-type"])) {
 				res.setRequestHeader("Content-type", ctype);
 			}
-			setXhrAccountHeaders(res, this.headers);
+			setXhrAccountHeaders(res, this.headers, url);
 			funcs = await this.makeFakeMessage(
 				// The bubble doesn't draw a poll: its question says which one a failed bubble is.
 				content || poll?.question.text || "",
@@ -4817,9 +4823,12 @@ class Channel extends SnowFlake {
 			// Attachment uploads are untimed (a 30 s cap would kill large files on slow uplinks).
 			configureApiXhr(res, fail, 0);
 			prom = new Promise<void>(promiseHandler);
-			res.open("POST", this.info.api + "/channels/" + this.id + "/messages", true);
+			// A fresh read per send: a recovery can move this.info.api between sends, and the
+			// credential guard must judge the very URL open() goes to.
+			const url = this.info.api + "/channels/" + this.id + "/messages";
+			res.open("POST", url, true);
 
-			setXhrAccountHeaders(res, this.headers);
+			setXhrAccountHeaders(res, this.headers, url);
 
 			funcs = await this.makeFakeMessage(
 				content,
