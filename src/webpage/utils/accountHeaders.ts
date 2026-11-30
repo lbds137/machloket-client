@@ -92,12 +92,85 @@ export function readHeader(headers: HeadersInit | undefined, name: string): stri
 	return null;
 }
 
-export function setXhrAccountHeaders(xhr: XMLHttpRequest, headers: AccountHeaders): void {
+/** The headers (lower-cased) that carry an account credential: the token, the cookie-session
+ * CSRF marker, and a second-factor proof. */
+export const CREDENTIAL_HEADERS = new Set([
+	"authorization",
+	CSRF_HEADER.toLowerCase(),
+	"x-discord-mfa-authorization",
+]);
+
+/** The origin `input` goes to, or undefined when it never parses. Relative URLs resolve against
+ * document.baseURI, as fetch resolves them. */
+export function requestOrigin(input: RequestInfo | URL): string | undefined {
+	const raw = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
+	if (!URL.canParse(raw, document.baseURI)) return undefined;
+	return new URL(raw, document.baseURI).origin;
+}
+
+/** Parsed API origins, keyed by the `serverurls.api` STRING: on the live account object
+ * serverurls is an accessor over json.serverurls and can move after a bad-domain recovery, so
+ * a moved api (a new string) computes fresh. Capped: past 64 entries it starts over. */
+const apiOrigins = new Map<string, string | undefined>();
+
+/** The origin of `account`'s own API, or undefined when it has none or it never parses. */
+export function accountApiOrigin(account: AccountAuth): string | undefined {
+	const api = account.serverurls?.api;
+	if (!api) return undefined;
+	if (apiOrigins.size >= 64 && !apiOrigins.has(api)) apiOrigins.clear();
+	if (!apiOrigins.has(api)) {
+		apiOrigins.set(api, URL.canParse(api) ? new URL(api).origin : undefined);
+	}
+	return apiOrigins.get(api);
+}
+
+/** Targets a credential-strip warning already fired for (keys: the target origin, or the
+ * unparseable fallback): the same target warns once, not once per stripped request. */
+const warnedTargets = new Set<string>();
+const UNPARSEABLE_TARGET = "an unparseable URL";
+
+export function warnCredentialDrop(target: string | undefined): void {
+	const key = target ?? UNPARSEABLE_TARGET;
+	if (warnedTargets.has(key)) return;
+	warnedTargets.add(key);
+	console.warn("machloket: dropped the account credential from a request to", key);
+}
+
+/** Clears the warn-once state between tests. */
+export function resetCredentialWarnOnceForTests(): void {
+	warnedTargets.clear();
+}
+
+/** Whether a request built from `account` may carry its credential to `target`'s origin: only
+ * to the account's own API origin, and only when both origins are known — an unparseable URL
+ * or an account with no known API fails closed. */
+export function credentialPermitted(account: AccountAuth, target: string | undefined): boolean {
+	return target !== undefined && target === accountApiOrigin(account);
+}
+
+/** Sets `headers` on an XHR for the request going to `url`. Account-tagged headers keep their
+ * credential only on a request to that account's own API origin (guardCredential's rule): on
+ * any other target no credential header goes on and `withCredentials` is set false (a reused
+ * XHR — resend() re-opens — must not keep it from a permitted send), while the non-credential
+ * headers still go out — Content-type stays the caller's to set, as before. Untagged headers
+ * pass unchanged. */
+export function setXhrAccountHeaders(
+	xhr: XMLHttpRequest,
+	headers: AccountHeaders,
+	url: string,
+): void {
+	const account = builtFor.get(headers);
+	const target = requestOrigin(url);
+	const strip = account !== undefined && !credentialPermitted(account, target);
+	if (strip) warnCredentialDrop(target);
 	for (const [k, v] of Object.entries(headers)) {
 		if (k.toLowerCase() === "content-type" || typeof v !== "string") continue;
+		if (strip && CREDENTIAL_HEADERS.has(k.toLowerCase())) continue;
 		xhr.setRequestHeader(k, v);
 	}
-	if (headers[CSRF_HEADER] === "1") {
+	if (strip) {
+		xhr.withCredentials = false;
+	} else if (headers[CSRF_HEADER] === "1") {
 		xhr.withCredentials = true;
 	}
 }

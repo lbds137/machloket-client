@@ -9,7 +9,7 @@ import {getDeveloperSettings} from "./storage/devSettings";
 import {readItem, saveAccounts, writeAccounts} from "./storage/settingOverlay";
 import {isStoreRefusal, trySetItem} from "./storage/trySetItem";
 import {MarkDown} from "../markdown.js";
-import {API_TIMEOUT_MS, apiFetch} from "./apiFetch.js";
+import {API_TIMEOUT_MS, apiFetch, guardCredential} from "./apiFetch.js";
 import {
 	type AccountAuth,
 	AUTH_OPT_IN_HEADER,
@@ -1835,6 +1835,11 @@ async function checkInstance(instance: string): Promise<InstanceInfo | undefined
 		const credentials = credentialsFor(url, init, apiDoms, cookieModeHosts);
 		if (credentials !== undefined && init?.credentials === undefined) {
 			init = {...init, credentials};
+		}
+		// The boundary catch: a raw-fetch caller's tagged headers keep their credential only on
+		// the account's own API origin, as apiFetch already enforces on its own sends.
+		if (init !== undefined) {
+			init = guardCredential(input, init);
 		}
 
 		return originalFetch(input, init);

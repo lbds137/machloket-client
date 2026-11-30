@@ -1,4 +1,12 @@
-import {type AccountAuth, accountOf, buildAccountHeaders, CSRF_HEADER} from "./accountHeaders.js";
+import {
+	type AccountAuth,
+	CREDENTIAL_HEADERS,
+	accountOf,
+	buildAccountHeaders,
+	credentialPermitted,
+	requestOrigin,
+	warnCredentialDrop,
+} from "./accountHeaders.js";
 import {pageNav} from "./netUtils.js";
 import {armRateLimit, readBodyBounded} from "./rateLimitWindows.js";
 
@@ -257,46 +265,28 @@ async function armRateLimitFrom429(
 	}
 }
 
-/** The origin `input` goes to, or undefined when it never parses. Relative URLs resolve against
- * document.baseURI, as fetch resolves them. */
-function requestOrigin(input: RequestInfo | URL): string | undefined {
-	const raw = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
-	if (!URL.canParse(raw, document.baseURI)) return undefined;
-	return new URL(raw, document.baseURI).origin;
-}
-
-/** The headers (lower-cased) that carry an account credential: the token, the cookie-session
- * CSRF marker, and a second-factor proof. */
-const CREDENTIAL_HEADERS = new Set([
-	"authorization",
-	CSRF_HEADER.toLowerCase(),
-	"x-discord-mfa-authorization",
-]);
-
 /** `init` as it may leave for `input`: account-built headers keep their credential only on a
  * request to that account's own API origin. Anywhere else (another host, port or scheme, an
  * unparseable URL, or an account with no known API) the request goes out without the token,
- * the cookie-session CSRF marker or a second-factor proof (CREDENTIAL_HEADERS), and with `credentials: "omit"` (the page's own origin
- * may hold another account's cookie session, and a caller's own "include" yields too), on a
- * copy: the caller's headers object (Localuser.headers) is shared and stays as it was. Untagged
- * headers (bots, the session-cookie exchange) are the caller's own and pass unchanged. */
-function guardCredential(input: RequestInfo | URL, init: RequestInit): RequestInit {
+ * the cookie-session CSRF marker or a second-factor proof (CREDENTIAL_HEADERS), and with
+ * `credentials: "omit"` (the page's own origin may hold another account's cookie session, and
+ * a caller's own "include" yields too), on a copy: the caller's headers object
+ * (Localuser.headers) is shared and stays as it was. Untagged headers (bots, the
+ * session-cookie exchange) are the caller's own and pass unchanged. The warn fires once per
+ * target origin, and the API origin is parsed once per serverurls.api string — both live in
+ * accountHeaders.ts, shared with the XHR setter. */
+export function guardCredential(input: RequestInfo | URL, init: RequestInit): RequestInit {
 	const account = accountOf(init);
 	if (!account) return init;
 	const target = requestOrigin(input);
-	const api = account.serverurls?.api;
-	const own = api && URL.canParse(api) ? new URL(api).origin : undefined;
-	if (target !== undefined && target === own) return init;
+	if (credentialPermitted(account, target)) return init;
+	warnCredentialDrop(target);
 	const headers: Record<string, string> = {};
 	for (const [name, value] of Object.entries(init.headers as Record<string, string | undefined>)) {
 		const lower = name.toLowerCase();
 		if (CREDENTIAL_HEADERS.has(lower)) continue;
 		if (typeof value === "string") headers[name] = value;
 	}
-	console.warn(
-		"machloket: dropped the account credential from a request to",
-		target ?? "an unparseable URL",
-	);
 	return {...init, headers, credentials: "omit"};
 }
 

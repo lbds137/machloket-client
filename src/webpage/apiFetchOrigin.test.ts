@@ -5,7 +5,8 @@ import {recordRequests} from "./test/setup";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {apiFetch, resetUnauthorizedNavForTests} = await import("./utils/apiFetch");
-const {CSRF_HEADER, buildAccountHeaders, deriveHeaders} = await import("./utils/accountHeaders");
+const {CSRF_HEADER, buildAccountHeaders, deriveHeaders, resetCredentialWarnOnceForTests} =
+	await import("./utils/accountHeaders");
 const {pageNav} = await import("./utils/netUtils");
 const {adduser} = await import("./utils/utils");
 
@@ -21,6 +22,8 @@ function restoreStore() {
 beforeEach(() => {
 	restoreStore();
 	resetUnauthorizedNavForTests();
+	// The strip warning fires once per target origin per module state: every row judges fresh.
+	resetCredentialWarnOnceForTests();
 });
 
 afterEach(() => {
@@ -226,5 +229,39 @@ describe("apiFetch sends an account's credential only to that account's API orig
 		expect(requests).toHaveLength(1);
 		expect(requests[0].headers.get(CSRF_HEADER)).toBe("1");
 		expect(requests[0].credentials).toBe("include");
+	});
+
+	it("keeps the credential on a raw window.fetch to the account's own API", async () => {
+		const requests = recordRequests(API + "/users/@me", () => Response.json({id: "1"}));
+		await window.fetch(API + "/users/@me", {headers: buildAccountHeaders(headerAccount())});
+		expect(requests).toHaveLength(1);
+		expect(requests[0].headers.get("Authorization")).toBe("fake-guard-token");
+	});
+
+	it("strips the credential from a raw window.fetch to another origin", async () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const requests = recordRequests(FOREIGN);
+		const headers = buildAccountHeaders(headerAccount());
+		await window.fetch(FOREIGN, {headers});
+		expect(requests).toHaveLength(1);
+		expect(requests[0].headers.get("Authorization")).toBeNull();
+		// The guard takes only the credential: the rest of the caller's headers still apply.
+		expect(requests[0].headers.get("Content-type")).toBe("application/json; charset=UTF-8");
+		expect(headers.Authorization).toBe("fake-guard-token");
+	});
+
+	it("warns once per target origin, not once per stripped request", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const target = "http://warn-once.test/collect";
+		const requests = recordRequests(target);
+		const headers = buildAccountHeaders(headerAccount());
+		await apiFetch(target, {headers});
+		await apiFetch(target, {headers});
+		expect(requests).toHaveLength(2);
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining("credential"),
+			"http://warn-once.test",
+		);
 	});
 });
