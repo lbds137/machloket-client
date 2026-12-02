@@ -638,6 +638,195 @@ it("a landed save after a no-overlay refusal moves the record instead of duplica
 	expect(error).toHaveBeenCalledTimes(1);
 });
 
+it("a landed re-key after a no-overlay refusal moves the raw store's record and its pointers", () => {
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	const secondMovedUid = "rekey@example.testhttps://second-moved.test";
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: oldUid, users: {}}));
+	suser.tryUpdateLocal();
+	// A cycle: serialiseForStore throws at the writeAccounts argument, so the refusal writes
+	// NO overlay — the raw store keeps the old-key record through the window.
+	suser.json.bad = {};
+	suser.json.bad.self = suser.json.bad;
+
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(false);
+	// The window froze the raw store at the old key while the session moved on.
+	const mid = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(mid.users)).toEqual([oldUid]);
+
+	delete suser.json.bad;
+	// The tab's pick still names the key the raw store froze at.
+	sessionStorage.setItem("currentuser", oldUid);
+	expect(suser.adoptMovedInstanceUrls(secondMovedUrls())).toBe(true);
+
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	// The record the WINDOW froze at the old key moved too, not just this adoption's old
+	// key: one record, or the next reload finds the stale old-key one beside the new.
+	expect(Object.keys(raw.users)).toEqual([secondMovedUid]);
+	expect(raw.users[secondMovedUid].serverurls.wellknown).toBe("https://second-moved.test");
+	expect(raw.currentuser).toBe(secondMovedUid);
+	expect(sessionStorage.getItem("currentuser")).toBe(secondMovedUid);
+	expect(error).toHaveBeenCalledTimes(1);
+});
+
+it("a landed save through a no-overlay refusal window moves the store's pick and the tab's", () => {
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	const newUid = "rekey@example.testhttps://moved.test";
+	const second = secondAccount();
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: oldUid,
+			users: {[oldUid]: suser.toJSON(), [second.uid]: second.toJSON()},
+		}),
+	);
+	sessionStorage.setItem("currentuser", oldUid);
+	suser.json.bad = {};
+	suser.json.bad.self = suser.json.bad;
+
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(false);
+	const mid = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(mid.users).sort()).toEqual([oldUid, second.uid].sort());
+
+	delete suser.json.bad;
+	expect(suser.tryUpdateLocal()).toBe(true);
+
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	// The record moved — oldUid gone, the second account untouched.
+	expect(Object.keys(raw.users).sort()).toEqual([newUid, second.uid].sort());
+	// The pointers the window froze at the old key followed the record, or the next
+	// reload boots whatever account the stale pick falls through to.
+	expect(raw.currentuser).toBe(newUid);
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	// End to end: the store's pick names a key its record recomputes to.
+	expect(new Specialuser(raw.users[raw.currentuser]).uid).toBe(raw.currentuser);
+	expect(error).toHaveBeenCalledTimes(1);
+});
+
+it("a chained refusal keeps the fields fallback at the FIRST refused key", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: oldUid, users: {}}));
+	suser.tryUpdateLocal();
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		// The store refuses every write carrying the moved URLs (both moves'); the fields
+		// fallback at the old key — the raw store's own URLs — still fits.
+		if (this === localStorage && key === "userinfos" && value.includes("moved.test")) {
+			throw quota();
+		}
+		return realSetItem.call(this, key, value);
+	});
+
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(false);
+	// A second refused move (cross-wellknown again): the fallback must keep the FIRST old
+	// key — the one the raw store actually holds.
+	expect(suser.adoptMovedInstanceUrls(secondMovedUrls())).toBe(false);
+	suser.json.token = "t2";
+	expect(suser.tryUpdateLocal()).toBe(false);
+
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(raw.users)).toEqual([oldUid]);
+	// The fresh token reached the record the next reload actually reads.
+	expect(raw.users[oldUid].token).toBe("t2");
+	expect(raw.users[oldUid].serverurls.wellknown).toBe("https://old.test");
+});
+
+it("the fields fallback heals a window another writer closed underneath it", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	const newUid = "rekey@example.testhttps://moved.test";
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: oldUid, users: {}}));
+	suser.tryUpdateLocal();
+	const realSetItem = Storage.prototype.setItem;
+	const refuseFirstWrite = () => {
+		let refused = false;
+		return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+			this: Storage,
+			key,
+			value,
+		) {
+			if (this === localStorage && key === "userinfos" && !refused) {
+				refused = true;
+				throw quota();
+			}
+			return realSetItem.call(this, key, value);
+		});
+	};
+
+	let spy = refuseFirstWrite();
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(false);
+	spy.mockRestore();
+	// The account switcher's bulk save lands the re-key while this tab's window is open.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: newUid, users: {[newUid]: suser.toJSON()}}),
+	);
+	spy = refuseFirstWrite();
+	suser.json.token = "t2";
+	expect(suser.tryUpdateLocal()).toBe(false);
+	spy.mockRestore();
+
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(raw.users)).toEqual([newUid]);
+	// The heal found the record at uid (not the window's vanished old key): the token
+	// landed on the record the next reload reads.
+	expect(raw.users[newUid].token).toBe("t2");
+	expect(raw.users[newUid].serverurls.wellknown).toBe("https://moved.test");
+});
+
+it("a same-wellknown refused save lands the moved URLs at the unchanged key", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const suser = new Specialuser({
+		serverurls: {
+			api: "https://same.test/api",
+			cdn: "https://same.test/cdn",
+			gateway: "wss://same.test/gateway",
+			wellknown: "https://same.test",
+		},
+		email: "rekey@example.test",
+		token: "t1",
+	});
+	const uid = suser.uid;
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
+	suser.tryUpdateLocal();
+	const realSetItem = Storage.prototype.setItem;
+	let refused = false;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		// Refuse only the FIRST userinfos write (the whole-account save); the fields
+		// fallback after it still lands.
+		if (this === localStorage && key === "userinfos" && !refused) {
+			refused = true;
+			throw quota();
+		}
+		return realSetItem.call(this, key, value);
+	});
+
+	// Same wellknown, api/cdn/gateway moved behind it: the uid can't move, so no window
+	// opens — the fallback must save memory's own (moved) URLs at the unchanged key.
+	// (api as discovery resolves it: the moved host's base plus /api, which the adoption
+	// normalisation folds to /v9.)
+	expect(
+		suser.adoptMovedInstanceUrls({
+			api: "https://newapi.test/api",
+			cdn: "https://newapi.test",
+			gateway: "wss://newapi.test",
+			wellknown: "https://same.test",
+		}),
+	).toBe(false);
+
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(raw.users)).toEqual([uid]);
+	expect(raw.users[uid].serverurls.api).toBe("https://newapi.test/api/v9");
+	expect(raw.users[uid].serverurls.wellknown).toBe("https://same.test");
+	expect(new Specialuser(raw.users[uid]).uid).toBe(uid);
+});
+
 it("adopting the moved URLs twice keeps one record and still lands", () => {
 	const suser = makeAccount();
 	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));

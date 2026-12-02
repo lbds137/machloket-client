@@ -474,8 +474,12 @@ export class Specialuser {
 		if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
 		if (this.storeKeyUid !== undefined && this.storeKeyUid !== this.uid) {
 			// A no-overlay refusal (serialiseForStore threw before writeAccounts) left the raw
-			// store at the old key: a landed save must MOVE the record, not duplicate it.
+			// store at the old key: a landed save must MOVE the record, not duplicate it — and
+			// the pointers the window froze at the old key follow it, or the next reload boots
+			// whatever account it falls through to.
 			delete info.users[this.storeKeyUid];
+			if (info.currentuser === this.storeKeyUid) info.currentuser = this.uid;
+			this.followSessionPick([this.storeKeyUid], this.uid);
 		}
 		info.users[this.uid] = this.toJSON();
 		writeAccounts(serialiseForStore(info));
@@ -496,6 +500,19 @@ export class Specialuser {
 			console.error(error);
 			this.saveFieldsQuietly();
 			return false;
+		}
+	}
+	/** Landed writes move this tab's session pick when it names one of the window's keys; on
+	 * refusal the stale pick is what still finds the old-key record at reload, so refusals
+	 * never do. */
+	private followSessionPick(fromKeys: string[], toKey: string): void {
+		try {
+			const pick = sessionStorage.getItem("currentuser");
+			if (pick !== null && fromKeys.includes(pick)) {
+				sessionStorage.setItem("currentuser", toKey);
+			}
+		} catch {
+			// Where storage is blocked, reaching sessionStorage throws.
 		}
 	}
 	/** The localuserStore is what grows (perminfo kept in memory once the store refused it rides
@@ -586,23 +603,27 @@ export class Specialuser {
 		try {
 			const info = readStoredAccounts();
 			if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
-			delete info.users[oldUid];
+			// A no-overlay refusal (serialiseForStore threw before writeAccounts) can leave the raw
+			// store at the WINDOW's key (storeKeyUid), not oldUid: a landed re-key moves that record
+			// too, and the pointers frozen at either old key follow.
+			const windowKeys =
+				this.storeKeyUid !== undefined && this.storeKeyUid !== oldUid ? [this.storeKeyUid] : [];
+			for (const key of [oldUid, ...windowKeys]) delete info.users[key];
+			info.users[newUid] = this.toJSON();
 			// A pre-existing record at newUid is the stale duplicate the bug created: the live
 			// session's record replaces it.
-			info.users[newUid] = this.toJSON();
-			if (info.currentuser === oldUid) info.currentuser = newUid;
+			if (
+				info.currentuser === oldUid ||
+				(typeof info.currentuser === "string" && windowKeys.includes(info.currentuser))
+			) {
+				info.currentuser = newUid;
+			}
 			// One write: the re-key lands whole or not at all.
 			writeAccounts(serialiseForStore(info));
 			this.storeKeyUid = undefined;
 			// This tab's pick follows a landed re-key only: on refusal the stale pick is what
 			// still finds the old-key record at reload.
-			try {
-				if (sessionStorage.getItem("currentuser") === oldUid) {
-					sessionStorage.setItem("currentuser", newUid);
-				}
-			} catch {
-				// Where storage is blocked, reaching sessionStorage throws.
-			}
+			this.followSessionPick([oldUid, ...windowKeys], newUid);
 			return true;
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
