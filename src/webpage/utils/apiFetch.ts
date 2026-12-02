@@ -71,6 +71,12 @@ export function noteActiveAccount(uid: string): void {
 	activeAccountUid = uid;
 }
 
+/** Test-only read of the registered active account (pattern: resetCredentialWarnOnceForTests,
+ * accountHeaders.ts). */
+export function activeAccountUidForTests(): string | undefined {
+	return activeAccountUid;
+}
+
 /** Test-only reset: clears every credential's latch (released when the session proves alive, when
  * invalidation fails or the account is no longer the active one, and held once a confirmed dead
  * session schedules the /login navigation), the page's navigation mark and the registered active

@@ -22,8 +22,10 @@ import {
 	keepAuthCookie,
 	installPGet,
 	onCookieSessionAdopted,
+	onIdentityMoved,
 	SW,
 	readStoredAccounts,
+	rekeyUsersSnapshot,
 	setTheme,
 	Specialuser,
 	debounce,
@@ -147,6 +149,11 @@ interface CustomHTMLDivElement extends HTMLDivElement {
 }
 
 MarkDown.emoji = Emoji;
+
+// The boot snapshot's keys captured the uid each account had at boot: an identity move
+// (adoptMovedInstanceUrls) re-keys it, in both outcomes — the switcher serialises this map over
+// the store, so a stale key would resurrect the old one.
+onIdentityMoved((oldUid, newUid) => rekeyUsersSnapshot(Localuser.users, oldUid, newUid));
 
 /** A fresh TOTP shared secret for 2FA setup: 32 base32 characters (160 bits, RFC 4226's
  * recommended size) from the platform CSPRNG. */
@@ -955,11 +962,23 @@ class Localuser {
 		await promise;
 	}
 	/** A bad-domain recovery's resolved URLs become the account's, re-keyed to the moved
-	 * wellknown (adoptMovedInstanceUrls): the stored record's key tracks its record. */
+	 * wellknown (adoptMovedInstanceUrls): the stored record's key tracks its record. URLs the
+	 * client can't parse are declined — nothing adopted, this session stays on its previous
+	 * URLs and the recovery ladder keeps retrying. A refused re-key still moves the session
+	 * onto the moved URLs (identity and all); only the store write is deferred, and the next
+	 * reload re-walks recovery from the old-key record. */
 	private adoptMovedUrls(newurls: Specialuser["serverurls"]) {
+		const prev = this.info;
+		const prevUid = this.userinfo.uid;
 		this.info = keepAuthCookie(newurls, this.info);
 		this.serverurls = this.info;
-		this.userinfo.adoptMovedInstanceUrls(this.info);
+		if (!this.userinfo.adoptMovedInstanceUrls(this.info) && this.userinfo.uid === prevUid) {
+			// Declined — URLs the client can't parse, nothing adopted: keep retrying on the
+			// old URLs. A refusal (the identity moved above) runs the session on the moved
+			// URLs; reverting them here would split the gateway from the API origin.
+			this.info = prev;
+			this.serverurls = prev;
+		}
 	}
 	/** Everything a closing socket tears down and reconnects from. The close listener reaches
 	 * it only for the live socket (the identity guard above); the watchdog calls it directly
@@ -5146,6 +5165,7 @@ class Localuser {
 			devSettings.addButtonInput("", I18n.devSettings.clearWellKnowns(), async () => {
 				const currentUserInfos = readStoredAccounts();
 				if (currentUserInfos) {
+					const freshByKey = new Map<string, Specialuser["serverurls"]>();
 					await Promise.all(
 						Object.keys(currentUserInfos.users).map(async (user) => {
 							const key =
@@ -5157,11 +5177,18 @@ class Localuser {
 							// An instance that didn't answer keeps its URLs instead of losing them.
 							if (!fresh) return;
 							currentUserInfos.users[user].serverurls = keepAuthCookie(fresh, old);
+							freshByKey.set(user, currentUserInfos.users[user].serverurls);
 						}),
 					);
 					// The re-keyed store lands in one write, records under their recomputed uids.
 					rekeyStoredUsers(currentUserInfos);
 					saveAccounts(serialiseForStore(currentUserInfos));
+					// The live session follows its own record's re-key at once, so no in-window
+					// save can resurrect the old key. Adoption is idempotent when the store is
+					// already re-keyed: the old key is absent and the new key holds the same json.
+					// False (a refusal) still moved the identity; the reload re-walks.
+					const fresh = freshByKey.get(this.userinfo.uid);
+					if (fresh) this.userinfo.adoptMovedInstanceUrls(fresh);
 				}
 
 				localStorage.removeItem("instanceinfo");
