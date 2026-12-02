@@ -9,7 +9,7 @@ import {getDeveloperSettings} from "./storage/devSettings";
 import {readItem, saveAccounts, writeAccounts} from "./storage/settingOverlay";
 import {isStoreRefusal, trySetItem} from "./storage/trySetItem";
 import {MarkDown} from "../markdown.js";
-import {API_TIMEOUT_MS, apiFetch, guardCredential, noteActiveAccount} from "./apiFetch.js";
+import {API_TIMEOUT_MS, apiFetch, guardCredential, moveActiveAccount} from "./apiFetch.js";
 import {
 	type AccountAuth,
 	AUTH_OPT_IN_HEADER,
@@ -274,7 +274,8 @@ export class Specialuser {
 	private uidWellknown: string;
 	/** Set while a re-key's store write is refused: the raw store's record for this account
 	 * still sits at the old uid, so store fallbacks (saveFieldsQuietly, remove) reach it there.
-	 * Every landed store write clears it. */
+	 * A landed write through this account clears it; a bulk save by another writer (the account
+	 * switcher) doesn't, so saveFieldsQuietly heals a window that closed underneath it. */
 	private storeKeyUid: string | undefined;
 	constructor(json: any) {
 		if (json instanceof Specialuser) {
@@ -471,6 +472,11 @@ export class Specialuser {
 		const info = readStoredAccounts();
 		// Another tab cleared or corrupted site data mid-session: the store's state, not a bug.
 		if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
+		if (this.storeKeyUid !== undefined && this.storeKeyUid !== this.uid) {
+			// A no-overlay refusal (serialiseForStore threw before writeAccounts) left the raw
+			// store at the old key: a landed save must MOVE the record, not duplicate it.
+			delete info.users[this.storeKeyUid];
+		}
 		info.users[this.uid] = this.toJSON();
 		writeAccounts(serialiseForStore(info));
 		// A landed store write ends any refused re-key window: the record lives at this.uid.
@@ -501,19 +507,30 @@ export class Specialuser {
 	 * In a re-key's refused window the record sits at its old key (storeKeyUid): the fields
 	 * still save there, keeping the STORED record's own serverurls and localuserStore — the
 	 * stored (key, wellknown) pair stays consistent, so the next reload re-walks recovery from
-	 * that record with the fresh token. */
+	 * that record with the fresh token. Outside the window the record saves whole at this.uid,
+	 * moved urls included. */
 	private saveFieldsQuietly() {
 		try {
-			const key = this.storeKeyUid ?? this.uid;
 			const info = parseStoredAccounts(localStorage.getItem("userinfos"));
-			const saved = info?.users[key] as
-				{serverurls?: unknown; localuserStore?: unknown} | undefined;
+			let key = this.storeKeyUid ?? this.uid;
+			let saved = info?.users[key] as {serverurls?: unknown; localuserStore?: unknown} | undefined;
+			if (saved === undefined && key !== this.uid) {
+				// The window closed underneath: another writer (the switcher's bulk save) already
+				// landed the re-key. The record lives at this.uid; the window is over.
+				key = this.uid;
+				saved = info?.users[key] as {serverurls?: unknown; localuserStore?: unknown} | undefined;
+				if (saved !== undefined) this.storeKeyUid = undefined;
+			}
 			if (!info || !saved) return;
-			info.users[key] = {
-				...this.toJSON(),
-				serverurls: saved.serverurls,
-				localuserStore: saved.localuserStore,
-			};
+			if (key !== this.uid) {
+				info.users[key] = {
+					...this.toJSON(),
+					serverurls: saved.serverurls,
+					localuserStore: saved.localuserStore,
+				};
+			} else {
+				info.users[key] = {...this.toJSON(), localuserStore: saved.localuserStore};
+			}
 			localStorage.setItem("userinfos", serialiseForStore(info));
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
@@ -538,7 +555,8 @@ export class Specialuser {
 	 * store then keeps the old-key record (old wellknown) and the next reload re-walks the
 	 * recovery ladder from it, while this session runs the moved record — a refused write
 	 * leaves the re-keyed map in the overlay; an unreadable store or an unserialisable record
-	 * has no overlay, and the session just runs moved while the raw store keeps the old record.
+	 * has no overlay, and the session just runs moved while the raw store keeps the old record
+	 * — a later landed save (updateLocal) moves that record instead of duplicating it.
 	 * Returns whether the write landed (false, with nothing changed, for URLs this client
 	 * can't adopt at all). A wellknown that didn't move (a normalization-only recovery, e.g.
 	 * the `/v9` fold) is an ordinary account save. */
@@ -559,9 +577,11 @@ export class Specialuser {
 		this.uidWellknown = moved.wellknown;
 		if (newUid === oldUid) return this.tryUpdateLocal();
 		// The identity moved, in both outcomes below: the page's active-account registration
-		// follows, and so does every follower of the move (Localuser's boot snapshot, the
-		// channel drafts) — memory-side state must never hold the old key again.
-		noteActiveAccount(newUid);
+		// follows when it names this account (a recovery on a swapped-out account must not
+		// steal the new account's registration), and so does every follower of the move
+		// (Localuser's boot snapshot, the channel drafts) — memory-side state must never hold
+		// the old key again.
+		moveActiveAccount(oldUid, newUid);
 		for (const hook of identityMovedHooks) hook(oldUid, newUid);
 		try {
 			const info = readStoredAccounts();
@@ -587,8 +607,10 @@ export class Specialuser {
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
 			console.error(error);
-			// The raw store's record stays at the old key for as long as the window lasts.
-			this.storeKeyUid = oldUid;
+			// The raw store's record stays at the old key for as long as the window lasts: keep
+			// the FIRST old key — the one the raw store actually holds (a second refused move
+			// would otherwise point the fallbacks at a key nothing sits at).
+			this.storeKeyUid ??= oldUid;
 			return false;
 		}
 	}

@@ -964,18 +964,20 @@ class Localuser {
 	/** A bad-domain recovery's resolved URLs become the account's, re-keyed to the moved
 	 * wellknown (adoptMovedInstanceUrls): the stored record's key tracks its record. URLs the
 	 * client can't parse are declined — nothing adopted, this session stays on its previous
-	 * URLs and the recovery ladder keeps retrying. A refused re-key still moves the session
-	 * onto the moved URLs (identity and all); only the store write is deferred, and the next
-	 * reload re-walks recovery from the old-key record. */
+	 * URLs (reverted here) and the recovery ladder keeps retrying. A refused save keeps the
+	 * session on the moved URLs in every shape it comes: cross-wellknown (identity and all)
+	 * and same-wellknown alike (api/gateway moved behind an unchanged wellknown, so the uid
+	 * never moved to compare against); only the store write is deferred, and the next reload
+	 * re-walks recovery from the old-key record. */
 	private adoptMovedUrls(newurls: Specialuser["serverurls"]) {
 		const prev = this.info;
-		const prevUid = this.userinfo.uid;
+		const prevUrls = this.userinfo.serverurls;
 		this.info = keepAuthCookie(newurls, this.info);
 		this.serverurls = this.info;
-		if (!this.userinfo.adoptMovedInstanceUrls(this.info) && this.userinfo.uid === prevUid) {
-			// Declined — URLs the client can't parse, nothing adopted: keep retrying on the
-			// old URLs. A refusal (the identity moved above) runs the session on the moved
-			// URLs; reverting them here would split the gateway from the API origin.
+		if (!this.userinfo.adoptMovedInstanceUrls(this.info) && this.userinfo.serverurls === prevUrls) {
+			// Declined — adoption left the identity alone (URLs it can't parse): revert and keep
+			// retrying on the old URLs. A refusal already adopted the URLs (identity moved above);
+			// reverting them here would split the gateway from the API origin.
 			this.info = prev;
 			this.serverurls = prev;
 		}
