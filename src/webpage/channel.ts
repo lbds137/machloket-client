@@ -80,7 +80,10 @@ export function moveChannelDraftKeys(oldUid: string, newUid: string): void {
 	let rekeyed = false;
 	const next: {[key: string]: string} = {};
 	for (const [key, value] of Object.entries(parsed)) {
-		if (key.startsWith(prefix)) {
+		// The remainder must be a channel id (snowflake digits): a sibling account's uid can
+		// extend this one's — the same email at the same host on another port — and its draft
+		// keys share the prefix without being this account's.
+		if (key.startsWith(prefix) && /^\d+$/.test(key.slice(prefix.length))) {
 			next[newUid + key.slice(oldUid.length)] = value;
 			rekeyed = true;
 		} else {

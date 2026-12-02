@@ -71,6 +71,12 @@ export function noteActiveAccount(uid: string): void {
 	activeAccountUid = uid;
 }
 
+/** Moves the registration when it names the account that moved: a recovery on a
+ * swapped-out account must not steal the new account's registration. */
+export function moveActiveAccount(oldUid: string, newUid: string): void {
+	if (activeAccountUid === oldUid) activeAccountUid = newUid;
+}
+
 /** Test-only read of the registered active account (pattern: resetCredentialWarnOnceForTests,
  * accountHeaders.ts). */
 export function activeAccountUidForTests(): string | undefined {
