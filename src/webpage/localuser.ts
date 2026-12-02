@@ -29,6 +29,8 @@ import {
 	debounce,
 	mobile,
 	pingResponse,
+	rekeyStoredUsers,
+	serialiseForStore,
 } from "./utils/utils.js";
 import {saveAccounts} from "./utils/storage/settingOverlay.js";
 import {assignableKey} from "./utils/assignableKey.js";
@@ -952,6 +954,13 @@ class Localuser {
 		});
 		await promise;
 	}
+	/** A bad-domain recovery's resolved URLs become the account's, re-keyed to the moved
+	 * wellknown (adoptMovedInstanceUrls): the stored record's key tracks its record. */
+	private adoptMovedUrls(newurls: Specialuser["serverurls"]) {
+		this.info = keepAuthCookie(newurls, this.info);
+		this.serverurls = this.info;
+		this.userinfo.adoptMovedInstanceUrls(this.info);
+	}
 	/** Everything a closing socket tears down and reconnects from. The close listener reaches
 	 * it only for the live socket (the identity guard above); the watchdog calls it directly
 	 * so the reconnect doesn't wait for the browser's close handshake on a half-open socket. */
@@ -1015,35 +1024,22 @@ class Localuser {
 			switch (
 				this.errorBackoff //try to recover from bad domain
 			) {
-				case 3:
+				case 3: {
 					const newurls = await getapiurls(this.info.wellknown);
-					if (newurls) {
-						this.info = keepAuthCookie(newurls, this.info);
-						this.serverurls = newurls;
-						this.userinfo.json.serverurls = this.info;
-						break;
-					}
+					if (newurls) this.adoptMovedUrls(newurls);
 					break;
+				}
 
 				case 4: {
 					const newurls = await getapiurls(new URL(this.info.wellknown).origin);
-					if (newurls) {
-						this.info = keepAuthCookie(newurls, this.info);
-						this.serverurls = newurls;
-						this.userinfo.json.serverurls = this.info;
-						break;
-					}
+					if (newurls) this.adoptMovedUrls(newurls);
 					break;
 				}
 				case 5: {
 					const breakappart = new URL(this.info.wellknown).host.split(".");
 					const url = "https://" + breakappart.at(-2) + "." + breakappart.at(-1);
 					const newurls = await getapiurls(url);
-					if (newurls) {
-						this.info = keepAuthCookie(newurls, this.info);
-						this.serverurls = newurls;
-						this.userinfo.json.serverurls = this.info;
-					}
+					if (newurls) this.adoptMovedUrls(newurls);
 					break;
 				}
 			}
@@ -5161,9 +5157,11 @@ class Localuser {
 							// An instance that didn't answer keeps its URLs instead of losing them.
 							if (!fresh) return;
 							currentUserInfos.users[user].serverurls = keepAuthCookie(fresh, old);
-							saveAccounts(JSON.stringify(currentUserInfos));
 						}),
 					);
+					// The re-keyed store lands in one write, records under their recomputed uids.
+					rekeyStoredUsers(currentUserInfos);
+					saveAccounts(serialiseForStore(currentUserInfos));
 				}
 
 				localStorage.removeItem("instanceinfo");

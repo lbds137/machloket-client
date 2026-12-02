@@ -263,6 +263,29 @@ describe("setXhrAccountHeaders", () => {
 		expect(tracedXhr.calls).toEqual([["X-Custom-Trace", "trace"]]);
 	});
 
+	it("a reused XHR: a stripped send doesn't keep withCredentials from a later permitted one", () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const user = makeCookieUser();
+		const xhr = makeFakeXhr();
+		// First send, cross-origin: the credential is stripped and withCredentials forced false.
+		setXhrAccountHeaders(
+			xhr as unknown as XMLHttpRequest,
+			buildAccountHeaders(user),
+			"http://elsewhere.test/x",
+		);
+		expect(xhr.calls).toEqual([]);
+		expect(xhr.withCredentials).toBe(false);
+		// resend() re-opens the same XHR: the cookie account's next send, on its own API
+		// origin (CSRF "1" headers), arms withCredentials again.
+		setXhrAccountHeaders(
+			xhr as unknown as XMLHttpRequest,
+			buildAccountHeaders(user),
+			"https://account-headers.test/api/v9/channels/1/messages",
+		);
+		expect(xhr.calls).toEqual([[CSRF_HEADER, "1"]]);
+		expect(xhr.withCredentials).toBe(true);
+	});
+
 	it("sets no CSRF header and leaves withCredentials false for a cookie account on another origin", () => {
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 		const user = makeCookieUser();

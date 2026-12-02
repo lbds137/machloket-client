@@ -142,7 +142,7 @@ export function getBulkInfo(): any {
 }
 /** JSON for a store write. A value JSON can't hold (a BigInt, a cycle) can't be stored either,
  * so its failure reads as the store's refusal (a DataCloneError), not as a bug in the caller. */
-function serialiseForStore(value: unknown): string {
+export function serialiseForStore(value: unknown): string {
 	try {
 		return JSON.stringify(value);
 	} catch (error) {
@@ -214,6 +214,17 @@ const liveSpecialUsers = new Set<WeakRef<Specialuser>>();
 const liveSpecialUserRegistry = new FinalizationRegistry<WeakRef<Specialuser>>((ref) => {
 	liveSpecialUsers.delete(ref);
 });
+/** The instance-URL normalization every record goes through, at construction and again when a
+ * recovery adopts moved URLs: the api pinned to `/v9`, trailing slashes off the rest. Mutates
+ * and returns the same object, so a record's extra fields (`authCookie`, `value`) survive. */
+function normaliseInstanceUrls(urls: InstanceUrls): InstanceUrls {
+	urls.api = new URL(urls.api).toString().replace(/\/(v\d+\/?)?$/, "") + "/v9";
+	urls.cdn = new URL(urls.cdn).toString().replace(/\/$/, "");
+	urls.gateway = new URL(urls.gateway).toString().replace(/\/$/, "");
+	urls.wellknown = new URL(urls.wellknown).toString().replace(/\/$/, "");
+	return urls;
+}
+
 export class Specialuser {
 	email: string;
 	/** A header account's token; a cookie account has none. */
@@ -228,21 +239,17 @@ export class Specialuser {
 	set serverurls(urls: InstanceUrls) {
 		this.json.serverurls = urls;
 	}
-	/** The wellknown the account was constructed with: its uid (the stored record's key) stays the
-	 * same when a recovery stores moved URLs, as it did while serverurls was a field of its own. */
-	private readonly uidWellknown: string;
+	/** The wellknown the account's uid is keyed on: construction takes it from the record, and a
+	 * bad-domain recovery that adopts moved URLs moves it (adoptMovedInstanceUrls), so the uid
+	 * tracks the record's wellknown. */
+	private uidWellknown: string;
 	constructor(json: any) {
 		if (json instanceof Specialuser) {
 			console.error("specialuser can't construct from another specialuser");
 		}
 		if (!json.serverurls) throw new Error("nope");
 		this.json = json;
-		let apistring = new URL(json.serverurls.api).toString();
-		apistring = apistring.replace(/\/(v\d+\/?)?$/, "") + "/v9";
-		this.serverurls.api = apistring;
-		this.serverurls.cdn = new URL(json.serverurls.cdn).toString().replace(/\/$/, "");
-		this.serverurls.gateway = new URL(json.serverurls.gateway).toString().replace(/\/$/, "");
-		this.serverurls.wellknown = new URL(json.serverurls.wellknown).toString().replace(/\/$/, "");
+		normaliseInstanceUrls(this.serverurls);
 		this.uidWellknown = this.serverurls.wellknown;
 		this.email = json.email;
 		this.token = json.token;
@@ -468,6 +475,65 @@ export class Specialuser {
 			if (!isStoreRefusal(error)) throw error;
 			return false;
 		}
+	}
+	/** Adopts a bad-domain recovery's moved instance URLs as this account's: the URLs are
+	 * normalised, and the account's identity — its uid, the stored record's key — moves to the
+	 * moved wellknown with one atomic store write that re-keys the record, so no store state
+	 * holds a key that disagrees with its record's wellknown (the reload duplicate, TASK-192).
+	 * Identity always moves with an accepted recovery, even when the write is refused: the
+	 * store then keeps the old-key record (old wellknown) and the next reload re-walks the
+	 * recovery ladder from it, while this session reads the moved record through
+	 * writeAccounts' refusal overlay and boot falls through a stale session pick to the stored
+	 * record. Returns whether the write landed. A wellknown that didn't move (a
+	 * normalization-only recovery, e.g. the `/v9` fold) is an ordinary account save. */
+	adoptMovedInstanceUrls(urls: InstanceUrls): boolean {
+		const oldUid = this.uid;
+		const moved = normaliseInstanceUrls(urls);
+		const newUid = this.email + moved.wellknown;
+		this.json.serverurls = moved;
+		this.uidWellknown = moved.wellknown;
+		if (newUid === oldUid) return this.tryUpdateLocal();
+		try {
+			const info = readStoredAccounts();
+			if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
+			delete info.users[oldUid];
+			// A pre-existing record at newUid is the stale duplicate the bug created: the live
+			// session's record replaces it.
+			info.users[newUid] = this.toJSON();
+			if (info.currentuser === oldUid) info.currentuser = newUid;
+			// One write: the re-key lands whole or not at all.
+			writeAccounts(serialiseForStore(info));
+			return true;
+		} catch (error) {
+			if (!isStoreRefusal(error)) throw error;
+			console.error(error);
+			return false;
+		}
+	}
+}
+/** Re-keys every record in `info` whose recomputed uid differs from its stored key (the
+ * dev-settings well-known clear moves N records at once): each record is normalised by the
+ * Specialuser constructor, `currentuser` follows a moved key, and the caller lands the whole
+ * store in one write. A record Specialuser can't construct keeps its old key — dropping it is
+ * not this pass's call. */
+export function rekeyStoredUsers(info: {
+	currentuser?: string | null;
+	users: Record<string, any>;
+}): void {
+	const users: Record<string, any> = {};
+	const moved = new Map<string, string>();
+	for (const [uid, record] of Object.entries(info.users)) {
+		try {
+			const rekeyed = new Specialuser(record).uid;
+			if (rekeyed !== uid) moved.set(uid, rekeyed);
+			users[rekeyed] = record;
+		} catch {
+			users[uid] = record;
+		}
+	}
+	info.users = users;
+	if (typeof info.currentuser === "string" && moved.has(info.currentuser)) {
+		info.currentuser = moved.get(info.currentuser)!;
 	}
 }
 function keepUnreadableAccounts(raw: string): void {
@@ -1837,7 +1903,11 @@ async function checkInstance(instance: string): Promise<InstanceInfo | undefined
 			init = {...init, credentials};
 		}
 		// The boundary catch: a raw-fetch caller's tagged headers keep their credential only on
-		// the account's own API origin, as apiFetch already enforces on its own sends.
+		// the account's own API origin, as apiFetch already enforces on its own sends. A
+		// re-wrapped copy (`new Headers(tagged)`, `new Request(url, {headers})`) copies string
+		// entries and reads as untagged — and untagged headers pass UNCHANGED, the credential
+		// is not stripped cross-origin — so a raw-fetch caller must pass the tagged headers
+		// object itself.
 		if (init !== undefined) {
 			init = guardCredential(input, init);
 		}

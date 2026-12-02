@@ -108,16 +108,16 @@ export function requestOrigin(input: RequestInfo | URL): string | undefined {
 	return new URL(raw, document.baseURI).origin;
 }
 
-/** Parsed API origins, keyed by the `serverurls.api` STRING: on the live account object
- * serverurls is an accessor over json.serverurls and can move after a bad-domain recovery, so
- * a moved api (a new string) computes fresh. Capped: past 64 entries it starts over. */
+/** Parsed API origins, keyed by the `serverurls.api` STRING, each computed once: on the live
+ * account object serverurls is an accessor over json.serverurls and can move after a
+ * bad-domain recovery, and a moved api is a new string that computes fresh. Real account
+ * counts never grow the map meaningfully. */
 const apiOrigins = new Map<string, string | undefined>();
 
 /** The origin of `account`'s own API, or undefined when it has none or it never parses. */
 export function accountApiOrigin(account: AccountAuth): string | undefined {
 	const api = account.serverurls?.api;
 	if (!api) return undefined;
-	if (apiOrigins.size >= 64 && !apiOrigins.has(api)) apiOrigins.clear();
 	if (!apiOrigins.has(api)) {
 		apiOrigins.set(api, URL.canParse(api) ? new URL(api).origin : undefined);
 	}
