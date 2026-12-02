@@ -1,9 +1,10 @@
 ---
 id: TASK-192
 title: Bad-domain recovery that moves wellknown re-keys the account on reload
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29T07:58:00Z'
+updated_date: '2026-12-02T23:08:00Z'
 labels:
   - bug
   - data
