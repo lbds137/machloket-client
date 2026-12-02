@@ -86,9 +86,12 @@ export function moveChannelDraftKeys(oldUid: string, newUid: string): void {
 		if (key.startsWith(prefix) && /^\d+$/.test(key.slice(prefix.length))) {
 			next[newUid + key.slice(oldUid.length)] = value;
 			rekeyed = true;
-		} else {
+		} else if (!(key in next)) {
 			next[key] = value;
 		}
+		// A non-moved key a move already claimed (a stale draft sitting at the new uid) is
+		// dropped: the moved draft wins, as in the account store — whichever order the store
+		// happened to visit the entries in.
 	}
 	if (rekeyed) trySetItem(Channel.DRAFT_STORAGE_KEY, JSON.stringify(next));
 }
