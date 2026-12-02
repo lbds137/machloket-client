@@ -3,10 +3,19 @@ import {afterEach, expect, it, vi} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("./localuser");
+await import("./channel");
 const {gatewayUser} = await import("./test/gateway.js");
-const {Specialuser, getStringURLMap, readStoredAccounts, rekeyStoredUsers} =
-	await import("./utils/utils.js");
-const {addInstance} = await import("./test/setup.js");
+const {
+	Specialuser,
+	getStringURLMap,
+	onIdentityMoved,
+	readStoredAccounts,
+	rekeyStoredUsers,
+	rekeyUsersSnapshot,
+} = await import("./utils/utils.js");
+const {activeAccountUidForTests} = await import("./utils/apiFetch.js");
+const {resetSettingOverlayForTests} = await import("./utils/storage/settingOverlay.js");
+const {addInstance, captureRequests} = await import("./test/setup.js");
 
 const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
 
@@ -31,6 +40,29 @@ function movedUrls() {
 		cdn: "https://moved.test/cdn",
 		gateway: "wss://moved.test/gateway",
 		wellknown: "https://moved.test",
+	};
+}
+
+/** A second account on another instance, so a test can assert on a move to a DISTINCT new uid
+ * (makeAccount always rekeys to the same one). */
+function secondAccount() {
+	return new Specialuser({
+		serverurls: {
+			api: "https://second-old.test/api",
+			cdn: "https://second-old.test/cdn",
+			gateway: "wss://second-old.test/gateway",
+			wellknown: "https://second-old.test",
+		},
+		email: "second@example.test",
+		token: "t1",
+	});
+}
+function secondMovedUrls() {
+	return {
+		api: "https://second-moved.test/api",
+		cdn: "https://second-moved.test/cdn",
+		gateway: "wss://second-moved.test/gateway",
+		wellknown: "https://second-moved.test",
 	};
 }
 
@@ -69,6 +101,11 @@ afterEach(() => {
 	getStringURLMap().delete("https://old.test");
 	if (storedUserinfos !== null) localStorage.setItem("userinfos", storedUserinfos);
 	else localStorage.removeItem("userinfos");
+	// A refused re-key leaves the re-keyed map in the session overlay and readItem prefers it:
+	// without this, the next test's writes would read a leftover map, not the raw store.
+	resetSettingOverlayForTests();
+	localStorage.removeItem("channelDraftsV1");
+	sessionStorage.removeItem("currentuser");
 });
 
 it("a recovery that moves the wellknown re-keys the stored record (no duplicate after reload)", async () => {
@@ -98,6 +135,8 @@ it("a recovery that moves the wellknown re-keys the stored record (no duplicate 
 	// (a) A reload recomputes the uid from the record's stored wellknown: it must name the
 	// key the record actually sits under.
 	expect(new Specialuser(record).uid).toBe(key);
+	// Pinned: discovery drift to null cannot green this test through an unmoved record.
+	expect(key).toBe("rekey@example.testhttps://moved.test");
 
 	// (b) That reload's next save lands on the same record, not a second one.
 	const reloaded = new Specialuser(record);
@@ -235,4 +274,260 @@ it("rekeyStoredUsers re-keys moved records, follows currentuser, and leaves unmo
 	// The untouched record keeps its key and its record.
 	expect(info.users[staying.uid]).toBe(staying.toJSON());
 	expect(info.currentuser).toBe(newMovedUid);
+});
+
+it("adoption fires the identity-moved hooks with (oldUid, newUid)", () => {
+	const calls: [string, string][] = [];
+	const off = onIdentityMoved((oldUid, newUid) => calls.push([oldUid, newUid]));
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
+	suser.tryUpdateLocal();
+
+	suser.adoptMovedInstanceUrls(movedUrls());
+
+	expect(calls).toEqual([[oldUid, "rekey@example.testhttps://moved.test"]]);
+	// Unregistered, the spy hears nothing further.
+	off();
+	calls.length = 0;
+	const other = secondAccount();
+	other.adoptMovedInstanceUrls(secondMovedUrls());
+	expect(calls).toEqual([]);
+});
+
+it("rekeyUsersSnapshot renames the key, follows currentuser, and lets the moved record win a collision", () => {
+	const oldUid = "rekey@example.testhttps://old.test";
+	const newUid = "rekey@example.testhttps://moved.test";
+	const user = makeAccount().toJSON();
+	const info = {currentuser: oldUid, users: {other: "keep", [newUid]: "collision", [oldUid]: user}};
+
+	rekeyUsersSnapshot(info, oldUid, newUid);
+
+	expect(info.users[oldUid]).toBeUndefined();
+	expect(info.users[newUid]).toBe(user);
+	expect(info.users.other).toBe("keep");
+	expect(info.currentuser).toBe(newUid);
+	// A currentuser naming some other account stays as it is.
+	rekeyUsersSnapshot(info, "someone-else", "someone-new");
+	expect(info.currentuser).toBe(newUid);
+});
+
+it("adoption moves the page's active-account registration in both outcomes", () => {
+	const suser = makeAccount();
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
+	suser.tryUpdateLocal();
+	suser.adoptMovedInstanceUrls(movedUrls());
+	expect(activeAccountUidForTests()).toBe("rekey@example.testhttps://moved.test");
+
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+		throw quota();
+	});
+	const other = secondAccount();
+	expect(other.adoptMovedInstanceUrls(secondMovedUrls())).toBe(false);
+	expect(activeAccountUidForTests()).toBe("second@example.testhttps://second-moved.test");
+});
+
+it("adoption of URLs this client can't parse changes nothing and warns", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: oldUid, users: {}}));
+	suser.tryUpdateLocal();
+	const urls = suser.serverurls;
+
+	expect(
+		suser.adoptMovedInstanceUrls({
+			api: "https://ok.test/api",
+			cdn: "https://ok.test/cdn",
+			gateway: "not a url",
+			wellknown: "https://ok.test",
+		}),
+	).toBe(false);
+
+	expect(suser.uid).toBe(oldUid);
+	expect(suser.serverurls).toBe(urls);
+	expect(warn).toHaveBeenCalledTimes(1);
+	// Nothing moved, nothing written: the store keeps the account as it was.
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(raw.users)).toEqual([oldUid]);
+});
+
+it("a recovery that resolves unparseable URLs leaves the store unmoved and the loop retrying", async () => {
+	vi.spyOn(document, "getElementById").mockImplementation(() => fakeElement());
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// Discovery answers a well-known whose gateway isn't a URL; getApiUrlsV2 passes it through.
+	captureRequests(
+		"https://moved.test/.well-known/spacebar/client",
+		() =>
+			new Response(
+				JSON.stringify({
+					api: {baseUrl: "https://moved.test"},
+					gateway: {baseUrl: "not a url"},
+					cdn: {baseUrl: "https://moved.test"},
+				}),
+				{headers: {"Content-Type": "application/json"}},
+			),
+	);
+	getStringURLMap().set("https://old.test", "https://moved.test");
+
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
+	suser.tryUpdateLocal();
+
+	const user = recoveryUser(suser);
+	// Before the fix, normalisation threw inside the close listener: the promise rejected and
+	// the reconnect retries stopped.
+	await expect(user.socketClosed(undefined, 4000)).resolves.toBeUndefined();
+	user.swapped = true;
+
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(raw.users)).toEqual([oldUid]);
+	expect(raw.users[oldUid].serverurls.wellknown).toBe("https://old.test");
+	// Identity unmoved: the session still runs the account it ran.
+	expect(suser.uid).toBe(oldUid);
+	expect(warn).toHaveBeenCalledTimes(1);
+	// Don't shadow later discovery of this well-known (captures sit ahead of addInstance routes).
+	captureRequests(
+		"https://moved.test/.well-known/spacebar/client",
+		() => new Response(null, {status: 404}),
+	);
+});
+
+it("the tab's session pick follows a landed re-key and stays put on refusal", () => {
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
+	suser.tryUpdateLocal();
+	sessionStorage.setItem("currentuser", oldUid);
+
+	suser.adoptMovedInstanceUrls(movedUrls());
+	expect(sessionStorage.getItem("currentuser")).toBe("rekey@example.testhttps://moved.test");
+
+	// Refusal keeps the stale pick: it is what still finds the old-key record at reload.
+	const other = secondAccount();
+	const pick = other.uid; // the account's uid moves even on refusal; the pick doesn't
+	sessionStorage.setItem("currentuser", pick);
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+		throw quota();
+	});
+	expect(other.adoptMovedInstanceUrls(secondMovedUrls())).toBe(false);
+	expect(sessionStorage.getItem("currentuser")).toBe(pick);
+});
+
+it("a refreshed token still saves at the old key through the refused window", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: oldUid, users: {}}));
+	suser.tryUpdateLocal();
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		// A full store refuses the re-keyed record (its moved URLs); the fields-only fallback
+		// at the old key still fits.
+		if (this === localStorage && key === "userinfos" && value.includes("moved.test")) throw quota();
+		return realSetItem.call(this, key, value);
+	});
+
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(false);
+	suser.json.token = "t2";
+	expect(suser.tryUpdateLocal()).toBe(false);
+
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(raw.users)).toEqual([oldUid]);
+	// The fallback carried the fresh token onto the old-key record...
+	expect(raw.users[oldUid].token).toBe("t2");
+	// ...keeping the record's own URLs, so its key still matches its wellknown (no reload
+	// duplicate) and the next reload re-walks recovery with the fresh token.
+	expect(raw.users[oldUid].serverurls.wellknown).toBe("https://old.test");
+	expect(new Specialuser(raw.users[oldUid]).uid).toBe(oldUid);
+	// The fallback write itself wasn't refused: nothing to warn about.
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("remove() through the refused window deletes the old-key record", () => {
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	const newUid = "rekey@example.testhttps://moved.test";
+	const staying = new Specialuser({
+		serverurls: {
+			api: "https://staying.test/api",
+			cdn: "https://staying.test/cdn",
+			gateway: "wss://staying.test/gateway",
+			wellknown: "https://staying.test",
+		},
+		email: "staying@example.test",
+		token: "t1",
+	});
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: oldUid,
+			users: {[oldUid]: suser.toJSON(), [staying.uid]: staying.toJSON()},
+		}),
+	);
+	// The tab's pick kept the old key through the refusal.
+	sessionStorage.setItem("currentuser", oldUid);
+	const realSetItem = Storage.prototype.setItem;
+	let rekeyRefused = false;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		// The store refuses the re-key's write; remove()'s smaller write still lands.
+		if (this === localStorage && key === "userinfos" && !rekeyRefused) {
+			rekeyRefused = true;
+			throw quota();
+		}
+		return realSetItem.call(this, key, value);
+	});
+
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(false);
+	suser.remove();
+
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	// The account is gone under both keys — the raw store's old key and the overlay's new one.
+	expect(raw.users[oldUid]).toBeUndefined();
+	expect(raw.users[newUid]).toBeUndefined();
+	expect(Object.keys(raw.users)).toEqual([staying.uid]);
+	// The store's pick (kept old through the refusal) named the removed account: reassigned.
+	expect(raw.currentuser).toBe(staying.uid);
+	// The tab's pick named the old key: gone with the account.
+	expect(sessionStorage.getItem("currentuser")).toBeNull();
+	expect(error).toHaveBeenCalledTimes(1);
+});
+
+it("adopting the moved URLs twice keeps one record and still lands", () => {
+	const suser = makeAccount();
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
+	suser.tryUpdateLocal();
+
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(true);
+	// The dev button's follow-up adoption once the store is already re-keyed: idempotent.
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(true);
+
+	const info = readStoredAccounts()!;
+	expect(Object.keys(info.users)).toEqual(["rekey@example.testhttps://moved.test"]);
+	expect(info.users["rekey@example.testhttps://moved.test"].serverurls.wellknown).toBe(
+		"https://moved.test",
+	);
+});
+
+it("an identity move rekeys the session's channel drafts", () => {
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
+	suser.tryUpdateLocal();
+	localStorage.setItem(
+		"channelDraftsV1",
+		JSON.stringify({[oldUid + ":123"]: "draft text", "other:1": "keep"}),
+	);
+
+	suser.adoptMovedInstanceUrls(movedUrls());
+
+	expect(JSON.parse(localStorage.getItem("channelDraftsV1")!)).toEqual({
+		"rekey@example.testhttps://moved.test:123": "draft text",
+		"other:1": "keep",
+	});
 });

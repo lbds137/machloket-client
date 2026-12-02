@@ -9,7 +9,7 @@ import {getDeveloperSettings} from "./storage/devSettings";
 import {readItem, saveAccounts, writeAccounts} from "./storage/settingOverlay";
 import {isStoreRefusal, trySetItem} from "./storage/trySetItem";
 import {MarkDown} from "../markdown.js";
-import {API_TIMEOUT_MS, apiFetch, guardCredential} from "./apiFetch.js";
+import {API_TIMEOUT_MS, apiFetch, guardCredential, noteActiveAccount} from "./apiFetch.js";
 import {
 	type AccountAuth,
 	AUTH_OPT_IN_HEADER,
@@ -218,11 +218,40 @@ const liveSpecialUserRegistry = new FinalizationRegistry<WeakRef<Specialuser>>((
  * recovery adopts moved URLs: the api pinned to `/v9`, trailing slashes off the rest. Mutates
  * and returns the same object, so a record's extra fields (`authCookie`, `value`) survive. */
 function normaliseInstanceUrls(urls: InstanceUrls): InstanceUrls {
-	urls.api = new URL(urls.api).toString().replace(/\/(v\d+\/?)?$/, "") + "/v9";
-	urls.cdn = new URL(urls.cdn).toString().replace(/\/$/, "");
-	urls.gateway = new URL(urls.gateway).toString().replace(/\/$/, "");
-	urls.wellknown = new URL(urls.wellknown).toString().replace(/\/$/, "");
+	// All four parse first, assign after: a garbage URL (discovery passing one through) throws
+	// before any field is written, so the object is never left half-normalised.
+	const api = new URL(urls.api).toString().replace(/\/(v\d+\/?)?$/, "") + "/v9";
+	const cdn = new URL(urls.cdn).toString().replace(/\/$/, "");
+	const gateway = new URL(urls.gateway).toString().replace(/\/$/, "");
+	const wellknown = new URL(urls.wellknown).toString().replace(/\/$/, "");
+	urls.api = api;
+	urls.cdn = cdn;
+	urls.gateway = gateway;
+	urls.wellknown = wellknown;
 	return urls;
+}
+/** Followers of an identity move (adoptMovedInstanceUrls): every piece of module state that
+ * captured the account's uid re-keys itself when the account's identity moves, in BOTH outcomes
+ * (the store write landed or was refused — memory always follows). */
+const identityMovedHooks = new Set<(oldUid: string, newUid: string) => void>();
+/** Registers an identity-move follower; returns its own unregistration. */
+export function onIdentityMoved(fn: (oldUid: string, newUid: string) => void): () => void {
+	identityMovedHooks.add(fn);
+	return () => identityMovedHooks.delete(fn);
+}
+/** Renames `info.users[oldUid]` to `newUid` (the value is the same live Specialuser — only the
+ * key is stale) and follows a `currentuser` naming the old key. A record already at `newUid` is
+ * the stale duplicate: the moved record wins, as in adoption. */
+export function rekeyUsersSnapshot(
+	info: {currentuser?: string | null; users: Record<string, any>},
+	oldUid: string,
+	newUid: string,
+): void {
+	const user = info.users[oldUid];
+	if (user === undefined) return;
+	delete info.users[oldUid];
+	info.users[newUid] = user;
+	if (info.currentuser === oldUid) info.currentuser = newUid;
 }
 
 export class Specialuser {
@@ -243,6 +272,10 @@ export class Specialuser {
 	 * bad-domain recovery that adopts moved URLs moves it (adoptMovedInstanceUrls), so the uid
 	 * tracks the record's wellknown. */
 	private uidWellknown: string;
+	/** Set while a re-key's store write is refused: the raw store's record for this account
+	 * still sits at the old uid, so store fallbacks (saveFieldsQuietly, remove) reach it there.
+	 * Every landed store write clears it. */
+	private storeKeyUid: string | undefined;
 	constructor(json: any) {
 		if (json instanceof Specialuser) {
 			console.error("specialuser can't construct from another specialuser");
@@ -316,7 +349,13 @@ export class Specialuser {
 	 * session outlived it, records the pending logout in the same write: no state in between
 	 * holds both the live account and the entry (another tab's retry would drop it). */
 	remove(orphanedCookieApi?: string) {
-		if (sessionStorage.getItem("currentuser") === this.uid) {
+		// The refused window of a re-key: the raw store's record sits at the old key while this
+		// account's uid already moved — the pick may name either.
+		const key = this.storeKeyUid ?? this.uid;
+		if (
+			sessionStorage.getItem("currentuser") === this.uid ||
+			(this.storeKeyUid !== undefined && sessionStorage.getItem("currentuser") === this.storeKeyUid)
+		) {
 			sessionStorage.removeItem("currentuser");
 		}
 		const info = readStoredAccounts();
@@ -330,9 +369,12 @@ export class Specialuser {
 			}
 			return;
 		}
-		delete info.users[this.uid];
+		delete info.users[key];
+		// The refusal overlay holds the same record re-keyed: the account leaves both keys,
+		// whichever the map in hand carries.
+		if (key !== this.uid) delete info.users[this.uid];
 		if (orphanedCookieApi !== undefined) addPendingLogout(info, orphanedCookieApi);
-		if (info.currentuser === this.uid) {
+		if (info.currentuser === this.uid || info.currentuser === key) {
 			// `users` is keyed by uid, not an array.
 			const user = Object.values(info.users)[0];
 			if (user) {
@@ -431,6 +473,8 @@ export class Specialuser {
 		if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
 		info.users[this.uid] = this.toJSON();
 		writeAccounts(serialiseForStore(info));
+		// A landed store write ends any refused re-key window: the record lives at this.uid.
+		this.storeKeyUid = undefined;
 	}
 	/** updateLocal for the saves that run while the app boots (name, avatar, id, status, token,
 	 * localuserStore): a refused write (a full store) is logged, and the value still holds in
@@ -453,13 +497,23 @@ export class Specialuser {
 	 * re-reads userinfos, so other accounts and the store as last saved (by any tab) stay.
 	 * It reads and writes localStorage itself, past the session overlay: the refused save just
 	 * before it left the whole account there, newer than this partial copy, so the overlay
-	 * (and any pending handoff) must stay as it is. */
+	 * (and any pending handoff) must stay as it is.
+	 * In a re-key's refused window the record sits at its old key (storeKeyUid): the fields
+	 * still save there, keeping the STORED record's own serverurls and localuserStore — the
+	 * stored (key, wellknown) pair stays consistent, so the next reload re-walks recovery from
+	 * that record with the fresh token. */
 	private saveFieldsQuietly() {
 		try {
+			const key = this.storeKeyUid ?? this.uid;
 			const info = parseStoredAccounts(localStorage.getItem("userinfos"));
-			const saved = info?.users[this.uid] as {localuserStore?: unknown} | undefined;
+			const saved = info?.users[key] as
+				{serverurls?: unknown; localuserStore?: unknown} | undefined;
 			if (!info || !saved) return;
-			info.users[this.uid] = {...this.toJSON(), localuserStore: saved.localuserStore};
+			info.users[key] = {
+				...this.toJSON(),
+				serverurls: saved.serverurls,
+				localuserStore: saved.localuserStore,
+			};
 			localStorage.setItem("userinfos", serialiseForStore(info));
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
@@ -482,17 +536,33 @@ export class Specialuser {
 	 * holds a key that disagrees with its record's wellknown (the reload duplicate, TASK-192).
 	 * Identity always moves with an accepted recovery, even when the write is refused: the
 	 * store then keeps the old-key record (old wellknown) and the next reload re-walks the
-	 * recovery ladder from it, while this session reads the moved record through
-	 * writeAccounts' refusal overlay and boot falls through a stale session pick to the stored
-	 * record. Returns whether the write landed. A wellknown that didn't move (a
-	 * normalization-only recovery, e.g. the `/v9` fold) is an ordinary account save. */
+	 * recovery ladder from it, while this session runs the moved record — a refused write
+	 * leaves the re-keyed map in the overlay; an unreadable store or an unserialisable record
+	 * has no overlay, and the session just runs moved while the raw store keeps the old record.
+	 * Returns whether the write landed (false, with nothing changed, for URLs this client
+	 * can't adopt at all). A wellknown that didn't move (a normalization-only recovery, e.g.
+	 * the `/v9` fold) is an ordinary account save. */
 	adoptMovedInstanceUrls(urls: InstanceUrls): boolean {
 		const oldUid = this.uid;
-		const moved = normaliseInstanceUrls(urls);
+		let moved: InstanceUrls;
+		try {
+			moved = normaliseInstanceUrls(urls);
+		} catch (error) {
+			// Discovery can pass a garbage URL through (getApiUrlsV2 checks only loopbacks):
+			// adopting half-parsed URLs would leave the identity moved onto broken URLs, so
+			// nothing changes and the recovery ladder keeps retrying.
+			console.warn("machloket: recovery resolved URLs this client can't use:", error);
+			return false;
+		}
 		const newUid = this.email + moved.wellknown;
 		this.json.serverurls = moved;
 		this.uidWellknown = moved.wellknown;
 		if (newUid === oldUid) return this.tryUpdateLocal();
+		// The identity moved, in both outcomes below: the page's active-account registration
+		// follows, and so does every follower of the move (Localuser's boot snapshot, the
+		// channel drafts) — memory-side state must never hold the old key again.
+		noteActiveAccount(newUid);
+		for (const hook of identityMovedHooks) hook(oldUid, newUid);
 		try {
 			const info = readStoredAccounts();
 			if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
@@ -503,23 +573,37 @@ export class Specialuser {
 			if (info.currentuser === oldUid) info.currentuser = newUid;
 			// One write: the re-key lands whole or not at all.
 			writeAccounts(serialiseForStore(info));
+			this.storeKeyUid = undefined;
+			// This tab's pick follows a landed re-key only: on refusal the stale pick is what
+			// still finds the old-key record at reload.
+			try {
+				if (sessionStorage.getItem("currentuser") === oldUid) {
+					sessionStorage.setItem("currentuser", newUid);
+				}
+			} catch {
+				// Where storage is blocked, reaching sessionStorage throws.
+			}
 			return true;
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
 			console.error(error);
+			// The raw store's record stays at the old key for as long as the window lasts.
+			this.storeKeyUid = oldUid;
 			return false;
 		}
 	}
 }
 /** Re-keys every record in `info` whose recomputed uid differs from its stored key (the
- * dev-settings well-known clear moves N records at once): each record is normalised by the
- * Specialuser constructor, `currentuser` follows a moved key, and the caller lands the whole
- * store in one write. A record Specialuser can't construct keeps its old key — dropping it is
- * not this pass's call. */
+ * dev-settings well-known clear moves N records at once): each record's URLs are normalised by
+ * the construction pass even when its key stays, `currentuser` follows a moved key, and the
+ * caller lands the whole store in one write. Collisions — two records re-keying onto one uid,
+ * or an unconstructable record kept at a key a moved record took — resolve
+ * last-in-iteration-order. A record Specialuser can't construct keeps its old key — dropping
+ * it is not this pass's call. Returns the moves as old uid -> new uid. */
 export function rekeyStoredUsers(info: {
 	currentuser?: string | null;
 	users: Record<string, any>;
-}): void {
+}): Map<string, string> {
 	const users: Record<string, any> = {};
 	const moved = new Map<string, string>();
 	for (const [uid, record] of Object.entries(info.users)) {
@@ -535,6 +619,7 @@ export function rekeyStoredUsers(info: {
 	if (typeof info.currentuser === "string" && moved.has(info.currentuser)) {
 		info.currentuser = moved.get(info.currentuser)!;
 	}
+	return moved;
 }
 function keepUnreadableAccounts(raw: string): void {
 	trySetItem("userinfos.unreadable", raw);

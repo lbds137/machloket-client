@@ -30,7 +30,7 @@ import {Member} from "./member.js";
 import {Voice} from "./voice.js";
 import {User, userVolMenu} from "./user.js";
 import {I18n} from "./i18n.js";
-import {getViewportHeight, mobile, createImg, safeImg} from "./utils/utils.js";
+import {getViewportHeight, mobile, createImg, onIdentityMoved, safeImg} from "./utils/utils.js";
 import {webhookMenu} from "./webhooks.js";
 import {File} from "./file.js";
 import {Sticker} from "./sticker.js";
@@ -60,6 +60,38 @@ import {resolveTypedMentions} from "./utils/typedMentions.js";
 import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
+
+/** Rekeys this session's saved channel drafts when an account's identity moves (a bad-domain
+ * recovery adopting moved URLs): draft keys embed the uid they were saved under, and a draft
+ * saved under the old key would be orphaned in-session. Parse-guarded like setStoredDraft; a
+ * store that doesn't parse is left as it is, and nothing is written when no key moved. */
+export function moveChannelDraftKeys(oldUid: string, newUid: string): void {
+	let parsed: {[key: string]: string} = {};
+	try {
+		const raw = localStorage.getItem(Channel.DRAFT_STORAGE_KEY);
+		const stored: unknown = raw ? JSON.parse(raw) : {};
+		if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+			parsed = stored as {[key: string]: string};
+		}
+	} catch {
+		return;
+	}
+	const prefix = `${oldUid}:`;
+	let rekeyed = false;
+	const next: {[key: string]: string} = {};
+	for (const [key, value] of Object.entries(parsed)) {
+		if (key.startsWith(prefix)) {
+			next[newUid + key.slice(oldUid.length)] = value;
+			rekeyed = true;
+		} else {
+			next[key] = value;
+		}
+	}
+	if (rekeyed) trySetItem(Channel.DRAFT_STORAGE_KEY, JSON.stringify(next));
+}
+// The drafts follow the identity move in both outcomes (landed or refused): the refusal window
+// keeps the session writable either way.
+onIdentityMoved((oldUid, newUid) => moveChannelDraftKeys(oldUid, newUid));
 
 let shortRev: Promise<string> | undefined;
 /** Unique per send: the server answers a repeated nonce with the earlier message, so two sends
@@ -2276,7 +2308,7 @@ class Channel extends SnowFlake {
 	files: Blob[] = [];
 	htmls = new WeakMap<Blob, HTMLElement>();
 	textSave = "";
-	private static readonly DRAFT_STORAGE_KEY = "channelDraftsV1";
+	static readonly DRAFT_STORAGE_KEY = "channelDraftsV1";
 	private get draftStorageId() {
 		return `${this.localuser.userinfo.uid}:${this.id}`;
 	}
