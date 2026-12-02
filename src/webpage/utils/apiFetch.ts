@@ -272,7 +272,9 @@ async function armRateLimitFrom429(
  * `credentials: "omit"` (the page's own origin may hold another account's cookie session, and
  * a caller's own "include" yields too), on a copy: the caller's headers object
  * (Localuser.headers) is shared and stays as it was. Untagged headers (bots, the
- * session-cookie exchange) are the caller's own and pass unchanged. The warn fires once per
+ * session-cookie exchange) are the caller's own and pass unchanged — and a re-wrapped copy of
+ * tagged headers (`new Headers(tagged)`) reads as untagged, so a raw-fetch caller must pass
+ * the tagged object itself. The warn fires once per
  * target origin, and the API origin is parsed once per serverurls.api string — both live in
  * accountHeaders.ts, shared with the XHR setter. */
 export function guardCredential(input: RequestInfo | URL, init: RequestInit): RequestInit {
