@@ -608,7 +608,15 @@ export class Specialuser {
 		// (Localuser's boot snapshot, the channel drafts) — memory-side state must never hold
 		// the old key again.
 		moveActiveAccount(oldUid, newUid);
-		for (const hook of identityMovedHooks) hook(oldUid, newUid);
+		for (const hook of identityMovedHooks) {
+			try {
+				hook(oldUid, newUid);
+			} catch (error) {
+				// A follower must never break adoption past the identity move: the move itself
+				// has happened, and the store write below still needs to run.
+				console.error("machloket: identity-move follower failed:", error);
+			}
+		}
 		try {
 			const info = readStoredAccounts();
 			if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
@@ -619,7 +627,13 @@ export class Specialuser {
 				this.storeKeyUid !== undefined && this.storeKeyUid !== oldUid ? [this.storeKeyUid] : [];
 			for (const key of [oldUid, ...windowKeys]) delete info.users[key];
 			// A pre-existing record at newUid is the stale duplicate the bug created: the live
-			// session's record replaces it.
+			// session's record replaces it. A DIFFERENT token is what makes it a duplicate
+			// (the account's own record from an earlier landed write has the same token) —
+			// replacing one is a drop the owner of the dropped token should see.
+			const replaced = info.users[newUid] as {token?: unknown} | undefined;
+			if (replaced !== undefined && replaced.token !== this.json.token) {
+				console.warn("machloket: recovery replaced a stale duplicate record at", newUid);
+			}
 			info.users[newUid] = this.toJSON();
 			if (
 				info.currentuser === oldUid ||
@@ -662,6 +676,11 @@ export function rekeyStoredUsers(info: {
 		try {
 			const rekeyed = new Specialuser(record).uid;
 			if (rekeyed !== uid) moved.set(uid, rekeyed);
+			if (users[rekeyed] !== undefined) {
+				// Two records re-keyed onto one uid (or a kept unconstructable record sat at a
+				// moved key): last wins — make the drop visible instead of silent data loss.
+				console.warn("machloket: record dropped in a re-key collision at", rekeyed);
+			}
 			users[rekeyed] = record;
 		} catch {
 			users[uid] = record;

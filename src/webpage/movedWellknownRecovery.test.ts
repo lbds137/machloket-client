@@ -952,3 +952,63 @@ it("the fields-fallback heal follows the pick it heals away", () => {
 	const raw = JSON.parse(localStorage.getItem("userinfos")!);
 	expect(raw.users[newUid].token).toBe("t2");
 });
+
+it("rekeyStoredUsers warns when a collision drops a record", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// Two records whose recomputed uid is the same: last in iteration order wins — loudly,
+	// so a dropped record is visible instead of silent data loss.
+	const info: {
+		currentuser: string | null;
+		users: Record<string, {email: string; token: string; serverurls: unknown}>;
+	} = {
+		currentuser: null,
+		users: {
+			"rekey@example.testhttps://old1.test": {
+				email: "rekey@example.test",
+				token: "a",
+				serverurls: movedUrls(),
+			},
+			"rekey@example.testhttps://old2.test": {
+				email: "rekey@example.test",
+				token: "b",
+				serverurls: movedUrls(),
+			},
+		},
+	};
+
+	rekeyStoredUsers(info);
+
+	const newUid = "rekey@example.testhttps://moved.test";
+	expect(Object.keys(info.users)).toEqual([newUid]);
+	expect(info.users[newUid].token).toBe("b");
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("recovery replacing a stale duplicate warns; re-adopting its own record stays silent", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	const newUid = "rekey@example.testhttps://moved.test";
+	// The reload duplicate the bug created: a record at the new uid with an older token.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: oldUid,
+			users: {
+				[oldUid]: suser.toJSON(),
+				[newUid]: {...suser.toJSON(), token: "stale", serverurls: movedUrls()},
+			},
+		}),
+	);
+
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(true);
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(raw.users)).toEqual([newUid]);
+	expect(raw.users[newUid].token).toBe(suser.toJSON().token);
+	expect(warn).toHaveBeenCalledTimes(1);
+
+	// Idempotent re-adoption replaces the account's OWN record: not data loss, no warn.
+	const warns = warn.mock.calls.length;
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(true);
+	expect(warn).toHaveBeenCalledTimes(warns);
+});
