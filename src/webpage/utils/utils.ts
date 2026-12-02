@@ -472,19 +472,22 @@ export class Specialuser {
 		const info = readStoredAccounts();
 		// Another tab cleared or corrupted site data mid-session: the store's state, not a bug.
 		if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
+		let windowKey: string | undefined;
 		if (this.storeKeyUid !== undefined && this.storeKeyUid !== this.uid) {
 			// A no-overlay refusal (serialiseForStore threw before writeAccounts) left the raw
 			// store at the old key: a landed save must MOVE the record, not duplicate it — and
-			// the pointers the window froze at the old key follow it, or the next reload boots
-			// whatever account it falls through to.
-			delete info.users[this.storeKeyUid];
-			if (info.currentuser === this.storeKeyUid) info.currentuser = this.uid;
-			this.followSessionPick([this.storeKeyUid], this.uid);
+			// the store's currentuser follows it. The tab's pick follows too, but only once the
+			// write LANDS (below): on refusal the stale pick is what still finds the old-key
+			// record at reload.
+			windowKey = this.storeKeyUid;
+			delete info.users[windowKey];
+			if (info.currentuser === windowKey) info.currentuser = this.uid;
 		}
 		info.users[this.uid] = this.toJSON();
 		writeAccounts(serialiseForStore(info));
 		// A landed store write ends any refused re-key window: the record lives at this.uid.
 		this.storeKeyUid = undefined;
+		if (windowKey !== undefined) this.followSessionPick([windowKey], this.uid);
 	}
 	/** updateLocal for the saves that run while the app boots (name, avatar, id, status, token,
 	 * localuserStore): a refused write (a full store) is logged, and the value still holds in
@@ -533,10 +536,16 @@ export class Specialuser {
 			let saved = info?.users[key] as {serverurls?: unknown; localuserStore?: unknown} | undefined;
 			if (saved === undefined && key !== this.uid) {
 				// The window closed underneath: another writer (the switcher's bulk save) already
-				// landed the re-key. The record lives at this.uid; the window is over.
+				// landed the re-key. The record lives at this.uid; the window is over — the record
+				// AND the pointers frozen at the vanished key follow it, whatever this fallback's
+				// own write then does (the record is at uid regardless).
+				const healedFrom = key;
 				key = this.uid;
 				saved = info?.users[key] as {serverurls?: unknown; localuserStore?: unknown} | undefined;
-				if (saved !== undefined) this.storeKeyUid = undefined;
+				if (saved !== undefined) {
+					this.storeKeyUid = undefined;
+					this.followSessionPick([healedFrom], this.uid);
+				}
 			}
 			if (!info || !saved) return;
 			if (key !== this.uid) {
@@ -609,9 +618,9 @@ export class Specialuser {
 			const windowKeys =
 				this.storeKeyUid !== undefined && this.storeKeyUid !== oldUid ? [this.storeKeyUid] : [];
 			for (const key of [oldUid, ...windowKeys]) delete info.users[key];
-			info.users[newUid] = this.toJSON();
 			// A pre-existing record at newUid is the stale duplicate the bug created: the live
 			// session's record replaces it.
+			info.users[newUid] = this.toJSON();
 			if (
 				info.currentuser === oldUid ||
 				(typeof info.currentuser === "string" && windowKeys.includes(info.currentuser))
