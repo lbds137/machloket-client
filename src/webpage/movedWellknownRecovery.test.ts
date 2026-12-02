@@ -867,3 +867,88 @@ it("an identity move rekeys the session's channel drafts", () => {
 		"other:1": "keep",
 	});
 });
+
+it("a refused save through the window leaves the tab's pick on the key the store still holds", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	const second = secondAccount();
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: second.uid,
+			users: {[oldUid]: suser.toJSON(), [second.uid]: second.toJSON()},
+		}),
+	);
+	// The tab's pick names the account being re-keyed; the store's names the second account.
+	sessionStorage.setItem("currentuser", oldUid);
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		// Refuse every userinfos write carrying the moved URLs: the re-key's write and the
+		// whole-account save both refuse; the fields fallback at the old key — the raw
+		// store's own URLs — still fits.
+		if (this === localStorage && key === "userinfos" && value.includes("moved.test")) {
+			throw quota();
+		}
+		return realSetItem.call(this, key, value);
+	});
+
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(false);
+	suser.json.token = "t2";
+	expect(suser.tryUpdateLocal()).toBe(false);
+
+	// The refused save moved nothing: the tab's pick still names the key the raw store
+	// holds, or the next reload misses and falls through to whatever currentuser names.
+	expect(sessionStorage.getItem("currentuser")).toBe(oldUid);
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(Object.keys(raw.users).sort()).toEqual([oldUid, second.uid].sort());
+	expect(raw.currentuser).toBe(second.uid);
+	// The pick's target still recomputes to its key: the reload finds the record.
+	expect(new Specialuser(raw.users[oldUid]).uid).toBe(oldUid);
+});
+
+it("the fields-fallback heal follows the pick it heals away", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const suser = makeAccount();
+	const oldUid = suser.uid;
+	const newUid = "rekey@example.testhttps://moved.test";
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: oldUid, users: {}}));
+	suser.tryUpdateLocal();
+	sessionStorage.setItem("currentuser", oldUid);
+	const realSetItem = Storage.prototype.setItem;
+	const refuseFirstWrite = () => {
+		let refused = false;
+		return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+			this: Storage,
+			key,
+			value,
+		) {
+			if (this === localStorage && key === "userinfos" && !refused) {
+				refused = true;
+				throw quota();
+			}
+			return realSetItem.call(this, key, value);
+		});
+	};
+
+	let spy = refuseFirstWrite();
+	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(false);
+	spy.mockRestore();
+	// The account switcher's bulk save lands the re-key while this tab's window is open.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: newUid, users: {[newUid]: suser.toJSON()}}),
+	);
+	// The tab's pick still names the vanished old key.
+	sessionStorage.setItem("currentuser", oldUid);
+	spy = refuseFirstWrite();
+	suser.json.token = "t2";
+	expect(suser.tryUpdateLocal()).toBe(false);
+	spy.mockRestore();
+
+	// The heal moved the window's pointers with it: the pick names the key the record
+	// lives at, not the vanished one the window froze it on.
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(raw.users[newUid].token).toBe("t2");
+});
