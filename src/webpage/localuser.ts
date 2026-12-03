@@ -150,11 +150,6 @@ interface CustomHTMLDivElement extends HTMLDivElement {
 
 MarkDown.emoji = Emoji;
 
-// The boot snapshot's keys captured the uid each account had at boot: an identity move
-// (adoptMovedInstanceUrls) re-keys it, in both outcomes — the switcher serialises this map over
-// the store, so a stale key would resurrect the old one.
-onIdentityMoved((oldUid, newUid) => rekeyUsersSnapshot(Localuser.users, oldUid, newUid));
-
 /** A fresh TOTP shared secret for 2FA setup: 32 base32 characters (160 bits, RFC 4226's
  * recommended size) from the platform CSPRNG. */
 export function newTotpSecret(): string {
@@ -7540,4 +7535,13 @@ class Localuser {
 		});
 	}
 }
+// The boot snapshot's keys captured the uid each account had at boot: an identity move
+// (adoptMovedInstanceUrls) re-keys it, in both outcomes — the switcher serialises this map over
+// the store, so a stale key would resurrect the old one. Registered AFTER the class body: the
+// D5 boot fold runs inside `static users = getBulkUsers()`, and a hook registered before the
+// class would fire inside that init with the class binding still uninitialized (a TDZ
+// ReferenceError in the closure, contained but on every boot fold). The boot snapshot builds
+// from the folded json, so it needs no fire there.
+onIdentityMoved((oldUid, newUid) => rekeyUsersSnapshot(Localuser.users, oldUid, newUid));
+
 export {Localuser};

@@ -334,6 +334,10 @@ it("prunes on a positive stored-id mismatch; a token mismatch alone never prunes
 	expect(pruneRekeyOnIdMismatch(entries, "a@x", {})).toBe(entries);
 	// Token mismatch is the READY-divergence shape: valid move history.
 	expect(pruneRekeyOnIdMismatch(entries, "c@x", {token: "t2"})).toBe(entries);
+	// An id-less (pre-READY) entry has no id to mismatch: a record that has since gained
+	// its id is not positive evidence of a different account (the fold's first production
+	// caller reaches exactly this shape).
+	expect(pruneRekeyOnIdMismatch(entries, "c@x", {id: "id-9"})).toBe(entries);
 	expect(pruneRekeyOnIdMismatch(entries, "missing@x", {id: "id-9"})).toBe(entries);
 });
 
