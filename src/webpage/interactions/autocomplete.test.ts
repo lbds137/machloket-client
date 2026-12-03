@@ -624,6 +624,43 @@ describe("slash-command autocomplete", () => {
 		}
 	});
 
+	it("a relay whose choices is not an array renders nothing and does not throw", async () => {
+		const searchOptions = popupHost();
+		const {sent, localuser, input, chip} = autoCommand([AUTO_STRING]);
+		try {
+			input.focus();
+			await tick();
+			const nonce = (sent[0] as {nonce: string}).nonce;
+			expect(localuser.autocompleteNonces.has(nonce)).toBe(true);
+
+			// A broken instance relays junk: the popup just stays empty.
+			await (localuser as {handleEvent: (e: unknown) => Promise<void>}).handleEvent({
+				op: 0,
+				t: "APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE",
+				d: {id: "9", nonce, choices: "junk"},
+				s: 1,
+			});
+			expect(searchOptions.childElementCount).toBe(0);
+		} finally {
+			cleanup(chip, searchOptions);
+		}
+	});
+
+	it("a relay with a non-numeric nonce resolves nothing and consumes nothing", async () => {
+		const {sent, localuser, input, chip} = autoCommand([AUTO_STRING]);
+		try {
+			input.focus();
+			await tick();
+			const nonce = (sent[0] as {nonce: string}).nonce;
+			expect(localuser.autocompleteNonces.has(nonce)).toBe(true);
+
+			await respond(localuser, "not-a-nonce", [{name: "x", value: "x"}]);
+			expect(localuser.autocompleteNonces.has(nonce)).toBe(true);
+		} finally {
+			cleanup(chip);
+		}
+	});
+
 	it("an unanswered send drops its pending entry; a later input re-sends", async () => {
 		vi.useFakeTimers();
 		const searchOptions = popupHost();

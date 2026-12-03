@@ -1031,6 +1031,11 @@ abstract class Option {
 	/** A newer keystroke's send, queued while the previous POST is still in flight (one at
 	 * most per channel — the newest wins). */
 	autoQueued = new WeakMap<Channel, () => void>();
+	/** An autocomplete pick this command session recorded, per channel: the choice's
+	 * DISPLAY text → the bot's wire value. Keyed by display text deliberately — the display
+	 * is what the user sees committed, so typing that exact text later wires the same
+	 * recorded value (a NUMBER pick shown as "5" wires 7 for a later typed "5"); picks
+	 * clear on send or exit. */
 	picked = new WeakMap<Channel, Map<string, string | number>>();
 	constructor(optionjson: commandOptionJson) {
 		this.required = optionjson.required || false;
@@ -1113,7 +1118,10 @@ abstract class Option {
 	getValue(state: string, _channel?: Channel): string | number | boolean {
 		return state;
 	}
-	/** The wire value for a state an autocomplete pick recorded, if this state is one. */
+	/** The wire value for a state an autocomplete pick recorded, if this state is one.
+	 * A pick bypasses the parse/length checks typed text gets, on purpose — the bot vouched
+	 * for the value — so a bad pick surfaces as a server 400 at invoke, not the inline
+	 * OptionError. */
 	pickValue(state: string, channel?: Channel): string | number | undefined {
 		return channel ? this.picked.get(channel)?.get(state) : undefined;
 	}

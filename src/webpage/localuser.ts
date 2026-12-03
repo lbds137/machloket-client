@@ -1336,11 +1336,18 @@ class Localuser {
 				case "APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE": {
 					// A slash-command autocomplete's answer, relayed to the invoking session only.
 					// It never touches the command-status machinery; an unknown (timed-out or
-					// superseded) nonce drops silently.
-					const resolve = this.autocompleteNonces.get(temp.d.nonce);
-					if (resolve) {
-						this.autocompleteNonces.delete(temp.d.nonce);
-						resolve(temp.d.choices);
+					// superseded) nonce drops silently. The nonce is validated as our own shape
+					// (a numeric string) before the lookup — the pending entries are ours alone,
+					// so a malformed relay must neither probe the map nor reach a junk callee,
+					// and its choices are taken only when they are an array.
+					const choices = Array.isArray(temp.d.choices) ? temp.d.choices : [];
+					const nonce = temp.d.nonce;
+					if (typeof nonce === "string" && /^\d{1,10}$/.test(nonce)) {
+						const resolve = this.autocompleteNonces.get(nonce);
+						if (resolve) {
+							this.autocompleteNonces.delete(nonce);
+							resolve(choices);
+						}
 					}
 					break;
 				}
