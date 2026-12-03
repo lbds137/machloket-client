@@ -5,11 +5,15 @@ import {afterEach, expect, it, vi} from "vitest";
 await import("./localuser");
 await import("./channel");
 const {gatewayUser} = await import("./test/gateway.js");
+const {refreshWellKnownsAndRekey} = await import("./localuser");
 const {
 	Specialuser,
 	getStringURLMap,
+	handleRekeyStorageEvent,
 	onIdentityMoved,
 	readStoredAccounts,
+	resetFoldWarnsForTests,
+	resetInMemoryMovesForTests,
 	rekeyStoredUsers,
 	rekeyUsersSnapshot,
 } = await import("./utils/utils.js");
@@ -108,6 +112,167 @@ afterEach(() => {
 	resetSettingOverlayForTests();
 	localStorage.removeItem("channelDraftsV1");
 	sessionStorage.removeItem("currentuser");
+	// The D3 passes' once-per-page warns must not let one test silence the next.
+	resetFoldWarnsForTests();
+	// A landed adoption arms mover memory; without this one test's mover heals in the next.
+	resetInMemoryMovesForTests();
+});
+
+/** A Spacebar instance discovery answer of the shape addInstance's well-known route returns. */
+const v2Shape = (origin: string) =>
+	Response.json({
+		api: {baseUrl: origin},
+		gateway: {baseUrl: origin.replace(/^http/, "ws")},
+		cdn: {baseUrl: origin},
+	});
+
+it("the dev button's re-key re-reads after its awaits and records entries, so a stale tab converges (R3-2)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	addInstance("http://btn-a.test");
+	addInstance("http://btn-b.test");
+	const emailA = "btn-a@btn.test";
+	const emailB = "btn-b@btn.test";
+	const oldA = emailA + "http://btn-a-old.test";
+	const newA = emailA + "http://btn-a.test";
+	const oldB = emailB + "http://btn-b.test";
+	const newB = emailB + "http://btn-b-moved.test";
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				// `value` points the button's per-key discovery at the instance the account moved to.
+				[oldA]: {
+					serverurls: {
+						value: "http://btn-a.test",
+						api: "http://btn-a-old.test/api/v9",
+						cdn: "http://btn-a-old.test/cdn",
+						gateway: "ws://btn-a-old.test/gateway",
+						wellknown: "http://btn-a-old.test",
+					},
+					email: emailA,
+					token: "btn-a-token",
+					loggedin: true,
+				},
+				[oldB]: {
+					serverurls: {
+						api: "http://btn-b.test/api/v9",
+						cdn: "http://btn-b.test/cdn",
+						gateway: "ws://btn-b.test/gateway",
+						wellknown: "http://btn-b.test",
+					},
+					email: emailB,
+					token: "btn-b-token",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+	// A live stale instance at A's old key: after the button's write it must converge through
+	// the recorded entry (slice 3's follower).
+	const stale = new Specialuser({
+		serverurls: {
+			api: "http://btn-a-old.test/api/v9",
+			cdn: "http://btn-a-old.test/cdn",
+			gateway: "ws://btn-a-old.test/gateway",
+			wellknown: "http://btn-a-old.test",
+		},
+		email: emailA,
+		token: "btn-a-token",
+	});
+	expect(stale.uid).toBe(oldA);
+
+	// Hold the button's discovery for A mid-window: the fetch only answers once the test has
+	// landed a foreign re-key on B (the await window the stale read used to span).
+	let releaseA!: (value: Response) => void;
+	const heldA = new Promise<Response>((res) => (releaseA = res));
+	const wellknownA = captureRequests("http://btn-a.test/.well-known/spacebar/client", () => heldA);
+	const run = refreshWellKnownsAndRekey();
+	await vi.waitUntil(() => wellknownA.length === 1);
+
+	// A foreign adoption lands on B while the button's fetches are out: B's record moves
+	// O→N with its ledger entry, as another tab's convergence write would.
+	const info = JSON.parse(localStorage.getItem("userinfos")!);
+	const bUrls = info.users[oldB].serverurls;
+	info.users[newB] = {
+		...info.users[oldB],
+		serverurls: {...bUrls, wellknown: "http://btn-b-moved.test"},
+	};
+	delete info.users[oldB];
+	info.rekeys = {
+		[oldB]: {
+			to: newB,
+			serverurls: {...bUrls, wellknown: "http://btn-b-moved.test"},
+			token: "btn-b-token",
+			at: 1,
+		},
+	};
+	localStorage.setItem("userinfos", JSON.stringify(info));
+
+	releaseA(v2Shape("http://btn-a.test"));
+	await run;
+
+	const after = JSON.parse(localStorage.getItem("userinfos")!);
+	// The foreign move survived the button's write, entry and all.
+	expect(after.users[newB].token).toBe("btn-b-token");
+	expect(after.users[oldB]).toBeUndefined();
+	expect(after.rekeys[oldB]).toMatchObject({to: newB, at: 1});
+	// The button's own move landed under its recomputed uid AND carries a ledger entry.
+	expect(after.users[oldA]).toBeUndefined();
+	expect(after.users[newA].token).toBe("btn-a-token");
+	expect(after.rekeys[oldA]).toMatchObject({to: newA, token: "btn-a-token"});
+	// A stale tab converges through the recorded entry (the D3 storage follower).
+	handleRekeyStorageEvent(
+		new StorageEvent("storage", {key: "userinfos", newValue: localStorage.getItem("userinfos")}),
+	);
+	expect(stale.uid).toBe(newA);
+});
+
+it("the dev button does not resurrect a record removed during its window", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	addInstance("http://btn-c.test");
+	const emailC = "btn-c@btn.test";
+	const uidC = emailC + "http://btn-c.test";
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				[uidC]: {
+					serverurls: {
+						api: "http://btn-c.test/api/v9",
+						cdn: "http://btn-c.test/cdn",
+						gateway: "ws://btn-c.test/gateway",
+						wellknown: "http://btn-c.test",
+					},
+					email: emailC,
+					token: "btn-c-token",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+
+	// Hold C's discovery mid-window; a foreign tab logs the account out while it is out.
+	let releaseC!: (value: Response) => void;
+	const heldC = new Promise<Response>((res) => (releaseC = res));
+	const wellknownC = captureRequests("http://btn-c.test/.well-known/spacebar/client", () => heldC);
+	const run = refreshWellKnownsAndRekey();
+	await vi.waitUntil(() => wellknownC.length === 1);
+	const info = JSON.parse(localStorage.getItem("userinfos")!);
+	delete info.users[uidC];
+	localStorage.setItem("userinfos", JSON.stringify(info));
+	releaseC(v2Shape("http://btn-c.test"));
+	await run;
+
+	// The fetched URLs did not resurrect the removed record: skipped in the fresh re-read.
+	const after = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(after.users[uidC]).toBeUndefined();
+	expect(
+		warn.mock.calls.some((call) => String(call[0]).includes("a concurrent writer already moved")),
+	).toBe(true);
 });
 
 it("a recovery that moves the wellknown re-keys the stored record (no duplicate after reload)", async () => {
@@ -1011,4 +1176,153 @@ it("recovery replacing a stale duplicate warns; re-adopting its own record stays
 	const warns = warn.mock.calls.length;
 	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(true);
 	expect(warn).toHaveBeenCalledTimes(warns);
+});
+
+it("the button's same-key URL refresh reaches the tab's live instances too (R4)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	addInstance("http://btn-d.test");
+	const emailD = "btn-d@btn.test";
+	const uidD = emailD + "http://btn-d.test";
+	// api/cdn/gateway changed under an UNCHANGED wellknown: the stored record holds the stale
+	// URLs, and its `value` points the button's discovery at the instance answering today.
+	// No key moves — but the tab's live instance still holds the stale URLs, and any save
+	// before the reload would write them back over the refresh.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				[uidD]: {
+					serverurls: {
+						value: "http://btn-d.test",
+						api: "http://btn-d-stale.test/api/v9",
+						cdn: "http://btn-d-stale.test/cdn",
+						gateway: "ws://btn-d-stale.test/gateway",
+						wellknown: "http://btn-d.test",
+					},
+					email: emailD,
+					token: "btn-d-token",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+	const live = new Specialuser({
+		serverurls: {
+			api: "http://btn-d-stale.test/api/v9",
+			cdn: "http://btn-d-stale.test/cdn",
+			gateway: "ws://btn-d-stale.test/gateway",
+			wellknown: "http://btn-d.test",
+		},
+		email: emailD,
+		token: "btn-d-token",
+	});
+	expect(live.uid).toBe(uidD);
+
+	await refreshWellKnownsAndRekey();
+
+	// The refresh reached the tab's memory, not only the store (gateway normalises to the
+	// bare host, like every moved URL does).
+	expect(live.json.serverurls.api).toBe("http://btn-d.test/api/v9");
+	expect(live.json.serverurls.gateway).toBe("ws://btn-d.test");
+	expect(live.uid).toBe(uidD);
+	// The stored record refreshed too (that side was never in question).
+	const after = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(after.users[uidD].serverurls.api).toBe("http://btn-d.test/api/v9");
+	expect(after.users[uidD].serverurls.wellknown).toBe("http://btn-d.test");
+});
+
+it("a refused write leaves the button's live instance and the tab's pick at the old key (R5)", async () => {
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	addInstance("http://btn-e.test");
+	addInstance("http://btn-e-moved.test");
+	const emailE = "btn-e@btn.test";
+	const oldE = emailE + "http://btn-e-old.test";
+	const newE = emailE + "http://btn-e-moved.test";
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				[oldE]: {
+					serverurls: {
+						value: "http://btn-e-moved.test",
+						api: "http://btn-e-old.test/api/v9",
+						cdn: "http://btn-e-old.test/cdn",
+						gateway: "ws://btn-e-old.test/gateway",
+						wellknown: "http://btn-e-old.test",
+					},
+					email: emailE,
+					token: "btn-e-token",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+	const stale = new Specialuser({
+		serverurls: {
+			api: "http://btn-e-old.test/api/v9",
+			cdn: "http://btn-e-old.test/cdn",
+			gateway: "ws://btn-e-old.test/gateway",
+			wellknown: "http://btn-e-old.test",
+		},
+		email: emailE,
+		token: "btn-e-token",
+	});
+	expect(stale.uid).toBe(oldE);
+	sessionStorage.setItem("currentuser", oldE);
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		// The store refuses every userinfos write (a full quota); everything else lands.
+		if (this === localStorage && key === "userinfos") throw quota();
+		return realSetItem.call(this, key, value);
+	});
+
+	await refreshWellKnownsAndRekey();
+
+	// followSessionPick's contract: LANDED writes only — memory and the pick stay at the old
+	// key, which is what still finds the record after the reload.
+	expect(stale.uid).toBe(oldE);
+	expect(sessionStorage.getItem("currentuser")).toBe(oldE);
+	// The raw store keeps the record (the refused blob sits in the overlay; afterEach resets it).
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(raw.users[oldE].token).toBe("btn-e-token");
+	expect(raw.users[newE]).toBeUndefined();
+	expect(error).toHaveBeenCalledTimes(1);
+});
+
+it("the ledger entry builds from the moved record even when a kept record took its key (R7)", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const good = {email: "rekey@example.test", token: "b", serverurls: movedUrls()};
+	// Iteration order matters: the moved record is processed first and lands at the moved
+	// key; the kept unconstructable record (no serverurls) sits at that same key and is
+	// written there last — `users[newUid]` then names IT, and an entry built from it throws.
+	const info: {
+		currentuser: string | null;
+		users: Record<string, {email: string; token: string; serverurls?: unknown}>;
+		rekeys?: Record<string, {to: string; token: string; serverurls: {wellknown: string}}>;
+	} = {
+		currentuser: null,
+		users: {
+			"rekey@example.testhttps://old2.test": good,
+			"rekey@example.testhttps://moved.test": {email: "rekey@example.test", token: "bad"},
+		},
+	};
+
+	const moved = rekeyStoredUsers(info);
+
+	// Reaching here at all is the fix: the entry must come from the record captured at move
+	// time, not from whatever a collision left at the moved key.
+	const oldUid = "rekey@example.testhttps://old2.test";
+	const newUid = "rekey@example.testhttps://moved.test";
+	expect(moved).toEqual(new Map([[oldUid, newUid]]));
+	expect(info.rekeys?.[oldUid]).toMatchObject({to: newUid, token: "b"});
+	expect(info.rekeys?.[oldUid]?.serverurls.wellknown).toBe("https://moved.test");
+	// The kept record still takes the moved key back (its "old key" IS the moved key), the
+	// same last-wins the pass has always resolved — but through the constructor-throw catch
+	// path, so the two-constructable collision warn is not the mechanism here.
+	expect(info.users[newUid].token).toBe("bad");
+	expect(warn.mock.calls.some((call) => String(call[0]).includes("re-key collision"))).toBe(false);
 });

@@ -62,6 +62,60 @@ it("details kept from an earlier refused ping are asked for again", async () => 
 	expect(cached()).toEqual({instance: {name: "Home"}});
 });
 
+it("a ping write re-reads after its awaits: an adoption that lands mid-round-trip reverts nothing (R2-1)", async () => {
+	const email = "pinger@ping.test";
+	const oldUid = email + WELLKNOWN;
+	const newUid = email + "http://moved-ping.test";
+	const serverurls = {
+		api: API,
+		cdn: "http://ping.test/cdn",
+		gateway: "ws://ping.test/gateway",
+		wellknown: WELLKNOWN,
+	};
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: oldUid,
+			users: {
+				[oldUid]: {serverurls, email, token: "pinger-token", loggedin: true},
+			},
+		}),
+	);
+	// The foreign adoption lands while the ping is on the wire: the record moves O→N and
+	// its ledger entry lands, as another tab's convergence write would.
+	captureRequests(API + "/ping", () => {
+		const info = JSON.parse(localStorage.getItem("userinfos")!);
+		info.users[newUid] = {
+			...info.users[oldUid],
+			serverurls: {...info.users[oldUid].serverurls, wellknown: "http://moved-ping.test"},
+		};
+		delete info.users[oldUid];
+		info.rekeys = {
+			[oldUid]: {
+				to: newUid,
+				serverurls: {...serverurls, wellknown: "http://moved-ping.test"},
+				token: "pinger-token",
+				at: 1,
+			},
+		};
+		localStorage.setItem("userinfos", JSON.stringify(info));
+		return Response.json({instance: {name: "Home"}});
+	});
+
+	const user = localuser();
+	await user.pingEndpoint();
+
+	const after = JSON.parse(localStorage.getItem("userinfos")!);
+	// The foreign re-key survives the ping's write...
+	expect(after.users[newUid]).toBeDefined();
+	expect(after.users[newUid].token).toBe("pinger-token");
+	expect(after.users[oldUid]).toBeUndefined();
+	expect(after.rekeys[oldUid]).toMatchObject({to: newUid, at: 1});
+	// ...and the ping's own instances field landed in the same store.
+	expect(after.instances[WELLKNOWN]).toEqual({instance: {name: "Home"}});
+	expect(user.instancePing?.name).toBe("Home");
+});
+
 it("instance stats the server won't give say why", async () => {
 	captureRequests(API + "/policies/stats", () =>
 		Response.json({code: 50013, message: "Missing Permissions"}, {status: 403}),
