@@ -205,12 +205,24 @@ export function clearRekeyTokensForUid(entries: Rekeys, uid: string): Rekeys {
 	return next ?? entries;
 }
 
+/** The two-field anchor rule in one place: an anchor matches a record by `id` (the one stable
+ * credential across a move and per-tab READY refresh), or — only for an anchor with no id (a
+ * pre-READY move, D1's token fallback) — by token. Shared by `rekeyAnchorMatches` (a ledger
+ * entry against a record) and the D3 mover heal (its in-memory move anchor against the record
+ * a stale interleave left at the old key), so the two can never drift. */
+export function rekeyAnchorFieldsMatch(
+	anchor: {id?: string; token: string | null},
+	record: {id?: unknown; token?: unknown},
+): boolean {
+	if (anchor.id !== undefined) return record.id === anchor.id;
+	return anchor.token !== null && record.token === anchor.token;
+}
+
 /** Whether `record` is the account an entry moved: by `id` (the one stable credential across
  * a move and per-tab READY refresh), or — only for an id-less (pre-READY) entry — by token. */
 export function rekeyAnchorMatches(
 	entry: RekeyEntry,
 	record: {id?: unknown; token?: unknown},
 ): boolean {
-	if (entry.id !== undefined) return record.id === entry.id;
-	return entry.token !== null && record.token === entry.token;
+	return rekeyAnchorFieldsMatch(entry, record);
 }

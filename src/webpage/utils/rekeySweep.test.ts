@@ -436,6 +436,32 @@ it("a fold that changes nothing writes nothing", () => {
 	expect(setItem).not.toHaveBeenCalledWith("userinfos", expect.any(String));
 });
 
+it("a fold write normalises the whole ledger map — raw invalid entries scrub at the first changing fold", () => {
+	const oldUid = uid("sweep@example.test", "old.norm.test");
+	const newUid = uid("sweep@example.test", "new.norm.test");
+	// One valid entry the fold will act on, beside one raw invalid entry (at: "nope" —
+	// unreadable to readRekeys, but persisted verbatim by today's write).
+	seed(
+		{[oldUid]: record("old.norm.test")},
+		{
+			[oldUid]: ledgerEntry("new.norm.test"),
+			"junk@norm.test": {
+				to: "x@norm.test",
+				serverurls: urls("x.norm.test"),
+				token: null,
+				at: "nope",
+			},
+		},
+	);
+
+	getBulkUsers();
+
+	// The persisted map is the readRekeys-filtered map on EVERY fold write: the hostile junk
+	// is gone after the first fold that changes something, and the valid entry survives.
+	expect(storedRekeys()["junk@norm.test"]).toBeUndefined();
+	expect(storedRekeys()[oldUid]).toMatchObject({to: newUid});
+});
+
 it("a refused fold write is swallowed on a read path", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const oldUid = uid("sweep@example.test", "old.sweep.test");

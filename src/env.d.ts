@@ -1,6 +1,11 @@
 interface ImportMetaEnv {
 	/** Vite sets this: true on the dev server (and in tests), false in a production build. */
 	readonly DEV: boolean;
+	/** Vite sets this to the mode it runs in: "test" under Vitest, "development" on the dev
+	 * server, "production" in a build (vite/client's types are not loaded here, so this file
+	 * hand-declares the fields the app reads — DEV above, and MODE for the D3 follower's
+	 * production-only registration). */
+	readonly MODE: string;
 }
 
 interface ImportMeta {
