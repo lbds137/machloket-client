@@ -1635,7 +1635,13 @@ export function rekeyStoredUsers(info: {
  * plus ONLY this tab's snapshot's record for the picked account (nothing else from the
  * snapshot — no wholesale revert of other tabs' logins, removals or rekeys); the
  * whole-snapshot write from `Localuser.users` remains only for the unreadable store, where
- * there is nothing to revert. Every path sets the per-tab pick in sessionStorage. */
+ * there is nothing to revert. Every path sets the per-tab pick in sessionStorage.
+ *
+ * Returns: steps 1–2 return the resolved uid — what every pointer names and the store holds.
+ * Step 3 returns the picked uid — what was written, and what the store now holds after the
+ * bounded write (the walked-to key the degenerate chain landed on may name nothing). A refused
+ * adoption write (`isStoreRefusal`) is caught at the adoption call and falls through to the
+ * pointer-only / step-3 path below. */
 export async function persistAccountSwitch(pickedUid: string): Promise<string> {
 	// The Localuser import sits above the first store read: from the read to the write the
 	// seam is synchronous, so a storage event (or any foreign writer) can never slip into a
@@ -1688,7 +1694,22 @@ export async function persistAccountSwitch(pickedUid: string): Promise<string> {
 				// stale-duplicate warning stays off. Its result stands either way; the write
 				// below still runs.
 				if (rekeyAnchorMatches(entry, inst.json)) {
-					adopted = inst.adoptThroughLedgerEntry(info, entry);
+					try {
+						adopted = inst.adoptThroughLedgerEntry(info, entry);
+					} catch (error) {
+						// D2's refusal throw: adoption moved memory but the store refused its write. The D2
+						// caller wants the throw (updateLocal's saveFieldsQuietly heal); the seam's contract is
+						// the pointer-only tolerance saveAccounts already keeps — the mover's record stands at
+						// the moved-to key, the pointer-only write below picks it, and the reload reconciles the
+						// live instance. (No storage event fires for a refused write, so the D3 follower does
+						// not run here.)
+						if (!isStoreRefusal(error)) throw error;
+						console.warn(
+							"machloket: the re-keyed account save was refused; keeping the pointer-only switch",
+							error,
+						);
+						adopted = false;
+					}
 				}
 				break;
 			}
@@ -1728,7 +1749,9 @@ export async function persistAccountSwitch(pickedUid: string): Promise<string> {
 		saveAccounts(JSON.stringify(Localuser.users));
 	}
 	sessionStorage.setItem("currentuser", pickedUid);
-	return resolved;
+	// The picked uid: what step 3 wrote, and what the store now holds after the bounded
+	// write — the walked-to `resolved` may name a key the store lacks (the degenerate chain).
+	return pickedUid;
 }
 function keepUnreadableAccounts(raw: string): void {
 	trySetItem("userinfos.unreadable", raw);

@@ -342,7 +342,10 @@ class Localuser {
 		// The seam FIRST (R6): the switcher builds the session from the record as the store
 		// holds it — if the switch adopts a ledger move, the constructor must capture the
 		// adopted serverurls, or the new session connects on the old URLs while keyed at the
-		// moved-to key.
+		// moved-to key. After a gate decline or a multi-hop walk the pick pointer and
+		// Localuser.users.currentuser name the moved-to uid while specialUser still sits at
+		// the old key, so this session runs the old key until the D3 follower (the mover's
+		// write landed, so its storage event fires) or a reload reconciles.
 		await persistAccountSwitch(specialUser.uid);
 		thisUser = new Localuser(specialUser);
 
