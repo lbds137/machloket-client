@@ -566,3 +566,108 @@ it("a foreign write before an adopting switch survives the adoption's re-read (R
 	expect(drafts[`${oldUid}:42`]).toBeUndefined();
 	expect(machloketWarns(warn)).toEqual([]);
 });
+
+const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
+
+it("a refused adoption write resolves the switch pointer-only (seam catches D2's refusal throw)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "refuseadopt@example.test";
+	const oldUid = uid(email, "old.refuseadopt.test");
+	const newUid = uid(email, "new.refuseadopt.test");
+	// The R8 adoption pin's shape, plus the mover's record PRESENT at the moved-to key: the
+	// walk exits at one hop with the record there, the live anchor-matched instance adopts,
+	// and the adoption's store write hits a full store (the R5 pattern's scoped refusal:
+	// only localStorage userinfos writes refuse; the sessionStorage pick still lands).
+	const live = new Specialuser({
+		serverurls: urls("old.refuseadopt.test"),
+		email,
+		token: "refuseadopt-token",
+	});
+	const adoptedPayload = JSON.parse(
+		JSON.stringify({...live.json, serverurls: urls("new.refuseadopt.test")}),
+	);
+	seed(
+		{[newUid]: adoptedPayload},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.refuseadopt.test"),
+				token: "refuseadopt-token",
+				at: 1,
+			},
+		},
+	);
+	const rawBefore = localStorage.getItem("userinfos");
+	const realSetItem = Storage.prototype.setItem;
+	let userinfosWrites = 0;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		if (this === localStorage && key === "userinfos") {
+			userinfosWrites++;
+			throw quota();
+		}
+		return realSetItem.call(this, key, value);
+	});
+
+	// Today this rejects with D2's QuotaExceededError DOMException — the switcher would stay
+	// stuck on its loading screen with no session.
+	const resolved = await persistAccountSwitch(oldUid);
+
+	expect(resolved).toBe(newUid);
+	// The adoption's store write was attempted while the mock was armed.
+	expect(userinfosWrites).toBeGreaterThanOrEqual(1);
+	// The live instance moved in memory: identity always moves, even on a refused write.
+	expect(live.uid).toBe(newUid);
+	expect(live.json.serverurls.wellknown).toBe("https://new.refuseadopt.test");
+	// The pick landed (sessionStorage writes pass the scoped mock).
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	// The raw persisted bytes are unchanged: the mover's record stands at the moved-to key,
+	// the old key stays absent, and the refusal left the raw store alone.
+	expect(localStorage.getItem("userinfos")).toBe(rawBefore);
+	const raw = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(JSON.stringify(raw.users[newUid])).toBe(JSON.stringify(adoptedPayload));
+	expect(raw.users[oldUid]).toBeUndefined();
+	// The seam's own warn fired.
+	expect(
+		machloketWarns(warn).some((call) =>
+			String(call[0]).includes("the re-keyed account save was refused"),
+		),
+	).toBe(true);
+});
+
+it("step 3 in the degenerate chain case returns the picked uid it wrote", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "degenchain@example.test";
+	const oldUid = uid(email, "old.degenchain.test");
+	const newUid = uid(email, "new.degenchain.test");
+	// Writable store; the walk ends resolved = newUid (hops 1) onto an ABSENT record with no
+	// entry from it and no live instance — so no adoption runs and step 3 writes the picked
+	// uid. The return must be the uid it wrote, not the walked-to key the store lacks.
+	seed(
+		{},
+		{[oldUid]: {to: newUid, serverurls: urls("new.degenchain.test"), token: "degen-token", at: 1}},
+	);
+	Localuser.users.users[oldUid] = {
+		serverurls: urls("old.degenchain.test"),
+		email,
+		token: "degen-token",
+	};
+	try {
+		const resolved = await persistAccountSwitch(oldUid);
+
+		// The picked uid — what every pointer names — not the walked-to newUid (today's red).
+		expect(resolved).toBe(oldUid);
+		expect(sessionStorage.getItem("currentuser")).toBe(oldUid);
+		// The bounded write landed: the snapshot's record sits at the picked uid, with the
+		// store's pick on it.
+		const stored = JSON.parse(localStorage.getItem("userinfos")!);
+		expect(stored.users[oldUid].token).toBe("degen-token");
+		expect(stored.currentuser).toBe(oldUid);
+		expect(
+			machloketWarns(warn).some((call) => String(call[0]).includes("the store does not hold")),
+		).toBe(true);
+	} finally {
+		delete Localuser.users.users[oldUid];
+	}
+});
