@@ -18,6 +18,9 @@ import {
 // (…:4173/oldpath) re-resolves to the bare origin and the uid moves. The page-2 convergence
 // is the D3 storage follower's entry pass: page 1's adoption write is the hint, page 2's
 // live instance follows it from the store (heal pass no-ops — no in-memory moves here).
+// The attribution is sound because page 2 performs no account save, so the save-path guard
+// (D2) cannot be what converged it — the only save-less convergence path is the entry
+// pass, and the scratch-neuter red (see the commit message) proves it necessary.
 
 const EMAIL = "testuser@example.test";
 // A wellknown with a PATH: case 4 re-resolves its origin, so the record's key moves.
@@ -126,7 +129,14 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 	// refused reconnect walks the backoff branch — case 3 (the override above), then case 4,
 	// which re-resolves the ORIGIN. The mock's own wellknown route answers, urls' wellknown =
 	// origin ≠ path → adoptMovedInstanceUrls re-keys the record, moves currentuser and
-	// inserts the ledger entry in one atomic write. ~26s of real backoff timers.
+	// inserts the ledger entry in one atomic write. ≈15–29s of real backoff timers (the
+	// first rung is 3.0s on the usual resume path, 0.2s after a stale-ACK resume). The
+	// count captured here pins case 4 itself: the origin well-known fetch below is the only
+	// one that can appear after op 7 (case 3's probe answers at the spec's own route and
+	// never reaches the mock).
+	const wellknownFetchesBefore = handle1.capturedRequests.filter(
+		(req) => req.method === "GET" && req.pathname === "/.well-known/spacebar/client",
+	).length;
 	handle1.identifyCloses = 4000;
 	handle1.sendGatewayEvent({op: 7, d: {}});
 
@@ -143,9 +153,19 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 		.toEqual([UID1]);
 	handle1.identifyCloses = undefined;
 	await expect(page1.locator("#loading")).toHaveClass(/doneloading/, {timeout: 30_000});
+	// Case 4 ran: exactly one origin well-known fetch beyond the boot's (the ladder's
+	// uid-moving resolution).
+	expect(
+		handle1.capturedRequests.filter(
+			(req) => req.method === "GET" && req.pathname === "/.well-known/spacebar/client",
+		),
+	).toHaveLength(wellknownFetchesBefore + 1);
 
-	// 11. Page 2 converged, without a reload — asserted before ANY page-2 reload.
-	// The marker survived: no reload happened.
+	// 11. Page 2 converged, without a reload — asserted before ANY page-2 reload. The
+	// marker survived: no reload happened. The next two reads are SHARED-storage facts
+	// (page 1's adoption moved the records and page 1's hooks moved the drafts); page 2's
+	// OWN convergence proof is the typing and the switcher further down, on top of this
+	// state.
 	expect(await page2.evaluate(() => (window as {s6NoReload?: boolean}).s6NoReload)).toBe(true);
 
 	// The store (read fresh in page 2): exactly one record, at the moved-to key; the ledger
@@ -208,10 +228,33 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 	await expect(accountRows.locator(".serverURL")).toHaveText("localhost:4173");
 	await expect(switcher).not.toContainText("oldpath");
 
-	// 12. Store-truth pin: the reload boot is what would reveal the original bug's
-	// resurrected duplicate record. Still exactly one account row at the moved wellknown.
+	// 12. The no-resurrection pin, then the reload boot. Nothing in page 2's activity saves
+	// the account (drafts are a different storage key; the switcher's show() only reads),
+	// and page 1's adoption was the last write — so a stale save that resurrected the old
+	// key (the original bug's shape) would show in the RAW store here, after ALL of page 2's
+	// post-convergence activity. The marker is re-asserted to cover the typing and switcher
+	// steps as well.
+	expect(await page2.evaluate(() => (window as {s6NoReload?: boolean}).s6NoReload)).toBe(true);
+	const rawStore = await page2.evaluate(
+		() =>
+			JSON.parse(localStorage.getItem("userinfos")!) as {
+				users: Record<string, unknown>;
+				currentuser: string;
+			},
+	);
+	expect(Object.keys(rawStore.users), "no resurrection after all page-2 activity").toEqual([
+		UID1,
+	]);
+	expect(rawStore.currentuser, "the pick follows the move").toBe(UID1);
+
+	// The reload itself cannot reveal a resurrection — the boot's fold sweep drops a
+	// ledgered arrival silently — so it proves two other things: the boot shows one account,
+	// and the draft is literally REACHABLE, the reopened channel restoring it into the
+	// composer from the new prefix.
 	await page2.reload();
 	await expect(page2.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await expect(page2.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+	await expect(page2.locator("#typebox")).toHaveText(PAGE_TWO_DRAFT);
 	await page2.locator("#userinfo").click();
 	const profileAfterReload = page2.locator(".profile");
 	await expect(profileAfterReload).toBeVisible();
