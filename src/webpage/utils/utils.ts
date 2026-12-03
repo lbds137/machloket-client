@@ -12,9 +12,11 @@ import {
 	clearRekeyTokensForUid,
 	insertRekey,
 	peekRekey,
+	pruneRekeyOnIdMismatch,
 	pruneRekeysFor,
 	readRekeys,
 	rekeyAnchorMatches,
+	type Rekeys,
 } from "./rekeyLedger";
 import {MarkDown} from "../markdown.js";
 import {API_TIMEOUT_MS, apiFetch, guardCredential, moveActiveAccount} from "./apiFetch.js";
@@ -56,6 +58,7 @@ export async function setTheme(theme?: string) {
 }
 export function getBulkUsers() {
 	const json = getBulkInfo();
+	foldRekeyedRecords(json);
 	apiDoms.clear();
 	for (const thing in json.users) {
 		try {
@@ -160,6 +163,306 @@ export function serialiseForStore(value: unknown): string {
 		throw new DOMException(String(error), "DataCloneError");
 	}
 }
+
+/** This session's saved channel drafts, keyed `<uid>:<channel id>`. Lives here (moved from
+ * channel.js, TASK-195 design M3) so the D5 fold sweep can call the move directly: the
+ * snapshot-only pages (invite/template/oauth2/embed) never load channel.js at all, and where
+ * channel.js does load, its drafts hook registers late — the fold must not rely on either. */
+export const DRAFT_STORAGE_KEY = "channelDraftsV1";
+
+/** Rekeys this session's saved channel drafts when an account's identity moves (a bad-domain
+ * recovery adopting moved URLs, or the D5 fold sweep converging a stale tab): draft keys
+ * embed the uid they were saved under, and a draft saved under the old key would be orphaned
+ * in-session. Parse-guarded like setStoredDraft; a store that doesn't parse is left as it is,
+ * and nothing is written when no key moved. */
+export function moveChannelDraftKeys(oldUid: string, newUid: string): void {
+	let parsed: {[key: string]: string} = {};
+	try {
+		const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+		const stored: unknown = raw ? JSON.parse(raw) : {};
+		if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+			parsed = stored as {[key: string]: string};
+		}
+	} catch {
+		return;
+	}
+	const prefix = `${oldUid}:`;
+	let rekeyed = false;
+	const next: {[key: string]: string} = {};
+	for (const [key, value] of Object.entries(parsed)) {
+		// The remainder must be a channel id (snowflake digits): a sibling account's uid can
+		// extend this one's — the same email at the same host on another port — and its draft
+		// keys share the prefix without being this account's.
+		if (key.startsWith(prefix) && /^\d+$/.test(key.slice(prefix.length))) {
+			next[newUid + key.slice(oldUid.length)] = value;
+			rekeyed = true;
+		} else if (!(key in next)) {
+			next[key] = value;
+		}
+		// A non-moved key a move already claimed (a stale draft sitting at the new uid) is
+		// dropped: the moved draft wins, as in the account store — whichever order the store
+		// happened to visit the entries in.
+	}
+	if (rekeyed) trySetItem(DRAFT_STORAGE_KEY, JSON.stringify(next));
+}
+
+/** The sweep's warns dedupe once per page: every one of them names a persistent abnormal
+ * state (a declined fold, a twin pair, a hostile ledger), and the fresh read re-runs per
+ * page interaction — getBulkUsers runs per Embed constructed (embed.ts) — so repetition
+ * would be noise, not visibility. */
+const foldWarned = new Set<string>();
+function foldWarn(message: string, ...keys: string[]): void {
+	const key = message + "\n" + keys.join("\n");
+	if (foldWarned.has(key)) return;
+	foldWarned.add(key);
+	console.warn(message, ...keys);
+}
+/** Clears foldWarn's once-per-page dedupe (test reset). */
+export function resetFoldWarnsForTests(): void {
+	foldWarned.clear();
+}
+/** The D5 fold sweep (TASK-195 design): runs inside getBulkUsers, after parse and before the
+ * host-set rebuild, the SW `apiUrls` post and instance construction, so all three see
+ * converged keys. A pass over RAW records — no Specialuser construction: single-hop folds
+ * over the compressed ledger (D1). A record at a from-key whose anchor (its `id`, or the
+ * token fallback for a pre-READY entry) matches the entry moves to the entry's `to` key with
+ * its identity fields rewritten from the entry's serverurls, so the folded record
+ * reconstructs to its own key — otherwise contents-based reads re-key it backwards and the
+ * fold oscillates. Payload contents (token, localuserStore, profile fields) are untouched.
+ * `currentuser`, this tab's session pick, the channel drafts (direct call, per M3 above) and
+ * the remaining registered identity-move hooks all follow the move; the hooks are idempotent
+ * on absent keys by construction, so the drafts hook meeting the direct call is harmless.
+ * The entry itself is never deleted (D1's lifecycle): a fold is a reader, so a still-live
+ * stale instance's next save still converges through it. The cookie-host gate below stands
+ * ABOVE the arrival rules, so both arrival cases decline alike. Arrival onto an occupied
+ * key keeps the incumbent when the anchors agree (the same session — mirroring adoption's
+ * silent own-record rule) and warns on any other arrival; an anchor-mismatched record at a
+ * from-key prunes the entry (the record there is newer truth); and two records sharing one
+ * credential anchor with no ledger entry are named, never folded (the pre-ledger installed
+ * base; warn-only is the recorded policy). The write goes through the standard writer with
+ * its refusal swallowed — read-only pages (invite/template/oauth2/embed) must never fail
+ * because a convergence write hit quota — and is skipped entirely on a semantic no-op, so
+ * clean fixtures produce zero writes and no storage-event chain in other tabs. */
+function foldRekeyedRecords(info: {
+	currentuser?: string | null;
+	users: Record<string, any>;
+	rekeys?: unknown;
+}): void {
+	let entries = readRekeys(info);
+	let changed = false;
+	for (const [fromUid, entry] of Object.entries(entries)) {
+		const record = info.users[fromUid];
+		// Store corruption, not a fold input: a null or shapeless record at a from-key is
+		// dropped by the construction loop's try/catch below. Reading into one here would
+		// throw out of getBulkUsers — at boot, a failed module load.
+		if (record === null || typeof record !== "object") continue;
+		if (!rekeyAnchorMatches(entry, record)) {
+			const pruned = pruneRekeyOnIdMismatch(entries, fromUid, record);
+			if (pruned !== entries) {
+				entries = pruned;
+				info.rekeys = pruned;
+				changed = true;
+				foldWarn(
+					"machloket: fold pruned a re-key ledger entry whose from-key record no longer matches it",
+					fromUid,
+				);
+			}
+			continue;
+		}
+		const toUid = entry.to;
+		// A cookie-mode record's cookie lives at its own api host: folding across api hosts
+		// would land a record claiming a cookie the new host never set — its next request
+		// 401s and the account is logged out. D2's guard's twin, with D2's own holder test:
+		// auth_mode === "cookie" is what adoptCookieSession sets as it deletes the token;
+		// the authCookie flag only marks that a host OFFERS cookies, so a flagged token
+		// record folds cross-host with the flag dropped, exactly as D2 converges the same
+		// shape at save time. The gate sits ABOVE the arrival rules: an unguarded
+		// kept-incumbent branch would silently drop this record — the fold drops it, the
+		// stale save re-adds it, on every fresh read (a flip-flop with D2, which refuses to
+		// converge the same shape). The guard is silent at save time; the fold surface
+		// declines loudly, once per page.
+		try {
+			if (
+				record.auth_mode === "cookie" &&
+				cookieSlot(entry.serverurls.api) !== cookieSlot(record.serverurls.api)
+			) {
+				foldWarn(
+					"machloket: fold declined — a cookie-mode record cannot fold to another api host",
+					fromUid,
+					toUid,
+				);
+				continue;
+			}
+		} catch {
+			// Fail closed, unconditionally: only a cookie-mode record reaches the slot
+			// comparison — a token record short-circuits on auth_mode first — so anything
+			// arriving here is a cookie claim on an api whose host can't be proven, which
+			// is exactly what this gate exists to decline. No re-test of auth_mode: the
+			// class is proven by reaching here.
+			foldWarn(
+				"machloket: fold declined — a cookie-mode record's api host is unprovable",
+				fromUid,
+				toUid,
+			);
+			continue;
+		}
+		const incumbent = info.users[toUid];
+		if (incumbent !== undefined) {
+			// Store corruption at the arrival key: decline without reading into it.
+			if (incumbent === null || typeof incumbent !== "object") {
+				foldWarn(
+					"machloket: fold declined — the moved-to key holds a record that isn't the moved account",
+					fromUid,
+					toUid,
+				);
+				continue;
+			}
+			if (rekeyAnchorMatches(entry, incumbent) && incumbent.email === record.email) {
+				// The same session's stale duplicate: the incumbent is kept and the arrival
+				// dropped, silently, like adoption's own-record rule. A dropped arrival's
+				// fresher fields are subject to the same whole-record last-writer-wins model
+				// as every save here — recorded, not merged.
+				followFoldedMove(info, fromUid, toUid);
+				changed = true;
+			} else {
+				foldWarn(
+					"machloket: fold declined — the moved-to key holds a record that isn't the moved account",
+					fromUid,
+					toUid,
+				);
+			}
+			continue;
+		}
+		// A cycle — walking `to` from this entry revisits a key — would move the record
+		// back and forth: a store write on every fresh read. A cycle is hostile, or a
+		// compression artefact — TASK-200: insertRekey itself can return one; the decline
+		// is the safe answer either way. Forward chains are NOT cycles and legit ledgers
+		// hold them: compression rewrites back-pointers only, so W→X beside X→Y is
+		// reachable. The fold follows a chain one read per hop in the worst case; one read
+		// when entries happen to iterate first-hop-first, each hop's entry processing the
+		// record the previous hop just landed (producer order — insertRekey appends the
+		// new from-key last — iterates last-hop-first and pays a read per hop). Silent
+		// throughout; both orders pinned.
+		const seen = new Set([fromUid]);
+		let cyclic = false;
+		let cursor: string = toUid;
+		while (entries[cursor] !== undefined) {
+			if (seen.has(cursor)) {
+				cyclic = true;
+				break;
+			}
+			seen.add(cursor);
+			cursor = entries[cursor]!.to;
+		}
+		if (cyclic) {
+			foldWarn("machloket: fold declined — the ledger names a re-key cycle", fromUid, toUid);
+			continue;
+		}
+		// The identity fields are rewritten from the entry's own URLs, which are
+		// re-normalised rather than trusted as stored. Built from the four URL fields only:
+		// an entry is foreign data (validEntry tolerates extra fields), and its extras must
+		// never land in the stored record.
+		let movedUrls: InstanceUrls;
+		try {
+			movedUrls = normaliseInstanceUrls({
+				api: entry.serverurls.api,
+				cdn: entry.serverurls.cdn,
+				gateway: entry.serverurls.gateway,
+				wellknown: entry.serverurls.wellknown,
+			});
+			// The entry's own flag, when it carries a real boolean, is the fresher answer
+			// about the moved-to host (adoption's carry precedence).
+			const entryFlag = (entry.serverurls as {authCookie?: unknown}).authCookie;
+			if (typeof entryFlag === "boolean") movedUrls.authCookie = entryFlag;
+		} catch {
+			foldWarn(
+				"machloket: re-key ledger entry inconsistent with its own URLs; not folding",
+				fromUid,
+				toUid,
+			);
+			continue;
+		}
+		// The authCookie flag describes a host: carried from the record across a
+		// same-api-host move (the wellknown-only move a ledger convergence usually is) into
+		// a vacuum only — an entry flag set above wins, as in adoption's carry.
+		const previousAuthCookie = record.serverurls?.authCookie;
+		try {
+			if (
+				movedUrls.authCookie === undefined &&
+				typeof previousAuthCookie === "boolean" &&
+				cookieSlot(movedUrls.api) === cookieSlot(record.serverurls.api)
+			) {
+				movedUrls.authCookie = previousAuthCookie;
+			}
+		} catch {
+			// A stored record whose API isn't a URL carries no flag this pass could carry.
+		}
+		if (record.email + movedUrls.wellknown !== toUid) {
+			foldWarn(
+				"machloket: re-key ledger entry inconsistent with its own URLs; not folding",
+				fromUid,
+				toUid,
+			);
+			continue;
+		}
+		record.serverurls = movedUrls;
+		info.users[toUid] = record;
+		followFoldedMove(info, fromUid, toUid);
+		changed = true;
+	}
+	warnUnledgeredAnchorTwins(info.users, entries);
+	if (!changed) return;
+	// The standard writer; saveAccounts swallows its refusal (it returns false) — a read-only
+	// page must never fail because a convergence write hit quota.
+	saveAccounts(serialiseForStore(info));
+}
+
+/** Everything that follows a folded move besides the record itself: the from-key leaves the
+ * map, `currentuser` follows, the channel drafts move (the direct call — see
+ * foldRekeyedRecords), this tab's session pick follows, and the remaining registered
+ * identity-move hooks fire inside adoption's contained-throw loop. */
+function followFoldedMove(
+	info: {currentuser?: string | null; users: Record<string, any>},
+	fromUid: string,
+	toUid: string,
+): void {
+	delete info.users[fromUid];
+	if (info.currentuser === fromUid) info.currentuser = toUid;
+	moveChannelDraftKeys(fromUid, toUid);
+	followSessionPick([fromUid], toUid);
+	fireIdentityMovedHooks(fromUid, toUid);
+}
+
+/** Visibility without destruction (D5): the pre-ledger installed base can hold two records
+ * sharing one credential anchor across two keys — which key wins is ambiguous without the
+ * move fact, so they are named, never folded, and heal lazily via the D2 guard when their
+ * stale session next saves. A pair an entry links (the entry survives its fold and names
+ * exactly this move) is a recorded move, not a duplicate: skipped. Once per pair, not per
+ * anchor field; foldWarn dedupes it once per page. */
+function warnUnledgeredAnchorTwins(users: Record<string, any>, entries: Rekeys): void {
+	const anchors = new Map<string, string>();
+	const pairs = new Map<string, [string, string]>();
+	for (const [key, record] of Object.entries(users)) {
+		for (const field of ["id", "token"] as const) {
+			const anchor = record?.[field];
+			if (typeof anchor !== "string") continue;
+			const twin = anchors.get(field + ":" + anchor);
+			if (twin === undefined || twin === key) {
+				anchors.set(field + ":" + anchor, key);
+				continue;
+			}
+			if (entries[twin]?.to === key || entries[key]?.to === twin) continue;
+			pairs.set(twin < key ? twin + "\n" + key : key + "\n" + twin, [twin, key]);
+		}
+	}
+	for (const [a, b] of pairs.values()) {
+		foldWarn(
+			"machloket: two stored records share one credential anchor with no ledger entry; named, not folded",
+			a,
+			b,
+		);
+	}
+}
 /** A refused perminfo value at least this long (serialised) is dropped when the account saves
  * without it; shorter ones stay in memory. The boot path's structural writes are tens of
  * characters; the favourites blob, the unbounded writer, runs to many kilobytes. */
@@ -250,16 +553,54 @@ export function onIdentityMoved(fn: (oldUid: string, newUid: string) => void): (
 	identityMovedHooks.add(fn);
 	return () => identityMovedHooks.delete(fn);
 }
+/** Fires every registered follower inside one contained-throw loop. Shared by adoption and
+ * the D5 fold sweep: a follower must never break the move past the identity move itself —
+ * memory-side state has followed, and the store write after it still needs to run. */
+function fireIdentityMovedHooks(oldUid: string, newUid: string): void {
+	for (const hook of identityMovedHooks) {
+		try {
+			hook(oldUid, newUid);
+		} catch (error) {
+			console.error("machloket: identity-move follower failed:", error);
+		}
+	}
+}
+/** Landed writes move this tab's session pick when it names one of `fromKeys`; on refusal the
+ * stale pick is what still finds the old-key record at reload, so refusals never do — with
+ * one exception, judged benign: the D5 fold moves the pick (and the drafts) BEFORE its
+ * possibly-refused store write. The refusal overlay then holds the folded blob, so the
+ * tab's own reads see converged keys either way, and a reload re-folds in memory. */
+function followSessionPick(fromKeys: string[], toKey: string): void {
+	try {
+		const pick = sessionStorage.getItem("currentuser");
+		if (pick !== null && fromKeys.includes(pick)) {
+			sessionStorage.setItem("currentuser", toKey);
+		}
+	} catch {
+		// Where storage is blocked, reaching sessionStorage throws.
+	}
+}
 /** Renames `info.users[oldUid]` to `newUid` (the value is the same live Specialuser — only the
  * key is stale) and follows a `currentuser` naming the old key. A record already at `newUid` is
- * the stale duplicate: the moved record wins, as in adoption. */
+ * the stale duplicate: the moved record wins, as in adoption. Two tolerances: an absent
+ * snapshot no-ops (defensive — the hook registration sits after the Localuser class body, so
+ * the boot fold, which runs inside the class's static init, has no snapshot hook to fire);
+ * and a value whose own uid doesn't name the new key no-ops — that premise is adoption's,
+ * not a fold's: a mid-session fold fires this hook under a live instance that hasn't
+ * adopted yet, and moving it would strand the snapshot at key N with a uid-O value. The
+ * instance's own D2 adoption re-fires the hook once it moves. */
 export function rekeyUsersSnapshot(
-	info: {currentuser?: string | null; users: Record<string, any>},
+	info: {currentuser?: string | null; users: Record<string, any>} | undefined | null,
 	oldUid: string,
 	newUid: string,
 ): void {
+	if (!info) return;
 	const user = info.users[oldUid];
 	if (user === undefined) return;
+	// The instance itself must have moved (adoption moves memory first): otherwise the
+	// snapshot would hold key N with a value whose uid is still O — the key/contents
+	// divergence the fold exists to prevent, mirrored in memory.
+	if (typeof user.uid === "string" && user.uid !== newUid) return;
 	delete info.users[oldUid];
 	info.users[newUid] = user;
 	if (info.currentuser === oldUid) info.currentuser = newUid;
@@ -610,7 +951,7 @@ export class Specialuser {
 		writeAccounts(serialiseForStore(info));
 		// A landed store write ends any refused re-key window: the record lives at this.uid.
 		this.storeKeyUid = undefined;
-		if (windowKey !== undefined) this.followSessionPick([windowKey], this.uid);
+		if (windowKey !== undefined) followSessionPick([windowKey], this.uid);
 	}
 	/** updateLocal for the saves that run while the app boots (name, avatar, id, status, token,
 	 * localuserStore): a refused write (a full store) is logged, and the value still holds in
@@ -626,19 +967,6 @@ export class Specialuser {
 			console.error(error);
 			this.saveFieldsQuietly();
 			return false;
-		}
-	}
-	/** Landed writes move this tab's session pick when it names one of the window's keys; on
-	 * refusal the stale pick is what still finds the old-key record at reload, so refusals
-	 * never do. */
-	private followSessionPick(fromKeys: string[], toKey: string): void {
-		try {
-			const pick = sessionStorage.getItem("currentuser");
-			if (pick !== null && fromKeys.includes(pick)) {
-				sessionStorage.setItem("currentuser", toKey);
-			}
-		} catch {
-			// Where storage is blocked, reaching sessionStorage throws.
 		}
 	}
 	/** The localuserStore is what grows (perminfo kept in memory once the store refused it rides
@@ -667,7 +995,7 @@ export class Specialuser {
 				saved = info?.users[key] as {serverurls?: unknown; localuserStore?: unknown} | undefined;
 				if (saved !== undefined) {
 					this.storeKeyUid = undefined;
-					this.followSessionPick([healedFrom], this.uid);
+					followSessionPick([healedFrom], this.uid);
 				}
 			}
 			if (!info || !saved) return;
@@ -747,15 +1075,7 @@ export class Specialuser {
 		// (Localuser's boot snapshot, the channel drafts) — memory-side state must never hold
 		// the old key again.
 		moveActiveAccount(oldUid, newUid);
-		for (const hook of identityMovedHooks) {
-			try {
-				hook(oldUid, newUid);
-			} catch (error) {
-				// A follower must never break adoption past the identity move: the move itself
-				// has happened, and the store write below still needs to run.
-				console.error("machloket: identity-move follower failed:", error);
-			}
-		}
+		fireIdentityMovedHooks(oldUid, newUid);
 		try {
 			const info = readStoredAccounts();
 			if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
@@ -805,7 +1125,7 @@ export class Specialuser {
 			this.storeKeyUid = undefined;
 			// This tab's pick follows a landed re-key only: on refusal the stale pick is what
 			// still finds the old-key record at reload.
-			this.followSessionPick([oldUid, ...windowKeys], newUid);
+			followSessionPick([oldUid, ...windowKeys], newUid);
 			return true;
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;

@@ -59,9 +59,11 @@ function validEntry(entry: unknown, fromUid: string): entry is RekeyEntry {
 	const e = entry as Record<string, unknown>;
 	if (typeof e.to !== "string" || e.to === fromUid) return false;
 	if (typeof e.at !== "number") return false;
-	// The anchor fields must be present-and-typed or absent: an entry with neither id nor a
-	// token would make the fallback anchor compare undefined === undefined and match any
-	// token-less record.
+	// The anchor fields must be present-and-typed or absent. This check alone does NOT reject
+	// an entry carrying neither (an undefined id and a null token both pass): the safety
+	// lives in rekeyAnchorMatches, which requires entry.token !== null before its token
+	// fallback compares — so an anchor-less entry matches nothing, rather than any token-less
+	// record through an undefined === undefined comparison.
 	if (e.id !== undefined && typeof e.id !== "string") return false;
 	if (e.token !== null && typeof e.token !== "string") return false;
 	const urls = e.serverurls;
@@ -167,14 +169,21 @@ export function pruneRekeysFor(entries: Rekeys, removedUids: string[]): Rekeys {
 }
 
 /** Prunes only on a positive `id` mismatch at a from-key (a different server account now sits
- * there); token mismatch alone never prunes — that is the READY-divergence shape. */
+ * there); token mismatch alone never prunes — that is the READY-divergence shape, and an
+ * id-bearing record at an id-less (pre-READY) entry's from-key is not a mismatch either:
+ * the entry has no id to mismatch against, and it is the only move history there is. */
 export function pruneRekeyOnIdMismatch(
 	entries: Rekeys,
 	fromUid: string,
 	storedRecord: {id?: unknown; token?: unknown},
 ): Rekeys {
 	const entry = entries[fromUid];
-	if (entry === undefined || typeof storedRecord.id !== "string" || entry.id === storedRecord.id) {
+	if (
+		entry === undefined ||
+		entry.id === undefined ||
+		typeof storedRecord.id !== "string" ||
+		entry.id === storedRecord.id
+	) {
 		return entries;
 	}
 	const next = {...entries};
