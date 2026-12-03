@@ -1,0 +1,8 @@
+POISON_APPLIED: not printed (poison never applied)
+poison target: /home/user/machloket-client/node_modules/playwright-core/browsers.json (never created in this checkout; setup ran in /home/cloudtest/cloud/repo)
+--- grep -n "install FAILED" /tmp/cloud-setup.out:
+(exit 1 ; no matches)
+--- grep -c "suite as" /tmp/cloud-setup.out:
+1
+--- branch fired:
+Normal branch fired: chromium 1255 (159.0.8154.6) installed from Chrome for Testing. The TASK-406 download-failure branch did NOT fire. The poison lost the race (setup finished in about 3s, before the poll began) and in any case targeted the wrong tree. Per the unit rules, no retry in this VM; this run is not evidence for the forced-revision failure path.
