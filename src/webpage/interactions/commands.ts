@@ -2,12 +2,21 @@ import {Channel} from "../channel.js";
 import {Guild} from "../guild.js";
 import {I18n} from "../i18n.js";
 import {commandJson, commandOptionJson} from "../jsontypes.js";
+import type {autocompleteChoiceJson} from "../jsontypes.js";
 import {Localuser} from "../localuser.js";
 import {SnowFlake} from "../snowflake.js";
 import {wireGuildId} from "./compontents.js";
 import {removeAni} from "../utils/utils.js";
 import {fetchRetryOnce} from "../utils/rateLimit.js";
 import {rejectedProperty, serverReason} from "../utils/refusalText.js";
+
+/** How long a keystroke waits before its autocomplete ask goes out: a client-chosen
+ * responsiveness number, not a Discord-derived one. A newer input cancels the pending send. */
+const AUTOCOMPLETE_DEBOUNCE = 250;
+/** How long an autocomplete request may stay pending. The server never answers a dead
+ * autocomplete with INTERACTION_FAILURE (its nonce timeout is invoke-only), so the client
+ * owns the timeout; this number is client-chosen too. */
+const AUTOCOMPLETE_TIMEOUT = 5000;
 
 /** One pickable row of the command list: the command itself, or one branch of a subcommand
  * command — Discord lists every runnable path ("/name sub", "/name group sub"), never a
@@ -277,7 +286,9 @@ export class Command extends SnowFlake {
 				this.state.set(channel, build);
 			}
 		} else {
-			this.state.delete(channel);
+			// forgetChannel, not a bare state drop: a debounce or queued flush surviving this
+			// teardown must not fire a type-4 POST for a deleted command state.
+			this.forgetChannel(channel);
 		}
 
 		return gotname;
@@ -561,6 +572,231 @@ export class Command extends SnowFlake {
 		}
 		return;
 	}
+	/** Drops a channel's per-channel command memory: the option state, the autocomplete
+	 * picks that live alongside it, and any pending autocomplete timer or queued flush — a
+	 * debounce firing after exit must not send (exitCommand calls this where it used to
+	 * clear the state). */
+	forgetChannel(channel: Channel) {
+		for (const option of this.everyOption()) this.endAsks(option, channel);
+		this.state.delete(channel);
+		this.clearPicks(channel);
+	}
+	/** Ends a field's asking: pending and in-flight rounds are stale from here (their
+	 * answers drop via the state guard + stale nonce guard). autoLatest stops naming any
+	 * round, so a late round's finally-guard would never free the field — teardown frees it
+	 * itself, and the staleness hook stops a bucket-held round from POSTing after exit. A
+	 * pick ends with this too, leaving the field alive. */
+	private endAsks(option: Option, channel: Channel) {
+		const timer = option.autoDebounce.get(channel);
+		if (timer !== undefined) clearTimeout(timer);
+		option.autoDebounce.delete(channel);
+		option.autoQueued.delete(channel);
+		option.autoLatest.delete(channel);
+		option.autoInFlight.set(channel, false);
+	}
+	/** Every option this command can carry, branch chips and their leaves included — each
+	 * exactly once (SubCommandOption.allLeaves walks every branch from any branch, so
+	 * per-branch calls here would duplicate). */
+	private everyOption(): Option[] {
+		const out: Option[] = [];
+		const walk = (options: Option[]) => {
+			for (const option of options) {
+				out.push(option);
+				if (option instanceof SubCommandOption) walk(option.children);
+			}
+		};
+		walk(this.options);
+		return out;
+	}
+	/** Autocomplete picks (display name → wire value) live exactly as long as the option
+	 * state: a sent or exited command's channel starts clean. */
+	private clearPicks(channel: Channel) {
+		for (const option of this.everyOption()) option.picked.delete(channel);
+	}
+	/** Debounced autocomplete trigger: a newer input cancels the pending send. The ~250ms is
+	 * a client-chosen responsiveness number, not a Discord-derived one. */
+	autocompleteInput(option: Option, input: HTMLInputElement, channel: Channel) {
+		const pending = option.autoDebounce.get(channel);
+		if (pending !== undefined) clearTimeout(pending);
+		option.autoDebounce.set(
+			channel,
+			setTimeout(() => {
+				option.autoDebounce.delete(channel);
+				this.sendAutocomplete(option, input, channel);
+			}, AUTOCOMPLETE_DEBOUNCE),
+		);
+	}
+	/** Sends the type-4 autocomplete interaction for `option`'s field: the raw text as the
+	 * focused option's value, its filled valid siblings along. One POST in flight per field,
+	 * no error surface and no status line — an autocomplete is not an invocation, and a
+	 * failed or timed-out round just leaves the popup stale until the next input. */
+	sendAutocomplete(option: Option, input: HTMLInputElement, channel: Channel) {
+		// A debounce or queued flush firing after the field detached (a rebuilt command
+		// front) must not POST at all: the answer would be dropped anyway.
+		if (!input.isConnected) return;
+		if (option.autoInFlight.get(channel)) {
+			// A newer keystroke's ask must not be lost to an in-flight round (a slow bot would
+			// leave the user's final query never asked): queue ONE flush — the newest wins. It
+			// runs when the POST settles, before the gateway answer arrives, so its nonce
+			// becomes the field's latest and the older round's late answer drops via the
+			// stale guard.
+			option.autoQueued.set(channel, () => this.sendAutocomplete(option, input, channel));
+			return;
+		}
+		const nonce = Math.floor(Math.random() * 10 ** 9) + "";
+		option.autoLatest.set(channel, nonce);
+		option.autoInFlight.set(channel, true);
+		// This send IS the newest ask: a stale queued closure must not flush later as a
+		// duplicate POST after the timeout freed the field.
+		option.autoQueued.delete(channel);
+		let timeout: ReturnType<typeof setTimeout> | undefined;
+		this.localuser.autocompleteNonces.set(nonce, (choices) => {
+			// Stale-response guard: only the field's latest send may render.
+			if (option.autoLatest.get(channel) !== nonce) return;
+			// The command may have been sent or exited since: no field left, no popup.
+			const states = this.state.get(channel);
+			if (!states?.some((_) => _ instanceof Object && _.option === option)) return;
+			// Nor over the composer the field left: a channel switch rebuilds the command
+			// front and detaches this captured input.
+			if (!input.isConnected) return;
+			// Nor one the user merely LEFT (Tab to the next field): the popup's keyup
+			// override routes Enter/Tab to row commits, so a late popup here would steal
+			// the next keypress.
+			if (document.activeElement !== input) return;
+			if (timeout !== undefined) clearTimeout(timeout);
+			option.autoInFlight.set(channel, false);
+			this.renderAutocomplete(option, input, channel, choices);
+		});
+		// The server sends no INTERACTION_FAILURE for an unanswered autocomplete (its nonce
+		// timeout machinery is invoke-only), so the client owns the timeout. The ~5s is a
+		// client-chosen number; forgetting the entry is all a timeout does.
+		timeout = setTimeout(() => {
+			this.localuser.autocompleteNonces.delete(nonce);
+			if (option.autoLatest.get(channel) === nonce) option.autoInFlight.set(channel, false);
+		}, AUTOCOMPLETE_TIMEOUT);
+		fetchRetryOnce(
+			this.info.api + "/interactions",
+			{
+				method: "POST",
+				headers: this.headers,
+				body: JSON.stringify({
+					type: 4,
+					nonce,
+					guild_id: wireGuildId(channel.owner),
+					channel_id: channel.id,
+					application_id: this.applicationId,
+					session_id: this.localuser.session_id,
+					data: {
+						id: this.id,
+						name: this.name,
+						type: 1,
+						version: this.version,
+						options: this.autocompleteOptions(option, input.value, channel),
+					},
+				}),
+			},
+			// A superseded ask refuses to queue in the rate-limit bucket or retry: stale when
+			// a pick or a newer round replaced it (autoLatest moved), when a queued newer ask
+			// waits to flush, or when the 5s timeout already forgot the nonce (retrying to
+			// nobody). The machinery answers a stale ask with a synthetic 429 and moves on.
+			// The invoke submit has nothing to go stale; an autocomplete asks per keystroke,
+			// so this one must.
+			{
+				shouldRetry: () =>
+					option.autoLatest.get(channel) === nonce &&
+					!option.autoQueued.has(channel) &&
+					this.localuser.autocompleteNonces.has(nonce),
+			},
+		)
+			// Nothing surfaces either way: the POST failing to leave the browser is just a
+			// round that will never answer (the pending entry times out).
+			.catch(() => undefined)
+			.finally(() => {
+				// Only this round frees the field: a timed-out round's late settle must not
+				// unlock the window while a newer round is still in flight. The queued ask
+				// stays unconditional — it re-reads the field's live text, and when a newer
+				// round owns the window it early-returns and re-queues.
+				if (option.autoLatest.get(channel) === nonce) option.autoInFlight.set(channel, false);
+				const queued = option.autoQueued.get(channel);
+				if (queued !== undefined) {
+					option.autoQueued.delete(channel);
+					queued();
+				}
+			});
+	}
+	/** The bot's autocomplete choices, in the same option-field popup the other pickers use.
+	 * The host prepends each row and caps at 8 over the FED order, so the server's first 8
+	 * are taken, then reversed — the bot's first choice lands on top, where Enter/Tab commit
+	 * and which renders preselected. An empty list just clears the popup. */
+	private renderAutocomplete(
+		option: Option,
+		input: HTMLInputElement,
+		channel: Channel,
+		choices: autocompleteChoiceJson[],
+	) {
+		this.localuser.MDSearchOptions(
+			choices
+				.slice(0, 8)
+				.reverse()
+				.map((choice) => {
+					// `||`, not ??: an empty-string localization must not blank the field on pick.
+					const display = choice.name_localizations?.[I18n.lang] || choice.name;
+					return [
+						display,
+						"",
+						undefined,
+						() => {
+							// The pick ends the asking (see endAsks): the field is left alive.
+							this.endAsks(option, channel);
+							input.value = display;
+							let picks = option.picked.get(channel);
+							if (!picks) {
+								picks = new Map();
+								option.picked.set(channel, picks);
+							}
+							picks.set(display, choice.value);
+							this.stateChange(option, channel, display);
+							return true;
+						},
+					] as const;
+				}),
+			"",
+		);
+	}
+	/** The option entries one autocomplete POST carries: the focused option first-class (its
+	 * raw text, even empty), then the filled, value-valid siblings in the invoke submit's
+	 * collection order — nested under the picked branch exactly as the submit nests them. A
+	 * sibling mid-edit (empty, NaN, out of range, not-a-picked-entity) is omitted, never
+	 * thrown: an autocomplete send must not surface OptionErrors. */
+	private autocompleteOptions(focused: Option, focusedValue: string, channel: Channel) {
+		// The contract schema requires name, type and value on every option entry, focused
+		// ones included (additionalProperties: false — an extra or missing field 400s).
+		const focusedEntry = {
+			name: focused.name,
+			type: focused.type,
+			value: focusedValue,
+			focused: true,
+		};
+		const states = this.state.get(channel);
+		if (!states) return [focusedEntry];
+		const opts = states.filter((_) => typeof _ !== "string");
+		const branch = opts.find((_) => _.option instanceof SubCommandOption) as
+			{option: SubCommandOption; state: string} | undefined;
+		const siblings = opts
+			.filter((_) => _.option !== focused && _ !== branch)
+			.filter((_) => _.option.filled(_.state))
+			.flatMap(({option, state}) => {
+				try {
+					return [option.toJson(state, channel)];
+				} catch {
+					return [];
+				}
+			});
+		const leafEntries = [focusedEntry, ...siblings];
+		return branch && branch.option.filled(branch.state)
+			? [branch.option.wireEntry(branch.state, leafEntries)]
+			: leafEntries;
+	}
 	get info() {
 		return this.owner.info;
 	}
@@ -608,7 +844,7 @@ export class Command extends SnowFlake {
 						_ !== branch && !(_.option instanceof SubCommandOption) && _.option.filled(_.state),
 				)
 				.map(({option, state}) => {
-					return option.toJson(state);
+					return option.toJson(state, channel);
 				});
 			const options = branch ? [branch.option.wireEntry(branch.state, leafEntries)] : leafEntries;
 
@@ -669,6 +905,7 @@ export class Command extends SnowFlake {
 				return false;
 			}
 			this.state.delete(channel);
+			this.clearPicks(channel);
 		} catch (e) {
 			// Blocked by an option, or the POST never left the browser: nothing was sent.
 			this.localuser.forgetCommandNonce(nonce);
@@ -782,6 +1019,19 @@ abstract class Option {
 	private description: string;
 	private nameLocalizations: Record<string, string>;
 	private descriptionLocalizations: Record<string, string>;
+	/** Whether the option asks the bot for choices as the user types (STRING / INTEGER /
+	 * NUMBER only — the index a compliant server sends never carries it beside `choices`). */
+	autocomplete = false;
+	/** Per-channel autocomplete bookkeeping for this option's field: the send's debounce
+	 * timer, its in-flight flag, the latest nonce it sent, and the popup picks it made
+	 * (display name → wire value), which live exactly as long as the option state does. */
+	autoDebounce = new WeakMap<Channel, ReturnType<typeof setTimeout>>();
+	autoInFlight = new WeakMap<Channel, boolean>();
+	autoLatest = new WeakMap<Channel, string>();
+	/** A newer keystroke's send, queued while the previous POST is still in flight (one at
+	 * most per channel — the newest wins). */
+	autoQueued = new WeakMap<Channel, () => void>();
+	picked = new WeakMap<Channel, Map<string, string | number>>();
 	constructor(optionjson: commandOptionJson) {
 		this.required = optionjson.required || false;
 		this.name = optionjson.name;
@@ -848,9 +1098,9 @@ abstract class Option {
 			similar(this.localizedName),
 		);
 	}
-	toJson(state: string) {
+	toJson(state: string, channel?: Channel) {
 		return {
-			value: this.getValue(state),
+			value: this.getValue(state, channel),
 			type: this.type,
 			name: this.name,
 		};
@@ -860,8 +1110,12 @@ abstract class Option {
 	filled(state: string): boolean {
 		return state !== "";
 	}
-	getValue(state: string): string | number | boolean {
+	getValue(state: string, _channel?: Channel): string | number | boolean {
 		return state;
+	}
+	/** The wire value for a state an autocomplete pick recorded, if this state is one. */
+	pickValue(state: string, channel?: Channel): string | number | undefined {
+		return channel ? this.picked.get(channel)?.get(state) : undefined;
 	}
 }
 class ErrorOption extends Option {
@@ -885,7 +1139,6 @@ class StringOption extends Option {
 	minLeng: number;
 	maxLeng: number;
 	choices: commandOptionJson["choices"];
-	autocomplete: boolean;
 	owner: Command;
 	constructor(optionjson: commandOptionJson, owner: Command) {
 		super(optionjson);
@@ -922,7 +1175,16 @@ class StringOption extends Option {
 			if (this.choices?.length && last !== input.value) {
 				this.displayChoices(input, channel);
 			}
+			// An autocomplete ask rides the same input event (an autocomplete option has no
+			// static choices; the two flags are mutually exclusive on the index).
+			if (this.autocomplete) this.owner.autocompleteInput(this, input, channel);
 		};
+		// The list appears before the first keystroke: an empty field asks on focus.
+		if (this.autocomplete) {
+			input.onfocus = () => {
+				if (input.value === "") this.owner.sendAutocomplete(this, input, channel);
+			};
+		}
 
 		div.append(label, input);
 		return div;
@@ -970,7 +1232,10 @@ class StringOption extends Option {
 			"",
 		);
 	}
-	getValue(state: string) {
+	getValue(state: string, channel?: Channel) {
+		// A state an autocomplete pick recorded wires its recorded value ("ten" → 10).
+		const pick = this.pickValue(state, channel);
+		if (pick !== undefined) return pick;
 		if (this.choices?.length) {
 			const choice = this.choices.find((choice) => {
 				if (choice.name === state) {
@@ -1005,6 +1270,7 @@ class NumberishOption extends Option {
 		super(optionjson);
 		this.owner = owner;
 		this.integer = integer;
+		this.autocomplete = optionjson.autocomplete || false;
 		this.min = optionjson.min_value;
 		this.max = optionjson.max_value;
 	}
@@ -1019,10 +1285,15 @@ class NumberishOption extends Option {
 			this.localizedName + (this.required ? ":" : " " + I18n.commands.optional() + ":");
 
 		const input = document.createElement("input");
-		input.type = "number";
-		input.step = this.integer ? "1" : "any";
-		if (this.min !== undefined) input.min = String(this.min);
-		if (this.max !== undefined) input.max = String(this.max);
+		// An autocomplete field must display a picked choice's NAME ("ten" for a value of
+		// 10), which a number input sanitizes away — those fields read as text and parse at
+		// submit, like any typed value.
+		input.type = this.autocomplete ? "text" : "number";
+		if (!this.autocomplete) {
+			input.step = this.integer ? "1" : "any";
+			if (this.min !== undefined) input.min = String(this.min);
+			if (this.max !== undefined) input.max = String(this.max);
+		}
 		input.value = state;
 		input.onkeydown = (e) => {
 			chipBackspace(div, input, channel, e);
@@ -1033,12 +1304,23 @@ class NumberishOption extends Option {
 		// On input, not keyup: spinner clicks and a paste come with no key.
 		input.oninput = () => {
 			this.owner.stateChange(this, channel, input.value);
+			if (this.autocomplete) this.owner.autocompleteInput(this, input, channel);
 		};
+		// The list appears before the first keystroke: an empty field asks on focus.
+		if (this.autocomplete) {
+			input.onfocus = () => {
+				if (input.value === "") this.owner.sendAutocomplete(this, input, channel);
+			};
+		}
 
 		div.append(label, input);
 		return div;
 	}
-	getValue(state: string) {
+	getValue(state: string, channel?: Channel) {
+		// A state an autocomplete pick recorded wires its recorded value ("ten" → the JSON
+		// number 10, which Number("ten") cannot produce).
+		const pick = this.pickValue(state, channel);
+		if (pick !== undefined) return pick;
 		const num = Number(state);
 		if (state === "" || !Number.isFinite(num)) {
 			// An empty state is filtered out before toJson; reaching here means a logic slip.
@@ -1411,7 +1693,7 @@ class SubCommandOption extends Option {
 	 * may mix top-level subcommands and groups, and its one chip is whichever came first. */
 	wireEntry(
 		state: string,
-		leaves: {value: unknown; type: number; name: string}[],
+		leaves: {value: unknown; type: number; name: string; focused?: boolean}[],
 	): {name: string; type: number; options: unknown[]} {
 		if (state.includes("/")) {
 			const [groupName, subName] = state.split("/");

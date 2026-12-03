@@ -1291,6 +1291,7 @@ type wsjson =
 	| streamServerUpdate
 	| streamCreate
 	| interactionEvents
+	| applicationCommandAutocompleteResponse
 	| interactionModalCreate
 	| {
 			op: 0;
@@ -1363,6 +1364,26 @@ export interface interactionFailure {
 		id: string;
 		nonce: string;
 		reason_code: number;
+	};
+	s: number;
+}
+/** One choice a bot offered an autocomplete's focused option (a string or, for INTEGER /
+ * NUMBER options, a numeric value). */
+export interface autocompleteChoiceJson {
+	name: string;
+	value: string | number;
+	name_localizations?: null | Record<string, string>;
+}
+/** A bot answered a type-4 autocomplete interaction: its choices, relayed to the invoking
+ * session only and keyed by the send's nonce. No failure event exists for an unanswered
+ * autocomplete — the client owns that timeout. */
+export interface applicationCommandAutocompleteResponse {
+	op: 0;
+	t: "APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE";
+	d: {
+		id: string;
+		nonce: string;
+		choices: autocompleteChoiceJson[];
 	};
 	s: number;
 }
