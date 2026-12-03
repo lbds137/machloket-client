@@ -1,10 +1,11 @@
 ---
 id: TASK-209
 title: Slash-command autocomplete round-trip (M2 exit client slice)
-status: In Progress
+status: Done
 assignee:
   - '@machloket-client'
 created_date: '2026-12-03T22:22:00Z'
+updated_date: '2026-12-03T23:46:00Z'
 labels:
   - parity
   - M2
