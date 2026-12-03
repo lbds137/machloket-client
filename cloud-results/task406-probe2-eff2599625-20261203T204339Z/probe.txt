@@ -1,0 +1,6 @@
+POISON_VERIFIED revision=99999 browserVersion=0.0.0.0
+--- grep -n "install FAILED" /tmp/cloud-setup.out:
+21:install FAILED: chromium: chromium revision 99999 (0.0.0.0): download of https://storage.googleapis.com/chrome-for-testing-public/0.0.0.0/linux64/chrome-linux64.zip failed: curl: (22) The requested URL returned error: 404
+--- grep -c "suite as" /tmp/cloud-setup.out:
+1
+--- branch: download-failure branch FIRED (cft_install curl 404 on chrome-linux64.zip for forced 0.0.0.0; cft_ok emptied; headless-shell install and launch check skipped). suite as cloudtest line printed. The poison was applied to the copy (/home/cloudtest/cloud/repo) after npm ci wrote browsers.json, before the cft read; the output shows revision 99999 in the failure, so the copy's poisoned file was the one read.
