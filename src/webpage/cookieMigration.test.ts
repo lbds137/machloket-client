@@ -6,6 +6,7 @@ import {addInstance, recordRequests, withoutWebLocks} from "./test/setup";
 // whose cookie probe finds the session moved. Same bootstrap order as the other suites.
 const {Localuser, GOOD_CONNECTION_MS} = await import("./localuser");
 const {
+	Specialuser,
 	migrateToCookieSession,
 	startCookieMigration,
 	onCookieSessionAdopted,
@@ -36,6 +37,7 @@ function stored() {
 	return JSON.parse(localStorage.getItem("userinfos")!) as {
 		users: Record<string, any>;
 		pendingLogouts?: Record<string, string>;
+		rekeys?: Record<string, any>;
 	};
 }
 function urlsFor(origin: string, authCookie?: boolean) {
@@ -1165,5 +1167,107 @@ describe("Localuser after its session moved into the cookie", () => {
 
 		expect(reconnect).not.toHaveBeenCalled();
 		expect(l.headers.Authorization).toBe("tok-live@x");
+	});
+});
+
+describe("the migration at start over a re-keyed account (TASK-195 D2)", () => {
+	it("a converging conversion lands at the moved key, sweeps the ledger at both keys, and announces both uids", async () => {
+		// The migrating account sits at its old key with a ledger entry naming the move; the
+		// entry's URLs share the migrating account's api HOST (a wellknown-only move), so the
+		// D2 host-binding gate lets the conversion converge instead of re-adding the old key.
+		const apiHost = "http://mig-converge.test";
+		addInstance(apiHost, 0, {authCookie: true});
+		const exchanges = recordRequests(apiHost + "/api/v9/auth/session-cookie", noContent);
+		const email = "converge@x";
+		const oldUrls = {
+			api: apiHost + "/api/v9",
+			cdn: "http://old.mig-converge.test",
+			gateway: "wss://old.mig-converge.test",
+			wellknown: "http://old.mig-converge.test",
+			authCookie: true,
+		};
+		const newUrls = {
+			api: apiHost + "/api/v9",
+			cdn: "http://new.mig-converge.test",
+			gateway: "wss://new.mig-converge.test",
+			wellknown: "http://new.mig-converge.test",
+		};
+		const oldUid = email + oldUrls.wellknown;
+		const newUid = email + newUrls.wellknown;
+		// A to-side probe: an entry whose only tie to this account is its to-key (newUid) — a
+		// sweep limited to the migrating uid leaves its token, the post-move key's clears it.
+		const compressedFrom = "gone@x" + "http://gone.mig-converge.test";
+		localStorage.setItem(
+			"userinfos",
+			JSON.stringify({
+				currentuser: null,
+				users: {
+					[newUid]: {
+						serverurls: {...newUrls},
+						email,
+						token: "mover-token",
+						id: "same-id",
+						username: "mover-name",
+						loggedin: true,
+					},
+					[oldUid]: {
+						serverurls: {...oldUrls},
+						email,
+						token: "tok-mig",
+						id: "same-id",
+						username: "mig-name",
+						loggedin: true,
+					},
+				},
+				rekeys: {
+					[oldUid]: {to: newUid, serverurls: {...newUrls}, id: "same-id", token: null, at: 1},
+					[compressedFrom]: {
+						to: newUid,
+						serverurls: {...newUrls},
+						token: "pre-ready-leak",
+						at: 2,
+					},
+				},
+			}),
+		);
+		const user = new Specialuser({
+			serverurls: {...oldUrls},
+			email,
+			token: "tok-mig",
+			id: "same-id",
+			username: "mig-name",
+		});
+		const heardOld: string[] = [];
+		const heardNew: string[] = [];
+		const listeners = [
+			{cookieSessionAdopted: (u: string) => void heardOld.push(u)},
+			{cookieSessionAdopted: (u: string) => void heardNew.push(u)},
+		];
+		for (const listener of listeners) onCookieSessionAdopted(listener);
+
+		await migrateToCookieSession(user);
+
+		expect(exchanges).toHaveLength(1);
+		// The registry holds listeners weakly: this strong read spans the await, so a GC in
+		// that window can't reap one into a false red.
+		expect(listeners.map((l) => typeof l.cookieSessionAdopted)).toEqual(["function", "function"]);
+		const record = stored().users[newUid];
+		// The conversion landed at the MOVED key, as the migrating session's own payload (not
+		// the mover's stored record), as a live cookie account.
+		expect(record.auth_mode).toBe("cookie");
+		expect(record.loggedin).toBe(true);
+		expect("token" in record).toBe(false);
+		expect(record.username).toBe("mig-name");
+		expect(stored().users[oldUid]).toBeUndefined();
+		// The ledger survived the conversion's writes: the move's entry still names the
+		// target with its anchor (a conversion that dropped or degraded the rekeys map
+		// reddens here).
+		const entries = stored().rekeys!;
+		expect(entries[oldUid]).toMatchObject({to: newUid, id: "same-id"});
+		// The exchanged token left no copy on the to-side entry a uid-only sweep would miss.
+		expect(entries[compressedFrom].token).toBeNull();
+		// Both keys the account answers to heard the adoption exactly once each.
+		expect(heardOld.filter((u) => u === oldUid)).toHaveLength(1);
+		expect(heardNew.filter((u) => u === newUid)).toHaveLength(1);
 	});
 });

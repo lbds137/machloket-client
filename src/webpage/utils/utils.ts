@@ -8,6 +8,14 @@ import {getPreferences} from "./storage/userPreferences";
 import {getDeveloperSettings} from "./storage/devSettings";
 import {readItem, saveAccounts, writeAccounts} from "./storage/settingOverlay";
 import {isStoreRefusal, trySetItem} from "./storage/trySetItem";
+import {
+	clearRekeyTokensForUid,
+	insertRekey,
+	peekRekey,
+	pruneRekeysFor,
+	readRekeys,
+	rekeyAnchorMatches,
+} from "./rekeyLedger";
 import {MarkDown} from "../markdown.js";
 import {API_TIMEOUT_MS, apiFetch, guardCredential, moveActiveAccount} from "./apiFetch.js";
 import {
@@ -95,6 +103,9 @@ function parseStoredAccounts(raw: string | null): {
 	accent_color?: string;
 	/** API host -> its API base: a removed cookie account whose logout failed (TASK-149). */
 	pendingLogouts?: Record<string, string>;
+	/** The re-key ledger (TASK-195 design D1); tolerated like any unknown top-level field and
+	 * validated lazily by `readRekeys`. */
+	rekeys?: unknown;
 } | null {
 	if (!raw) return null;
 	let info: unknown;
@@ -374,6 +385,11 @@ export class Specialuser {
 		// The refusal overlay holds the same record re-keyed: the account leaves both keys,
 		// whichever the map in hand carries.
 		if (key !== this.uid) delete info.users[this.uid];
+		// A deliberately logged-out account must not be laundered back onto its moved-to key by
+		// a later fold, and its token must not linger in the ledger (TASK-195 design D1).
+		const entries = readRekeys(info);
+		const pruned = pruneRekeysFor(entries, key !== this.uid ? [key, this.uid] : [key]);
+		if (pruned !== entries) info.rekeys = pruned;
 		if (orphanedCookieApi !== undefined) addPendingLogout(info, orphanedCookieApi);
 		if (info.currentuser === this.uid || info.currentuser === key) {
 			// `users` is keyed by uid, not an array.
@@ -466,12 +482,119 @@ export class Specialuser {
 	toJSON() {
 		return this.json;
 	}
+	/** The D2 guard, against the freshly read store: when a ledger entry names this account's
+	 * key as moved and its anchor (id, or the token fallback for a pre-READY entry) matches
+	 * this instance, the save becomes the full adoption — memory, hooks, one atomic store
+	 * write — landing this instance's own payload at the moved-to key. Returns whether the
+	 * save was handled (the caller writes nothing); on every other evidence state it warns at
+	 * most and returns false, leaving today's unconditional write in place. */
+	private convergeByRekeyLedger(info: {users: Record<string, any>; rekeys?: unknown}): boolean {
+		// A dead payload never converges: the 401 path's loggedin:false record (invalidateAccount's
+		// flip and every save a flipped instance makes afterwards) is not a live save in flight —
+		// converging it would land the poison over the mover's healthy record at the moved-to key.
+		if (this.json.loggedin === false) return false;
+		const entry = peekRekey(info, this.uid);
+		if (entry !== undefined && rekeyAnchorMatches(entry, this.json)) {
+			// The target must be the key the entry's OWN urls derive: a stored entry can be
+			// re-normalisation-unstable (normalisation strips one trailing slash at a time) or
+			// corrupt, and entry.to alone is not trusted — the structural no-self-loop guarantee
+			// is validEntry's (to !== fromUid), so a mismatch here means the write would land at
+			// a key neither the same-email check nor entry.to names.
+			const derived = this.email + normaliseInstanceUrls({...entry.serverurls}).wellknown;
+			if (derived !== entry.to) {
+				console.warn(
+					"machloket: re-key ledger entry inconsistent with its own URLs; not converging",
+					this.uid,
+					entry.to,
+				);
+				return false;
+			}
+			// A cookie-mode record's cookie lives at its own api host: converging across api
+			// hosts would land a record claiming a cookie the new host never set — its next
+			// request 401s and the account (the mover included) is logged out. Silent skip,
+			// like the dead-payload gate.
+			if (
+				this.json.auth_mode === "cookie" &&
+				cookieSlot(entry.serverurls.api) !== cookieSlot(this.json.serverurls.api)
+			) {
+				return false;
+			}
+			// Two independent instances can mint the same id: a record at the target key with
+			// another email is not this account's moved record.
+			const atTarget = info.users[entry.to] as {email?: unknown} | undefined;
+			if (atTarget !== undefined && atTarget.email !== this.email) {
+				console.warn(
+					"machloket: re-key ledger names a move onto a key held by another account",
+					this.email,
+					atTarget.email,
+				);
+				return false;
+			}
+			const adopted = this.adoptMovedInstanceUrls({...entry.serverurls}, {ledger: true});
+			if (adopted) return true;
+			if (this.uid === entry.to) {
+				// Adoption moved memory but the store refused it: surface the refusal as the
+				// store-refusal DOMException updateLocal's callers already handle, so the
+				// saveFieldsQuietly heal converges the fields to the new key.
+				throw new DOMException("The re-keyed account save was refused", "QuotaExceededError");
+			}
+			// Unreachable for a validated entry (validEntry URL-parses all four fields and
+			// normalisation re-parses the same strings): kept as adoption's own guard's twin.
+			return false;
+		}
+		if (info.users[this.uid] !== undefined) {
+			const stored = info.users[this.uid] as {id?: unknown};
+			if (
+				typeof this.json.id === "string" &&
+				typeof stored.id === "string" &&
+				this.json.id !== stored.id
+			) {
+				// Visibility, not refusal: token rotation needs unconditional present-key writes.
+				console.warn(
+					"machloket: account save over a stored record with a different id",
+					this.json.id,
+					stored.id,
+				);
+			}
+			return false;
+		}
+		for (const [otherUid, record] of Object.entries(info.users)) {
+			// This account's own record inside a refused re-key window is not "another record".
+			if (otherUid === this.storeKeyUid) continue;
+			const other = record as {id?: unknown; token?: unknown};
+			const sameId = typeof this.json.id === "string" && other.id === this.json.id;
+			// The live json token, like the anchor check above (this.token goes stale when
+			// json.token is mutated in place).
+			const jsonToken = this.json.token;
+			const sameToken =
+				typeof jsonToken === "string" &&
+				typeof other.token === "string" &&
+				jsonToken === other.token;
+			if (sameId || sameToken) {
+				// Ambiguous evidence (design D5's rule — an anchor match without a ledger entry
+				// is never adopted): named, not folded; today's re-add stands.
+				console.warn(
+					"machloket: account key absent while another stored record holds its credential; re-adding at",
+					this.uid,
+					"credential also held by",
+					otherUid,
+				);
+				break;
+			}
+		}
+		return false;
+	}
 	/** Saves this account into userinfos. Throws a refused write (a full store) or a missing or unusable
-	 * userinfos as a DOMException; any other error it throws is a bug. */
+	 * userinfos as a DOMException; any other error it throws is a bug. The D2 re-key guard runs on
+	 * every save except a dead payload's (loggedin false) and a cookie-mode record whose entry
+	 * crosses api hosts (the cookie is host-bound — see convergeByRekeyLedger). */
 	updateLocal() {
 		const info = readStoredAccounts();
 		// Another tab cleared or corrupted site data mid-session: the store's state, not a bug.
 		if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
+		// The write-path convergence guard (TASK-195 design D2): a save whose key a recorded
+		// re-key moved converges through the full adoption instead of re-adding the stale key.
+		if (this.convergeByRekeyLedger(info)) return;
 		let windowKey: string | undefined;
 		if (this.storeKeyUid !== undefined && this.storeKeyUid !== this.uid) {
 			// A no-overlay refusal (serialiseForStore threw before writeAccounts) left the raw
@@ -585,8 +708,11 @@ export class Specialuser {
 	 * — a later landed save (updateLocal) moves that record instead of duplicating it.
 	 * Returns whether the write landed (false, with nothing changed, for URLs this client
 	 * can't adopt at all). A wellknown that didn't move (a normalization-only recovery, e.g.
-	 * the `/v9` fold) is an ordinary account save. */
-	adoptMovedInstanceUrls(urls: InstanceUrls): boolean {
+	 * the `/v9` fold) is an ordinary account save. The same write records the move in the
+	 * re-key ledger (TASK-195 design D1), so stale tabs converge onto the new key; with
+	 * `{ledger: true}` (the D2 guard's call) the stale-duplicate warning stays off — a
+	 * ledger-driven convergence is a designed one, not a recovery duplicate. */
+	adoptMovedInstanceUrls(urls: InstanceUrls, opts?: {ledger?: boolean}): boolean {
 		const oldUid = this.uid;
 		let moved: InstanceUrls;
 		try {
@@ -599,7 +725,20 @@ export class Specialuser {
 			return false;
 		}
 		const newUid = this.email + moved.wellknown;
+		const previousUrls = this.json.serverurls;
 		this.json.serverurls = moved;
+		// The authCookie flag describes a host: the carry fills a vacuum (a same-api-host
+		// move whose urls say nothing about the flag — the wellknown-only move a ledger
+		// convergence makes), while a fresher answer from the caller wins (discovery passing
+		// its verdict in the urls). Across a host change it always drops — the new host's
+		// offering is unknown until its own discovery refresh says otherwise.
+		if (
+			moved.authCookie === undefined &&
+			typeof previousUrls.authCookie === "boolean" &&
+			cookieSlot(moved.api) === cookieSlot(previousUrls.api)
+		) {
+			moved.authCookie = previousUrls.authCookie;
+		}
 		this.uidWellknown = moved.wellknown;
 		if (newUid === oldUid) return this.tryUpdateLocal();
 		// The identity moved, in both outcomes below: the page's active-account registration
@@ -631,7 +770,7 @@ export class Specialuser {
 			// (the account's own record from an earlier landed write has the same token) —
 			// replacing one is a drop the owner of the dropped token should see.
 			const replaced = info.users[newUid] as {token?: unknown} | undefined;
-			if (replaced !== undefined && replaced.token !== this.json.token) {
+			if (!opts?.ledger && replaced !== undefined && replaced.token !== this.json.token) {
 				console.warn("machloket: recovery replaced a stale duplicate record at", newUid);
 			}
 			info.users[newUid] = this.toJSON();
@@ -641,6 +780,26 @@ export class Specialuser {
 			) {
 				info.currentuser = newUid;
 			}
+			// The ledger entry lands in the same write as the re-key itself (D1's invariant);
+			// the entry's urls are cloned off `moved` so it can never alias the live record.
+			info.rekeys = insertRekey(
+				readRekeys(info),
+				oldUid,
+				{
+					to: newUid,
+					serverurls: {
+						api: moved.api,
+						cdn: moved.cdn,
+						gateway: moved.gateway,
+						wellknown: moved.wellknown,
+					},
+					id: typeof this.json.id === "string" ? this.json.id : undefined,
+					token: this.json.token ?? null,
+					authMode: this.authMode === "cookie" ? "cookie" : undefined,
+					at: Date.now(),
+				},
+				info.users,
+			);
 			// One write: the re-key lands whole or not at all.
 			writeAccounts(serialiseForStore(info));
 			this.storeKeyUid = undefined;
@@ -1103,18 +1262,32 @@ function adoptCookieSession(uid: string, deadToken: string, api: string): void {
 	// with no record (another tab removed the account) it would re-add it. The callers check
 	// both under the slot's lock first (cookieRecordSuperseded); this is the save's own guard.
 	const storedHoldsDead = !!storedRecord && holdsCredential(storedRecord, dead);
+	// Convergence stays ON for this save (the cookie-mode record landing at the canonical key
+	// is desired), so the account's uid may MOVE under it: every key the account answers to
+	// from here on is `uid` plus the saver's post-save uid.
 	if (saver && storedHoldsDead) saver.tryUpdateLocal();
+	const ownUids = [uid, ...(saver && saver.uid !== uid ? [saver.uid] : [])];
 	const slot = cookieSlot(api);
 	const info = readStoredAccounts();
 	if (info) {
 		let changed = false;
+		// The exchanged token must not outlive the session it became: the ledger entries
+		// naming this account — at either of its keys — lose theirs in this write (D1, L1).
+		let entries = readRekeys(info);
+		for (const ownUid of ownUids) {
+			const cleared = clearRekeyTokensForUid(entries, ownUid);
+			if (cleared === entries) continue;
+			entries = cleared;
+			changed = true;
+			info.rekeys = cleared;
+		}
 		for (const host of Object.keys(info.pendingLogouts ?? {})) {
 			if (hostnameOf(host) !== slot) continue;
 			delete info.pendingLogouts![host];
 			changed = true;
 		}
 		for (const [otherUid, other] of Object.entries(info.users)) {
-			if (otherUid === uid) {
+			if (ownUids.includes(otherUid)) {
 				// No live copy to save it (another tab's 401 path): convert the stored one.
 				if (!saver && other && holdsCredential(other, dead)) {
 					other.auth_mode = "cookie";
@@ -1131,7 +1304,9 @@ function adoptCookieSession(uid: string, deadToken: string, api: string): void {
 		if (changed) saveAccounts(serialiseForStore(info));
 	}
 	cookieModeHosts.add(new URL(api).host);
-	announceCookieSession(uid);
+	// Every key the account answers to: a Localuser holding a non-saver instance still sits at
+	// the old uid and must hear the re-apply/reconnect too.
+	for (const own of ownUids) announceCookieSession(own);
 }
 /** Converts `account` when the cookie is its own session (the probe answers its user id) and no
  * later decision stands in the way (cookieAdoptionIsStale), under the caller's slot lock. True
