@@ -1,0 +1,923 @@
+import {afterEach, expect, it, vi} from "vitest";
+
+// The app's modules import each other in cycles that evaluate correctly only in the entry's
+// order (index.ts imports localuser first).
+await import("../localuser");
+const {Specialuser, invalidateAccount} = await import("./utils.js");
+const {resetSettingOverlayForTests} = await import("./storage/settingOverlay");
+
+const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
+
+/** Normalised instance URLs (idempotent under the app's normalisation) for `host`. */
+function urls(host: string) {
+	return {
+		api: `https://${host}/v9`,
+		cdn: `https://${host}/cdn`,
+		gateway: `wss://${host}/gateway`,
+		wellknown: `https://${host}`,
+	};
+}
+
+const uid = (email: string, wellknown: string) => email + wellknown;
+
+function seed(users: Record<string, unknown>, rekeys?: Record<string, unknown>) {
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: null, users, ...(rekeys ? {rekeys} : {})}),
+	);
+}
+
+const storedUsers = () => JSON.parse(localStorage.getItem("userinfos")!).users ?? {};
+const storedRekeys = () => JSON.parse(localStorage.getItem("userinfos")!).rekeys ?? {};
+
+const storedUserinfos = localStorage.getItem("userinfos");
+afterEach(() => {
+	vi.restoreAllMocks();
+	if (storedUserinfos !== null) localStorage.setItem("userinfos", storedUserinfos);
+	else localStorage.removeItem("userinfos");
+	// A refused write leaves the refused blob in the session overlay and readItem prefers it:
+	// without this, the next test's reads would see a leftover map, not its seed.
+	resetSettingOverlayForTests();
+});
+
+it("a stale tab's save converges onto the moved key instead of re-adding the old one", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "converge@example.test";
+	const oldUid = uid(email, "https://old.converge.test");
+	const newUid = uid(email, "https://new.converge.test");
+	seed(
+		{
+			[newUid]: {
+				serverurls: urls("new.converge.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.converge.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const stale = new Specialuser({
+		serverurls: urls("old.converge.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	expect(stale.tryUpdateLocal()).toBe(true);
+
+	// The duplicate assertion: today's code re-adds the old key; the guard must converge instead.
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	// Live-save arrival wins: the stale tab's own payload (its token) replaced the incumbent's.
+	expect(storedUsers()[newUid].token).toBe("stale-token");
+	expect(storedUsers()[newUid].email).toBe(email);
+	// The ledger entry survives its convergence (R3-1), identical — its `at` unchanged.
+	expect(storedRekeys()[oldUid]).toMatchObject({to: newUid, at: 1});
+	// A designed convergence is not a recovery duplicate: nothing warns at all.
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("a refused ledger adoption surfaces as a store refusal and heals the fields to the new key (R2-5)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "refused@example.test";
+	const oldUid = uid(email, "https://old.refused.test");
+	const newUid = uid(email, "https://new.refused.test");
+	const moverStore = {guilds: {m: {note: "mover"}}};
+	seed(
+		{
+			[newUid]: {
+				serverurls: urls("new.refused.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+				localuserStore: moverStore,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.refused.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const stale = new Specialuser({
+		serverurls: urls("old.refused.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+		localuserStore: {guilds: {s: {note: "stale-marker"}}},
+	});
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		// Refuse only the full-blob write carrying the stale payload; the heal write carries the
+		// mover's stored localuserStore and lands.
+		if (this === localStorage && key === "userinfos" && value.includes("stale-marker")) {
+			throw quota();
+		}
+		return realSetItem.call(this, key, value);
+	});
+
+	// Named outcome: the guard surfaced adoption's refusal as the store refusal
+	// tryUpdateLocal already handles, so saveFieldsQuietly's heal converged the fields.
+	expect(stale.tryUpdateLocal()).toBe(false);
+	const healed = storedUsers()[newUid];
+	expect(healed.token).toBe("stale-token");
+	expect(healed.serverurls).toEqual(urls("new.refused.test"));
+	expect(healed.localuserStore).toEqual(moverStore);
+	// No duplicate at either key (storeKeyUid semantics stay invisible on the raw store).
+	expect(storedUsers()[oldUid]).toBeUndefined();
+});
+
+it("an already-resurrected duplicate re-keys at the next save (present-key branch)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "resurrect@example.test";
+	const oldUid = uid(email, "https://old.resurrect.test");
+	const newUid = uid(email, "https://new.resurrect.test");
+	seed(
+		{
+			[newUid]: {
+				serverurls: urls("new.resurrect.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+			// The duplicate was resurrected underneath us (a stale write landed before the guard).
+			[oldUid]: {
+				serverurls: urls("old.resurrect.test"),
+				email,
+				token: "stale-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.resurrect.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const stale = new Specialuser({
+		serverurls: urls("old.resurrect.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	expect(stale.tryUpdateLocal()).toBe(true);
+
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedUsers()[newUid].token).toBe("stale-token");
+	expect(storedRekeys()[oldUid]).toMatchObject({to: newUid, at: 1});
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("no ledger entry + anchor match elsewhere: no adoption, surviving record untouched, one warn", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "dual@example.test";
+	const oldUid = uid(email, "https://old.dual.test");
+	const newUid = uid(email, "https://new.dual.test");
+	seed({
+		[newUid]: {
+			serverurls: urls("new.dual.test"),
+			email,
+			token: "mover-token",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	const stale = new Specialuser({
+		serverurls: urls("old.dual.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	expect(stale.tryUpdateLocal()).toBe(true);
+
+	// The surviving record is not overwritten (no adoption through an anchor match alone).
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	// Today's behavior stands: the absent key is re-added.
+	expect(storedUsers()[oldUid].token).toBe("stale-token");
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("a plain absent key with no anchor match anywhere re-adds silently (removal shape)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "plain@example.test";
+	seed({
+		"someone@plain.testhttps://new.plain.test": {
+			serverurls: urls("new.plain.test"),
+			email: "someone@plain.test",
+			token: "other-token",
+			id: "other-id",
+			loggedin: true,
+		},
+	});
+	const user = new Specialuser({
+		serverurls: urls("old.plain.test"),
+		email,
+		token: "my-token",
+	});
+
+	expect(user.tryUpdateLocal()).toBe(true);
+
+	expect(storedUsers()[user.uid].token).toBe("my-token");
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("a present key holding a different id warns naming both ids and the save proceeds", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const user = new Specialuser({
+		serverurls: urls("rotation.test"),
+		email: "rot@example.test",
+		token: "tok",
+		id: "mine",
+	});
+	seed({
+		[user.uid]: {
+			serverurls: urls("rotation.test"),
+			email: "rot@example.test",
+			token: "old",
+			id: "other-id",
+			loggedin: true,
+		},
+	});
+
+	expect(user.tryUpdateLocal()).toBe(true);
+
+	// Token rotation needs unconditional present-key writes: the save landed.
+	expect(storedUsers()[user.uid].token).toBe("tok");
+	expect(storedUsers()[user.uid].id).toBe("mine");
+	expect(warn).toHaveBeenCalledWith(
+		"machloket: account save over a stored record with a different id",
+		"mine",
+		"other-id",
+	);
+});
+
+it("the same-email rule: a record at the entry's target with another email is not converged onto", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "email@example.test";
+	const otherEmail = "someone-else@example.test";
+	const oldUid = uid(email, "https://old.email.test");
+	const newUid = uid(email, "https://new.email.test");
+	seed(
+		{
+			// Two independent instances can mint the same id: a different email at the target
+			// key means the record there is not this account's moved record.
+			[newUid]: {
+				serverurls: urls("new.email.test"),
+				email: otherEmail,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.email.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const stale = new Specialuser({
+		serverurls: urls("old.email.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	expect(stale.tryUpdateLocal()).toBe(true);
+
+	// No convergence: the target record was not overwritten...
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	// ...and today's behavior stands (the save landed at the old key).
+	expect(storedUsers()[oldUid].token).toBe("stale-token");
+	expect(warn).toHaveBeenCalledWith(
+		"machloket: re-key ledger names a move onto a key held by another account",
+		email,
+		otherEmail,
+	);
+});
+
+it("adoption records the entry; an identical re-adoption leaves it byte-equal", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const email = "adopt@example.test";
+	const user = new Specialuser({
+		serverurls: urls("old.adopt.test"),
+		email,
+		token: "tok",
+		id: "post-ready",
+	});
+	const oldUid = user.uid;
+	seed({[oldUid]: {serverurls: urls("old.adopt.test"), email, token: "tok", id: "post-ready"}});
+
+	expect(user.adoptMovedInstanceUrls({...urls("new.adopt.test")})).toBe(true);
+
+	const entry = storedRekeys()[oldUid];
+	expect(entry).toMatchObject({
+		to: uid(email, "https://new.adopt.test"),
+		id: "post-ready",
+		token: null,
+	});
+	expect(entry.serverurls).toEqual(urls("new.adopt.test"));
+	const first = JSON.stringify(storedRekeys());
+
+	// Re-adoption (identity already moved): an ordinary save, the entry untouched.
+	expect(user.adoptMovedInstanceUrls({...urls("new.adopt.test")})).toBe(true);
+	expect(JSON.stringify(storedRekeys())).toBe(first);
+});
+
+it("an ordinary save by another instance leaves the ledger intact (writer preservation)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const keeper = new Specialuser({
+		serverurls: urls("a.preserve.test"),
+		email: "a@preserve.test",
+		token: "ta",
+	});
+	const other = new Specialuser({
+		serverurls: urls("b.preserve.test"),
+		email: "b@preserve.test",
+		token: "tb",
+	});
+	const movedTo = uid("a@preserve.test", "https://c.preserve.test");
+	seed(
+		{
+			[keeper.uid]: {serverurls: urls("a.preserve.test"), email: "a@preserve.test", token: "ta"},
+			[other.uid]: {serverurls: urls("b.preserve.test"), email: "b@preserve.test", token: "tb"},
+		},
+		{
+			[keeper.uid]: {
+				to: movedTo,
+				serverurls: urls("c.preserve.test"),
+				token: null,
+				at: 9,
+			},
+		},
+	);
+
+	expect(other.tryUpdateLocal()).toBe(true);
+
+	expect(storedRekeys()[keeper.uid]).toMatchObject({to: movedTo, at: 9});
+	expect(storedRekeys()[keeper.uid].serverurls).toEqual(urls("c.preserve.test"));
+});
+
+it("remove() prunes entries naming the removed uid, from or to; unrelated ones survive", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const user = new Specialuser({
+		serverurls: urls("from.prune.test"),
+		email: "from@prune.test",
+		token: "t1",
+	});
+	const asTo = "as-to@prune.testhttps://y.prune.test";
+	const unrelated = "unrelated@prune.testhttps://z.prune.test";
+	const unrelatedTo = "w@prune.testhttps://w.prune.test";
+	seed(
+		{
+			[user.uid]: {serverurls: urls("from.prune.test"), email: "from@prune.test", token: "t1"},
+			[asTo]: {serverurls: urls("y.prune.test"), email: "as-to@prune.test", token: "t2"},
+		},
+		{
+			[user.uid]: {
+				to: "x@prune.testhttps://x.prune.test",
+				serverurls: urls("x.prune.test"),
+				token: null,
+				at: 1,
+			},
+			[asTo]: {to: user.uid, serverurls: urls("from.prune.test"), token: null, at: 2},
+			[unrelated]: {to: unrelatedTo, serverurls: urls("w.prune.test"), token: null, at: 3},
+		},
+	);
+
+	user.remove();
+
+	expect(storedRekeys()[user.uid]).toBeUndefined();
+	expect(storedRekeys()[asTo]).toBeUndefined();
+	expect(storedRekeys()[unrelated]).toMatchObject({to: unrelatedTo, at: 3});
+});
+
+it("an entry whose urls derive the saving instance's own key warns and takes today's path (no recursion)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "recursion@example.test";
+	const user = new Specialuser({
+		serverurls: urls("old.recursion.test"),
+		email,
+		token: "tok",
+		id: "same-id",
+	});
+	seed(
+		{},
+		{
+			[user.uid]: {
+				// Names a different target but carries the instance's OWN urls: normalising
+				// them derives the saving key itself, so a naive adoption hits its same-uid
+				// early path and re-enters the guard on the same entry forever.
+				to: uid(email, "https://elsewhere.test"),
+				serverurls: urls("old.recursion.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+
+	// Pre-fix this is a stack-overflow RangeError out of every setter — the throw IS the defect.
+	expect(() => user.tryUpdateLocal()).not.toThrow();
+
+	// Today's behavior: the record re-added at its own key, nothing written elsewhere.
+	expect(Object.keys(storedUsers())).toEqual([user.uid]);
+	expect(storedUsers()[user.uid].token).toBe("tok");
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("a pre-READY stale tab converges through the entry's token fallback", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "preready@example.test";
+	const oldUid = uid(email, "https://old.preready.test");
+	const newUid = uid(email, "https://new.preready.test");
+	seed(
+		{
+			[newUid]: {
+				serverurls: urls("new.preready.test"),
+				email,
+				token: "mover-token",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.preready.test"),
+				token: "pre-ready-token",
+				at: 1,
+			},
+		},
+	);
+	const stale = new Specialuser({
+		serverurls: urls("old.preready.test"),
+		email,
+		token: "pre-ready-token",
+	});
+
+	expect(stale.tryUpdateLocal()).toBe(true);
+
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedUsers()[newUid].token).toBe("pre-ready-token");
+	expect(storedRekeys()[oldUid]).toMatchObject({to: newUid, token: "pre-ready-token", at: 1});
+});
+
+it("an entry with an id never converges a pre-READY instance with none (incomparable anchors)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "incomp@example.test";
+	const oldUid = uid(email, "https://old.incomp.test");
+	const newUid = uid(email, "https://new.incomp.test");
+	seed(
+		{
+			// No id and a different token: no anchor match anywhere, so no ambiguity warn.
+			[newUid]: {
+				serverurls: urls("new.incomp.test"),
+				email,
+				token: "mover-token",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.incomp.test"),
+				id: "entry-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const stale = new Specialuser({
+		serverurls: urls("old.incomp.test"),
+		email,
+		token: "stale-token",
+	});
+
+	expect(stale.tryUpdateLocal()).toBe(true);
+
+	// Incomparable anchors: no convergence, silent (no warn), today's re-add.
+	expect(storedUsers()[oldUid].token).toBe("stale-token");
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("an entry whose anchor mismatches falls to the ambiguity scan", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "mismatch@example.test";
+	const oldUid = uid(email, "https://old.mismatch.test");
+	const newUid = uid(email, "https://new.mismatch.test");
+	seed(
+		{
+			// The instance's anchor, but at another key and with no ledger entry naming a
+			// move THIS instance matches: ambiguous evidence, warned, not folded.
+			[newUid]: {
+				serverurls: urls("new.mismatch.test"),
+				email,
+				token: "mover-token",
+				id: "mine",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.mismatch.test"),
+				id: "entry-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const stale = new Specialuser({
+		serverurls: urls("old.mismatch.test"),
+		email,
+		token: "stale-token",
+		id: "mine",
+	});
+
+	expect(stale.tryUpdateLocal()).toBe(true);
+
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid].token).toBe("stale-token");
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("an id-less (pre-READY) adoption records the entry with its token", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const email = "adopt2@example.test";
+	const user = new Specialuser({
+		serverurls: urls("old.adopt2.test"),
+		email,
+		token: "pre-token",
+	});
+	const oldUid = user.uid;
+	seed({[oldUid]: {serverurls: urls("old.adopt2.test"), email, token: "pre-token"}});
+
+	expect(user.adoptMovedInstanceUrls({...urls("new.adopt2.test")})).toBe(true);
+
+	expect(storedRekeys()[oldUid]).toMatchObject({
+		to: uid(email, "https://new.adopt2.test"),
+		token: "pre-token",
+	});
+	expect("id" in storedRekeys()[oldUid]).toBe(false);
+});
+
+it("a dead payload never converges: the mover's record is not overwritten with poison", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "poison@example.test";
+	const oldUid = uid(email, "https://old.poison.test");
+	const newUid = uid(email, "https://new.poison.test");
+	seed(
+		{
+			[newUid]: {
+				serverurls: urls("new.poison.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.poison.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	// The 401 path's flipped instance: dead token, logged out — poison as a payload.
+	const dead = new Specialuser({
+		serverurls: urls("old.poison.test"),
+		email,
+		token: "dead-token",
+		id: "same-id",
+		loggedin: false,
+	});
+
+	expect(dead.tryUpdateLocal()).toBe(true);
+
+	// No convergence: the mover's healthy record is untouched...
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(storedUsers()[newUid].loggedin).toBe(true);
+	// ...and today's behavior stands: the dead payload re-added at the old key.
+	expect(storedUsers()[oldUid].loggedin).toBe(false);
+	expect(storedUsers()[oldUid].token).toBe("dead-token");
+});
+
+it("invalidateAccount's dead payload lands at the old key, never over the mover's record", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "invalidate@example.test";
+	const oldUid = uid(email, "https://old.invalidate.test");
+	const newUid = uid(email, "https://new.invalidate.test");
+	seed(
+		{
+			[newUid]: {
+				serverurls: urls("new.invalidate.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+			[oldUid]: {
+				serverurls: urls("old.invalidate.test"),
+				email,
+				token: "dead-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.invalidate.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const live = new Specialuser({
+		serverurls: urls("old.invalidate.test"),
+		email,
+		token: "dead-token",
+		id: "same-id",
+	});
+
+	expect(invalidateAccount({uid: oldUid, token: "dead-token"})).toBe(true);
+
+	// The flip landed at the OLD key, and the mover's healthy record is untouched (no E5
+	// rollback: nothing threw).
+	expect(storedUsers()[oldUid].loggedin).toBe(false);
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(storedUsers()[newUid].loggedin).toBe(true);
+
+	// The flipped instance's NEXT save (any setter's tryUpdateLocal) must not carry the
+	// poison onto the mover's key either (the absent/present-key guard is gated too).
+	live.json.token = "still-dead";
+	expect(live.tryUpdateLocal()).toBe(true);
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(Object.keys(storedUsers()).sort()).toEqual([newUid, oldUid].sort());
+});
+
+it("a cookie-mode payload never converges across api hosts (the cookie is host-bound)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "hostbound@example.test";
+	const oldUid = uid(email, "https://old.hostbound.test");
+	const newUid = uid(email, "https://new.hostbound.test");
+	seed(
+		{
+			[newUid]: {
+				serverurls: urls("new.hostbound.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.hostbound.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	// A cookie-mode account whose cookie lives at its own api host (old.hostbound.test): the
+	// entry names a move onto an instance on ANOTHER api host (new.hostbound.test) whose
+	// server never set that cookie.
+	const cookie = new Specialuser({
+		serverurls: urls("old.hostbound.test"),
+		email,
+		auth_mode: "cookie",
+		id: "same-id",
+	});
+
+	expect(cookie.tryUpdateLocal()).toBe(true);
+
+	// No convergence: the mover's record is untouched...
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(storedUsers()[newUid].loggedin).toBe(true);
+	// ...and the cookie payload re-adds at its own key, silently.
+	expect(storedUsers()[oldUid].auth_mode).toBe("cookie");
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("a same-host converging save carries the payload's authCookie flag across", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "flag@example.test";
+	const oldUid = uid(email, "https://old.flag.test");
+	const newUid = uid(email, "https://new.flag.test");
+	// A wellknown-only move: both api URLs sit on the same host, so the flag's subject — the
+	// host's cookie offering — did not change with the move.
+	const oldUrls = {
+		api: "https://api.flag.test/v9",
+		cdn: "https://cdn.flag.test",
+		gateway: "wss://api.flag.test",
+		wellknown: "https://old.flag.test",
+		authCookie: true,
+	};
+	const newUrls = {
+		api: "https://api.flag.test/v9",
+		cdn: "https://cdn2.flag.test",
+		gateway: "wss://api.flag.test",
+		wellknown: "https://new.flag.test",
+	};
+	seed(
+		{
+			[newUid]: {
+				serverurls: {...newUrls},
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: {...newUrls},
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const stale = new Specialuser({
+		serverurls: {...oldUrls},
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	expect(stale.tryUpdateLocal()).toBe(true);
+
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedUsers()[newUid].token).toBe("stale-token");
+	// The landed record keeps the flag: a same-host move does not forget the host offers
+	// cookie sessions (otherwise the account looks pre-discovery on its next start).
+	expect(storedUsers()[newUid].serverurls.authCookie).toBe(true);
+});
+
+it("the stored pass of invalidateAccount lands its flip at the old key, never over the mover", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "storedpass@example.test";
+	const oldUid = uid(email, "https://old.storedpass.test");
+	const newUid = uid(email, "https://new.storedpass.test");
+	seed(
+		{
+			[newUid]: {
+				serverurls: urls("new.storedpass.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+			// No live instance at this key: only the stored record, as when the 401 came from
+			// an account whose tab closed (or was never this tab's).
+			[oldUid]: {
+				serverurls: urls("old.storedpass.test"),
+				email,
+				token: "dead-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.storedpass.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+
+	// The stored pass: the flip runs through a fresh Specialuser whose save is the poison's.
+	expect(invalidateAccount({uid: oldUid, token: "dead-token"})).toBe(true);
+
+	// Both keys survive: the flip landed at the OLD key, not over the mover's record.
+	expect(Object.keys(storedUsers()).sort()).toEqual([oldUid, newUid].sort());
+	expect(storedUsers()[oldUid].loggedin).toBe(false);
+	expect(storedUsers()[oldUid].token).toBe("dead-token");
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(storedUsers()[newUid].loggedin).toBe(true);
+});
+
+it("a caller's fresh authCookie answer wins over the stored flag on a same-host move", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "fresh@example.test";
+	const oldUrls = {
+		api: "https://api.fresh.test/v9",
+		cdn: "https://cdn.fresh.test",
+		gateway: "wss://api.fresh.test",
+		wellknown: "https://old.fresh.test",
+		authCookie: true,
+	};
+	// Discovery's fresh answer: the same api host (a bad-domain recovery), the instance has
+	// since turned cookie sessions OFF, and the urls carry that verdict.
+	const freshUrls = {
+		api: "https://api.fresh.test/v9",
+		cdn: "https://cdn2.fresh.test",
+		gateway: "wss://api.fresh.test",
+		wellknown: "https://new.fresh.test",
+		authCookie: false,
+	};
+	const user = new Specialuser({serverurls: {...oldUrls}, email, token: "tok"});
+	seed({[user.uid]: {serverurls: {...oldUrls}, email, token: "tok"}});
+
+	expect(user.adoptMovedInstanceUrls({...freshUrls})).toBe(true);
+
+	// The landed record keeps the FRESH false — the stored true must not come back over it.
+	expect(storedUsers()[uid(email, "https://new.fresh.test")].serverurls.authCookie).toBe(false);
+});
+
+it("an entry whose urls derive a third key warns and takes today's path (derivation mode b)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "dmode@example.test";
+	const oldUid = uid(email, "https://old.dmode.test");
+	const newUid = uid(email, "https://new.dmode.test");
+	seed(
+		{
+			[newUid]: {
+				serverurls: urls("new.dmode.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{
+			[oldUid]: {
+				// Names newUid as the target but carries a THIRD host's urls: the write would
+				// land at the derived third key, a key the same-email check never saw.
+				to: newUid,
+				serverurls: urls("third.dmode.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const user = new Specialuser({
+		serverurls: urls("old.dmode.test"),
+		email,
+		token: "tok",
+		id: "same-id",
+	});
+
+	expect(user.tryUpdateLocal()).toBe(true);
+
+	// The mover's record at the named target is untouched, and today's write stands at the
+	// saving instance's own key — nothing landed at a derived third key.
+	expect(Object.keys(storedUsers()).sort()).toEqual([newUid, oldUid].sort());
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid].token).toBe("tok");
+	expect(warn).toHaveBeenCalledTimes(1);
+});

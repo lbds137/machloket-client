@@ -1,0 +1,207 @@
+/** The re-key ledger (design doc D1): a top-level `rekeys` map inside `userinfos`, written
+ * atomically with each re-key, that lets a stale tab converge onto the key its account moved to
+ * instead of re-adding the old one. Pure functions over the parsed blob — this module imports
+ * nothing from the app, so it can never join an import cycle. */
+
+/** An entry's instance URLs: the moved-to location, structurally typed so this module stays
+ * independent of `InstanceUrls` (importing it would close a cycle). */
+export interface EntryUrls {
+	api: string;
+	cdn: string;
+	gateway: string;
+	wellknown: string;
+}
+
+/** One recorded move: the record keyed at the from-key now lives at `to`, with these URLs and
+ * this credential anchor. `token` is stored only for a record that predated READY (no `id`);
+ * an id-bearing entry stores `token: null` so the ledger never duplicates a bearer token. */
+export interface RekeyEntry {
+	to: string;
+	serverurls: EntryUrls;
+	id?: string;
+	token: string | null;
+	authMode?: "cookie";
+	at: number;
+}
+
+export type Rekeys = Record<string, RekeyEntry>;
+
+/** The most entries the ledger keeps: stale tabs converge or their tab closes, so an entry
+ * ages out once its from-key no longer holds the record (design doc D1). */
+const REKEY_CAP = 16;
+
+function isUrlString(value: unknown): value is string {
+	if (typeof value !== "string") return false;
+	try {
+		new URL(value);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** A foreign or corrupt `rekeys` field must never throw on a reader (the tolerance style of
+ * `validPendingLogouts`): drop malformed entries and self-loops (the real ones are deleted at
+ * insert; a surviving self-loop would be eviction-pinned forever). */
+export function readRekeys(info: {rekeys?: unknown}): Rekeys {
+	const valid: Rekeys = {};
+	const raw = info.rekeys;
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return valid;
+	for (const [fromUid, entry] of Object.entries(raw as Record<string, unknown>)) {
+		if (!validEntry(entry, fromUid)) continue;
+		valid[fromUid] = entry;
+	}
+	return valid;
+}
+
+function validEntry(entry: unknown, fromUid: string): entry is RekeyEntry {
+	if (!entry || typeof entry !== "object") return false;
+	const e = entry as Record<string, unknown>;
+	if (typeof e.to !== "string" || e.to === fromUid) return false;
+	if (typeof e.at !== "number") return false;
+	// The anchor fields must be present-and-typed or absent: an entry with neither id nor a
+	// token would make the fallback anchor compare undefined === undefined and match any
+	// token-less record.
+	if (e.id !== undefined && typeof e.id !== "string") return false;
+	if (e.token !== null && typeof e.token !== "string") return false;
+	const urls = e.serverurls;
+	if (!urls || typeof urls !== "object") return false;
+	const u = urls as Record<string, unknown>;
+	return (
+		isUrlString(u.api) && isUrlString(u.cdn) && isUrlString(u.gateway) && isUrlString(u.wellknown)
+	);
+}
+
+/** The one-entry read for save-time hot paths: validates exactly the entry at `uid` with the
+ * same rules as `readRekeys`, without parsing every entry in the ledger. */
+export function peekRekey(info: {rekeys?: unknown}, uid: string): RekeyEntry | undefined {
+	const raw = info.rekeys;
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+	const entry = (raw as Record<string, unknown>)[uid];
+	return validEntry(entry, uid) ? entry : undefined;
+}
+
+/** Applies the token rule at one place: an id-bearing entry stores `token: null`. */
+function normalisedEntry(entry: RekeyEntry): RekeyEntry {
+	return {
+		to: entry.to,
+		serverurls: {...entry.serverurls},
+		id: entry.id,
+		token: entry.id === undefined ? entry.token : null,
+		authMode: entry.authMode,
+		at: entry.at,
+	};
+}
+
+function sameMove(a: RekeyEntry, b: RekeyEntry): boolean {
+	return (
+		a.to === b.to &&
+		a.serverurls.api === b.serverurls.api &&
+		a.serverurls.cdn === b.serverurls.cdn &&
+		a.serverurls.gateway === b.serverurls.gateway &&
+		a.serverurls.wellknown === b.serverurls.wellknown &&
+		a.id === b.id &&
+		a.token === b.token &&
+		a.authMode === b.authMode
+	);
+}
+
+/** Records `fromUid → entry.to` (`users` = the blob's users map, for eviction protection).
+ * Chain compression rewrites every entry pointing at `fromUid` to the new target with the new
+ * entry's identity fields wholesale, so no fold or adoption lands at a dead hop; a rewritten
+ * entry whose `to` equals its own from-key is deleted (a move back is a net no-op); an
+ * identical re-insert is a no-op (its old `at` stands); over cap, the oldest entry whose
+ * from-key holds no record is evicted. */
+export function insertRekey(
+	entries: Rekeys,
+	fromUid: string,
+	entry: RekeyEntry,
+	users: Record<string, unknown>,
+): Rekeys {
+	if (fromUid === entry.to) return entries;
+	const stored = normalisedEntry(entry);
+	const next: Rekeys = {};
+	for (const [key, existing] of Object.entries(entries)) {
+		if (key === fromUid) continue;
+		if (existing.to !== fromUid) {
+			next[key] = existing;
+			continue;
+		}
+		const rewritten = {...stored, at: existing.at};
+		if (rewritten.to === key) continue;
+		next[key] = rewritten;
+	}
+	const incumbent = entries[fromUid];
+	next[fromUid] = incumbent !== undefined && sameMove(incumbent, stored) ? incumbent : stored;
+	evictOverCap(next, users, fromUid);
+	return next;
+}
+
+function evictOverCap(entries: Rekeys, users: Record<string, unknown>, inserted: string): void {
+	const keys = Object.keys(entries);
+	while (keys.length > REKEY_CAP) {
+		let victim: string | undefined;
+		for (const key of keys) {
+			// An entry whose from-key still holds a record is that record's only fold path, and
+			// the entry this very insert just recorded is never its own eviction's victim.
+			if (key === inserted || users[key] !== undefined) continue;
+			if (victim === undefined || entries[key].at < entries[victim].at) victim = key;
+		}
+		if (victim === undefined) return;
+		keys.splice(keys.indexOf(victim), 1);
+		delete entries[victim];
+	}
+}
+
+/** Deletes every entry a removal makes obsolete: a deliberately logged-out account must not be
+ * laundered back onto its moved-to key by a later fold, and its token must not linger. */
+export function pruneRekeysFor(entries: Rekeys, removedUids: string[]): Rekeys {
+	const removed = new Set(removedUids);
+	let next: Rekeys | undefined;
+	for (const [key, entry] of Object.entries(entries)) {
+		if (!removed.has(key) && !removed.has(entry.to)) continue;
+		next ??= {...entries};
+		delete next[key];
+	}
+	return next ?? entries;
+}
+
+/** Prunes only on a positive `id` mismatch at a from-key (a different server account now sits
+ * there); token mismatch alone never prunes — that is the READY-divergence shape. */
+export function pruneRekeyOnIdMismatch(
+	entries: Rekeys,
+	fromUid: string,
+	storedRecord: {id?: unknown; token?: unknown},
+): Rekeys {
+	const entry = entries[fromUid];
+	if (entry === undefined || typeof storedRecord.id !== "string" || entry.id === storedRecord.id) {
+		return entries;
+	}
+	const next = {...entries};
+	delete next[fromUid];
+	return next;
+}
+
+/** Clears the token of every entry naming `uid` (cookie conversion): the token must not
+ * outlive the session that exchanged it (design doc D1, L1). Returns the same record when
+ * nothing changed. */
+export function clearRekeyTokensForUid(entries: Rekeys, uid: string): Rekeys {
+	let next: Rekeys | undefined;
+	for (const [key, entry] of Object.entries(entries)) {
+		if (key !== uid && entry.to !== uid) continue;
+		if (entry.token === null) continue;
+		next ??= {...entries};
+		next[key] = {...entry, token: null};
+	}
+	return next ?? entries;
+}
+
+/** Whether `record` is the account an entry moved: by `id` (the one stable credential across
+ * a move and per-tab READY refresh), or — only for an id-less (pre-READY) entry — by token. */
+export function rekeyAnchorMatches(
+	entry: RekeyEntry,
+	record: {id?: unknown; token?: unknown},
+): boolean {
+	if (entry.id !== undefined) return record.id === entry.id;
+	return entry.token !== null && record.token === entry.token;
+}
