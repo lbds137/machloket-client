@@ -673,8 +673,10 @@ export class Specialuser {
 	/** Set while a re-key's store write is refused: the raw store's record for this account
 	 * still sits at the old uid, so store fallbacks (saveFieldsQuietly, remove) reach it there.
 	 * A landed write through this account clears it; a bulk save by another writer (the account
-	 * switcher) doesn't, so saveFieldsQuietly heals a window that closed underneath it. */
-	private storeKeyUid: string | undefined;
+	 * switcher) doesn't, so saveFieldsQuietly heals a window that closed underneath it.
+	 * (Not `private`: the module-scope D3 entry pass reads it — TS private is class-only.
+	 * Still internal to this module by convention, like the D3 methods above.) */
+	storeKeyUid: string | undefined;
 	constructor(json: any) {
 		if (json instanceof Specialuser) {
 			console.error("specialuser can't construct from another specialuser");
@@ -777,8 +779,11 @@ export class Specialuser {
 		const entries = readRekeys(info);
 		const pruned = pruneRekeysFor(entries, key !== this.uid ? [key, this.uid] : [key]);
 		// A pruning remove writes the readRekeys-filtered map (raw invalid entries vanish
-		// with it — no loss, they were never readable to begin with); a remove that prunes
-		// nothing persists the ledger as it stands, junk included.
+		// with it — no loss, they were never readable to begin with). A nothing-pruned
+		// remove leaves the ledger as read, junk included — the write below exists for the
+		// record deletion, and rewriting an untouched ledger would be a normalisation this
+		// caller never earned; the fold normalises because it only writes when IT changed
+		// something.
 		if (pruned !== entries) info.rekeys = pruned;
 		// The same D1 rationale disarms the mover memory (council review, slice 3): this tab
 		// never receives its own remove write as a storage event, so the both-absent spend
@@ -1260,7 +1265,9 @@ export class Specialuser {
 	 * never match the pre-READY old-key record, and the re-inserted entry would carry the
 	 * post-READY fields instead of what the move originally recorded. Returns whether the
 	 * heal landed; a missing store or a refused write returns false and leaves the memory
-	 * armed (a refused heal did not heal, so the next foreign event retries). */
+	 * armed (a refused heal did not heal, so the next foreign event retries) — while a bail
+	 * (the instance has since moved elsewhere, chained or refused) returns false having
+	 * spent it (see below). */
 	// (Not `private`, as above: the module-scope heal pass calls it.)
 	healInterleavedMove(
 		oldUid: string,
@@ -1269,6 +1276,13 @@ export class Specialuser {
 	): boolean {
 		const info = readStoredAccounts();
 		if (!info) return false;
+		// The instance no longer lives at toUid — a chained move superseded this one (PR
+		// #255 review; a refused later move shifts uid the same) — so healing onto toUid
+		// is unproven: spend the memory, store untouched.
+		if (this.uid !== toUid) {
+			inMemoryMoves.delete(oldUid);
+			return false;
+		}
 		const oldRecord = info.users[oldUid];
 		if (oldRecord === undefined || oldRecord === null || typeof oldRecord !== "object") {
 			return false;
@@ -1385,8 +1399,18 @@ function convergeOnForeignMove(): void {
 		if (seen.has(inst)) continue;
 		seen.add(inst);
 		const oldUid = inst.uid;
-		// Converged or ordinary: the stored key holds this instance's record.
-		if (info.users[oldUid] !== undefined) continue;
+		// A refused re-key window keeps the record at one of TWO keys, by the refusal's
+		// shape: a no-overlay refusal (unserialisable record) leaves the raw store at
+		// storeKeyUid, while a quota refusal stores the re-keyed map in the session overlay
+		// — which reads prefer — with the record at uid. The presence check accepts either,
+		// or the pass warns "absent with no ledger entry" on a windowed instance whose
+		// record is right there.
+		if (
+			info.users[inst.uid] !== undefined ||
+			(inst.storeKeyUid !== undefined && info.users[inst.storeKeyUid] !== undefined)
+		) {
+			continue;
+		}
 		const entry = entries[oldUid];
 		if (entry === undefined) {
 			// The "warn at most, touch nothing" rule: no entry means ambiguous-or-removed
