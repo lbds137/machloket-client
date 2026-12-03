@@ -3,10 +3,10 @@ id: TASK-195
 title: >-
   Cross-tab re-key convergence: a second tab on the same account re-adds the
   pre-recovery record key
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:06:00Z'
-updated_date: '2026-12-03T00:09:00Z'
+updated_date: '2026-12-03T01:08:00Z'
 labels:
   - bug
   - data
