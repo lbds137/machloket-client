@@ -180,6 +180,70 @@ it("the fold moves channel drafts with no drafts hook registered (the direct cal
 	});
 });
 
+it("the kept-incumbent fold keeps the to-key's draft over the stale arrival's on a collision", () => {
+	const oldUid = uid("sweep@example.test", "old.sweep.test");
+	const newUid = uid("sweep@example.test", "new.sweep.test");
+	const mover = record("new.sweep.test", {token: "mover-token"});
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: oldUid,
+			users: {[oldUid]: record("old.sweep.test"), [newUid]: mover},
+			rekeys: {[oldUid]: ledgerEntry("new.sweep.test")},
+		}),
+	);
+	sessionStorage.setItem("currentuser", oldUid);
+	localStorage.setItem(
+		"channelDraftsV1",
+		JSON.stringify({
+			[newUid + ":123"]: "live draft",
+			[oldUid + ":123"]: "stale draft",
+		}),
+	);
+
+	const json = getBulkUsers();
+
+	// The record rule keeps the incumbent; the draft rule follows it: the to-key's draft
+	// survives, and the dropped arrival's draft is not left parked at the dying from-key.
+	expect(Object.keys(json.users)).toEqual([newUid]);
+	expect(json.users[newUid].token).toBe("mover-token");
+	expect(JSON.parse(localStorage.getItem("channelDraftsV1")!)).toEqual({
+		[newUid + ":123"]: "live draft",
+	});
+});
+
+it("the kept-incumbent fold still moves a draft whose channel the to-key has none of", () => {
+	const oldUid = uid("sweep@example.test", "old.sweep.test");
+	const newUid = uid("sweep@example.test", "new.sweep.test");
+	const mover = record("new.sweep.test", {token: "mover-token"});
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: oldUid,
+			users: {[oldUid]: record("old.sweep.test"), [newUid]: mover},
+			rekeys: {[oldUid]: ledgerEntry("new.sweep.test")},
+		}),
+	);
+	sessionStorage.setItem("currentuser", oldUid);
+	localStorage.setItem(
+		"channelDraftsV1",
+		JSON.stringify({
+			// The to-key drafts a different channel; channel 456 exists only at the from-key.
+			[newUid + ":123"]: "live draft",
+			[oldUid + ":456"]: "from-key only",
+		}),
+	);
+
+	const json = getBulkUsers();
+
+	// No collision, no rule to follow: the orphaned draft lands at the moved-to key.
+	expect(Object.keys(json.users)).toEqual([newUid]);
+	expect(JSON.parse(localStorage.getItem("channelDraftsV1")!)).toEqual({
+		[newUid + ":123"]: "live draft",
+		[newUid + ":456"]: "from-key only",
+	});
+});
+
 it("the fold fires the remaining identity-move hooks and contains a hook's throw", () => {
 	const oldUid = uid("sweep@example.test", "old.sweep.test");
 	const newUid = uid("sweep@example.test", "new.sweep.test");

@@ -174,8 +174,20 @@ export const DRAFT_STORAGE_KEY = "channelDraftsV1";
  * recovery adopting moved URLs, or the D5 fold sweep converging a stale tab): draft keys
  * embed the uid they were saved under, and a draft saved under the old key would be orphaned
  * in-session. Parse-guarded like setStoredDraft; a store that doesn't parse is left as it is,
- * and nothing is written when no key moved. */
-export function moveChannelDraftKeys(oldUid: string, newUid: string): void {
+ * and nothing is written when no key moved.
+ *
+ * On a same-channel collision at the new key, `mode` decides. "moved-wins" (the default)
+ * overwrites: the moving draft is the authority — the adoption hook (channel.ts) and the
+ * fold's actual-move path, where the record really changed hands. "keep-existing" keeps the
+ * draft already at the new key and drops the moved one entirely — never parked back at the
+ * from-key, which dies with the move — mirroring the account store's kept-incumbent rule;
+ * only the fold's kept-incumbent path uses it, where the record rule kept the incumbent and
+ * the draft rule must follow it. */
+export function moveChannelDraftKeys(
+	oldUid: string,
+	newUid: string,
+	mode: "moved-wins" | "keep-existing" = "moved-wins",
+): void {
 	let parsed: {[key: string]: string} = {};
 	try {
 		const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
@@ -194,7 +206,16 @@ export function moveChannelDraftKeys(oldUid: string, newUid: string): void {
 		// extend this one's — the same email at the same host on another port — and its draft
 		// keys share the prefix without being this account's.
 		if (key.startsWith(prefix) && /^\d+$/.test(key.slice(prefix.length))) {
-			next[newUid + key.slice(oldUid.length)] = value;
+			const movedKey = newUid + key.slice(oldUid.length);
+			// keep-existing: a draft already sits at the new key for this channel (whether
+			// visited yet or not — the parsed map is the truth). The incumbent's stays; the
+			// moved one is dropped, and the write still happens to lift it off the dying
+			// from-key.
+			if (mode === "keep-existing" && movedKey in parsed) {
+				rekeyed = true;
+				continue;
+			}
+			next[movedKey] = value;
 			rekeyed = true;
 		} else if (!(key in next)) {
 			next[key] = value;
@@ -260,6 +281,8 @@ function foldRekeyedRecords(info: {
 			const pruned = pruneRekeyOnIdMismatch(entries, fromUid, record);
 			if (pruned !== entries) {
 				entries = pruned;
+				// The persisted map is readRekeys-filtered, so raw invalid ledger entries drop
+				// silently here — they were unreadable anyway.
 				info.rekeys = pruned;
 				changed = true;
 				foldWarn(
@@ -322,7 +345,7 @@ function foldRekeyedRecords(info: {
 				// dropped, silently, like adoption's own-record rule. A dropped arrival's
 				// fresher fields are subject to the same whole-record last-writer-wins model
 				// as every save here — recorded, not merged.
-				followFoldedMove(info, fromUid, toUid);
+				followFoldedMove(info, fromUid, toUid, "keep-existing");
 				changed = true;
 			} else {
 				foldWarn(
@@ -420,15 +443,18 @@ function foldRekeyedRecords(info: {
 /** Everything that follows a folded move besides the record itself: the from-key leaves the
  * map, `currentuser` follows, the channel drafts move (the direct call — see
  * foldRekeyedRecords), this tab's session pick follows, and the remaining registered
- * identity-move hooks fire inside adoption's contained-throw loop. */
+ * identity-move hooks fire inside adoption's contained-throw loop. `mode` passes through to
+ * the draft move: "moved-wins" when the record actually changed hands, "keep-existing" on
+ * the kept-incumbent path, whose record rule the drafts must follow. */
 function followFoldedMove(
 	info: {currentuser?: string | null; users: Record<string, any>},
 	fromUid: string,
 	toUid: string,
+	mode: "moved-wins" | "keep-existing" = "moved-wins",
 ): void {
 	delete info.users[fromUid];
 	if (info.currentuser === fromUid) info.currentuser = toUid;
-	moveChannelDraftKeys(fromUid, toUid);
+	moveChannelDraftKeys(fromUid, toUid, mode);
 	followSessionPick([fromUid], toUid);
 	fireIdentityMovedHooks(fromUid, toUid);
 }
@@ -730,6 +756,8 @@ export class Specialuser {
 		// a later fold, and its token must not linger in the ledger (TASK-195 design D1).
 		const entries = readRekeys(info);
 		const pruned = pruneRekeysFor(entries, key !== this.uid ? [key, this.uid] : [key]);
+		// What gets written is the readRekeys-filtered map: raw invalid entries vanish from
+		// the store at this write — no loss, they were never readable to begin with.
 		if (pruned !== entries) info.rekeys = pruned;
 		if (orphanedCookieApi !== undefined) addPendingLogout(info, orphanedCookieApi);
 		if (info.currentuser === this.uid || info.currentuser === key) {
@@ -1102,6 +1130,8 @@ export class Specialuser {
 			}
 			// The ledger entry lands in the same write as the re-key itself (D1's invariant);
 			// the entry's urls are cloned off `moved` so it can never alias the live record.
+			// The result is a readRekeys-filtered map, so any raw invalid entries the store
+			// held are quietly dropped by this write — they couldn't be read back anyway.
 			info.rekeys = insertRekey(
 				readRekeys(info),
 				oldUid,
