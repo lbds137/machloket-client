@@ -15,6 +15,7 @@ import {
 	pruneRekeyOnIdMismatch,
 	pruneRekeysFor,
 	readRekeys,
+	rekeyAnchorFieldsMatch,
 	rekeyAnchorMatches,
 	type Rekeys,
 } from "./rekeyLedger";
@@ -281,9 +282,9 @@ function foldRekeyedRecords(info: {
 			const pruned = pruneRekeyOnIdMismatch(entries, fromUid, record);
 			if (pruned !== entries) {
 				entries = pruned;
-				// The persisted map is readRekeys-filtered, so raw invalid ledger entries drop
-				// silently here — they were unreadable anyway.
-				info.rekeys = pruned;
+				// The prune lands on `entries`; the write below persists the readRekeys-
+				// filtered map whole, so raw invalid ledger entries drop with it — they were
+				// unreadable anyway.
 				changed = true;
 				foldWarn(
 					"machloket: fold pruned a re-key ledger entry whose from-key record no longer matches it",
@@ -435,6 +436,9 @@ function foldRekeyedRecords(info: {
 	}
 	warnUnledgeredAnchorTwins(info.users, entries);
 	if (!changed) return;
+	// Every fold write persists the readRekeys-normalised map (not only a pruning one): a
+	// hostile or corrupt raw entry scrubs at the first fold that changes anything.
+	info.rekeys = entries;
 	// The standard writer; saveAccounts swallows its refusal (it returns false) — a read-only
 	// page must never fail because a convergence write hit quota.
 	saveAccounts(serialiseForStore(info));
@@ -554,6 +558,22 @@ const liveSpecialUsers = new Set<WeakRef<Specialuser>>();
 const liveSpecialUserRegistry = new FinalizationRegistry<WeakRef<Specialuser>>((ref) => {
 	liveSpecialUsers.delete(ref);
 });
+/** The D3 mover's own memory of a landed move (design doc D3), keyed by the old uid: it is
+ * what authorizes the heal when a stale interleave erases both the re-keyed record and its
+ * ledger entry. The anchor is the moved record's own at move time (D1 hygiene: a token only
+ * when the record had no id); a refused adoption arms nothing — the raw store still holds the
+ * old-key record, so there is nothing to heal. */
+interface InMemoryMove {
+	to: string;
+	anchor: {id?: string; token: string | null};
+	instance: WeakRef<Specialuser>;
+}
+const inMemoryMoves = new Map<string, InMemoryMove>();
+/** Clears the D3 mover memory (test reset), so one test's landed move cannot heal inside the
+ * next test's interleave fixture. */
+export function resetInMemoryMovesForTests(): void {
+	inMemoryMoves.clear();
+}
 /** The instance-URL normalization every record goes through, at construction and again when a
  * recovery adopts moved URLs: the api pinned to `/v9`, trailing slashes off the rest. Mutates
  * and returns the same object, so a record's extra fields (`authCookie`, `value`) survive. */
@@ -756,9 +776,21 @@ export class Specialuser {
 		// a later fold, and its token must not linger in the ledger (TASK-195 design D1).
 		const entries = readRekeys(info);
 		const pruned = pruneRekeysFor(entries, key !== this.uid ? [key, this.uid] : [key]);
-		// What gets written is the readRekeys-filtered map: raw invalid entries vanish from
-		// the store at this write — no loss, they were never readable to begin with.
+		// A pruning remove writes the readRekeys-filtered map (raw invalid entries vanish
+		// with it — no loss, they were never readable to begin with); a remove that prunes
+		// nothing persists the ledger as it stands, junk included.
 		if (pruned !== entries) info.rekeys = pruned;
+		// The same D1 rationale disarms the mover memory (council review, slice 3): this tab
+		// never receives its own remove write as a storage event, so the both-absent spend
+		// never runs here — and a stale tab's later re-add of the old key would otherwise
+		// present the full interleave signature and heal the logout back onto the moved-to
+		// key. `move.to` is the load-bearing arm for the common logout-after-adoption (the
+		// map key is the old uid; `key`/this.uid is the new one).
+		for (const [armedKey, move] of inMemoryMoves) {
+			if (armedKey === key || armedKey === this.uid || move.to === key || move.to === this.uid) {
+				inMemoryMoves.delete(armedKey);
+			}
+		}
 		if (orphanedCookieApi !== undefined) addPendingLogout(info, orphanedCookieApi);
 		if (info.currentuser === this.uid || info.currentuser === key) {
 			// `users` is keyed by uid, not an array.
@@ -1156,6 +1188,18 @@ export class Specialuser {
 			// This tab's pick follows a landed re-key only: on refusal the stale pick is what
 			// still finds the old-key record at reload.
 			followSessionPick([oldUid, ...windowKeys], newUid);
+			// Arm the D3 mover memory (landed path only): this move is the heal's
+			// authorization if a stale interleave later erases both the re-keyed record and
+			// its ledger entry.
+			const anchorId = typeof this.json.id === "string" ? this.json.id : undefined;
+			inMemoryMoves.set(oldUid, {
+				to: newUid,
+				anchor: {
+					id: anchorId,
+					token: anchorId === undefined ? (this.json.token ?? null) : null,
+				},
+				instance: new WeakRef(this),
+			});
 			return true;
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
@@ -1166,6 +1210,259 @@ export class Specialuser {
 			this.storeKeyUid ??= oldUid;
 			return false;
 		}
+	}
+	/** The D3 memory-only identity move (design doc D3): the memory-side block of
+	 * adoptMovedInstanceUrls — normalise the urls, adopt them (with adoption's authCookie
+	 * carry), move the uid and the active-account registration — with no hooks, no pick and no
+	 * store write: the entry-path caller batches the hooks per moved pair and writes nothing
+	 * (the authority's record is already in place at the target key). Returns the new uid, or
+	 * the old one unchanged when the urls won't normalise (the caller treats that as a skip;
+	 * the pass's derivation check already guarded this path — the tolerance only keeps the
+	 * method total). */
+	// (Not `private`: the module-scope D3 passes below call it — TS private is class-only.
+	// Still internal to this module by convention, like the rest of the D3 machinery.)
+	moveIdentityInMemory(urls: InstanceUrls): string {
+		const oldUid = this.uid;
+		let moved: InstanceUrls;
+		try {
+			moved = normaliseInstanceUrls(urls);
+		} catch {
+			return oldUid;
+		}
+		const newUid = this.email + moved.wellknown;
+		const previousUrls = this.json.serverurls;
+		this.json.serverurls = moved;
+		// The authCookie carry, as in adoption: the flag describes a host, so it fills a
+		// vacuum on a same-api-host move (the wellknown-only move a ledger convergence is).
+		if (
+			moved.authCookie === undefined &&
+			typeof previousUrls.authCookie === "boolean" &&
+			cookieSlot(moved.api) === cookieSlot(previousUrls.api)
+		) {
+			moved.authCookie = previousUrls.authCookie;
+		}
+		this.uidWellknown = moved.wellknown;
+		moveActiveAccount(oldUid, newUid);
+		return newUid;
+	}
+	/** The D3 mover's race healer (design doc D3): when a stale interleave erased this
+	 * account's landed re-key — the old key holding an anchor-matching record, the moved-to
+	 * key and the ledger entry both gone — this writes the whole re-key back: own payload at
+	 * the moved-to key (the mover's record is the authority here, unlike the entry path), the
+	 * old-key record deleted, the ledger entry re-inserted, one write. May NOT reuse
+	 * adoptMovedInstanceUrls: this instance's uid already moved, so adoption's
+	 * `newUid === oldUid` early path would write at toUid but insert no ledger entry and
+	 * delete no old-key record — exactly the residue the heal exists to clean. The full
+	 * signature is re-verified against a fresh read inside this own write block (the store may
+	 * have moved since the handler's read), against the ARMED anchor — the mover's in-memory
+	 * pre-move record, NOT this instance's current json: a pre-READY move whose tab reaches
+	 * READY between arm and heal would otherwise re-derive an id-bearing anchor that can
+	 * never match the pre-READY old-key record, and the re-inserted entry would carry the
+	 * post-READY fields instead of what the move originally recorded. Returns whether the
+	 * heal landed; a missing store or a refused write returns false and leaves the memory
+	 * armed (a refused heal did not heal, so the next foreign event retries). */
+	// (Not `private`, as above: the module-scope heal pass calls it.)
+	healInterleavedMove(
+		oldUid: string,
+		toUid: string,
+		anchor: {id?: string; token: string | null},
+	): boolean {
+		const info = readStoredAccounts();
+		if (!info) return false;
+		const oldRecord = info.users[oldUid];
+		if (oldRecord === undefined || oldRecord === null || typeof oldRecord !== "object") {
+			return false;
+		}
+		if (info.users[toUid] !== undefined) return false;
+		if (peekRekey(info, oldUid) !== undefined) return false;
+		if (!rekeyAnchorFieldsMatch(anchor, oldRecord)) return false;
+		try {
+			delete info.users[oldUid];
+			if (info.currentuser === oldUid) info.currentuser = toUid;
+			info.users[toUid] = this.toJSON();
+			// The ledger entry is rebuilt from the instance's CURRENT (already moved) urls,
+			// cloned off the live record's object so it can never alias it; the id/token
+			// fields are the ARMED anchor's move-time values — what adoption originally
+			// wrote (D1's hygiene included: a token only when the move had no id).
+			info.rekeys = insertRekey(
+				readRekeys(info),
+				oldUid,
+				{
+					to: toUid,
+					serverurls: {
+						api: this.json.serverurls.api,
+						cdn: this.json.serverurls.cdn,
+						gateway: this.json.serverurls.gateway,
+						wellknown: this.json.serverurls.wellknown,
+					},
+					id: anchor.id,
+					token: anchor.token,
+					authMode: this.authMode === "cookie" ? "cookie" : undefined,
+					at: Date.now(),
+				},
+				info.users,
+			);
+			writeAccounts(serialiseForStore(info));
+		} catch (error) {
+			if (!isStoreRefusal(error)) throw error;
+			console.error(error);
+			return false;
+		}
+		this.storeKeyUid = undefined;
+		followSessionPick([oldUid], toUid);
+		return true;
+	}
+}
+/** The D3 heal pass (design doc D3): one pass over the mover memory, firing a heal only on
+ * the interleave signature (the moved-to key absent, the old key holding an anchor-matching
+ * record, no ledger entry). Returns whether any heal wrote, so the caller re-reads the store
+ * before its entry pass. */
+function runRekeyHealPass(info: {users: Record<string, any>; rekeys?: unknown}): boolean {
+	let wrote = false;
+	for (const [oldUid, move] of inMemoryMoves) {
+		const inst = move.instance.deref();
+		if (!inst) {
+			inMemoryMoves.delete(oldUid);
+			continue;
+		}
+		const oldRecord = info.users[oldUid];
+		if (oldRecord === undefined && info.users[move.to] === undefined) {
+			// The removal shape (R2-3): both keys gone is a logout, not a race — nothing is
+			// resurrected, and the memory is spent.
+			inMemoryMoves.delete(oldUid);
+			continue;
+		}
+		// Converged (only the new key holds the record): stay armed — a later interleave may
+		// still need the heal.
+		if (oldRecord === undefined) continue;
+		// The signature is false while the moved-to key holds anything: stay armed.
+		if (info.users[move.to] !== undefined) continue;
+		// An entry at the old key means the ordinary entry paths own the state (whether it
+		// names this move or a newer one from the same key): no heal.
+		if (peekRekey(info, oldUid) !== undefined) continue;
+		// An anchor mismatch is not provably this move's record (D7's residual): stay armed.
+		if (!rekeyAnchorFieldsMatch(move.anchor, oldRecord)) continue;
+		if (inst.healInterleavedMove(oldUid, move.to, move.anchor)) {
+			// One heal per move, counted on heals that landed: the memory is spent.
+			inMemoryMoves.delete(oldUid);
+			wrote = true;
+		}
+	}
+	return wrote;
+}
+/** The D3 storage follower (design doc D3): a foreign tab's landed userinfos write is the
+ * trigger that converges this tab's live stale instances while they are still live — a
+ * self-consistent stale tab whose old domain still answers never fails a request, so no write
+ * path can converge it. The event is a hint only; everything reads the store fresh (delivery
+ * follows the synchronous commit, and a later writer's fresher state wins). Writes happen in
+ * the heal pass alone; the entry pass converges memory only, so the converged state produces
+ * no write and the event chain terminates. */
+export function handleRekeyStorageEvent(event: StorageEvent): void {
+	if (event.key !== "userinfos" || event.newValue === null) return;
+	convergeOnForeignMove();
+}
+function convergeOnForeignMove(): void {
+	let info = readStoredAccounts();
+	if (!info) return;
+	// The heal pass first, and a fresh re-read when it wrote: a heal that lands puts the
+	// mover's own instance's key back in the store, so the entry pass skips it instead of
+	// warning on it.
+	if (runRekeyHealPass(info)) {
+		info = readStoredAccounts();
+		if (!info) return;
+	}
+	const seen = new Set<Specialuser>();
+	const entries = readRekeys(info);
+	const moves = new Map<string, string>();
+	for (const ref of liveSpecialUsers) {
+		const inst = ref.deref();
+		if (!inst) {
+			liveSpecialUsers.delete(ref);
+			continue;
+		}
+		// Dedupe by identity: several WeakRefs can name one instance (getBulkUsers constructs
+		// twins, and construction registers each).
+		if (seen.has(inst)) continue;
+		seen.add(inst);
+		const oldUid = inst.uid;
+		// Converged or ordinary: the stored key holds this instance's record.
+		if (info.users[oldUid] !== undefined) continue;
+		const entry = entries[oldUid];
+		if (entry === undefined) {
+			// The "warn at most, touch nothing" rule: no entry means ambiguous-or-removed
+			// (removals prune the entry; the ledger lands atomically with the re-key), which
+			// covers removals and the pre-ledger installed base alike.
+			foldWarn(
+				"machloket: live account's stored key is absent with no ledger entry; not converging",
+				oldUid,
+			);
+			continue;
+		}
+		const atTarget = info.users[entry.to] as {email?: unknown} | null | undefined;
+		if (atTarget === undefined || atTarget === null || typeof atTarget !== "object") {
+			// Entry-present + target-absent is hostile state: removals prune the entry, and
+			// the ledger lands atomically with the re-key, so no legitimate path leaves this
+			// pair behind.
+			foldWarn(
+				"machloket: re-key ledger names a move onto a key that holds no record; not converging",
+				oldUid,
+				entry.to,
+			);
+			continue;
+		}
+		// Not provably the moved account (e.g. a pre-READY re-login at the old wellknown):
+		// D2's silent posture — its next save takes D2's path.
+		if (!rekeyAnchorFieldsMatch(entry, inst.json)) continue;
+		// The derivation check, mirroring D2's guard and the fold's own (which wraps its
+		// normalise in try/catch): the target must be the key the entry's OWN urls derive,
+		// and nothing the normalise throws on may escape the handler.
+		try {
+			if (inst.email + normaliseInstanceUrls({...entry.serverurls}).wellknown !== entry.to) {
+				foldWarn(
+					"machloket: re-key ledger entry inconsistent with its own URLs; not converging",
+					oldUid,
+					entry.to,
+				);
+				continue;
+			}
+		} catch {
+			foldWarn(
+				"machloket: re-key ledger entry inconsistent with its own URLs; not converging",
+				oldUid,
+				entry.to,
+			);
+			continue;
+		}
+		// The cookie-host gate, D2's silent skip and the fold's fail-closed catch: only a
+		// cookie-mode record reaches the comparison, and anything the slot comparison throws
+		// on declines silently.
+		if (inst.json.auth_mode === "cookie") {
+			try {
+				if (cookieSlot(entry.serverurls.api) !== cookieSlot(inst.json.serverurls.api)) continue;
+			} catch {
+				continue;
+			}
+		}
+		// The email rule (D2's twin): two independent instances can mint the same id, and a
+		// record at the target with another email is not this account's moved record.
+		if (atTarget.email !== inst.email) {
+			foldWarn(
+				"machloket: re-key ledger names a move onto a key held by another account",
+				inst.email,
+				atTarget.email as string, // display-only, as D2's console.warn prints it raw
+			);
+			continue;
+		}
+		const to = inst.moveIdentityInMemory({...entry.serverurls});
+		// The urls would not normalise (totality tolerance): skip.
+		if (to === oldUid) continue;
+		moves.set(oldUid, to);
+	}
+	// Per pair, once: the followers, then this tab's pick. No saveAccounts anywhere in this
+	// pass — the authority's record is already in place.
+	for (const [oldUid, to] of moves) {
+		fireIdentityMovedHooks(oldUid, to);
+		followSessionPick([oldUid], to);
 	}
 }
 /** Re-keys every record in `info` whose recomputed uid differs from its stored key (the
@@ -2880,4 +3177,21 @@ export function debounce<T extends (...args: any[]) => any>(
 		clearTimeout(timeout);
 		timeout = setTimeout(later, wait);
 	};
+}
+
+let rekeyFollowerRegistered = false;
+// Not `!import.meta.env.VITEST`: this repo's Vitest browser build does not define that flag
+// (runtime probe: MODE "test", VITEST undefined, DEV true), so it registered under the test
+// runner too. MODE carries the same property and IS set — registers on the dev server and in
+// production, never under the test runner. Unknown custom modes register deliberately (a
+// custom mode is a real app run; only the test runner is excluded), and the repo currently
+// defines none.
+if (import.meta.env.MODE !== "test") {
+	rekeyFollowerRegistered = true;
+	window.addEventListener("storage", handleRekeyStorageEvent);
+}
+/** Test-only: the production-only storage-follower registration ran. (D3: module-scope
+ * storage listeners cross-fire between Vitest's concurrently running browser test files.) */
+export function rekeyFollowerRegisteredForTests(): boolean {
+	return rekeyFollowerRegistered;
 }
