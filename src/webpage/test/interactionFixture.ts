@@ -24,6 +24,7 @@ export function messageIn(guildId: string) {
 		commandNonceLabels: new Map(),
 		commandApplications: new Map(),
 		interactionIdLabels: new Map(),
+		autocompleteNonces: new Map(),
 		guilds: [],
 		guildids: new Map([[guildId, {channels: []}]]),
 		generateFavicon: () => {},

@@ -2356,7 +2356,7 @@ class Channel extends SnowFlake {
 	/** Tears command mode down: chips and the command front go, the composer types again, and
 	 * the command's per-channel state is dropped so a later start begins clean. */
 	exitCommand() {
-		this.curCommand?.state.delete(this);
+		this.curCommand?.forgetChannel(this);
 		this.curCommand = undefined;
 		const typebox = document.getElementById("typebox") as CustomHTMLDivElement;
 		for (const type of Channel.COMMAND_WATCH_EVENTS) {

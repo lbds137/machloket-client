@@ -57,6 +57,7 @@ import {
 	wsjson,
 	pollUpdateJson,
 	applicationJson,
+	autocompleteChoiceJson,
 } from "./jsontypes.js";
 import type {Command, CommandInvocation} from "./interactions/commands.js";
 import {Member} from "./member.js";
@@ -1178,6 +1179,11 @@ class Localuser {
 	/** The same, keyed by interaction id once the invoker echo names it — the reply message
 	 * knows the interaction id, not the nonce. */
 	interactionIdLabels = new Map<string, string>();
+	/** Pending slash-command autocomplete requests, keyed by nonce: the callback that renders
+	 * that request's choices. An autocomplete is not an invocation — it registers nowhere in
+	 * the command-status machinery above, so its round (answered, timed out or unknown) can
+	 * never light the "used /command" line. */
+	autocompleteNonces = new Map<string, (choices: autocompleteChoiceJson[]) => void>();
 	/** A slash command's nonce: it has no message of its own while in flight. */
 	registerCommandNonce(nonce: string, channel?: Channel, label?: string, applicationId?: string) {
 		this.interactionNonces.add(nonce);
@@ -1327,6 +1333,17 @@ class Localuser {
 						}
 					}
 					break;
+				case "APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE": {
+					// A slash-command autocomplete's answer, relayed to the invoking session only.
+					// It never touches the command-status machinery; an unknown (timed-out or
+					// superseded) nonce drops silently.
+					const resolve = this.autocompleteNonces.get(temp.d.nonce);
+					if (resolve) {
+						this.autocompleteNonces.delete(temp.d.nonce);
+						resolve(temp.d.choices);
+					}
+					break;
+				}
 				case "INTERACTION_MODAL_CREATE": {
 					if (!temp.d.nonce || !this.interactionNonces.has(temp.d.nonce)) break;
 					// The nonce names the interaction that opened it: a component's message, or none for
