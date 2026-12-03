@@ -35,6 +35,8 @@ function seed(users: Record<string, unknown>, rekeys?: Record<string, unknown>) 
 const storedUsers = () => JSON.parse(localStorage.getItem("userinfos")!).users ?? {};
 const storedRekeys = () => JSON.parse(localStorage.getItem("userinfos")!).rekeys ?? {};
 
+const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
+
 /** Drives the D3 follower the way a foreign tab's landed write does. The event itself is a
  * hint only (the handler reads the store fresh); any userinfos-carrying event drives the same
  * pass. */
@@ -500,6 +502,103 @@ it("an id-less heal does not fire when the old-key record's token differs (D7 re
 	expect(mover.uid).toBe(newUid);
 });
 
+it("a chained move supersedes the armed heal: nothing writes at the superseded target, memory spent", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "chain@example.test";
+	const mover = new Specialuser({
+		serverurls: urls("old.chain.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const oldUid = mover.uid;
+	const newUidN = uid(email, "n.chain.test");
+	seed({
+		[oldUid]: {
+			serverurls: urls("old.chain.test"),
+			email,
+			token: "mover-token",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	// One tab re-keys twice: O→N lands (arming O→N), then N→M lands on the same instance
+	// (arming N→M). The O→N memory is now superseded — the record's true location is M.
+	expect(mover.adoptMovedInstanceUrls({...urls("n.chain.test")})).toBe(true);
+	expect(mover.uid).toBe(newUidN);
+	expect(mover.adoptMovedInstanceUrls({...urls("m.chain.test")})).toBe(true);
+	const moverUid = mover.uid;
+	const finalRecord = JSON.parse(JSON.stringify(storedUsers()[moverUid]));
+
+	// A stale tab re-adds O (anchor-matching) and drops the ledger; the M record survives.
+	const interleave = () =>
+		localStorage.setItem(
+			"userinfos",
+			JSON.stringify({
+				currentuser: null,
+				users: {
+					[oldUid]: {
+						serverurls: urls("old.chain.test"),
+						email,
+						token: "mover-token",
+						id: "same-id",
+						loggedin: true,
+					},
+					[moverUid]: finalRecord,
+				},
+			}),
+		);
+	interleave();
+
+	drive();
+
+	// The O→N heal is superseded: the M-derived record must NOT appear at N (without the
+	// guard the account duplicates across N and M)...
+	expect(storedUsers()[newUidN]).toBeUndefined();
+	// ...the M record is byte-identical to its seed...
+	expect(JSON.stringify(storedUsers()[moverUid])).toBe(JSON.stringify(finalRecord));
+	// ...and no O→N entry appeared (the ledger stays dropped).
+	expect(storedRekeys()[oldUid]).toBeUndefined();
+	expect(storedRekeys()[newUidN]).toBeUndefined();
+	expect(Object.keys(storedRekeys())).toEqual([]);
+
+	// The spend pin: the same interleave shape again heals nothing — the first bail spent
+	// the superseded O→N memory.
+	interleave();
+	drive();
+	expect(storedUsers()[newUidN]).toBeUndefined();
+	expect(JSON.stringify(storedUsers()[moverUid])).toBe(JSON.stringify(finalRecord));
+	expect(storedRekeys()[oldUid]).toBeUndefined();
+
+	// The spend pin, discriminating: put the instance back on N (moveIdentityInMemory arms
+	// nothing) and re-seed with the O record ONLY, then drive. Without the spend the O→N
+	// heal would fire here (uid === to again); with it, nothing is armed for O, so nothing
+	// lands at N and the store is unchanged.
+	mover.moveIdentityInMemory({...urls("n.chain.test")});
+	expect(mover.uid).toBe(newUidN);
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				[oldUid]: {
+					serverurls: urls("old.chain.test"),
+					email,
+					token: "mover-token",
+					id: "same-id",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+	const oOnlyBytes = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(oOnlyBytes);
+	expect(storedUsers()[newUidN]).toBeUndefined();
+	expect(Object.keys(storedRekeys())).toEqual([]);
+});
+
 it("both keys absent is the logout shape: nothing resurrects, and the spent memory stays spent", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -600,7 +699,444 @@ it("a null newValue and other keys are ignored: no convergence, store untouched"
 	expect(localStorage.getItem("userinfos")).toBe(seedString);
 });
 
-it("the storage-follower registration is absent under VITEST", () => {
+it("a refused-window instance (uid moved, record at the old key) takes the present-key skip: no warn", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "window@example.test";
+	const inst = new Specialuser({
+		serverurls: urls("old.window.test"),
+		email,
+		token: "tok",
+		id: "same-id",
+	});
+	const oldUid = inst.uid;
+	seed({
+		[oldUid]: {
+			serverurls: urls("old.window.test"),
+			email,
+			token: "tok",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	// A NO-OVERLAY refused adoption puts the instance in a re-key's refused window: the uid
+	// has already moved, the raw store's record still sits at the old key (storeKeyUid), and
+	// nothing armed (refusals arm nothing). A record JSON can't serialise refuses the write
+	// before writeAccounts runs, so the session overlay holds nothing — the raw store is
+	// what a foreign event's fresh read sees.
+	inst.json.localuserStore = {guilds: {m: {note: 1n}}};
+	expect(inst.adoptMovedInstanceUrls({...urls("new.window.test")})).toBe(false);
+	expect(inst.uid).toBe(uid(email, "new.window.test"));
+
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+
+	// The present-key skip: the record is in the store at the window's key, so the entry
+	// pass treats the instance as converged — no "absent with no ledger entry" warn on the
+	// moved uid, and nothing converged or wrote. (The pass may warn about live instances
+	// left over from earlier tests in this file, whose uids this seed does not hold.)
+	const relevant = warn.mock.calls.filter((call) =>
+		call.some((arg) => typeof arg === "string" && arg.includes(email)),
+	);
+	expect(relevant).toEqual([]);
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+});
+
+it("an entry whose target key holds no record warns as hostile state and touches nothing", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "ghost@example.test";
+	const oldUid = uid(email, "old.ghost.test");
+	const ghostUid = uid(email, "ghost.ghost.test");
+	const seedString = JSON.stringify({
+		currentuser: null,
+		users: {},
+		rekeys: {
+			[oldUid]: {
+				to: ghostUid,
+				serverurls: urls("ghost.ghost.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seedString);
+	const stale = new Specialuser({
+		serverurls: urls("old.ghost.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	drive();
+
+	expect(stale.uid).toBe(oldUid);
+	expect(warn).toHaveBeenCalledWith(
+		"machloket: re-key ledger names a move onto a key that holds no record; not converging",
+		oldUid,
+		ghostUid,
+	);
+	expect(localStorage.getItem("userinfos")).toBe(seedString);
+});
+
+it("an entry inconsistent with its own URLs warns and does not move", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "deriv@example.test";
+	const oldUid = uid(email, "old.deriv.test");
+	const newUid = uid(email, "new.deriv.test");
+	const seedString = JSON.stringify({
+		currentuser: null,
+		users: {
+			[newUid]: {
+				serverurls: urls("new.deriv.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				// Names newUid as the target but carries a third host's urls: the entry's own
+				// URLs derive another key than the one it names.
+				to: newUid,
+				serverurls: urls("third.deriv.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seedString);
+	const stale = new Specialuser({
+		serverurls: urls("old.deriv.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	drive();
+
+	expect(stale.uid).toBe(oldUid);
+	expect(warn).toHaveBeenCalledWith(
+		"machloket: re-key ledger entry inconsistent with its own URLs; not converging",
+		oldUid,
+		newUid,
+	);
+	expect(localStorage.getItem("userinfos")).toBe(seedString);
+});
+
+it("an entry whose URLs do not normalise is dropped by the ledger reader: no throw escapes", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "garbage@example.test";
+	const oldUid = uid(email, "old.garbage.test");
+	const newUid = uid(email, "new.garbage.test");
+	const seedString = JSON.stringify({
+		currentuser: null,
+		users: {
+			[newUid]: {
+				serverurls: urls("new.garbage.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				// Hostile urls in the entry: the api slot is not a URL at all.
+				to: newUid,
+				serverurls: {
+					api: "not a url",
+					cdn: "https://cdn.garbage.test",
+					gateway: "wss://gateway.garbage.test",
+					wellknown: "https://new.garbage.test",
+				},
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seedString);
+	const stale = new Specialuser({
+		serverurls: urls("old.garbage.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	expect(() => drive()).not.toThrow();
+
+	// The hostile entry never reaches the derivation check: readRekeys' validEntry requires
+	// all four URLs to parse, so it drops the entry first, and the instance sees the
+	// absent-entry warn. (The derivation catch is defense-in-depth — normaliseInstanceUrls
+	// re-parses the same strings validEntry already validated.) Fail-closed either way: no
+	// move, no throw out of the handler.
+	expect(warn).toHaveBeenCalledWith(
+		"machloket: live account's stored key is absent with no ledger entry; not converging",
+		oldUid,
+	);
+	expect(stale.uid).toBe(oldUid);
+});
+
+it("a cookie-mode instance whose entry moves across api hosts skips silently", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "cookieskip@example.test";
+	const oldUid = uid(email, "old.cookieskip.test");
+	const newUid = uid(email, "new.cookieskip.test");
+	const seedString = JSON.stringify({
+		currentuser: null,
+		users: {
+			[newUid]: {
+				serverurls: urls("new.cookieskip.test"),
+				email,
+				token: null,
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.cookieskip.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seedString);
+	const cookie = new Specialuser({
+		serverurls: urls("old.cookieskip.test"),
+		email,
+		auth_mode: "cookie",
+		id: "same-id",
+	});
+
+	drive();
+
+	expect(cookie.uid).toBe(oldUid);
+	// Silent: the cookie lives at its own api host, so no warn and no move. (The pass may
+	// warn about live instances left over from earlier tests in this file.)
+	const relevant = warn.mock.calls.filter((call) =>
+		call.some((arg) => typeof arg === "string" && arg.includes(email)),
+	);
+	expect(relevant).toEqual([]);
+	expect(localStorage.getItem("userinfos")).toBe(seedString);
+});
+
+it("an entry whose target is held by another account warns and does not move", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "otheracct@example.test";
+	const otherEmail = "someone-else@example.test";
+	const oldUid = uid(email, "old.otheracct.test");
+	const newUid = uid(email, "new.otheracct.test");
+	const seedString = JSON.stringify({
+		currentuser: null,
+		users: {
+			// Two independent instances can mint the same id: a different email at the target
+			// key means the record there is not this account's moved record.
+			[newUid]: {
+				serverurls: urls("new.otheracct.test"),
+				email: otherEmail,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.otheracct.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seedString);
+	const stale = new Specialuser({
+		serverurls: urls("old.otheracct.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	drive();
+
+	expect(stale.uid).toBe(oldUid);
+	expect(warn).toHaveBeenCalledWith(
+		"machloket: re-key ledger names a move onto a key held by another account",
+		email,
+		otherEmail,
+	);
+	expect(localStorage.getItem("userinfos")).toBe(seedString);
+});
+
+it("an entry whose anchor mismatches the instance skips silently (no warn, no move)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "anchorfade@example.test";
+	const oldUid = uid(email, "old.anchorfade.test");
+	const newUid = uid(email, "new.anchorfade.test");
+	const seedString = JSON.stringify({
+		currentuser: null,
+		users: {
+			[newUid]: {
+				serverurls: urls("new.anchorfade.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				// Not provably the moved account (a pre-READY re-login at the old wellknown):
+				// D2's silent posture — its next save takes D2's path.
+				to: newUid,
+				serverurls: urls("new.anchorfade.test"),
+				id: "entry-id",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seedString);
+	const stale = new Specialuser({
+		serverurls: urls("old.anchorfade.test"),
+		email,
+		token: "stale-token",
+		id: "mine",
+	});
+
+	drive();
+
+	expect(stale.uid).toBe(oldUid);
+	const relevant = warn.mock.calls.filter((call) =>
+		call.some((arg) => typeof arg === "string" && arg.includes(email)),
+	);
+	expect(relevant).toEqual([]);
+	expect(localStorage.getItem("userinfos")).toBe(seedString);
+});
+
+it("the entry-path mover carries the instance's authCookie flag onto the new urls", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "carry@example.test";
+	// A wellknown-only move: both api URLs sit on the same host, so the flag's subject — the
+	// host's cookie offering — did not change with the move.
+	const oldUrls = {
+		api: "https://api.carry.test/v9",
+		cdn: "https://cdn.carry.test",
+		gateway: "wss://api.carry.test",
+		wellknown: "https://old.carry.test",
+		authCookie: true,
+	};
+	const newUrls = {
+		api: "https://api.carry.test/v9",
+		cdn: "https://cdn2.carry.test",
+		gateway: "wss://api.carry.test",
+		wellknown: "https://new.carry.test",
+	};
+	const oldUid = uid(email, "old.carry.test");
+	const newUid = uid(email, "new.carry.test");
+	const seedString = JSON.stringify({
+		currentuser: null,
+		users: {
+			[newUid]: {
+				serverurls: {...newUrls},
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				to: newUid,
+				serverurls: {...newUrls},
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seedString);
+	const stale = new Specialuser({
+		serverurls: {...oldUrls},
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	drive();
+
+	// The convergence moved the instance in memory, and the moved instance's json carries
+	// the flag: a same-host move does not forget the host offers cookie sessions.
+	expect(stale.uid).toBe(newUid);
+	expect(stale.json.serverurls.authCookie).toBe(true);
+	// The entry pass writes nothing; the store bytes are unchanged.
+	expect(localStorage.getItem("userinfos")).toBe(seedString);
+	expect(warn).not.toHaveBeenCalledWith(
+		"machloket: re-key ledger names a move onto a key that holds no record; not converging",
+		oldUid,
+		newUid,
+	);
+});
+
+it("a quota-refused window (overlay holds the re-keyed map) takes the present-key skip: no warn", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "overlay@example.test";
+	const inst = new Specialuser({
+		serverurls: urls("old.overlay.test"),
+		email,
+		token: "tok",
+		id: "same-id",
+	});
+	const oldUid = inst.uid;
+	seed({
+		[oldUid]: {
+			serverurls: urls("old.overlay.test"),
+			email,
+			token: "tok",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	// A QUOTA refused adoption: writeAccounts stored the re-keyed map (record at the new
+	// key, ledger entry O→N) in the session overlay before rethrowing, and reads prefer
+	// the overlay — the fresh read holds the record at uid while storeKeyUid names the
+	// old key the overlay map no longer has.
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		if (this === localStorage && key === "userinfos") throw quota();
+		return realSetItem.call(this, key, value);
+	});
+	expect(inst.adoptMovedInstanceUrls({...urls("new.overlay.test")})).toBe(false);
+	expect(inst.uid).toBe(uid(email, "new.overlay.test"));
+
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+
+	// The present-key skip, either key: the overlay window keeps the record at uid, the
+	// raw-store window keeps it at storeKeyUid — no "absent with no ledger entry" warn on
+	// either, and nothing converged or wrote.
+	const relevant = warn.mock.calls.filter((call) =>
+		call.some((arg) => typeof arg === "string" && arg.includes(email)),
+	);
+	expect(relevant).toEqual([]);
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+});
+
+it("the storage-follower registration is absent under the test runner (MODE test)", () => {
 	// Module-scope storage listeners cross-fire between Vitest's concurrently running
 	// browser test files; the production-only seam must not have registered.
 	expect(rekeyFollowerRegisteredForTests()).toBe(false);
