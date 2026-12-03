@@ -17,6 +17,7 @@ import {
 	readRekeys,
 	rekeyAnchorFieldsMatch,
 	rekeyAnchorMatches,
+	type RekeyEntry,
 	type Rekeys,
 } from "./rekeyLedger";
 import {MarkDown} from "../markdown.js";
@@ -898,55 +899,11 @@ export class Specialuser {
 		// A dead payload never converges: the 401 path's loggedin:false record (invalidateAccount's
 		// flip and every save a flipped instance makes afterwards) is not a live save in flight —
 		// converging it would land the poison over the mover's healthy record at the moved-to key.
+		// (The extracted entry path re-checks this for its other caller, the switch seam.)
 		if (this.json.loggedin === false) return false;
 		const entry = peekRekey(info, this.uid);
 		if (entry !== undefined && rekeyAnchorMatches(entry, this.json)) {
-			// The target must be the key the entry's OWN urls derive: a stored entry can be
-			// re-normalisation-unstable (normalisation strips one trailing slash at a time) or
-			// corrupt, and entry.to alone is not trusted — the structural no-self-loop guarantee
-			// is validEntry's (to !== fromUid), so a mismatch here means the write would land at
-			// a key neither the same-email check nor entry.to names.
-			const derived = this.email + normaliseInstanceUrls({...entry.serverurls}).wellknown;
-			if (derived !== entry.to) {
-				console.warn(
-					"machloket: re-key ledger entry inconsistent with its own URLs; not converging",
-					this.uid,
-					entry.to,
-				);
-				return false;
-			}
-			// A cookie-mode record's cookie lives at its own api host: converging across api
-			// hosts would land a record claiming a cookie the new host never set — its next
-			// request 401s and the account (the mover included) is logged out. Silent skip,
-			// like the dead-payload gate.
-			if (
-				this.json.auth_mode === "cookie" &&
-				cookieSlot(entry.serverurls.api) !== cookieSlot(this.json.serverurls.api)
-			) {
-				return false;
-			}
-			// Two independent instances can mint the same id: a record at the target key with
-			// another email is not this account's moved record.
-			const atTarget = info.users[entry.to] as {email?: unknown} | undefined;
-			if (atTarget !== undefined && atTarget.email !== this.email) {
-				console.warn(
-					"machloket: re-key ledger names a move onto a key held by another account",
-					this.email,
-					atTarget.email,
-				);
-				return false;
-			}
-			const adopted = this.adoptMovedInstanceUrls({...entry.serverurls}, {ledger: true});
-			if (adopted) return true;
-			if (this.uid === entry.to) {
-				// Adoption moved memory but the store refused it: surface the refusal as the
-				// store-refusal DOMException updateLocal's callers already handle, so the
-				// saveFieldsQuietly heal converges the fields to the new key.
-				throw new DOMException("The re-keyed account save was refused", "QuotaExceededError");
-			}
-			// Unreachable for a validated entry (validEntry URL-parses all four fields and
-			// normalisation re-parses the same strings): kept as adoption's own guard's twin.
-			return false;
+			return this.adoptThroughLedgerEntry(info, entry);
 		}
 		if (info.users[this.uid] !== undefined) {
 			const stored = info.users[this.uid] as {id?: unknown};
@@ -988,6 +945,72 @@ export class Specialuser {
 				break;
 			}
 		}
+		return false;
+	}
+	/** The D2 guard's entry path, shared with the account-switch seam (design D4): every gate
+	 * between an anchor-matched ledger entry and the full adoption — dead payload, derivation,
+	 * cookie host, email at the target — then the adoption itself. Returns whether the save was
+	 * handled (the caller writes nothing); every decline warns at most and returns false,
+	 * leaving the caller's pointer-only path in place. The anchor match is the CALLER's branch
+	 * condition: an anchor-mismatched entry must fall to D2's ambiguity scan, not decline here.
+	 *
+	 * (Not `private`: the module-scope persistAccountSwitch seam calls it, the way the D3 entry
+	 * pass calls moveIdentityInMemory.) */
+	adoptThroughLedgerEntry(
+		info: {users: Record<string, any>; rekeys?: unknown},
+		entry: RekeyEntry,
+	): boolean {
+		// A dead payload never converges: the 401 path's loggedin:false record (invalidateAccount's
+		// flip and every save a flipped instance makes afterwards) is not a live save in flight —
+		// converging it would land the poison over the mover's healthy record at the moved-to key.
+		// (The same gate as the D2 caller's early return above, which guards its no-entry
+		// branches; this copy guards the seam, which enters here directly.)
+		if (this.json.loggedin === false) return false;
+		// The target must be the key the entry's OWN urls derive: a stored entry can be
+		// re-normalisation-unstable (normalisation strips one trailing slash at a time) or
+		// corrupt, and entry.to alone is not trusted — the structural no-self-loop guarantee
+		// is validEntry's (to !== fromUid), so a mismatch here means the write would land at
+		// a key neither the same-email check nor entry.to names.
+		const derived = this.email + normaliseInstanceUrls({...entry.serverurls}).wellknown;
+		if (derived !== entry.to) {
+			console.warn(
+				"machloket: re-key ledger entry inconsistent with its own URLs; not converging",
+				this.uid,
+				entry.to,
+			);
+			return false;
+		}
+		// A cookie-mode record's cookie lives at its own api host: converging across api
+		// hosts would land a record claiming a cookie the new host never set — its next
+		// request 401s and the account (the mover included) is logged out. Silent skip,
+		// like the dead-payload gate.
+		if (
+			this.json.auth_mode === "cookie" &&
+			cookieSlot(entry.serverurls.api) !== cookieSlot(this.json.serverurls.api)
+		) {
+			return false;
+		}
+		// Two independent instances can mint the same id: a record at the target key with
+		// another email is not this account's moved record.
+		const atTarget = info.users[entry.to] as {email?: unknown} | undefined;
+		if (atTarget !== undefined && atTarget.email !== this.email) {
+			console.warn(
+				"machloket: re-key ledger names a move onto a key held by another account",
+				this.email,
+				atTarget.email,
+			);
+			return false;
+		}
+		const adopted = this.adoptMovedInstanceUrls({...entry.serverurls}, {ledger: true});
+		if (adopted) return true;
+		if (this.uid === entry.to) {
+			// Adoption moved memory but the store refused it: surface the refusal as the
+			// store-refusal DOMException updateLocal's callers already handle, so the
+			// saveFieldsQuietly heal converges the fields to the new key.
+			throw new DOMException("The re-keyed account save was refused", "QuotaExceededError");
+		}
+		// Unreachable for a validated entry (validEntry URL-parses all four fields and
+		// normalisation re-parses the same strings): kept as adoption's own guard's twin.
 		return false;
 	}
 	/** Saves this account into userinfos. Throws a refused write (a full store) or a missing or unusable
@@ -1489,23 +1512,68 @@ function convergeOnForeignMove(): void {
 		followSessionPick([oldUid], to);
 	}
 }
+/** The dev-settings well-known clear's live-side convergence (TASK-195 r6): for one pair of
+ * the button's re-key, every live instance at the old uid moves its identity in memory (the D3
+ * entry pass's memory-only move — the store write already landed through the button's fresh
+ * read), then the move's followers (this tab's snapshot, the channel drafts) and the session
+ * pick follow — the same per-pair batch the entry pass runs, so the tab's live state holds no
+ * stale key in the window before the button's reload. Called with oldUid === newUid it is a
+ * same-key URL refresh (R4): the instances' URLs still update, but no identity moved, so the
+ * identity-moved hooks and the session pick stay untouched. */
+export function moveLiveSpecialusersInMemory(
+	oldUid: string,
+	newUid: string,
+	urls: InstanceUrls,
+): void {
+	let identityMoved = false;
+	const seen = new Set<Specialuser>();
+	for (const ref of liveSpecialUsers) {
+		const inst = ref.deref();
+		if (!inst) {
+			liveSpecialUsers.delete(ref);
+			continue;
+		}
+		// Dedupe by identity, as the entry pass does: several WeakRefs can name one instance.
+		if (seen.has(inst)) continue;
+		seen.add(inst);
+		if (inst.uid !== oldUid) continue;
+		const to = inst.moveIdentityInMemory({...urls});
+		// A same-key call moves no identity (to === oldUid); only the URLs refresh (R4).
+		if (to !== oldUid && to === newUid) identityMoved = true;
+	}
+	if (identityMoved) {
+		fireIdentityMovedHooks(oldUid, newUid);
+		followSessionPick([oldUid], newUid);
+	}
+}
 /** Re-keys every record in `info` whose recomputed uid differs from its stored key (the
  * dev-settings well-known clear moves N records at once): each record's URLs are normalised by
  * the construction pass even when its key stays, `currentuser` follows a moved key, and the
  * caller lands the whole store in one write. Collisions — two records re-keying onto one uid,
  * or an unconstructable record kept at a key a moved record took — resolve
  * last-in-iteration-order. A record Specialuser can't construct keeps its old key — dropping
- * it is not this pass's call. Returns the moves as old uid -> new uid. */
+ * it is not this pass's call. Every move is recorded in the re-key ledger (D1's invariant: the
+ * entry lands atomically with the re-key, built from the moved record at its new key with the
+ * D1 hygiene adoption uses), so stale tabs converge onto the new keys (R3-2). Returns the moves
+ * as old uid -> new uid. */
 export function rekeyStoredUsers(info: {
 	currentuser?: string | null;
 	users: Record<string, any>;
+	rekeys?: unknown;
 }): Map<string, string> {
 	const users: Record<string, any> = {};
 	const moved = new Map<string, string>();
+	// Each move's record, captured AT MOVE TIME: a collision (or a kept unconstructable
+	// record) can leave a different record at the moved key afterwards, and an entry built
+	// from `users[newUid]` would then describe — or throw on — that record, not the move (R7).
+	const movedRecords = new Map<string, any>();
 	for (const [uid, record] of Object.entries(info.users)) {
 		try {
 			const rekeyed = new Specialuser(record).uid;
-			if (rekeyed !== uid) moved.set(uid, rekeyed);
+			if (rekeyed !== uid) {
+				moved.set(uid, rekeyed);
+				movedRecords.set(uid, record);
+			}
 			if (users[rekeyed] !== undefined) {
 				// Two records re-keyed onto one uid (or a kept unconstructable record sat at a
 				// moved key): last wins — make the drop visible instead of silent data loss.
@@ -1520,7 +1588,147 @@ export function rekeyStoredUsers(info: {
 	if (typeof info.currentuser === "string" && moved.has(info.currentuser)) {
 		info.currentuser = moved.get(info.currentuser)!;
 	}
+	if (moved.size > 0) {
+		// The ledger lands in the same write as the re-key itself (D1's invariant). Each
+		// entry mirrors adoption's derivation: the four URL fields cloned off the MOVED
+		// record at its new key (construction normalised them above), `id` when the record
+		// holds one, the token fallback only when it doesn't (insertRekey's normalisation
+		// nulls it otherwise), authMode only for a cookie record.
+		let entries = readRekeys(info);
+		for (const [oldUid, newUid] of moved) {
+			const record = movedRecords.get(oldUid);
+			entries = insertRekey(
+				entries,
+				oldUid,
+				{
+					to: newUid,
+					serverurls: {
+						api: record.serverurls.api,
+						cdn: record.serverurls.cdn,
+						gateway: record.serverurls.gateway,
+						wellknown: record.serverurls.wellknown,
+					},
+					id: typeof record.id === "string" ? record.id : undefined,
+					token: record.token ?? null,
+					authMode: record.auth_mode === "cookie" ? "cookie" : undefined,
+					at: Date.now(),
+				},
+				users,
+			);
+		}
+		info.rekeys = entries;
+	}
 	return moved;
+}
+/** The account switch's persist (the switcher's and the invite accept's store write), extracted
+ * as a seam (TASK-195 design D4). Resolves the picked uid through the re-key ledger, then writes
+ * ONLY the pick pointer against a fresh store read — never this tab's snapshot's record payloads
+ * — so a stale tab's switch cannot revert another tab's landed re-key. Returns the resolved uid.
+ *
+ * Paths: the resolved record exists in the store → pointer-only write. When this tab holds the
+ * picked session live and its record moved under it (a single-hop walk only — see below), the
+ * session first lands its own payload through the D2 guard's whole gate set
+ * (`adoptThroughLedgerEntry`); a gate decline adopts nothing and the write stays pointer-only.
+ * When no record and no ledger entry name the pick — a deliberately picked account this store
+ * has never held, the invite's kept-for-the-session one, or an unreadable store — today's
+ * semantics stand, loudly warned (D4 step 3): on a readable store the write is the fresh read
+ * plus ONLY this tab's snapshot's record for the picked account (nothing else from the
+ * snapshot — no wholesale revert of other tabs' logins, removals or rekeys); the
+ * whole-snapshot write from `Localuser.users` remains only for the unreadable store, where
+ * there is nothing to revert. Every path sets the per-tab pick in sessionStorage. */
+export async function persistAccountSwitch(pickedUid: string): Promise<string> {
+	// The Localuser import sits above the first store read: from the read to the write the
+	// seam is synchronous, so a storage event (or any foreign writer) can never slip into a
+	// microtask window between them and be reverted (R3).
+	const {Localuser} = await import("../localuser");
+	const info = readStoredAccounts();
+	// D4 step 1: follow the ledger while the current key holds no record and an entry names it.
+	// Single hop is the normal case (compression rewrites back-pointers); the loop with its
+	// visited set and hop cap is belt-and-braces.
+	let resolved = pickedUid;
+	let hops = 0;
+	if (info) {
+		const visited = new Set<string>([pickedUid]);
+		while (info.users[resolved] === undefined) {
+			const entry = peekRekey(info, resolved);
+			if (entry === undefined) break;
+			if (visited.has(entry.to) || hops >= 8) {
+				console.warn("machloket: re-key ledger walk did not settle; switching to", resolved);
+				break;
+			}
+			visited.add(entry.to);
+			resolved = entry.to;
+			hops++;
+		}
+	}
+	// D4 step 2's adoption sub-case, guarded (R1): only a single-hop walk (with two or more
+	// hops the first hop's entry would land the instance at hop 1 while the pointer goes to
+	// the last hop), only for a live instance this entry provably names (the anchor match),
+	// and through the D2 guard's whole gate set (adoptThroughLedgerEntry): dead payload,
+	// derivation, cookie host, email at the target. A gate decline adopts nothing — the
+	// store's moved-to record stands, the pointer-only write below runs, and the instance
+	// stays at its old key until its own convergence path (the D3 follower) or the reload.
+	let adopted = false;
+	if (info && hops === 1) {
+		const entry = peekRekey(info, pickedUid);
+		if (entry !== undefined) {
+			const seen = new Set<Specialuser>();
+			for (const ref of liveSpecialUsers) {
+				const inst = ref.deref();
+				if (!inst) {
+					liveSpecialUsers.delete(ref);
+					continue;
+				}
+				if (seen.has(inst)) continue;
+				seen.add(inst);
+				if (inst.uid !== pickedUid) continue;
+				// The anchor match is this call's branch condition, as in the D2 guard: an
+				// anchor-mismatched entry does not name this instance. A ledger-driven
+				// convergence is a designed one, not a recovery duplicate: adoption's
+				// stale-duplicate warning stays off. Its result stands either way; the write
+				// below still runs.
+				if (rekeyAnchorMatches(entry, inst.json)) {
+					adopted = inst.adoptThroughLedgerEntry(info, entry);
+				}
+				break;
+			}
+		}
+	}
+	// The tab's in-memory snapshot pointer (the switcher UI and the next boot read it here),
+	// as the switcher's own write always did — before any store work, so nothing between
+	// resolves it.
+	Localuser.users.currentuser = resolved;
+	// After a landed adoption, re-read fresh: the adoption's write is the store now.
+	let fresh = info;
+	if (adopted) fresh = readStoredAccounts() ?? info;
+	if (fresh && fresh.users[resolved] !== undefined) {
+		// D4 step 2: pointer-only — the store's own bytes, the pick changed.
+		fresh.currentuser = resolved;
+		saveAccounts(JSON.stringify(fresh));
+		sessionStorage.setItem("currentuser", resolved);
+		return resolved;
+	}
+	// D4 step 3: absent with no entry — whether or not an anchor match exists elsewhere, this
+	// is a record the store does not hold: loudly warned. In the degenerate chain case (the
+	// walk moved past a key whose record is absent too) the pointers keep the picked uid — the
+	// key the tab's snapshot actually holds the record at.
+	console.warn("machloket: switching to an account the store does not hold", resolved);
+	Localuser.users.currentuser = pickedUid;
+	if (fresh) {
+		// A readable store: the fresh read plus ONLY this tab's snapshot's record for the
+		// picked account, at its own key — bounded to the deliberately picked account, as the
+		// design's step 3 says (R2: no wholesale revert of other tabs' logins, removals or
+		// rekeys; the whole boot snapshot never rides along).
+		const pickedRecord = Localuser.users.users[pickedUid];
+		if (pickedRecord !== undefined) fresh.users[pickedUid] = pickedRecord;
+		fresh.currentuser = pickedUid;
+		saveAccounts(JSON.stringify(fresh));
+	} else {
+		// Unreadable store: nothing to revert, today's whole-snapshot write stands.
+		saveAccounts(JSON.stringify(Localuser.users));
+	}
+	sessionStorage.setItem("currentuser", pickedUid);
+	return resolved;
 }
 function keepUnreadableAccounts(raw: string): void {
 	trySetItem("userinfos.unreadable", raw);

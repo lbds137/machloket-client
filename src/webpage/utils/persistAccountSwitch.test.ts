@@ -1,0 +1,568 @@
+import {afterEach, expect, it, vi} from "vitest";
+
+// The app's modules import each other in cycles that evaluate correctly only in the entry's
+// order (index.ts imports localuser first).
+await import("../localuser");
+const {Localuser} = await import("../localuser");
+const {Specialuser, persistAccountSwitch, resetInMemoryMovesForTests} = await import("./utils.js");
+const {resetSettingOverlayForTests} = await import("./storage/settingOverlay");
+
+/** The seam's own warns, not the harness's unrelated console noise. */
+function machloketWarns(warn: {mock: {calls: unknown[][]}}) {
+	return warn.mock.calls.filter((call) => String(call[0]).startsWith("machloket:"));
+}
+
+/** Normalised instance URLs (idempotent under the app's normalisation) for `host`. */
+function urls(host: string) {
+	return {
+		api: `https://${host}/v9`,
+		cdn: `https://${host}/cdn`,
+		gateway: `wss://${host}/gateway`,
+		wellknown: `https://${host}`,
+	};
+}
+
+const uid = (email: string, host: string) => email + "https://" + host;
+
+function seed(users: Record<string, unknown>, rekeys?: Record<string, unknown>) {
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: null, users, ...(rekeys ? {rekeys} : {})}),
+	);
+}
+
+const storedUserinfos = localStorage.getItem("userinfos");
+const storedDrafts = localStorage.getItem("channelDraftsV1");
+const storedPick = sessionStorage.getItem("currentuser");
+const storedSnapshotPick = Localuser.users.currentuser;
+afterEach(() => {
+	vi.restoreAllMocks();
+	if (storedUserinfos !== null) localStorage.setItem("userinfos", storedUserinfos);
+	else localStorage.removeItem("userinfos");
+	if (storedDrafts !== null) localStorage.setItem("channelDraftsV1", storedDrafts);
+	else localStorage.removeItem("channelDraftsV1");
+	if (storedPick !== null) sessionStorage.setItem("currentuser", storedPick);
+	else sessionStorage.removeItem("currentuser");
+	// The file's snapshot is shared by every test in it: the seam writes the pick here.
+	Localuser.users.currentuser = storedSnapshotPick;
+	// A refused write leaves the refused blob in the session overlay and readItem prefers it:
+	// without this, the next test's reads would see a leftover map, not its seed.
+	resetSettingOverlayForTests();
+	// A landed adoption arms mover memory; without this one test's mover heals in the next.
+	resetInMemoryMovesForTests();
+});
+
+it("a switch resolves through the ledger and writes only the pick pointer (D4 step 1–2)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "resolve@example.test";
+	const oldUid = uid(email, "old.resolve.test");
+	const newUid = uid(email, "new.resolve.test");
+	const seedBlob = {
+		currentuser: null,
+		users: {
+			[newUid]: {
+				serverurls: urls("new.resolve.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.resolve.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	};
+	seed(seedBlob.users, seedBlob.rekeys);
+
+	// No live instance at the picked key here: a stale tab switching to the account its
+	// snapshot holds at the old key. This pin is the write shape, not the adoption.
+	const resolved = await persistAccountSwitch(oldUid);
+
+	expect(resolved).toBe(newUid);
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	// Pointer-only: the store's bytes otherwise stand exactly as seeded — no record payload
+	// from this tab's memory rode along.
+	const expected = JSON.parse(JSON.stringify(seedBlob));
+	expected.currentuser = newUid;
+	expect(localStorage.getItem("userinfos")).toBe(JSON.stringify(expected));
+	expect(machloketWarns(warn)).toEqual([]);
+});
+
+it("a switch to an account the store does not hold warns and keeps today's write (D4 step 3)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "kept@example.test";
+	const pickedUid = uid(email, "kept.test");
+	seed({});
+	// The picked record lives in this tab's module-init snapshot (a deliberately picked
+	// account, or the invite's kept-for-the-session one).
+	Localuser.users.users[pickedUid] = new Specialuser({
+		serverurls: urls("kept.test"),
+		email,
+		token: "kept-token",
+	});
+
+	try {
+		await persistAccountSwitch(pickedUid);
+	} finally {
+		// The file's snapshot is shared by every test in it.
+		delete Localuser.users.users[pickedUid];
+	}
+
+	expect(warn).toHaveBeenCalledWith(
+		"machloket: switching to an account the store does not hold",
+		pickedUid,
+	);
+	// Today's semantics stand: the snapshot's record is written, with the pointer.
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(stored.users[pickedUid].token).toBe("kept-token");
+	expect(stored.currentuser).toBe(pickedUid);
+	expect(sessionStorage.getItem("currentuser")).toBe(pickedUid);
+});
+
+it("a switch to a moved account does not revert another tab's landed re-key", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "revert@example.test";
+	const oldUid = uid(email, "old.revert.test");
+	const newUid = uid(email, "new.revert.test");
+	const record = {
+		serverurls: urls("new.revert.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+		loggedin: true,
+	};
+	seed(
+		{[newUid]: record},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.revert.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+
+	await persistAccountSwitch(oldUid);
+
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	// Nothing from the tab's snapshot overwrote the moved record: byte-identical.
+	expect(JSON.stringify(stored.users[newUid])).toBe(JSON.stringify(record));
+	expect(stored.users[oldUid]).toBeUndefined();
+	// The ledger entry survives the pointer write (R3-1).
+	expect(stored.rekeys[oldUid]).toMatchObject({to: newUid, at: 1});
+	expect(machloketWarns(warn)).toEqual([]);
+});
+
+it("a resolving switch in a tab that holds the picked session live moves its drafts (D4 step 2)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "draft@example.test";
+	const oldUid = uid(email, "old.draft.test");
+	const newUid = uid(email, "new.draft.test");
+	// The picked session, live in this tab at the old key — built before the seed so this pin
+	// can seed exactly the payload a healthy adoption lands (the store's mover record at the
+	// target is byte-shape identical to this tab's payload through the D2 gate set).
+	const live = new Specialuser({
+		serverurls: urls("old.draft.test"),
+		email,
+		token: "draft-token",
+	});
+	const adoptedPayload = JSON.parse(
+		JSON.stringify({...live.json, serverurls: urls("new.draft.test")}),
+	);
+	seed(
+		{[newUid]: adoptedPayload},
+		{
+			// Pre-READY entry shape: the token fallback is the anchor this live instance matches.
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.draft.test"),
+				token: "draft-token",
+				at: 1,
+			},
+		},
+	);
+	localStorage.setItem("channelDraftsV1", JSON.stringify({[`${oldUid}:42`]: "hello draft"}));
+
+	await persistAccountSwitch(oldUid);
+
+	// Direct read of the drafts map: the draft follows the move to the resolved key.
+	const drafts = JSON.parse(localStorage.getItem("channelDraftsV1")!);
+	expect(drafts[`${newUid}:42`]).toBe("hello draft");
+	expect(drafts[`${oldUid}:42`]).toBeUndefined();
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(stored.currentuser).toBe(newUid);
+	// The healthy adoption's own payload is byte-identical to the mover record it replaced.
+	expect(JSON.stringify(stored.users[newUid])).toBe(JSON.stringify(adoptedPayload));
+	expect(machloketWarns(warn)).toEqual([]);
+});
+
+it("a stale invite tab's accept writes only the pick pointer and reverts nothing (M2)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "invite@example.test";
+	const oldUid = uid(email, "old.invite.test");
+	const newUid = uid(email, "new.invite.test");
+	const record = {
+		serverurls: urls("new.invite.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+		loggedin: true,
+	};
+	seed(
+		{[newUid]: record},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.invite.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	// The page-load snapshot (invite.ts's `users`) still holds the record at the old key;
+	// the accept's persist sees only the picked uid, and that stale copy reaches no store
+	// write — pointer-only, against a fresh read.
+
+	await persistAccountSwitch(oldUid);
+
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(JSON.stringify(stored.users[newUid])).toBe(JSON.stringify(record));
+	expect(stored.currentuser).toBe(newUid);
+	expect(stored.users[oldUid]).toBeUndefined();
+	// The ledger entry survives (R3-1).
+	expect(stored.rekeys[oldUid]).toMatchObject({to: newUid, at: 1});
+	expect(machloketWarns(warn)).toEqual([]);
+});
+
+it("a dead payload's resolving switch adopts nothing (R1: D2's dead-payload gate at the seam)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "dead@example.test";
+	const oldUid = uid(email, "old.dead.test");
+	const newUid = uid(email, "new.dead.test");
+	const record = {
+		serverurls: urls("new.dead.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+		loggedin: true,
+	};
+	seed(
+		{[newUid]: record},
+		{
+			[oldUid]: {to: newUid, serverurls: urls("new.dead.test"), id: "same-id", token: null, at: 1},
+		},
+	);
+	// The 401 path's dead payload, live in this tab at the old key: landing it over the
+	// mover's healthy record at the target would poison the moved account.
+	const dead = new Specialuser({
+		serverurls: urls("old.dead.test"),
+		email,
+		token: "stale-token",
+		loggedin: false,
+	});
+
+	const resolved = await persistAccountSwitch(oldUid);
+
+	// Pointer-only: the pick lands, but nothing else moves.
+	expect(resolved).toBe(newUid);
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	// The mover's record stands byte-identical — no adoption wrote over it.
+	expect(JSON.stringify(stored.users[newUid])).toBe(JSON.stringify(record));
+	expect(stored.users[oldUid]).toBeUndefined();
+	expect(stored.rekeys[oldUid]).toMatchObject({to: newUid, at: 1});
+	// No adoption: the dead instance keeps its old key until its own convergence path.
+	expect(dead.uid).toBe(oldUid);
+	expect(machloketWarns(warn)).toEqual([]);
+});
+
+it("a cookie record across api hosts adopts nothing (R1: D2's cookie-host gate at the seam)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "cookiemark@example.test";
+	const oldUid = uid(email, "old.cookiemark.test");
+	const newUid = uid(email, "new.cookiemark.test");
+	const record = {
+		serverurls: urls("new.cookiemark.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+		loggedin: true,
+	};
+	seed(
+		{[newUid]: record},
+		{
+			// Pre-READY entry shape so the token anchor matches and the cookie-host gate is
+			// what declines: the cookie lives at the old api host, the entry names the new one.
+			[oldUid]: {to: newUid, serverurls: urls("new.cookiemark.test"), token: "cookie-token", at: 1},
+		},
+	);
+	const cookieInst = new Specialuser({
+		serverurls: urls("old.cookiemark.test"),
+		email,
+		token: "cookie-token",
+		auth_mode: "cookie",
+	});
+
+	await persistAccountSwitch(oldUid);
+
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	// The mover's record stands byte-identical; the cookie record never lands over it.
+	expect(JSON.stringify(stored.users[newUid])).toBe(JSON.stringify(record));
+	expect(stored.users[oldUid]).toBeUndefined();
+	expect(stored.rekeys[oldUid]).toMatchObject({to: newUid, at: 1});
+	expect(cookieInst.uid).toBe(oldUid);
+	expect(machloketWarns(warn)).toEqual([]);
+});
+
+it("an entry naming a key another account holds adopts nothing (R1: D2's email gate at the seam)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "hop@example.test";
+	const oldUid = uid(email, "old.hold.test");
+	const newUid = uid(email, "new.hold.test");
+	const otherRecord = {
+		serverurls: urls("new.hold.test"),
+		email: "holder@example.test",
+		token: "holder-token",
+		id: "holder-id",
+		loggedin: true,
+	};
+	seed(
+		{[newUid]: otherRecord},
+		{[oldUid]: {to: newUid, serverurls: urls("new.hold.test"), token: "hop-token", at: 1}},
+	);
+	const inst = new Specialuser({
+		serverurls: urls("old.hold.test"),
+		email,
+		token: "hop-token",
+	});
+
+	await persistAccountSwitch(oldUid);
+
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	// The other account's record stands byte-identical: two instances can mint the same id,
+	// so a record at the target with another email is not this account's moved record.
+	expect(JSON.stringify(stored.users[newUid])).toBe(JSON.stringify(otherRecord));
+	expect(stored.users[oldUid]).toBeUndefined();
+	expect(inst.uid).toBe(oldUid);
+	expect(
+		warn.mock.calls.some((call) =>
+			String(call[0]).includes("a move onto a key held by another account"),
+		),
+	).toBe(true);
+});
+
+it("a multi-hop walk adopts nothing — pointer only, at the final hop (R1/F7)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "chain@example.test";
+	const oldUid = uid(email, "old.chain.test");
+	const midUid = uid(email, "mid.chain.test");
+	const finalUid = uid(email, "final.chain.test");
+	const record = {
+		serverurls: urls("final.chain.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+		loggedin: true,
+	};
+	const rekeys = {
+		[oldUid]: {to: midUid, serverurls: urls("mid.chain.test"), token: "chain-token", at: 1},
+		[midUid]: {
+			to: finalUid,
+			serverurls: urls("final.chain.test"),
+			id: "same-id",
+			token: null,
+			at: 1,
+		},
+	};
+	seed({[finalUid]: record}, rekeys);
+	// The live instance's anchor matches only the FIRST hop's entry: adopting with it would
+	// land the instance at hop 1 while the pointer goes to the last hop.
+	const inst = new Specialuser({
+		serverurls: urls("old.chain.test"),
+		email,
+		token: "chain-token",
+	});
+
+	const resolved = await persistAccountSwitch(oldUid);
+
+	expect(resolved).toBe(finalUid);
+	expect(sessionStorage.getItem("currentuser")).toBe(finalUid);
+	// No adoption: the walk was two hops, so the instance keeps its old key.
+	expect(inst.uid).toBe(oldUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	// The final hop's record stands byte-identical, and hop 1's key never gains a record.
+	expect(JSON.stringify(stored.users[finalUid])).toBe(JSON.stringify(record));
+	expect(stored.users[midUid]).toBeUndefined();
+	// The ledger stands byte-identical — an adoption would have rewritten it.
+	expect(JSON.stringify(stored.rekeys)).toBe(JSON.stringify(rekeys));
+	expect(machloketWarns(warn)).toEqual([]);
+});
+
+it("step 3 on a readable store revives only the picked record, not the whole snapshot (R2)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "revive@example.test";
+	const pickedUid = uid(email, "revive.test");
+	const goneUid = uid("gone@example.test", "gone.test");
+	const keeperUid = uid("keeper@example.test", "keeper.test");
+	const keeperRecord = {
+		serverurls: urls("keeper.test"),
+		email: "keeper@example.test",
+		token: "keeper-token",
+		id: "k-id",
+		loggedin: true,
+	};
+	// The store as a foreign tab left it: it removed its own record and carries a landed
+	// re-key entry. No entry names the picked uid.
+	seed(
+		{[keeperUid]: keeperRecord},
+		{[goneUid]: {to: keeperUid, serverurls: urls("keeper.test"), token: "gone-token", at: 1}},
+	);
+	// This tab's page-load snapshot still holds both the picked record (absent from the
+	// store) and the removed one — a whole-snapshot write would resurrect the removal and
+	// drop the store's entry.
+	Localuser.users.users[pickedUid] = {
+		serverurls: urls("revive.test"),
+		email,
+		token: "picked-token",
+	};
+	Localuser.users.users[goneUid] = {
+		serverurls: urls("gone.test"),
+		email: "gone@example.test",
+		token: "gone-token",
+	};
+	try {
+		const resolved = await persistAccountSwitch(pickedUid);
+
+		expect(resolved).toBe(pickedUid);
+		const stored = JSON.parse(localStorage.getItem("userinfos")!);
+		// The other tab's removal stays removed.
+		expect(stored.users[goneUid]).toBeUndefined();
+		// The picked record landed from the snapshot, with the pointer.
+		expect(stored.users[pickedUid].token).toBe("picked-token");
+		expect(stored.currentuser).toBe(pickedUid);
+		expect(sessionStorage.getItem("currentuser")).toBe(pickedUid);
+		// The store's own bytes otherwise stand: the keeper record and the landed entry.
+		expect(JSON.stringify(stored.users[keeperUid])).toBe(JSON.stringify(keeperRecord));
+		expect(stored.rekeys[goneUid]).toMatchObject({to: keeperUid, at: 1});
+		expect(warn).toHaveBeenCalledWith(
+			"machloket: switching to an account the store does not hold",
+			pickedUid,
+		);
+	} finally {
+		delete Localuser.users.users[pickedUid];
+		delete Localuser.users.users[goneUid];
+	}
+});
+
+it("a foreign write in the seam's read-to-write window survives (R3: no await between them)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "window@example.test";
+	const pickedUid = uid(email, "new.window.test");
+	const foreignUid = uid("foreign@example.test", "foreign.test");
+	const record = {
+		serverurls: urls("new.window.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+		loggedin: true,
+	};
+	seed({[pickedUid]: record});
+	// A foreign tab's login lands between the seam's read and its pointer write. The
+	// microtask is queued BEFORE the call on purpose: the pre-hoist seam reads inside its
+	// synchronous prefix and only then suspends on its dynamic import, so a caller-queued
+	// microtask always runs after that import's continuation (and after the write) — this
+	// ordering is the only one that can actually observe the window.
+	const foreignRecord = {
+		serverurls: urls("foreign.test"),
+		email: "foreign@example.test",
+		token: "foreign-token",
+		id: "f-id",
+		loggedin: true,
+	};
+	const foreignBlob = JSON.parse(localStorage.getItem("userinfos")!);
+	foreignBlob.users[foreignUid] = foreignRecord;
+	queueMicrotask(() => localStorage.setItem("userinfos", JSON.stringify(foreignBlob)));
+
+	await persistAccountSwitch(pickedUid);
+
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	// The pointer write saw the foreign record: it survives the seam's write.
+	expect(JSON.stringify(stored.users[foreignUid])).toBe(JSON.stringify(foreignRecord));
+	expect(stored.currentuser).toBe(pickedUid);
+	expect(sessionStorage.getItem("currentuser")).toBe(pickedUid);
+	// And the seam's own record stands byte-identical.
+	expect(JSON.stringify(stored.users[pickedUid])).toBe(JSON.stringify(record));
+	expect(machloketWarns(warn)).toEqual([]);
+});
+
+it("a foreign write before an adopting switch survives the adoption's re-read (R8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "adoptwin@example.test";
+	const oldUid = uid(email, "old.adoptwin.test");
+	const newUid = uid(email, "new.adoptwin.test");
+	const live = new Specialuser({
+		serverurls: urls("old.adoptwin.test"),
+		email,
+		token: "adopt-token",
+	});
+	const adoptedPayload = JSON.parse(
+		JSON.stringify({...live.json, serverurls: urls("new.adoptwin.test")}),
+	);
+	seed(
+		{[newUid]: adoptedPayload},
+		{[oldUid]: {to: newUid, serverurls: urls("new.adoptwin.test"), token: "adopt-token", at: 1}},
+	);
+	localStorage.setItem("channelDraftsV1", JSON.stringify({[`${oldUid}:42`]: "hello draft"}));
+	const foreignUid = uid("foreign@example.test", "foreign.test");
+	const foreignRecord = {
+		serverurls: urls("foreign.test"),
+		email: "foreign@example.test",
+		token: "foreign-token",
+		id: "f-id",
+		loggedin: true,
+	};
+	const foreignBlob = JSON.parse(localStorage.getItem("userinfos")!);
+	foreignBlob.users[foreignUid] = foreignRecord;
+	// Same ordering note as the pointer-path pin above.
+	queueMicrotask(() => localStorage.setItem("userinfos", JSON.stringify(foreignBlob)));
+
+	await persistAccountSwitch(oldUid);
+
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	// The foreign record survived the adoption's write and the pointer write's re-read.
+	expect(JSON.stringify(stored.users[foreignUid])).toBe(JSON.stringify(foreignRecord));
+	// The healthy adoption still landed its own payload byte-identical.
+	expect(JSON.stringify(stored.users[newUid])).toBe(JSON.stringify(adoptedPayload));
+	expect(stored.users[oldUid]).toBeUndefined();
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+	// The drafts followed the adoption.
+	const drafts = JSON.parse(localStorage.getItem("channelDraftsV1")!);
+	expect(drafts[`${newUid}:42`]).toBe("hello draft");
+	expect(drafts[`${oldUid}:42`]).toBeUndefined();
+	expect(machloketWarns(warn)).toEqual([]);
+});

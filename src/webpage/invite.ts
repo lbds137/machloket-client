@@ -2,12 +2,11 @@ import {I18n} from "./i18n.js";
 import {AccountSwitcher} from "./utils/switcher.js";
 import {createImg, getapiurls, getDefaultInstanceUrl, instancefetch} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
-import {getBulkUsers, Specialuser} from "./utils/utils.js";
+import {getBulkUsers, persistAccountSwitch, Specialuser} from "./utils/utils.js";
 import {sameApi, sameInstance} from "./utils/instanceMatch.js";
 import {acceptInvite} from "./utils/acceptInvite.js";
 import {instanceUnreachableText} from "./utils/instanceUnreachable.js";
 import {pageNav} from "./utils/netUtils.js";
-import {saveAccounts} from "./utils/storage/settingOverlay.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {buildAccountHeaders} from "./utils/accountHeaders.js";
 // Re-exported: the accept lives in utils (no page side effects), and this page's tests import it here.
@@ -180,14 +179,17 @@ if (window.location.pathname.startsWith("/invite"))
 					async (result) => {
 						// The in-app accept shows the server's message in its form; this page has no form.
 						if (!result.ok) return alert(result.message);
-						users.currentuser = user.uid;
-						sessionStorage.setItem("currentuser", user.uid);
 						// Only the default account for new tabs is lost if the store refuses this write (a
 						// full localStorage): the account itself is already stored (or kept for the session),
 						// and the app boots this tab's pick from sessionStorage, so the landing goes ahead.
 						// Throwing the refusal would send the user round "accept again", which hits the same
-						// full storage. saveAccounts keeps the session overlay and hand-off in step.
-						saveAccounts(JSON.stringify(users));
+						// full storage. The switch seam keeps saveAccounts' swallow + overlay behavior,
+						// resolves the pick through the re-key ledger, and against a landed ledger move
+						// adopts only through the D2 gate set (dead payload, derivation, cookie host,
+						// email at the target) — a gate decline, like everything else this page-load
+						// snapshot holds stale, reverts nothing: the write stays pointer-only
+						// (TASK-195 slice 4, M2; R1).
+						await persistAccountSwitch(user.uid);
 						// The details may still be loading (or have failed): wait a while for them rather than
 						// read an unset guild or stall. With no guild to name, the home page is where the join lands.
 						const guildinfo = await guildWithin(guildLoaded, GUILD_WAIT_MS);

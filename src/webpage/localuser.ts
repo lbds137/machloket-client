@@ -23,6 +23,8 @@ import {
 	installPGet,
 	onCookieSessionAdopted,
 	onIdentityMoved,
+	moveLiveSpecialusersInMemory,
+	persistAccountSwitch,
 	SW,
 	readStoredAccounts,
 	rekeyUsersSnapshot,
@@ -34,6 +36,7 @@ import {
 	rekeyStoredUsers,
 	serialiseForStore,
 } from "./utils/utils.js";
+import type {InstanceUrls} from "./utils/utils.js";
 import {saveAccounts} from "./utils/storage/settingOverlay.js";
 import {assignableKey} from "./utils/assignableKey.js";
 import {isValidTemplateCode} from "./utils/templateCode.js";
@@ -163,6 +166,73 @@ export function newTotpSecret(): string {
  * retry re-arms. READY alone never counts, however long it held. (Exported for the tests.) */
 export const GOOD_CONNECTION_MS = 20_000;
 
+/** The dev-settings "clear well-knowns" button's body, extracted as a seam (TASK-195 slice 4):
+ * refreshes every stored account's URLs from discovery and lands the re-keyed store in one
+ * write — read fresh AFTER the awaits (R3-2), so a foreign adoption that lands during the
+ * window survives, and each move carries its ledger entry. A key the fresh read no longer
+ * holds (its move already landed, or the record was removed) is skipped, warned once — its
+ * fetched URLs are dropped, never re-applied onto a moved or removed record. The tab's live
+ * instances follow their records' moves in memory — and every refreshed key's live instances
+ * follow the refreshed URLs (a same-key refresh moves no key, but a stale URL in memory would
+ * be written back over the refresh by the next in-window save), so no stale state outlives the
+ * write. All of that is gated on the write having LANDED (followSessionPick's contract): a
+ * refused write moves nothing in memory, and the stale key is what still finds the record
+ * after the reload. The reload tail stays at the button — a `location.reload` here would kill
+ * a test run. */
+export async function refreshWellKnownsAndRekey(): Promise<void> {
+	const first = readStoredAccounts();
+	if (!first) return;
+	// The fetched URLs are keyed by the ORIGINAL keys; the fresh re-read after the awaits
+	// decides what they may be applied to.
+	const freshByKey = new Map<string, Specialuser["serverurls"]>();
+	await Promise.all(
+		Object.keys(first.users).map(async (user) => {
+			const key =
+				first.users[user].serverurls.value ??
+				first.users[user].serverurls.wellknown ??
+				first.users[user].serverurls.api;
+			const old = first.users[user].serverurls;
+			const fresh = await getapiurls(key);
+			// An instance that didn't answer keeps its URLs instead of losing them.
+			if (!fresh) return;
+			freshByKey.set(user, keepAuthCookie(fresh, old));
+		}),
+	);
+	const freshInfo = readStoredAccounts();
+	if (!freshInfo) return;
+	for (const [user, urls] of freshByKey) {
+		const record = freshInfo.users[user];
+		if (record === undefined) {
+			// A concurrent writer already moved (or removed) this key: its move is in —
+			// re-applying the fetches here would only resurrect the old key.
+			console.warn("machloket: skipping a key a concurrent writer already moved", user);
+			continue;
+		}
+		record.serverurls = keepAuthCookie({...urls}, record.serverurls);
+	}
+	// The re-keyed store lands in one write, records under their recomputed uids, each move
+	// recorded in the ledger (R3-2). followSessionPick's contract: memory and the pick follow
+	// LANDED writes only — a refused write (a full store) moves nothing, and the stale key is
+	// what still finds the record after the reload (the overlay holds the blob for reads).
+	const moved = rekeyStoredUsers(freshInfo);
+	if (saveAccounts(serialiseForStore(freshInfo))) {
+		// The tab's live instances follow their records' re-keys at once, so no in-window
+		// save resurrects an old key (the r6 low: stale Localuser.info until reload).
+		for (const [oldUid, newUid] of moved) {
+			const record = freshInfo.users[newUid] as {serverurls?: InstanceUrls} | undefined;
+			if (record?.serverurls) moveLiveSpecialusersInMemory(oldUid, newUid, record.serverurls);
+		}
+		// A same-key refresh (api/cdn/gateway changed under an unchanged wellknown) moved
+		// nothing, but the live instances still hold the old URLs: refresh them too, or the
+		// next in-window save writes them back over the refresh (R4).
+		for (const user of freshByKey.keys()) {
+			if (moved.has(user)) continue;
+			const record = freshInfo.users[user] as {serverurls?: InstanceUrls} | undefined;
+			if (record?.serverurls) moveLiveSpecialusersInMemory(user, user, record.serverurls);
+		}
+	}
+}
+
 class Localuser {
 	badges = new Map<
 		string,
@@ -269,10 +339,12 @@ class Localuser {
 		loading.classList.remove("doneloading");
 		loading.classList.add("loading");
 
+		// The seam FIRST (R6): the switcher builds the session from the record as the store
+		// holds it — if the switch adopts a ledger move, the constructor must capture the
+		// adopted serverurls, or the new session connects on the old URLs while keyed at the
+		// moved-to key.
+		await persistAccountSwitch(specialUser.uid);
 		thisUser = new Localuser(specialUser);
-		Localuser.users.currentuser = specialUser.uid;
-		sessionStorage.setItem("currentuser", specialUser.uid);
-		saveAccounts(JSON.stringify(Localuser.users));
 
 		thisUser
 			.initwebsocket()
@@ -5160,33 +5232,7 @@ class Localuser {
 			};
 
 			devSettings.addButtonInput("", I18n.devSettings.clearWellKnowns(), async () => {
-				const currentUserInfos = readStoredAccounts();
-				if (currentUserInfos) {
-					const freshByKey = new Map<string, Specialuser["serverurls"]>();
-					await Promise.all(
-						Object.keys(currentUserInfos.users).map(async (user) => {
-							const key =
-								currentUserInfos.users[user].serverurls.value ??
-								currentUserInfos.users[user].serverurls.wellknown ??
-								currentUserInfos.users[user].serverurls.api;
-							const old = currentUserInfos.users[user].serverurls;
-							const fresh = await getapiurls(key);
-							// An instance that didn't answer keeps its URLs instead of losing them.
-							if (!fresh) return;
-							currentUserInfos.users[user].serverurls = keepAuthCookie(fresh, old);
-							freshByKey.set(user, currentUserInfos.users[user].serverurls);
-						}),
-					);
-					// The re-keyed store lands in one write, records under their recomputed uids.
-					rekeyStoredUsers(currentUserInfos);
-					saveAccounts(serialiseForStore(currentUserInfos));
-					// The live session follows its own record's re-key at once, so no in-window
-					// save can resurrect the old key. Adoption is idempotent when the store is
-					// already re-keyed: the old key is absent and the new key holds the same json.
-					// False (a refusal) still moved the identity; the reload re-walks.
-					const fresh = freshByKey.get(this.userinfo.uid);
-					if (fresh) this.userinfo.adoptMovedInstanceUrls(fresh);
-				}
+				await refreshWellKnownsAndRekey();
 
 				localStorage.removeItem("instanceinfo");
 				await SW.postMessage({
@@ -7415,8 +7461,11 @@ class Localuser {
 	}
 	async pingEndpoint() {
 		// An unreadable store isn't overwritten with just the cache: the ping is still used.
-		const userInfo = readStoredAccounts();
-		const instances = (userInfo?.instances ?? {}) as Record<string, any>;
+		// This early read only feeds the cache check below — a stale read there costs at most
+		// one extra ping. The write re-reads fresh after the awaits (R2-1): an adoption that
+		// lands during the round-trip must not be reverted with its ledger erased.
+		const cachedInfo = readStoredAccounts();
+		const instances = (cachedInfo?.instances ?? {}) as Record<string, any>;
 		const wellknown = this.info.wellknown;
 		// Only a real ping is kept (an error body kept here once was never asked for again).
 		const isPing = (json: unknown) =>
@@ -7425,11 +7474,16 @@ class Localuser {
 			const pingRes = await pingResponse(this.info.api);
 			const pingJSON: unknown = pingRes?.ok ? await pingRes.json().catch(() => null) : null;
 			if (isPing(pingJSON)) {
-				instances[wellknown] = pingJSON;
+				// The write's read happens after the awaits: whatever landed during the
+				// round-trip stands; only the instances field is added on top of it.
+				const userInfo = readStoredAccounts();
 				if (userInfo) {
-					userInfo.instances = instances;
+					const freshInstances = (userInfo.instances ?? {}) as Record<string, any>;
+					freshInstances[wellknown] = pingJSON;
+					userInfo.instances = freshInstances;
 					saveAccounts(JSON.stringify(userInfo));
 				}
+				instances[wellknown] = pingJSON;
 			}
 		}
 		if (isPing(instances[wellknown])) {
