@@ -3,7 +3,8 @@ import {afterEach, expect, it, vi} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("../localuser");
-const {Specialuser, invalidateAccount} = await import("./utils.js");
+const {Specialuser, getBulkUsers, invalidateAccount} = await import("./utils.js");
+const {cookieModeHosts} = await import("./accountHeaders.js");
 const {resetSettingOverlayForTests} = await import("./storage/settingOverlay");
 
 const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
@@ -875,6 +876,394 @@ it("a caller's fresh authCookie answer wins over the stored flag on a same-host 
 
 	// The landed record keeps the FRESH false — the stored true must not come back over it.
 	expect(storedUsers()[uid(email, "https://new.fresh.test")].serverurls.authCookie).toBe(false);
+});
+
+it("an adoption onto a new api host marks that host for cookie-mode credentialed requests (r6)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "hostmark@example.test";
+	const user = new Specialuser({
+		serverurls: urls("old.hostmark.test"),
+		email,
+		auth_mode: "cookie",
+		id: "same-id",
+	});
+	// The pre-move read marks the old api host (a cookie account is stored there)...
+	cookieModeHosts.clear();
+	seed({
+		[user.uid]: {
+			serverurls: urls("old.hostmark.test"),
+			email,
+			auth_mode: "cookie",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	getBulkUsers();
+	expect(cookieModeHosts.has("old.hostmark.test")).toBe(true);
+
+	expect(user.adoptMovedInstanceUrls({...urls("new.hostmark.test")})).toBe(true);
+
+	// The moved host is marked the moment the write lands: a cookie-mode account on a moved
+	// host must not send unmarked requests to the new host until the next reload.
+	expect(cookieModeHosts.has("new.hostmark.test")).toBe(true);
+	// Add-only: the stale old-host entry REMAINS (it only withholds credentials from
+	// unmarked requests).
+	expect(cookieModeHosts.has("old.hostmark.test")).toBe(true);
+});
+
+it("adoption's duplicate-replace records the replaced cookie account's orphaned cookie (r1)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "orphan@example.test";
+	const user = new Specialuser({
+		serverurls: urls("old.orphan.test"),
+		email,
+		token: "tok",
+		id: "same-id",
+	});
+	// The incumbent at the adoption target: a cookie account on ANOTHER api host (its
+	// instance's API moved), so the adoption replaces a record whose cookie lives on at
+	// that host with no record naming it.
+	const newUid = uid(email, "https://new.orphan.test");
+	seed({
+		[user.uid]: {
+			serverurls: urls("old.orphan.test"),
+			email,
+			token: "tok",
+			id: "same-id",
+			loggedin: true,
+		},
+		[newUid]: {
+			serverurls: {
+				api: "https://api2.orphan.test/v9",
+				cdn: "https://new.orphan.test/cdn",
+				gateway: "wss://new.orphan.test/gateway",
+				wellknown: "https://new.orphan.test",
+			},
+			email,
+			auth_mode: "cookie",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+
+	expect(user.adoptMovedInstanceUrls({...urls("new.orphan.test")})).toBe(true);
+
+	// The replaced record's cookie is recorded for the next start to end, at its own API
+	// base — in the same write that replaced it (D1's one-write invariant).
+	const pending = JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts ?? {};
+	expect(pending["api2.orphan.test"]).toBe("https://api2.orphan.test/v9");
+});
+
+it("adoption onto an incumbent holding the same cookie slot records no pending logout (takeover)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "takeover@example.test";
+	const user = new Specialuser({
+		serverurls: urls("old.takeover.test"),
+		email,
+		auth_mode: "cookie",
+		id: "same-id",
+	});
+	// The incumbent is the same session's cookie account on the very host this cookie-mode
+	// adoption lands on: its slot is taken over, not orphaned.
+	const newUid = uid(email, "https://new.takeover.test");
+	seed({
+		[user.uid]: {
+			serverurls: urls("old.takeover.test"),
+			email,
+			auth_mode: "cookie",
+			id: "same-id",
+			loggedin: true,
+		},
+		[newUid]: {
+			serverurls: urls("new.takeover.test"),
+			email,
+			auth_mode: "cookie",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+
+	expect(user.adoptMovedInstanceUrls({...urls("new.takeover.test")})).toBe(true);
+
+	// No cookie was orphaned by the takeover, so nothing is recorded.
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
+});
+
+it("a token taker adopting onto its own account's cookie record at its new api host records nothing (self-race, 12-03)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "selfexempt@example.test";
+	const user = new Specialuser({
+		serverurls: urls("old.selfexempt.test"),
+		email,
+		token: "tok",
+		id: "same-id",
+	});
+	// The taker's moved api host IS the incumbent cookie record's host, and the incumbent is
+	// provably this account's own record (same string id, same email): another tab migrated
+	// this account's session into the cookie there. Recording it would turn the taker's own
+	// 401 self-healing (cookieVerdictFor401) into "dead".
+	const newUid = uid(email, "https://new.selfexempt.test");
+	const sharedUrls = {
+		api: "https://api.selfexempt.test/v9",
+		cdn: "https://new.selfexempt.test/cdn",
+		gateway: "wss://new.selfexempt.test/gateway",
+		wellknown: "https://new.selfexempt.test",
+	};
+	seed({
+		[user.uid]: {
+			serverurls: urls("old.selfexempt.test"),
+			email,
+			token: "tok",
+			id: "same-id",
+			loggedin: true,
+		},
+		[newUid]: {
+			serverurls: {...sharedUrls},
+			email,
+			auth_mode: "cookie",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+
+	expect(user.adoptMovedInstanceUrls({...sharedUrls})).toBe(true);
+
+	// The self-race exemption: no pending logout for the taker's own account's slot.
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
+});
+
+it("the self-race exemption fails closed: a same-host incumbent with a different id still records", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "selfrace2@example.test";
+	const user = new Specialuser({
+		serverurls: urls("old.selfrace2.test"),
+		email,
+		token: "tok",
+		id: "mine",
+	});
+	// Same host as the taker's moved api, same email — but a DIFFERENT id: not provably the
+	// taker's own account, so the cookie is a stranger's and must be recorded.
+	const newUid = uid(email, "https://new.selfrace2.test");
+	const sharedUrls = {
+		api: "https://api.selfrace2.test/v9",
+		cdn: "https://new.selfrace2.test/cdn",
+		gateway: "wss://new.selfrace2.test/gateway",
+		wellknown: "https://new.selfrace2.test",
+	};
+	seed({
+		[user.uid]: {
+			serverurls: urls("old.selfrace2.test"),
+			email,
+			token: "tok",
+			id: "mine",
+			loggedin: true,
+		},
+		[newUid]: {
+			serverurls: {...sharedUrls},
+			email,
+			auth_mode: "cookie",
+			id: "another-id",
+			loggedin: true,
+		},
+	});
+
+	expect(user.adoptMovedInstanceUrls({...sharedUrls})).toBe(true);
+
+	const pending = JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts ?? {};
+	expect(pending["api.selfrace2.test"]).toBe("https://api.selfrace2.test/v9");
+});
+
+it("a same-wellknown adoption onto a new api host marks that host (r6)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "swmark@example.test";
+	// The api/gateway moved behind an UNCHANGED wellknown (the recovery ladder's same-key
+	// shape): no identity moves, but the record's api host does.
+	const oldUrls = {
+		api: "https://oldapi.swmark.test/v9",
+		cdn: "https://cdn.swmark.test",
+		gateway: "wss://oldapi.swmark.test/gateway",
+		wellknown: "https://same.swmark.test",
+	};
+	const newUrls = {
+		api: "https://newapi.swmark.test/v9",
+		cdn: "https://cdn2.swmark.test",
+		gateway: "wss://newapi.swmark.test/gateway",
+		wellknown: "https://same.swmark.test",
+	};
+	const user = new Specialuser({
+		serverurls: {...oldUrls},
+		email,
+		auth_mode: "cookie",
+		id: "same-id",
+	});
+	cookieModeHosts.clear();
+	seed({
+		[user.uid]: {
+			serverurls: {...oldUrls},
+			email,
+			auth_mode: "cookie",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+
+	expect(user.adoptMovedInstanceUrls({...newUrls})).toBe(true);
+	expect(user.uid).toBe(email + "https://same.swmark.test");
+
+	// The landed same-key save moved the record's api host: the new host is marked without
+	// a reload.
+	expect(cookieModeHosts.has("newapi.swmark.test")).toBe(true);
+});
+
+it("a window-closing save through updateLocal's windowKey move marks the moved host (r6)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "wkw@example.test";
+	const inst = new Specialuser({
+		serverurls: urls("old.wkw.test"),
+		email,
+		auth_mode: "cookie",
+		id: "same-id",
+	});
+	const oldUid = inst.uid;
+	seed({
+		[oldUid]: {
+			serverurls: urls("old.wkw.test"),
+			email,
+			auth_mode: "cookie",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	cookieModeHosts.clear();
+	// A quota-refused adoption: writeAccounts kept the re-keyed map in the session overlay
+	// and armed storeKeyUid, so a later landed save moves the record through updateLocal's
+	// windowKey path.
+	let refuse = false;
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		if (this === localStorage && key === "userinfos" && refuse) throw quota();
+		return realSetItem.call(this, key, value);
+	});
+	refuse = true;
+	expect(inst.adoptMovedInstanceUrls({...urls("new.wkw.test")})).toBe(false);
+	expect(inst.storeKeyUid).toBe(oldUid);
+	expect(cookieModeHosts.has("new.wkw.test")).toBe(false);
+
+	refuse = false;
+	expect(inst.tryUpdateLocal()).toBe(true);
+
+	// The window-closing save landed the record at its moved api host: marked.
+	expect(cookieModeHosts.has("new.wkw.test")).toBe(true);
+});
+
+it("a saveFieldsQuietly heal that closes a refused window marks the moved host (r6)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "healmark@example.test";
+	const inst = new Specialuser({
+		serverurls: urls("old.healmark.test"),
+		email,
+		token: "tok",
+		id: "same-id",
+	});
+	const oldUid = inst.uid;
+	const newUid = uid(email, "https://new.healmark.test");
+	seed({
+		[oldUid]: {
+			serverurls: urls("old.healmark.test"),
+			email,
+			token: "tok",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	cookieModeHosts.clear();
+	// A no-overlay refused adoption (an unserialisable record) arms the window...
+	inst.json.localuserStore = {guilds: {m: {note: 1n}}};
+	expect(inst.adoptMovedInstanceUrls({...urls("new.healmark.test")})).toBe(false);
+	expect(inst.storeKeyUid).toBe(oldUid);
+	// ...then another writer lands the re-key (the window closes underneath), with the
+	// account's cookie-mode record at the moved api host.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				[newUid]: {
+					serverurls: urls("new.healmark.test"),
+					email,
+					auth_mode: "cookie",
+					id: "same-id",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+
+	// The full save still can't land (the record stays unserialisable for the whole-blob
+	// write): the heal closes the window instead.
+	expect(inst.tryUpdateLocal()).toBe(false);
+
+	// The heal's converged record sits at the moved api host: marked.
+	expect(cookieModeHosts.has("new.healmark.test")).toBe(true);
+});
+
+it("a plain save after a quota-refused same-wellknown adoption marks the moved host (r6)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "plainmark@example.test";
+	// The flag-3 fourth shape: a same-wellknown adoption (the early path) quota-refuses —
+	// nothing lands, nothing fires — and a later plain save lands the moved api host.
+	const oldUrls = {
+		api: "https://oldapi.plainmark.test/v9",
+		cdn: "https://cdn.plainmark.test",
+		gateway: "wss://oldapi.plainmark.test/gateway",
+		wellknown: "https://same.plainmark.test",
+	};
+	const newUrls = {
+		api: "https://newapi.plainmark.test/v9",
+		cdn: "https://cdn2.plainmark.test",
+		gateway: "wss://newapi.plainmark.test/gateway",
+		wellknown: "https://same.plainmark.test",
+	};
+	const user = new Specialuser({
+		serverurls: {...oldUrls},
+		email,
+		auth_mode: "cookie",
+		id: "same-id",
+	});
+	cookieModeHosts.clear();
+	seed({
+		[user.uid]: {
+			serverurls: {...oldUrls},
+			email,
+			auth_mode: "cookie",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	let refuse = false;
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		if (this === localStorage && key === "userinfos" && refuse) throw quota();
+		return realSetItem.call(this, key, value);
+	});
+	refuse = true;
+	expect(user.adoptMovedInstanceUrls({...newUrls})).toBe(false);
+	expect(cookieModeHosts.has("newapi.plainmark.test")).toBe(false);
+
+	refuse = false;
+	expect(user.tryUpdateLocal()).toBe(true);
+
+	// The plain landed save wrote the record at its moved api host: marked without a reload.
+	expect(cookieModeHosts.has("newapi.plainmark.test")).toBe(true);
 });
 
 it("an entry whose urls derive a third key warns and takes today's path (derivation mode b)", () => {

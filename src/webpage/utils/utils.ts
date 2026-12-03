@@ -58,25 +58,43 @@ export async function setTheme(theme?: string) {
 	const prefs = await getPreferences();
 	document.body.className = (theme || prefs.theme) + "-theme";
 }
-export function getBulkUsers() {
-	const json = getBulkInfo();
-	foldRekeyedRecords(json);
+/** Rebuilds the api-host caches and re-posts them to the service worker from `info`'s users
+ * and pending logouts — the one shared block behind getBulkUsers' read and the D6
+ * identity-move follower (`syncApiHostCachesAfterMove`), so the two lists can't drift
+ * (TASK-195 design D6, the r6 low). One extraction rule covers both record shapes it can
+ * meet — a raw store record (`serverurls.api`, `serverurls.authCookie`, `auth_mode`) and a
+ * constructed Specialuser (the same `serverurls` property plus the `authMode` getter) — and
+ * the helper never deletes: a record whose api isn't a URL is skipped, its caches left as
+ * they were. On the raw path a host may be included whose record construction would reject
+ * (an api that parses beside an unparseable cdn or gateway): include-direction only — the
+ * next getBulkUsers rebuild drops it with the record. */
+function syncApiHostCaches(info: {
+	users: Record<string, unknown>;
+	pendingLogouts?: Record<string, string>;
+}): void {
 	apiDoms.clear();
-	for (const thing in json.users) {
+	for (const record of Object.values(info.users)) {
+		const urls = (record as {serverurls?: {api?: unknown; authCookie?: unknown} | null})
+			?.serverurls;
+		if (typeof urls?.api !== "string") continue;
+		let host: string;
 		try {
-			const user = (json.users[thing] = new Specialuser(json.users[thing]));
-			const host = new URL(user.serverurls.api).host;
-			apiDoms.add(host);
-			// Add-only: a stale entry only withholds credentials from unmarked requests.
-			if (user.serverurls.authCookie === true || user.authMode === "cookie") {
-				cookieModeHosts.add(host);
-			}
+			host = new URL(urls.api).host;
 		} catch {
-			delete json.users[thing];
+			continue;
+		}
+		apiDoms.add(host);
+		// Add-only: a stale entry only withholds credentials from unmarked requests.
+		if (
+			urls.authCookie === true ||
+			(record as {authMode?: unknown}).authMode === "cookie" ||
+			(record as {auth_mode?: unknown}).auth_mode === "cookie"
+		) {
+			cookieModeHosts.add(host);
 		}
 	}
 	// A pending logout's cookie is still in the browser, whatever accounts remain.
-	for (const host of Object.keys(json.pendingLogouts ?? {})) cookieModeHosts.add(host);
+	for (const host of Object.keys(info.pendingLogouts ?? {})) cookieModeHosts.add(host);
 	if (getDeveloperSettings().interceptApiTraces) {
 		SW.postMessage({
 			code: "apiUrls",
@@ -88,6 +106,34 @@ export function getBulkUsers() {
 			hosts: undefined,
 		});
 	}
+}
+/** The design-D6 host-cache follower for a LANDED identity move (the r6 low): the store now
+ * holds the account at its new api host, so a fresh read through the shared helper marks it
+ * — without this, a cookie-mode account on a moved host sends unmarked requests to the new
+ * host until the next reload. A null read returns silently: the lists stay as they are, and
+ * the next getBulkUsers rebuilds them. The follower is best-effort (the fireIdentityMovedHooks
+ * tolerance pattern): a throw is logged, never propagated — it must not misclassify a landed
+ * write as a store refusal nor break the heal or entry-pass handlers that fire it. */
+function syncApiHostCachesAfterMove(): void {
+	try {
+		const info = readStoredAccounts();
+		if (!info) return;
+		syncApiHostCaches(info);
+	} catch (error) {
+		console.error("machloket: host-cache follower failed:", error);
+	}
+}
+export function getBulkUsers() {
+	const json = getBulkInfo();
+	foldRekeyedRecords(json);
+	for (const thing in json.users) {
+		try {
+			json.users[thing] = new Specialuser(json.users[thing]);
+		} catch {
+			delete json.users[thing];
+		}
+	}
+	syncApiHostCaches(json);
 	return json;
 }
 function defaultUserInfos() {
@@ -270,6 +316,7 @@ function foldRekeyedRecords(info: {
 	currentuser?: string | null;
 	users: Record<string, any>;
 	rekeys?: unknown;
+	pendingLogouts?: Record<string, string>;
 }): void {
 	let entries = readRekeys(info);
 	let changed = false;
@@ -347,6 +394,37 @@ function foldRekeyedRecords(info: {
 				// dropped, silently, like adoption's own-record rule. A dropped arrival's
 				// fresher fields are subject to the same whole-record last-writer-wins model
 				// as every save here — recorded, not merged.
+				// The dropped arrival's live cookie, unless the incumbent holds its slot —
+				// adduser's rule with the arrival as the dropped record and the incumbent as
+				// the taker (TASK-195 design D6, the r1 low's second half): a cookie-mode
+				// arrival's cookie lives on at its host with no record naming it, so the next
+				// start must end it. `changed` is set below, so the recording rides the
+				// sweep's single write of this same `info`.
+				// The self-race exemption (owner ruling 12-03), as in adoption: a same-host
+				// incumbent provably of the same account (same string id, same email) holds
+				// the slot for its own account — recording the dropped arrival would orphan
+				// that account's own live session and turn its 401 self-healing into "dead"
+				// (cookieAdoptionIsStale treats ANY pending logout in the slot as stale).
+				// Fail-closed: an unprovable field means the recording stands.
+				try {
+					const slot = cookieSlot(record.serverurls.api);
+					let selfRace = false;
+					try {
+						selfRace =
+							typeof incumbent.id === "string" &&
+							typeof record.id === "string" &&
+							incumbent.id === record.id &&
+							incumbent.email === record.email &&
+							cookieSlot(incumbent.serverurls.api) === slot;
+					} catch {
+						// The incumbent's own api is unprovable: no exemption, fail closed.
+					}
+					if (holdsCookieSlot(record, slot) && !holdsCookieSlot(incumbent, slot) && !selfRace) {
+						addPendingLogout(info, record.serverurls.api);
+					}
+				} catch {
+					// A record whose API isn't a URL holds no cookie this client could end.
+				}
 				followFoldedMove(info, fromUid, toUid, "keep-existing");
 				changed = true;
 			} else {
@@ -559,6 +637,25 @@ const liveSpecialUsers = new Set<WeakRef<Specialuser>>();
 const liveSpecialUserRegistry = new FinalizationRegistry<WeakRef<Specialuser>>((ref) => {
 	liveSpecialUsers.delete(ref);
 });
+/** Every live Specialuser, once each, pruning dead refs as it goes. The dedupe is by OBJECT
+ * IDENTITY, and it is defensive: construction is the only registration site today (one ref
+ * per instance), so it is a no-op on the current build — but if a second registration path
+ * ever appears, per-identity dedupe keeps a per-uid body from running twice on one instance
+ * while two DISTINCT instances sharing a uid (getBulkUsers twins) are never collapsed, which
+ * is what the reach-every-instance loops (adoptCookieSession, invalidateAccount) rely on. */
+function* liveInstances(): Generator<Specialuser> {
+	const seen = new Set<Specialuser>();
+	for (const ref of liveSpecialUsers) {
+		const inst = ref.deref();
+		if (!inst) {
+			liveSpecialUsers.delete(ref);
+			continue;
+		}
+		if (seen.has(inst)) continue;
+		seen.add(inst);
+		yield inst;
+	}
+}
 /** The D3 mover's own memory of a landed move (design doc D3), keyed by the old uid: it is
  * what authorizes the heal when a stale interleave erases both the re-keyed record and its
  * ledger entry. The anchor is the moved record's own at move time (D1 hygiene: a token only
@@ -1035,11 +1132,45 @@ export class Specialuser {
 			delete info.users[windowKey];
 			if (info.currentuser === windowKey) info.currentuser = this.uid;
 		}
-		info.users[this.uid] = this.toJSON();
+		const written = this.toJSON();
+		// The pre-write record at this key, from the RAW store, past the session overlay, and
+		// captured BEFORE the write: a refused move left the overlay already holding the moved
+		// record, so the RMW read (overlay-first) would show the moved host on both sides of
+		// the compare below — the plain save after a quota-refused move would slip through.
+		// What the durable store held before this write is what this write can change.
+		let preWrite: {serverurls?: {api?: unknown}} | undefined;
+		try {
+			preWrite = parseStoredAccounts(localStorage.getItem("userinfos"))?.users[this.uid] as
+				| {
+						serverurls?: {api?: unknown};
+				  }
+				| undefined;
+		} catch {
+			// Where storage is blocked the read throws: treat it as absent (the compare below
+			// then fires the follower) rather than failing the save.
+		}
+		info.users[this.uid] = written;
 		writeAccounts(serialiseForStore(info));
 		// A landed store write ends any refused re-key window: the record lives at this.uid.
 		this.storeKeyUid = undefined;
-		if (windowKey !== undefined) followSessionPick([windowKey], this.uid);
+		if (windowKey !== undefined) {
+			followSessionPick([windowKey], this.uid);
+			// The window's host-cache follow is subsumed by the general host follower below:
+			// the raw store held the record at windowKey, so its pre-write read at this.uid
+			// finds nothing and the follower fires.
+		}
+		// The general host follower (D6): any landed write that changed the record's api host —
+		// a plain save after a refused move, or any future plain-save host move — refreshes the
+		// host caches without waiting for the next getBulkUsers rebuild. A throw in the compare
+		// (an unparseable or absent pre-write api — a first save, or a record whose pre-write
+		// home was another key) fires anyway: the follower is add-only, extra marking is safe.
+		try {
+			if (cookieSlot(preWrite?.serverurls?.api as string) !== cookieSlot(written.serverurls.api)) {
+				syncApiHostCachesAfterMove();
+			}
+		} catch {
+			syncApiHostCachesAfterMove();
+		}
 	}
 	/** updateLocal for the saves that run while the app boots (name, avatar, id, status, token,
 	 * localuserStore): a refused write (a full store) is logged, and the value still holds in
@@ -1084,6 +1215,10 @@ export class Specialuser {
 				if (saved !== undefined) {
 					this.storeKeyUid = undefined;
 					followSessionPick([healedFrom], this.uid);
+					// The writer that closed the window landed the re-keyed record at this.uid
+					// (D6, the r6 low): its api host may have moved, and the host caches follow
+					// the converged store — best-effort, contained like every follower.
+					syncApiHostCachesAfterMove();
 				}
 			}
 			if (!info || !saved) return;
@@ -1156,7 +1291,24 @@ export class Specialuser {
 			moved.authCookie = previousUrls.authCookie;
 		}
 		this.uidWellknown = moved.wellknown;
-		if (newUid === oldUid) return this.tryUpdateLocal();
+		if (newUid === oldUid) {
+			const landed = this.tryUpdateLocal();
+			if (landed) {
+				// A same-wellknown adoption (the api/gateway moved behind an unchanged
+				// wellknown — the recovery ladder's same-key shape, localuser.ts) moves no
+				// identity, but the landed save moved the record's api host: the r6 symptom
+				// is exactly present, so the host caches follow (D6). A throw in the slot
+				// compare fires anyway — add-only, extra marking is safe.
+				try {
+					if (cookieSlot(moved.api) !== cookieSlot(previousUrls.api)) {
+						syncApiHostCachesAfterMove();
+					}
+				} catch {
+					syncApiHostCachesAfterMove();
+				}
+			}
+			return landed;
+		}
 		// The identity moved, in both outcomes below: the page's active-account registration
 		// follows when it names this account (a recovery on a swapped-out account must not
 		// steal the new account's registration), and so does every follower of the move
@@ -1177,10 +1329,43 @@ export class Specialuser {
 			// session's record replaces it. A DIFFERENT token is what makes it a duplicate
 			// (the account's own record from an earlier landed write has the same token) —
 			// replacing one is a drop the owner of the dropped token should see.
-			const replaced = info.users[newUid] as {token?: unknown} | undefined;
+			const replaced = info.users[newUid] as
+				{token?: unknown; serverurls?: {api?: unknown}; id?: unknown; email?: unknown} | undefined;
 			if (!opts?.ledger && replaced !== undefined && replaced.token !== this.json.token) {
 				console.warn("machloket: recovery replaced a stale duplicate record at", newUid);
 			}
+			// The replaced record's live cookie, unless this adoption takes over its slot —
+			// adduser's rule for a replaced record (TASK-195 design D6, the r1 low): a cookie
+			// account on another api host is left with no record, so the next start must end
+			// its cookie like any other orphaned one, at its own API base. The recording goes
+			// in BEFORE the write so the same write persists it (D1's one-write invariant).
+			const replacedApi: unknown = replaced?.serverurls?.api;
+			let replacedSlot: string | undefined;
+			try {
+				if (typeof replacedApi === "string") replacedSlot = cookieSlot(replacedApi);
+			} catch {
+				// A stored record whose API isn't a URL holds no cookie this client could end.
+			}
+			// The self-race exemption (owner ruling 12-03): a token taker replacing its OWN
+			// account's same-host cookie record is a self-race, not a stranger-orphan —
+			// recording it would turn cookieVerdictFor401's self-healing into "dead"
+			// (cookieAdoptionIsStale treats ANY pending logout in the slot as stale). The
+			// pre-slice behavior for this shape was recovery, and the exemption preserves it.
+			// Fail-closed: any unprovable field (a non-string id on either side, a differing
+			// email) means the recording stands.
+			const selfRace =
+				replaced !== undefined &&
+				typeof replaced.id === "string" &&
+				typeof this.json.id === "string" &&
+				replaced.id === this.json.id &&
+				replaced.email === this.email &&
+				replacedSlot === cookieSlot(moved.api);
+			const orphans =
+				replacedSlot !== undefined &&
+				holdsCookieSlot(replaced, replacedSlot) &&
+				!(this.authMode === "cookie" && replacedSlot === cookieSlot(moved.api)) &&
+				!selfRace;
+			if (orphans) addPendingLogout(info, replacedApi as string);
 			info.users[newUid] = this.toJSON();
 			if (
 				info.currentuser === oldUid ||
@@ -1228,6 +1413,9 @@ export class Specialuser {
 				},
 				instance: new WeakRef(this),
 			});
+			// The host caches follow the landed move (D6, the r6 low): the store now holds
+			// the account at its new api host.
+			syncApiHostCachesAfterMove();
 			return true;
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
@@ -1347,6 +1535,8 @@ export class Specialuser {
 		}
 		this.storeKeyUid = undefined;
 		followSessionPick([oldUid], toUid);
+		// The host caches follow the landed heal (D6, the r6 low), as after a landed adoption.
+		syncApiHostCachesAfterMove();
 		return true;
 	}
 }
@@ -1408,33 +1598,28 @@ function convergeOnForeignMove(): void {
 		info = readStoredAccounts();
 		if (!info) return;
 	}
-	const seen = new Set<Specialuser>();
 	const entries = readRekeys(info);
-	const moves = new Map<string, string>();
-	for (const ref of liveSpecialUsers) {
-		const inst = ref.deref();
-		if (!inst) {
-			liveSpecialUsers.delete(ref);
-			continue;
-		}
-		// Dedupe by identity: several WeakRefs can name one instance (getBulkUsers constructs
-		// twins, and construction registers each).
-		if (seen.has(inst)) continue;
-		seen.add(inst);
+	const moves = new Map<string, {to: string; fromKeys: string[]}>();
+	for (const inst of liveInstances()) {
 		const oldUid = inst.uid;
 		// A refused re-key window keeps the record at one of TWO keys, by the refusal's
 		// shape: a no-overlay refusal (unserialisable record) leaves the raw store at
 		// storeKeyUid, while a quota refusal stores the re-keyed map in the session overlay
 		// — which reads prefer — with the record at uid. The presence check accepts either,
 		// or the pass warns "absent with no ledger entry" on a windowed instance whose
-		// record is right there.
+		// record is right there. The entry lookup below widens the same way: a foreign
+		// tab's move away from the key the raw store holds writes its ledger entry keyed by
+		// that key (storeKeyUid), so the pass looks the entry up under either presence key —
+		// `oldUid` itself stays `inst.uid` for the warns, the moves map and the pick (the
+		// in-memory identity is what moves).
 		if (
 			info.users[inst.uid] !== undefined ||
 			(inst.storeKeyUid !== undefined && info.users[inst.storeKeyUid] !== undefined)
 		) {
 			continue;
 		}
-		const entry = entries[oldUid];
+		const entry =
+			entries[oldUid] ?? (inst.storeKeyUid !== undefined ? entries[inst.storeKeyUid] : undefined);
 		if (entry === undefined) {
 			// The "warn at most, touch nothing" rule: no entry means ambiguous-or-removed
 			// (removals prune the entry; the ledger lands atomically with the re-key), which
@@ -1503,14 +1688,26 @@ function convergeOnForeignMove(): void {
 		const to = inst.moveIdentityInMemory({...entry.serverurls});
 		// The urls would not normalise (totality tolerance): skip.
 		if (to === oldUid) continue;
-		moves.set(oldUid, to);
+		const fromKeys = [oldUid];
+		if (inst.storeKeyUid !== undefined) {
+			// The convergence closes a refused window (mirroring saveFieldsQuietly's heal):
+			// the pick may name the raw-store key — the refusal contract — so it follows from
+			// EITHER key, and the armed windowKey is spent: no later landed save may delete a
+			// record that reappears at the old key.
+			if (inst.storeKeyUid !== oldUid) fromKeys.push(inst.storeKeyUid);
+			inst.storeKeyUid = undefined;
+		}
+		moves.set(oldUid, {to, fromKeys});
 	}
 	// Per pair, once: the followers, then this tab's pick. No saveAccounts anywhere in this
 	// pass — the authority's record is already in place.
-	for (const [oldUid, to] of moves) {
-		fireIdentityMovedHooks(oldUid, to);
-		followSessionPick([oldUid], to);
+	for (const [oldUid, move] of moves) {
+		fireIdentityMovedHooks(oldUid, move.to);
+		followSessionPick(move.fromKeys, move.to);
 	}
+	// The host caches follow a converged move too (D6, the r6 low): the foreign write the
+	// event reported already landed the records at their new api hosts.
+	if (moves.size > 0) syncApiHostCachesAfterMove();
 }
 /** The dev-settings well-known clear's live-side convergence (TASK-195 r6): for one pair of
  * the button's re-key, every live instance at the old uid moves its identity in memory (the D3
@@ -1526,25 +1723,28 @@ export function moveLiveSpecialusersInMemory(
 	urls: InstanceUrls,
 ): void {
 	let identityMoved = false;
-	const seen = new Set<Specialuser>();
-	for (const ref of liveSpecialUsers) {
-		const inst = ref.deref();
-		if (!inst) {
-			liveSpecialUsers.delete(ref);
-			continue;
-		}
-		// Dedupe by identity, as the entry pass does: several WeakRefs can name one instance.
-		if (seen.has(inst)) continue;
-		seen.add(inst);
+	let urlRefreshed = false;
+	for (const inst of liveInstances()) {
 		if (inst.uid !== oldUid) continue;
+		const beforeApi = inst.json.serverurls.api;
 		const to = inst.moveIdentityInMemory({...urls});
-		// A same-key call moves no identity (to === oldUid); only the URLs refresh (R4).
+		// A same-key call moves no identity (to === oldUid); only the URLs refresh (R4) —
+		// but the refresh may move the api host, so the host caches follow either way.
 		if (to !== oldUid && to === newUid) identityMoved = true;
+		try {
+			if (cookieSlot(inst.json.serverurls.api) !== cookieSlot(beforeApi)) urlRefreshed = true;
+		} catch {
+			// An unprovable slot fires (add-only: extra marking is safe).
+			urlRefreshed = true;
+		}
 	}
 	if (identityMoved) {
 		fireIdentityMovedHooks(oldUid, newUid);
 		followSessionPick([oldUid], newUid);
 	}
+	// The host caches follow the button's landed write (D6, the r6 low) on an identity move
+	// AND on a same-key URL refresh (R4): either can change the record's api host.
+	if (identityMoved || urlRefreshed) syncApiHostCachesAfterMove();
 }
 /** Re-keys every record in `info` whose recomputed uid differs from its stored key (the
  * dev-settings well-known clear moves N records at once): each record's URLs are normalised by
@@ -1678,15 +1878,7 @@ export async function persistAccountSwitch(pickedUid: string): Promise<string> {
 	if (info && hops === 1) {
 		const entry = peekRekey(info, pickedUid);
 		if (entry !== undefined) {
-			const seen = new Set<Specialuser>();
-			for (const ref of liveSpecialUsers) {
-				const inst = ref.deref();
-				if (!inst) {
-					liveSpecialUsers.delete(ref);
-					continue;
-				}
-				if (seen.has(inst)) continue;
-				seen.add(inst);
+			for (const inst of liveInstances()) {
 				if (inst.uid !== pickedUid) continue;
 				// The anchor match is this call's branch condition, as in the D2 guard: an
 				// anchor-mismatched entry does not name this instance. A ledger-driven
@@ -2146,17 +2338,12 @@ function recordOrphanedCookie(api: string): boolean {
 function adoptCookieSession(uid: string, deadToken: string, api: string): void {
 	const dead: AccountAuth = {uid, token: deadToken};
 	let saver: Specialuser | undefined;
-	for (const ref of liveSpecialUsers) {
-		const u = ref.deref();
-		if (!u) {
-			liveSpecialUsers.delete(ref);
-			continue;
-		}
-		if (u.uid !== uid || !holdsCredential(u.json, dead)) continue;
-		u.json.auth_mode = "cookie";
-		delete u.json.token;
-		u.token = undefined;
-		saver = u;
+	for (const inst of liveInstances()) {
+		if (inst.uid !== uid || !holdsCredential(inst.json, dead)) continue;
+		inst.json.auth_mode = "cookie";
+		delete inst.json.token;
+		inst.token = undefined;
+		saver = inst;
 	}
 	const before = readStoredAccounts();
 	const storedRecord = before?.users[uid] as {token?: unknown; auth_mode?: unknown} | undefined;
@@ -2403,19 +2590,14 @@ export function invalidateAccount(dead: AccountAuth): boolean {
 	// Specialuser per call), so the flip and any rollback must reach every matching
 	// instance while the save goes through the last-constructed one.
 	const toSave = new Map<string, Specialuser[]>();
-	for (const ref of liveSpecialUsers) {
-		const u = ref.deref();
-		if (!u) {
-			liveSpecialUsers.delete(ref);
-			continue;
-		}
-		if (u.uid === uid && holdsCredential(u.json, dead)) {
+	for (const inst of liveInstances()) {
+		if (inst.uid === uid && holdsCredential(inst.json, dead)) {
 			matched++;
-			handled.add(u.uid);
-			if (u.json.loggedin !== false) {
-				const group = toSave.get(u.uid);
-				if (group) group.push(u);
-				else toSave.set(u.uid, [u]);
+			handled.add(inst.uid);
+			if (inst.json.loggedin !== false) {
+				const group = toSave.get(inst.uid);
+				if (group) group.push(inst);
+				else toSave.set(inst.uid, [inst]);
 			}
 		}
 	}

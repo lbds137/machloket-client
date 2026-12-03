@@ -7,10 +7,13 @@ const {
 	Specialuser,
 	handleRekeyStorageEvent,
 	moveChannelDraftKeys,
+	moveLiveSpecialusersInMemory,
+	onIdentityMoved,
 	rekeyFollowerRegisteredForTests,
 	resetFoldWarnsForTests,
 	resetInMemoryMovesForTests,
 } = await import("./utils.js");
+const {cookieModeHosts} = await import("./accountHeaders.js");
 const {resetSettingOverlayForTests} = await import("./storage/settingOverlay");
 
 /** Normalised instance URLs (idempotent under the app's normalisation) for `host`. */
@@ -1134,6 +1137,182 @@ it("a quota-refused window (overlay holds the re-keyed map) takes the present-ke
 	);
 	expect(relevant).toEqual([]);
 	expect(localStorage.getItem("userinfos")).toBe(bytes);
+});
+
+it("an entry-pass convergence onto a new api host marks the moved host (r6)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	cookieModeHosts.clear();
+	const email = "entrymark@example.test";
+	const oldUid = uid(email, "old.entrymark.test");
+	const newUid = uid(email, "new.entrymark.test");
+	const seedString = JSON.stringify({
+		currentuser: null,
+		users: {
+			// The authority's record at the target: a cookie account on the new api host.
+			[newUid]: {
+				serverurls: urls("new.entrymark.test"),
+				email,
+				auth_mode: "cookie",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.entrymark.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seedString);
+	const stale = new Specialuser({
+		serverurls: urls("old.entrymark.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	drive();
+
+	// The convergence itself (slice 3's behavior), and no store write rides on it...
+	expect(stale.uid).toBe(newUid);
+	expect(localStorage.getItem("userinfos")).toBe(seedString);
+	// ...and the moved host is marked from the store's own record, without a reload: a
+	// cookie-mode account on the moved host must not send unmarked requests until then.
+	expect(cookieModeHosts.has("new.entrymark.test")).toBe(true);
+});
+
+it("a windowed instance converges through the entry keyed at its window key (#256 low)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "windowkey@example.test";
+	const inst = new Specialuser({
+		serverurls: urls("old.windowkey.test"),
+		email,
+		token: "tok",
+		id: "same-id",
+	});
+	const oldUid = inst.uid;
+	seed({
+		[oldUid]: {
+			serverurls: urls("old.windowkey.test"),
+			email,
+			token: "tok",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	// A NO-OVERLAY refused adoption puts the instance in a re-key's refused window: the uid
+	// has already moved, the raw store's record still sits at the old key (storeKeyUid), and
+	// nothing armed (refusals arm nothing).
+	inst.json.localuserStore = {guilds: {m: {note: 1n}}};
+	expect(inst.adoptMovedInstanceUrls({...urls("refused.windowkey.test")})).toBe(false);
+	const refusedUid = inst.uid;
+	expect(refusedUid).not.toBe(oldUid);
+	expect(inst.storeKeyUid).toBe(oldUid);
+
+	// A foreign tab's move away from the key the raw store holds: the record now lives at
+	// neither of the instance's keys, and the foreign write's ledger entry is keyed at the
+	// RAW-STORE key (oldUid === storeKeyUid) — not at the instance's moved uid.
+	const awayUid = uid(email, "away.windowkey.test");
+	const seedString = JSON.stringify({
+		currentuser: null,
+		users: {
+			[awayUid]: {
+				serverurls: urls("away.windowkey.test"),
+				email,
+				token: "mover-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				to: awayUid,
+				serverurls: urls("away.windowkey.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seedString);
+	// The tab's pick names the RAW-STORE key (the refusal contract): the convergence must
+	// carry it too, and end the window.
+	sessionStorage.setItem("currentuser", oldUid);
+	const observed: [string, string][] = [];
+	const off = onIdentityMoved((old, moved) => {
+		observed.push([old, moved]);
+	});
+
+	try {
+		drive();
+	} finally {
+		off();
+	}
+
+	// The pass converges the windowed instance (memory move + hooks fired) instead of
+	// warning "absent with no ledger entry"...
+	expect(inst.uid).toBe(awayUid);
+	expect(observed).toEqual([[refusedUid, awayUid]]);
+	// ...and, as ever on the entry path, writes nothing.
+	expect(localStorage.getItem("userinfos")).toBe(seedString);
+	const relevant = warn.mock.calls.filter((call) =>
+		call.some((arg) => typeof arg === "string" && arg.includes(email)),
+	);
+	expect(relevant).toEqual([]);
+	// The window CLOSES: the pick follows from either key, and the armed windowKey is
+	// spent (mirroring saveFieldsQuietly's heal) — no later landed save may delete a record
+	// that reappears at the old key.
+	expect(sessionStorage.getItem("currentuser")).toBe(awayUid);
+	expect(inst.storeKeyUid).toBeUndefined();
+});
+
+it("a same-key URL refresh (R4) with a moved api host marks the host (r6)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	cookieModeHosts.clear();
+	const email = "r4refresh@example.test";
+	// The api moved behind an unchanged wellknown (the dev button's same-key refresh): no
+	// identity moves, but the record's api host did.
+	const oldUrls = {
+		api: "https://oldapi.r4refresh.test/v9",
+		cdn: "https://cdn.r4refresh.test",
+		gateway: "wss://oldapi.r4refresh.test/gateway",
+		wellknown: "https://same.r4refresh.test",
+	};
+	const newUrls = {
+		api: "https://newapi.r4refresh.test/v9",
+		cdn: "https://cdn2.r4refresh.test",
+		gateway: "wss://newapi.r4refresh.test/gateway",
+		wellknown: "https://same.r4refresh.test",
+	};
+	const user = new Specialuser({
+		serverurls: {...oldUrls},
+		email,
+		auth_mode: "cookie",
+		id: "same-id",
+	});
+	// The button's store write already landed the refreshed record at its key.
+	seed({
+		[user.uid]: {
+			serverurls: {...newUrls},
+			email,
+			auth_mode: "cookie",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	expect(user.uid).toBe(uid(email, "same.r4refresh.test"));
+
+	moveLiveSpecialusersInMemory(user.uid, user.uid, {...newUrls});
+
+	expect(user.uid).toBe(uid(email, "same.r4refresh.test"));
+	expect(cookieModeHosts.has("newapi.r4refresh.test")).toBe(true);
 });
 
 it("the storage-follower registration is absent under the test runner (MODE test)", () => {

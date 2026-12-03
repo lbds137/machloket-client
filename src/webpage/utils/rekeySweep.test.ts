@@ -996,6 +996,142 @@ it("the entry's own authCookie flag outranks the record's in the identity rewrit
 	expect(json.users[newUid].serverurls.authCookie).toBe(false);
 });
 
+it("the keep-existing arrival-drop records a dropped cookie arrival's orphaned cookie (D6)", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "sweep@example.test";
+	// The arrival: a cookie account at api host a.drop-record.test. The incumbent: the same
+	// session's record at another api host. The entry's api slot equals the arrival's own
+	// (the cookie-host gate passes), so the keep-existing branch drops the arrival — whose
+	// cookie then lives on at its host with no record naming it.
+	const fromUid = uid(email, "old.drop-record.test");
+	const toUid = uid(email, "new.drop-record.test");
+	seed(
+		{
+			[fromUid]: {
+				serverurls: urls("a.drop-record.test"),
+				email,
+				auth_mode: "cookie",
+				id: "acct-1",
+				loggedin: true,
+			},
+			[toUid]: record("new.drop-record.test"),
+		},
+		{
+			[fromUid]: {
+				to: toUid,
+				serverurls: urls("a.drop-record.test"),
+				id: "acct-1",
+				token: null,
+				at: Date.now(),
+			},
+		},
+	);
+
+	getBulkUsers();
+
+	// The fold itself stands: the incumbent kept, the arrival dropped.
+	expect(Object.keys(storedUsers())).toEqual([toUid]);
+	// The dropped arrival's cookie is recorded for the next start to end, at its own API
+	// base — riding the sweep's single write.
+	const pending = JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts ?? {};
+	expect(pending["a.drop-record.test"]).toBe("https://a.drop-record.test/v9");
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("a cookie arrival dropped onto an incumbent holding its cookie slot records nothing", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "sweep@example.test";
+	// The takeover shape: the arrival and the incumbent are cookie accounts on the SAME api
+	// host (a wellknown-only move), so the incumbent holds the slot and the dropped
+	// arrival's cookie is not orphaned.
+	const fromUid = uid(email, "old.drop-take.test");
+	const toUid = uid(email, "new.drop-take.test");
+	seed(
+		{
+			[fromUid]: {
+				serverurls: urls("api.drop-take.test"),
+				email,
+				auth_mode: "cookie",
+				id: "acct-1",
+				loggedin: true,
+			},
+			[toUid]: {
+				serverurls: urls("api.drop-take.test"),
+				email,
+				auth_mode: "cookie",
+				id: "acct-1",
+				loggedin: true,
+			},
+		},
+		{
+			[fromUid]: {
+				to: toUid,
+				serverurls: urls("api.drop-take.test"),
+				id: "acct-1",
+				token: null,
+				at: Date.now(),
+			},
+		},
+	);
+
+	getBulkUsers();
+
+	expect(Object.keys(storedUsers())).toEqual([toUid]);
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("a cookie arrival dropped onto a same-host same-id token incumbent records nothing (self-race, 12-03)", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "sweep@example.test";
+	// The arrival: this account's cookie record. The incumbent: the same account's token
+	// record on the SAME api host (same string id, same email) — the migration's other side.
+	// Recording the dropped arrival's cookie would orphan the account's own live session.
+	const fromUid = uid(email, "old.drop-self.test");
+	const toUid = uid(email, "new.drop-self.test");
+	const sharedApi = {
+		api: "https://api.drop-self.test/v9",
+		cdn: "https://old.drop-self.test/cdn",
+		gateway: "wss://api.drop-self.test/gateway",
+		wellknown: "https://old.drop-self.test",
+	};
+	seed(
+		{
+			[fromUid]: {
+				serverurls: {...sharedApi},
+				email,
+				auth_mode: "cookie",
+				id: "acct-1",
+				loggedin: true,
+			},
+			[toUid]: {
+				serverurls: {...sharedApi, wellknown: "https://new.drop-self.test"},
+				email,
+				token: "t-incumbent",
+				id: "acct-1",
+				loggedin: true,
+			},
+		},
+		{
+			[fromUid]: {
+				to: toUid,
+				serverurls: {...sharedApi},
+				id: "acct-1",
+				token: null,
+				at: Date.now(),
+			},
+		},
+	);
+
+	getBulkUsers();
+
+	// The fold itself stands: the incumbent kept, the arrival dropped, no warn.
+	expect(Object.keys(storedUsers())).toEqual([toUid]);
+	expect(warn).not.toHaveBeenCalled();
+	// The self-race exemption: the dropped arrival's slot is the incumbent's own account's.
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
+});
+
 it("rekeyUsersSnapshot tolerates absent info (defensive)", () => {
 	// No boot path hands undefined here today: the snapshot hook registers after the
 	// Localuser class body, so the boot fold (inside the static init) never fires it —
