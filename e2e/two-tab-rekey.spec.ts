@@ -34,8 +34,7 @@ const PAGE_TWO_DRAFT = "page two typed after convergence";
 
 const draftsOf = (page: import("@playwright/test").Page) =>
 	page.evaluate(
-		() =>
-			JSON.parse(localStorage.getItem("channelDraftsV1") ?? "{}") as Record<string, string>,
+		() => JSON.parse(localStorage.getItem("channelDraftsV1") ?? "{}") as Record<string, string>,
 	);
 
 // Desktop width: the dock sits in the sidebar, which the phone profile keeps under the
@@ -144,10 +143,7 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 	// retry identifies successfully and page 1 settles back in.
 	await expect
 		.poll(
-			() =>
-				page1.evaluate(() =>
-					Object.keys(JSON.parse(localStorage.getItem("userinfos")!).users),
-				),
+			() => page1.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("userinfos")!).users)),
 			{timeout: 60_000, message: "the adoption write re-keyed the record to the origin key"},
 		)
 		.toEqual([UID1]);
@@ -170,11 +166,12 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 
 	// The store (read fresh in page 2): exactly one record, at the moved-to key; the ledger
 	// names the move, keyed by the from-uid.
-	const store = await page2.evaluate(() =>
-		JSON.parse(localStorage.getItem("userinfos")!) as {
-			users: Record<string, {serverurls: {wellknown: string}}>;
-			rekeys?: Record<string, {to?: string}>;
-		},
+	const store = await page2.evaluate(
+		() =>
+			JSON.parse(localStorage.getItem("userinfos")!) as {
+				users: Record<string, {serverurls: {wellknown: string}}>;
+				rekeys?: Record<string, {to?: string}>;
+			},
 	);
 	expect(Object.keys(store.users), "exactly one record, at the moved-to key").toEqual([UID1]);
 	expect(store.users[UID1].serverurls.wellknown).toBe(MOCK_INSTANCE_ORIGIN);
@@ -242,9 +239,7 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 				currentuser: string;
 			},
 	);
-	expect(Object.keys(rawStore.users), "no resurrection after all page-2 activity").toEqual([
-		UID1,
-	]);
+	expect(Object.keys(rawStore.users), "no resurrection after all page-2 activity").toEqual([UID1]);
 	expect(rawStore.currentuser, "the pick follows the move").toBe(UID1);
 
 	// The reload itself cannot reveal a resurrection — the boot's fold sweep drops a
