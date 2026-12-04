@@ -740,23 +740,24 @@ it("a null record at a from-key or an occupied to-key neither throws nor folds",
 	expect(setItem).not.toHaveBeenCalledWith("userinfos", expect.any(String));
 });
 
-it("a chain built through the producer (insertRekey) converges one read per hop", () => {
+it("a store-built last-hop-first chain (W→X→Y) converges one read per hop", () => {
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 	const wUid = uid("sweep@example.test", "w.sweep.test");
 	const xUid = uid("sweep@example.test", "x.sweep.test");
 	const yUid = uid("sweep@example.test", "y.sweep.test");
-	// The producer's order, not a hand-seeded one: insertRekey can only build W→X after
-	// X→Y exists (compression rewrites back-pointers only — TASK-200, which makes
-	// forward chains legal), and appends the inserted key last — the produced key order
-	// is [X, W], last-hop-first. The chain then converges one read per hop (two reads,
-	// two writes here), silent throughout; a first-hop-first iteration would take one
-	// read, pinned separately below. The old occupancy check
-	// (`entries[toUid] !== undefined`) declined the chain forever, stranding the record
-	// at W under a false cycle warn.
+	// The same-anchor chain built directly in STORE state, keyed last-hop-first ([X, W]):
+	// insert-time supersession (TASK-200, 12-04) keeps the producer from building a
+	// forward chain — an anchor-agreeing W→X insert deletes X→Y — so this shape now
+	// reaches the fold only from pre-amendment stores or hostile writes, and the fold
+	// must still converge it: one read per hop (two reads, two writes here), silent
+	// throughout; a first-hop-first iteration takes one read, pinned separately below.
+	// (The old occupancy check (`entries[toUid] !== undefined`) declined the chain
+	// forever, stranding the record at W under a false cycle warn.)
 	const users = {[wUid]: record("w.sweep.test")};
-	let entries = insertRekey({}, xUid, ledgerEntry("y.sweep.test"), users);
-	entries = insertRekey(entries, wUid, ledgerEntry("x.sweep.test"), users);
-	expect(Object.keys(entries)).toEqual([xUid, wUid]);
+	const entries = {
+		[xUid]: ledgerEntry("y.sweep.test"),
+		[wUid]: ledgerEntry("x.sweep.test"),
+	};
 	seed(users, entries);
 	// Armed after the seed: the spy must see the read's writes, not the seed's.
 	const setItem = vi.spyOn(Storage.prototype, "setItem");
@@ -781,9 +782,8 @@ it("a hand-seeded first-hop-first chain (W→X→Y) converges in one read", () =
 	const wUid = uid("sweep@example.test", "w.sweep.test");
 	const xUid = uid("sweep@example.test", "x.sweep.test");
 	const yUid = uid("sweep@example.test", "y.sweep.test");
-	// Same chain as the producer pin, hand-seeded first-hop-first (insertion order
-	// [W, X], the order production does not produce): one read, each hop's entry
-	// processing the record the previous hop just landed.
+	// The same chain, seeded first-hop-first (insertion order [W, X]): one read, each
+	// hop's entry processing the record the previous hop just landed.
 	seed(
 		{[wUid]: record("w.sweep.test")},
 		{
@@ -1216,6 +1216,31 @@ it("rekeyUsersSnapshot refuses to move a live instance that has not adopted", ()
 	rekeyUsersSnapshot({currentuser: null, users: snapshot2}, oldUid, newUid);
 	expect(Object.keys(snapshot2)).toEqual([newUid]);
 	expect(snapshot2[newUid]).toBe(adopted);
+});
+
+it("a post-insert ledger with the superseded hop deleted folds nothing and writes nothing (TASK-200)", () => {
+	const wUid = uid("sweep@example.test", "w.supersede.test");
+	const xUid = uid("sweep@example.test", "x.supersede.test");
+	const yUid = uid("sweep@example.test", "y.supersede.test");
+	// The producer's own shape, post-amendment: X→Y recorded first, then the same account
+	// arriving at X by a real adoption (W→X, anchor-agreeing) — the insert supersedes X→Y.
+	// The sweep then sees a record at X with only a W→X entry: nothing names X as a
+	// fromUid, so the read folds nothing and writes nothing.
+	const users = {[xUid]: record("x.supersede.test")};
+	let entries = insertRekey({}, xUid, ledgerEntry("y.supersede.test"), users);
+	entries = insertRekey(entries, wUid, ledgerEntry("x.supersede.test"), users);
+	expect(entries[xUid]).toBeUndefined();
+	seed(users, entries);
+	// Armed after the seed: the spy must see the read's writes, not the seed's.
+	const setItem = vi.spyOn(Storage.prototype, "setItem");
+
+	const json = getBulkUsers();
+
+	expect(Object.keys(json.users)).toEqual([xUid]);
+	expect(Object.keys(storedUsers())).toEqual([xUid]);
+	expect(storedRekeys()[yUid]).toBeUndefined();
+	expect(storedRekeys()[wUid]).toMatchObject({to: xUid});
+	expect(setItem).not.toHaveBeenCalledWith("userinfos", expect.any(String));
 });
 
 it("rekeyLedger's open-coded record gate stays in step with isStoredRecord", () => {

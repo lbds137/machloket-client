@@ -415,3 +415,95 @@ it("the anchor matches by id, falls back to token for id-less entries, and never
 	// A null-token entry (cookie conversion) has no anchor left.
 	expect(rekeyAnchorMatches({...tokenEntry, token: null}, {token: "t1"})).toBe(false);
 });
+
+it("an anchor-agreeing insert supersedes the entry anchored at its own to-key (TASK-200)", () => {
+	// The insert witnesses the same account arriving at X by a real adoption, so the old
+	// X→Y onward move is dead history: keeping it would re-key the live record onto a
+	// possibly-dead hop and can form cycles.
+	const entries = {
+		"x@x": {to: "y@x", serverurls: urls("y.test"), id: "id-1", token: null, at: 1},
+	};
+	const result = insertRekey(
+		entries,
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), id: "id-1", token: null, at: 2},
+		{},
+	);
+	expect(result["w@x"]).toMatchObject({to: "x@x", id: "id-1"});
+	expect(result["x@x"]).toBeUndefined();
+});
+
+it("a disagreeing anchor at the to-key keeps the onward entry beside the insert (TASK-200)", () => {
+	// A different account's onward move is not this insert's dead history: that is the
+	// id-mismatch prune's shape, owned by the fold's prune-on-read with its warn.
+	const entries = {
+		"x@x": {to: "y@x", serverurls: urls("y.test"), id: "id-2", token: null, at: 1},
+	};
+	const result = insertRekey(
+		entries,
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), id: "id-1", token: null, at: 2},
+		{},
+	);
+	expect(result["w@x"]).toBeDefined();
+	expect(result["x@x"]).toMatchObject({to: "y@x", id: "id-2"});
+});
+
+it("the token fallback decides supersession for an id-less pair (TASK-200)", () => {
+	// Pre-READY moves anchor by token: the same move-time token is the same account, a
+	// different one is not.
+	const sameToken = insertRekey(
+		{"x@x": {to: "y@x", serverurls: urls("y.test"), token: "t", at: 1}},
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), token: "t", at: 2},
+		{},
+	);
+	expect(sameToken["x@x"]).toBeUndefined();
+	const otherToken = insertRekey(
+		{"x@x": {to: "y@x", serverurls: urls("y.test"), token: "t", at: 1}},
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), token: "t-prime", at: 2},
+		{},
+	);
+	expect(otherToken["x@x"]).toBeDefined();
+});
+
+it("an id-less insert does not supersede an id-bearing onward entry (TASK-200)", () => {
+	// The token fallback compares against the onward entry's token — null on an id-bearing
+	// entry — so an id-less insert never matches it: kept.
+	const entries = {
+		"x@x": {to: "y@x", serverurls: urls("y.test"), id: "id-1", token: null, at: 1},
+	};
+	const result = insertRekey(
+		entries,
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), token: "pre-ready-t", at: 2},
+		{},
+	);
+	expect(result["w@x"]).toBeDefined();
+	expect(result["x@x"]).toMatchObject({to: "y@x", id: "id-1"});
+});
+
+it("the witnessed cycle shape is broken at insert: no B→C survives an agreeing A→B (TASK-200)", () => {
+	// The witnessed shape C→A, B→C beside an inserting A→B used to yield the real cycle
+	// C→B, B→C, A→B; the supersession deletes B→C, and a trace over the result visits no
+	// key twice.
+	let entries: Record<string, RekeyEntry> = {
+		"c@x": {to: "a@x", serverurls: urls("a.test"), id: "id-1", token: null, at: 1},
+		"b@x": {to: "c@x", serverurls: urls("c.test"), id: "id-1", token: null, at: 2},
+	};
+	entries = insertRekey(
+		entries,
+		"a@x",
+		{to: "b@x", serverurls: urls("b.test"), id: "id-1", token: null, at: 3},
+		{},
+	);
+	expect(entries["a@x"]).toMatchObject({to: "b@x"});
+	expect(entries["b@x"]).toBeUndefined();
+	expect(entries["c@x"]).toMatchObject({to: "b@x"});
+	const seen = new Set<string>();
+	for (let cursor = "a@x"; entries[cursor] !== undefined; cursor = entries[cursor]!.to) {
+		expect(seen.has(cursor), cursor).toBe(false);
+		seen.add(cursor);
+	}
+});
