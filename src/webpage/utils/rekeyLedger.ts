@@ -133,6 +133,15 @@ export function insertRekey(
 		if (rewritten.to === key) continue;
 		next[key] = rewritten;
 	}
+	// Insert-time supersession (TASK-200): an entry FROM this insert's to-key whose anchor
+	// agrees with the inserted anchor is superseded history — this insert witnesses the same
+	// account arriving at `to` by a real adoption, so the old onward move is dead: keeping it
+	// would re-key the live record onto a possibly-dead hop and can form cycles. A disagreeing
+	// or unprovable anchor keeps the entry: the fold's mismatch prune owns that shape.
+	const onward = next[entry.to];
+	if (onward !== undefined && rekeyAnchorFieldsMatch(stored, onward)) {
+		delete next[entry.to];
+	}
 	const incumbent = entries[fromUid];
 	next[fromUid] = incumbent !== undefined && sameMove(incumbent, stored) ? incumbent : stored;
 	evictOverCap(next, users, fromUid);

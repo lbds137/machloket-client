@@ -435,14 +435,18 @@ function foldRekeyedRecords(info: {
 		}
 		// A cycle — walking `to` from this entry revisits a key — would move the record
 		// back and forth: a store write on every fresh read. A cycle is hostile, or a
-		// compression artefact — TASK-200: insertRekey itself can return one; the decline
-		// is the safe answer either way. Forward chains are NOT cycles and legit ledgers
-		// hold them: compression rewrites back-pointers only, so W→X beside X→Y is
-		// reachable. The fold follows a chain one read per hop in the worst case; one read
-		// when entries happen to iterate first-hop-first, each hop's entry processing the
-		// record the previous hop just landed (producer order — insertRekey appends the
-		// new from-key last — iterates last-hop-first and pays a read per hop). Silent
-		// throughout; both orders pinned.
+		// stale-ledger shape — TASK-200 amended 12-04: an anchor-agreeing insert deletes
+		// the entry at its to-key, so a same-account forward chain can no longer form at
+		// insert time; a chain of disagreeing anchors remains reachable but is inert for
+		// folding (the record at the middle key mismatches the middle entry, and the
+		// fold's mismatch prune removes it rather than chaining), so a cycle requires a
+		// disagreeing-anchor ledger — still hostile-or-stale, and the decline is the safe
+		// answer either way. The fold follows a chain one read per hop in the worst case; one
+		// read when entries happen to iterate first-hop-first, each hop's entry processing
+		// the record the previous hop just landed, a read per hop last-hop-first. The pins
+		// build the chain directly in store state — supersession keeps the producer from
+		// building one, but pre-amendment stores and hostile writes still hold them — in
+		// both key orders. Silent throughout.
 		const seen = new Set([fromUid]);
 		let cyclic = false;
 		let cursor: string = toUid;
@@ -539,11 +543,27 @@ function followFoldedMove(
 	fireIdentityMovedHooks(fromUid, toUid);
 }
 
+/** Whether walking the ledger's `to` links forward from `from` ever reaches `target`: a pair
+ * linked by a multi-hop chain is a recorded move chain, not a duplicate. Bounded like the
+ * fold's cycle walk — a visited set ends a cycle, an absent entry ends a chain. */
+function ledgerReaches(entries: Rekeys, from: string, target: string): boolean {
+	const seen = new Set<string>([from]);
+	let cursor = from;
+	while (entries[cursor] !== undefined) {
+		cursor = entries[cursor]!.to;
+		if (cursor === target) return true;
+		if (seen.has(cursor)) return false;
+		seen.add(cursor);
+	}
+	return false;
+}
+
 /** Visibility without destruction (D5): the pre-ledger installed base can hold two records
  * sharing one credential anchor across two keys — which key wins is ambiguous without the
  * move fact, so they are named, never folded, and heal lazily via the D2 guard when their
- * stale session next saves. A pair an entry links (the entry survives its fold and names
- * exactly this move) is a recorded move, not a duplicate: skipped. Once per pair, not per
+ * stale session next saves. A pair an entry links — directly, or through a multi-hop chain
+ * (one entry's `to` is the next entry's from-key) — is a recorded move chain, not a
+ * duplicate: skipped, found by a bounded forward walk on both sides. Once per pair, not per
  * anchor field; foldWarn dedupes it once per page. */
 function warnUnledgeredAnchorTwins(users: Record<string, any>, entries: Rekeys): void {
 	const anchors = new Map<string, string>();
@@ -557,7 +577,7 @@ function warnUnledgeredAnchorTwins(users: Record<string, any>, entries: Rekeys):
 				anchors.set(field + ":" + anchor, key);
 				continue;
 			}
-			if (entries[twin]?.to === key || entries[key]?.to === twin) continue;
+			if (ledgerReaches(entries, twin, key) || ledgerReaches(entries, key, twin)) continue;
 			pairs.set(twin < key ? twin + "\n" + key : key + "\n" + twin, [twin, key]);
 		}
 	}
