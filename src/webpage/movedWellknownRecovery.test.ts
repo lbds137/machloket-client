@@ -1467,6 +1467,42 @@ it("the self-race proof stays fail-closed on a missing email", () => {
 	expect(warn).toHaveBeenCalledTimes(1);
 });
 
+it("the self-race proof passes on two null emails: a null-null proof records nothing (12-04)", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// The 12-04 relax of the 12-03 strict letter: two records AFFIRMATIVELY email-less
+	// (null on BOTH sides) with the same string id are provably the same account — READY's
+	// shape for an instance that allows registration without email. Two undefineds are
+	// still not a proof (the pin above). The survivor holds the dropped cookie's slot for
+	// its own account: recording it would end the account's own live session.
+	const info: {
+		currentuser: string | null;
+		users: Record<string, any>;
+		pendingLogouts?: Record<string, string>;
+	} = {
+		currentuser: null,
+		users: {
+			"nullhttps://null1.test": {
+				email: null,
+				id: "acct-null",
+				serverurls: {...movedUrls(), api: "https://cookiehostnull.test/api"},
+				auth_mode: "cookie",
+				loggedin: true,
+			},
+			"nullhttps://null2.test": {
+				email: null,
+				id: "acct-null",
+				token: "b",
+				serverurls: {...movedUrls(), api: "https://cookiehostnull.test/api"},
+			},
+		},
+	};
+
+	rekeyStoredUsers(info);
+
+	expect(info.pendingLogouts).toBeUndefined();
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
 it("the catch-branch junk drop records the junk's cookie, not the survivor's", () => {
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 	// The constructable mover lands first; the cookie-shaped junk at its key (a wellknown

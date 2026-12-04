@@ -1261,3 +1261,56 @@ it("rekeyLedger's open-coded record gate stays in step with isStoredRecord", () 
 	expect(isStoredRecord({token: "t"})).toBe(true);
 	expect(rekeyAnchorFieldsMatch({id: undefined, token: "t"}, {token: "t"})).toBe(true);
 });
+
+it("a cookie arrival dropped onto a same-host same-id null-email token incumbent records nothing (null-null proof, 12-04)", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// The 12-04 relax of the self-race proof: two records AFFIRMATIVELY email-less (null on
+	// both sides) with the same string id are provably the same account — READY's shape for
+	// an instance that allows registration without email. Two undefineds are still not a
+	// proof (the 12-03 pin above): the dropped arrival here must not be recorded — it is
+	// the incumbent's own account's live session.
+	const fromUid = "null" + "https://old.drop-null.test";
+	const toUid = "null" + "https://new.drop-null.test";
+	const sharedApi = {
+		api: "https://api.drop-null.test/v9",
+		cdn: "https://old.drop-null.test/cdn",
+		gateway: "wss://api.drop-null.test/gateway",
+		wellknown: "https://old.drop-null.test",
+	};
+	seed(
+		{
+			[fromUid]: {
+				serverurls: {...sharedApi},
+				email: null,
+				auth_mode: "cookie",
+				id: "acct-null",
+				loggedin: true,
+			},
+			[toUid]: {
+				serverurls: {...sharedApi, wellknown: "https://new.drop-null.test"},
+				email: null,
+				token: "t-incumbent",
+				id: "acct-null",
+				loggedin: true,
+			},
+		},
+		{
+			[fromUid]: {
+				to: toUid,
+				serverurls: {...sharedApi},
+				id: "acct-null",
+				token: null,
+				at: Date.now(),
+			},
+		},
+	);
+
+	getBulkUsers();
+
+	// The fold itself stands: the incumbent kept, the arrival dropped, no warn.
+	expect(Object.keys(storedUsers())).toEqual([toUid]);
+	expect(warn).not.toHaveBeenCalled();
+	// The null-null proof: the dropped arrival's slot is the incumbent's own account's —
+	// nothing recorded.
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
+});

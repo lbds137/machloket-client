@@ -2300,10 +2300,11 @@ function addPendingLogout(info: {pendingLogouts?: Record<string, string>}, api: 
 	info.pendingLogouts = {...info.pendingLogouts, [host]: api};
 }
 /** The self-race exemption's account-proof half, fail-closed: the two records are PROVABLY
- * the same account — same string id and same string email on BOTH sides; two undefineds are
- * not a proof, and any unprovable field means no exemption. One copy for adoption and the
- * fold sweep so the rule can't drift; the slot compare stays at each site (the two compare
- * different apis). */
+ * the same account — same string id and (same string email on both sides, or both records
+ * affirmatively email-less — null on both, owner ruling 2026-12-04 relaxing the 12-03
+ * strict letter for the proven-absent case); two undefineds are not a proof, and any other
+ * unprovable field means no exemption. One copy for adoption and the fold sweep so the rule
+ * can't drift; the slot compare stays at each site (the two compare different apis). */
 function sameAccountProof(
 	a: {id?: unknown; email?: unknown} | undefined | null,
 	b: {id?: unknown; email?: unknown},
@@ -2314,9 +2315,8 @@ function sameAccountProof(
 		typeof a.id === "string" &&
 		typeof b.id === "string" &&
 		a.id === b.id &&
-		typeof a.email === "string" &&
-		typeof b.email === "string" &&
-		a.email === b.email
+		((typeof a.email === "string" && typeof b.email === "string" && a.email === b.email) ||
+			(a.email === null && b.email === null))
 	);
 }
 /** A re-key collision's dropped record may be a logged-in cookie account: its cookie outlives
