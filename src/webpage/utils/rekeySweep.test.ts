@@ -746,11 +746,12 @@ it("a store-built last-hop-first chain (W→X→Y) converges one read per hop", 
 	const xUid = uid("sweep@example.test", "x.sweep.test");
 	const yUid = uid("sweep@example.test", "y.sweep.test");
 	// The same-anchor chain built directly in STORE state, keyed last-hop-first ([X, W]):
-	// insert-time supersession (TASK-200, 12-04) keeps the producer from building a
-	// forward chain — an anchor-agreeing W→X insert deletes X→Y — so this shape now
-	// reaches the fold only from pre-amendment stores or hostile writes, and the fold
-	// must still converge it: one read per hop (two reads, two writes here), silent
-	// throughout; a first-hop-first iteration takes one read, pinned separately below.
+	// an anchor-agreeing insert deletes the onward entry at insert time (TASK-200,
+	// 12-04), but the dev button's batch inserts opt out (supersede: false), so
+	// same-account forward chains still form in store state — and survive one fold
+	// read; pre-amendment stores and hostile writes hold them too. The fold must still
+	// converge them: one read per hop (two reads, two writes here), silent throughout;
+	// a first-hop-first iteration takes one read, pinned separately below.
 	// (The old occupancy check (`entries[toUid] !== undefined`) declined the chain
 	// forever, stranding the record at W under a false cycle warn.)
 	const users = {[wUid]: record("w.sweep.test")};

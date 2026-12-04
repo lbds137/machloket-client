@@ -116,7 +116,8 @@ function sameMove(a: RekeyEntry, b: RekeyEntry): boolean {
  * from-key holds no record is evicted. Insert-time supersession (`opts.supersede`, default
  * on) deletes the entry anchored at the insert's own to-key when the anchors agree — pass
  * `supersede: false` for a BATCH of simultaneous inserts (the dev button's pass), whose
- * inserts are not each other's later evidence. */
+ * inserts are not each other's later evidence — no supersession, and no compression of
+ * earlier entries either. */
 export function insertRekey(
 	entries: Rekeys,
 	fromUid: string,
@@ -129,7 +130,10 @@ export function insertRekey(
 	const next: Rekeys = {};
 	for (const [key, existing] of Object.entries(entries)) {
 		if (key === fromUid) continue;
-		if (existing.to !== fromUid) {
+		// The rewrite is the insert's later evidence too, so the batch opt-out gates it
+		// beside the supersession below: whichever order a simultaneous batch runs in,
+		// both entries come out intact (TASK-200 review 2, F4).
+		if (existing.to !== fromUid || opts?.supersede === false) {
 			next[key] = existing;
 			continue;
 		}

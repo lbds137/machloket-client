@@ -436,17 +436,21 @@ function foldRekeyedRecords(info: {
 		// A cycle — walking `to` from this entry revisits a key — would move the record
 		// back and forth: a store write on every fresh read. A cycle is hostile, or a
 		// stale-ledger shape — TASK-200 amended 12-04: an anchor-agreeing insert deletes
-		// the entry at its to-key, so a same-account forward chain can no longer form at
-		// insert time; a chain of disagreeing anchors remains reachable but is inert for
-		// folding (the record at the middle key mismatches the middle entry, and the
-		// fold's mismatch prune removes it rather than chaining), so a cycle requires a
-		// disagreeing-anchor ledger — still hostile-or-stale, and the decline is the safe
-		// answer either way. The fold follows a chain one read per hop in the worst case; one
-		// read when entries happen to iterate first-hop-first, each hop's entry processing
-		// the record the previous hop just landed, a read per hop last-hop-first. The pins
-		// build the chain directly in store state — supersession keeps the producer from
-		// building one, but pre-amendment stores and hostile writes still hold them — in
-		// both key orders. Silent throughout.
+		// the entry at its to-key, but the dev button's batch inserts opt out
+		// (supersede: false), so a same-account forward chain DOES still form at insert
+		// time (the recovery pin holds one) — the shape is transient in store state: the
+		// next fold matches the record at the middle key to the middle entry and folds it
+		// onward, leaving the head entry pointing at an emptied key. A chain of
+		// disagreeing anchors remains reachable but is inert for folding (the record at
+		// the middle key mismatches the middle entry, and the fold's mismatch prune
+		// removes it rather than chaining), so a cycle requires a disagreeing-anchor
+		// ledger — still hostile-or-stale, and the decline is the safe answer either
+		// way. The fold follows a chain one read per hop in the worst case; one read when
+		// entries happen to iterate first-hop-first, each hop's entry processing the
+		// record the previous hop just landed, a read per hop last-hop-first. The pins
+		// build the chain directly in store state — batch inserts build one too, and
+		// pre-amendment stores and hostile writes still hold them — in both key orders.
+		// Silent throughout.
 		const seen = new Set([fromUid]);
 		let cyclic = false;
 		let cursor: string = toUid;
@@ -1466,10 +1470,10 @@ export class Specialuser {
 			// authorization if a stale interleave later erases both the re-keyed record and
 			// its ledger entry.
 			// The mover-memory mirror of the ledger's self-loop delete (M-b, TASK-204
-			// review): a move back arming over this tab's own earlier arm at the key it
-			// returns to is that arm's dead history — the flap O→N→O must not leave a
-			// same-instance armed cycle for the heal pass to mis-compose. Another tab's arm
-			// at the key is left alone: its owner tab still needs it.
+			// review): a move back arming over this instance's own earlier arm at the key
+			// it returns to is that arm's dead history — the flap O→N→O must not leave a
+			// same-instance armed cycle for the heal pass to mis-compose. Another
+			// instance's arm at the key is left alone: its owner instance still needs it.
 			const back = inMemoryMoves.get(newUid);
 			if (back !== undefined && back.instance.deref() === this) inMemoryMoves.delete(newUid);
 			const anchorId = typeof this.json.id === "string" ? this.json.id : undefined;
@@ -1616,26 +1620,34 @@ export class Specialuser {
  * move's map key — is ONE unit (TASK-204): it is evaluated once, from its head (a key that
  * is no other armed move's `to`) to its tail, and every disposition spends or keeps the
  * WHOLE chain. Arms are linked only while they share one live instance (the arm site's
- * self-loop mirror keeps same-instance cycles from forming; a different tab's arm cuts the
- * chain), so a chain is one tab's moves. Returns whether any heal wrote, so the caller
- * re-reads the store before its entry pass. */
+ * self-loop mirror keeps same-instance cycles from forming; a different instance's arm
+ * cuts the chain), so a chain is one instance's moves. Returns whether any heal wrote, so
+ * the caller re-reads the store before its entry pass. */
 function runRekeyHealPass(info: {users: Record<string, any>; rekeys?: unknown}): boolean {
 	let wrote = false;
-	// Chains are built from heads — map keys are unique, so membership is unambiguous — then
-	// evaluated per chain in map order. The second spread picks up arms no head reaches:
-	// arms CUT OFF mid-walk (a different instance's or a dead arm at the next key), each its
-	// own chain, so every arm is evaluated exactly once. The visited set stays as the
-	// walk's termination bound.
+	// Chains are built from heads — keys no arm of their own instance points at (the
+	// link predicate below, deref-equal, decides predecessor-hood; TASK-204 review 2,
+	// F2: an instance-blind predecessor here let map order split a same-instance chain
+	// tail-first, spending its head against a stale finalTo) — then evaluated per chain
+	// in map order. The second spread picks up arms no head reaches: arms CUT OFF
+	// mid-walk, each its own chain, so every arm is evaluated exactly once. The visited
+	// set stays as the walk's termination bound.
 	const heads = [...inMemoryMoves.keys()].filter(
-		(key) => ![...inMemoryMoves.values()].some((move) => move.to === key),
+		(key) =>
+			![...inMemoryMoves.values()].some(
+				(move) =>
+					move.to === key && move.instance.deref() === inMemoryMoves.get(key)!.instance.deref(),
+			),
 	);
 	const visited = new Set<string>();
 	for (const head of [...heads, ...inMemoryMoves.keys()]) {
 		if (visited.has(head)) continue;
-		// Walk head→tail, linking same-instance arms only (TASK-204 review): chain
-		// membership decides every member's disposition, and two tabs' arms must never
-		// spend each other. A dead ref or a different instance at the next key ends the
-		// chain there.
+		// Walk head→tail, linking arms whose refs deref equal (the round-1 rule, with
+		// the round-2 nuance: two DEAD arms also deref equal, so a wholly dead run is
+		// one chain and the dead-retire below spends it whole — verified correct there):
+		// chain membership decides every member's disposition, and two instances' arms
+		// must never spend each other. A live arm meeting a different or dead instance
+		// at the next key ends the chain there.
 		const chain: string[] = [];
 		let cursor: string | undefined = head;
 		while (cursor !== undefined && inMemoryMoves.has(cursor) && !visited.has(cursor)) {
@@ -1695,7 +1707,14 @@ function runRekeyHealPass(info: {users: Record<string, any>; rekeys?: unknown}):
 			if (info.users[finalTo] !== undefined) continue;
 			// The removal shape (R2-3) generalized: no old key and the final target too are
 			// gone is a logout, not a race — nothing is resurrected, and the whole chain is
-			// spent.
+			// spent. But a landed heal earlier in this pass made this chain's snapshot
+			// stale (healInterleavedMove reads the store into its own object, and this
+			// pass never sees its write): the empty-store conclusion may be false there,
+			// and spending on it kills a chain a fresh pass would heal — stay armed; the
+			// next event's pass re-judges on a fresh read (TASK-204 review 2, F1). The
+			// heal shape needs no such guard: its own write block re-verifies everything
+			// against a fresh read and bails armed when the store moved.
+			if (wrote) continue;
 			for (const key of chain) inMemoryMoves.delete(key);
 			continue;
 		}
