@@ -1172,6 +1172,51 @@ it("the adoption self-race exemption needs a proven email: two undefined emails 
 	});
 });
 
+it("the adoption self-race exemption passes on two null emails: a null-null proof records nothing (12-04)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	// The 12-04 relax of the 12-03 strict letter: both records AFFIRMATIVELY email-less
+	// (null on BOTH sides) with the same string id are provably the same account — READY's
+	// shape for an instance that allows registration without email. Two undefineds are
+	// still not a proof (the pin above).
+	const user = new Specialuser({
+		serverurls: urls("old.nullselfexempt.test"),
+		email: null,
+		token: "tok",
+		id: "same-id-null",
+	});
+	// A null-email account's key is `email + wellknown` with the string coercion of null,
+	// so the moved-to key adoption computes for this taker is exactly the string below.
+	const newUid = "null" + "https://new.nullselfexempt.test";
+	const sharedUrls = {
+		api: "https://api.nullselfexempt.test/v9",
+		cdn: "https://new.nullselfexempt.test/cdn",
+		gateway: "wss://new.nullselfexempt.test/gateway",
+		wellknown: "https://new.nullselfexempt.test",
+	};
+	seed({
+		[user.uid]: {
+			serverurls: urls("old.nullselfexempt.test"),
+			email: null,
+			token: "tok",
+			id: "same-id-null",
+			loggedin: true,
+		},
+		[newUid]: {
+			serverurls: {...sharedUrls},
+			email: null,
+			auth_mode: "cookie",
+			id: "same-id-null",
+			loggedin: true,
+		},
+	});
+
+	expect(user.adoptMovedInstanceUrls({...sharedUrls})).toBe(true);
+
+	// The null-null proof: no pending logout for the taker's own account's slot.
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
+});
+
 it("the self-race exemption fails closed: a same-host incumbent with a different id still records", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
