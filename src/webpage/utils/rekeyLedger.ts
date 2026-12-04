@@ -113,12 +113,16 @@ function sameMove(a: RekeyEntry, b: RekeyEntry): boolean {
  * entry's identity fields wholesale, so no fold or adoption lands at a dead hop; a rewritten
  * entry whose `to` equals its own from-key is deleted (a move back is a net no-op); an
  * identical re-insert is a no-op (its old `at` stands); over cap, the oldest entry whose
- * from-key holds no record is evicted. */
+ * from-key holds no record is evicted. Insert-time supersession (`opts.supersede`, default
+ * on) deletes the entry anchored at the insert's own to-key when the anchors agree — pass
+ * `supersede: false` for a BATCH of simultaneous inserts (the dev button's pass), whose
+ * inserts are not each other's later evidence. */
 export function insertRekey(
 	entries: Rekeys,
 	fromUid: string,
 	entry: RekeyEntry,
 	users: Record<string, unknown>,
+	opts?: {supersede?: boolean},
 ): Rekeys {
 	if (fromUid === entry.to) return entries;
 	const stored = normalisedEntry(entry);
@@ -137,8 +141,11 @@ export function insertRekey(
 	// agrees with the inserted anchor is superseded history — this insert witnesses the same
 	// account arriving at `to` by a real adoption, so the old onward move is dead: keeping it
 	// would re-key the live record onto a possibly-dead hop and can form cycles. A disagreeing
-	// or unprovable anchor keeps the entry: the fold's mismatch prune owns that shape.
-	const onward = next[entry.to];
+	// or unprovable anchor keeps the entry: the fold's mismatch prune owns that shape. A
+	// batch insert (supersede: false) is not later evidence of anything — its siblings are
+	// simultaneous moves over one snapshot, and each twin's stale tab converges through its
+	// own entry (R3-2) — so it supersedes nothing.
+	const onward = opts?.supersede === false ? undefined : next[entry.to];
 	if (onward !== undefined && rekeyAnchorFieldsMatch(stored, onward)) {
 		delete next[entry.to];
 	}

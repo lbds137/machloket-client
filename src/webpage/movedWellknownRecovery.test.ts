@@ -1470,8 +1470,10 @@ it("the self-race proof stays fail-closed on a missing email", () => {
 it("the self-race proof passes on two null emails: a null-null proof records nothing (12-04)", () => {
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 	// The 12-04 relax of the 12-03 strict letter: two records AFFIRMATIVELY email-less
-	// (null on BOTH sides) with the same string id are provably the same account — READY's
-	// shape for an instance that allows registration without email. Two undefineds are
+	// (null on BOTH sides) with the same string id are provably the same account — a
+	// defensive shape: this client's producers write email only as a string (adduser), so
+	// affirmative nulls reach the proof from foreign stores, where the proof is the string
+	// id plus the hostname slot. Two undefineds are
 	// still not a proof (the pin above). The survivor holds the dropped cookie's slot for
 	// its own account: recording it would end the account's own live session.
 	const info: {
@@ -1754,4 +1756,55 @@ it("the ledger entry builds from the moved record even when a kept record shares
 	// The constructable record keeps the key; the junk drop is the loud collision warn.
 	expect(info.users[newUid].token).toBe("b");
 	expect(warn.mock.calls.some((call) => String(call[0]).includes("re-key collision"))).toBe(true);
+});
+
+it("the dev button's batch insert does not supersede: chained twin moves keep both entries (TASK-200 review 3)", () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	// Same-id twins re-keying in one button pass, X→Y first in iteration order: the
+	// batch's inserts are simultaneous, not later evidence, so neither insert may delete
+	// the other's entry — each twin's stale tab converges through its own entry (R3-2).
+	const info: {
+		currentuser: string | null;
+		users: Record<string, any>;
+		rekeys?: Record<string, any>;
+	} = {
+		currentuser: null,
+		users: {
+			"twin@example.testhttps://x.supersede.test": {
+				serverurls: {
+					api: "https://y.supersede.test/api",
+					cdn: "https://y.supersede.test/cdn",
+					gateway: "wss://y.supersede.test/gateway",
+					wellknown: "https://y.supersede.test",
+				},
+				email: "twin@example.test",
+				token: "twin-token",
+				id: "twin-id",
+				loggedin: true,
+			},
+			"twin@example.testhttps://w.supersede.test": {
+				serverurls: {
+					api: "https://x.supersede.test/api",
+					cdn: "https://x.supersede.test/cdn",
+					gateway: "wss://x.supersede.test/gateway",
+					wellknown: "https://x.supersede.test",
+				},
+				email: "twin@example.test",
+				token: "twin-token",
+				id: "twin-id",
+				loggedin: true,
+			},
+		},
+	};
+
+	rekeyStoredUsers(info);
+
+	const xUid = "twin@example.testhttps://x.supersede.test";
+	const wUid = "twin@example.testhttps://w.supersede.test";
+	const yUid = "twin@example.testhttps://y.supersede.test";
+	// Both moves landed (X's record at Y, W's record onto X's vacated key), both entries
+	// recorded.
+	expect(Object.keys(info.users).sort()).toEqual([xUid, yUid].sort());
+	expect(info.rekeys?.[xUid]).toMatchObject({to: yUid});
+	expect(info.rekeys?.[wUid]).toMatchObject({to: xUid});
 });

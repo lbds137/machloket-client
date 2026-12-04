@@ -1265,8 +1265,10 @@ it("rekeyLedger's open-coded record gate stays in step with isStoredRecord", () 
 it("a cookie arrival dropped onto a same-host same-id null-email token incumbent records nothing (null-null proof, 12-04)", () => {
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 	// The 12-04 relax of the self-race proof: two records AFFIRMATIVELY email-less (null on
-	// both sides) with the same string id are provably the same account — READY's shape for
-	// an instance that allows registration without email. Two undefineds are still not a
+	// both sides) with the same string id are provably the same account — a defensive
+	// shape: this client's producers write email only as a string (adduser), so affirmative
+	// nulls reach the proof from foreign stores, where the proof is the string id plus the
+	// hostname slot. Two undefineds are still not a
 	// proof (the 12-03 pin above): the dropped arrival here must not be recorded — it is
 	// the incumbent's own account's live session.
 	const fromUid = "null" + "https://old.drop-null.test";
@@ -1313,4 +1315,40 @@ it("a cookie arrival dropped onto a same-host same-id null-email token incumbent
 	// The null-null proof: the dropped arrival's slot is the incumbent's own account's —
 	// nothing recorded.
 	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
+});
+
+it("a twin pair linked by a multi-hop chain is a recorded move chain, not a duplicate (TASK-200 review 5)", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const wUid = uid("sweep@example.test", "w.twinchain.test");
+	const xUid = uid("sweep@example.test", "x.twinchain.test");
+	const yUid = uid("sweep@example.test", "y.twinchain.test");
+	// Two records sharing one id anchor at W and Y, linked only by the chain W→X→Y — no
+	// direct W→Y entry. W's record is cookie-mode with a cross-host entry, so the fold
+	// declines it and both records SURVIVE to the twin scan (it runs post-fold, :517): the
+	// one-hop skip missed this pair and warned, and the bounded forward walk on both sides
+	// recognizes the recorded move chain.
+	seed(
+		{
+			[wUid]: {...record("w.twinchain.test"), auth_mode: "cookie"},
+			[yUid]: record("y.twinchain.test"),
+		},
+		{
+			[wUid]: ledgerEntry("x.twinchain.test"),
+			[xUid]: ledgerEntry("y.twinchain.test"),
+		},
+	);
+	const bytes = localStorage.getItem("userinfos");
+	const setItem = vi.spyOn(Storage.prototype, "setItem");
+	setItem.mockClear();
+
+	getBulkUsers();
+
+	// The fold declined the cookie record (cross-host) and wrote nothing: both records are
+	// still twin candidates at the scan.
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+	expect(warn).not.toHaveBeenCalledWith(
+		"machloket: two stored records share one credential anchor with no ledger entry; named, not folded",
+		expect.anything(),
+		expect.anything(),
+	);
 });
