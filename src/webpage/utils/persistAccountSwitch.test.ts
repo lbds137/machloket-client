@@ -165,6 +165,43 @@ it("a switch to a moved account does not revert another tab's landed re-key", as
 	expect(machloketWarns(warn)).toEqual([]);
 });
 
+it("a null record at the walked-to key does not take the pointer: step 3 keeps the picked uid", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "nullwalk@example.test";
+	const oldUid = uid(email, "old.nullwalk.test");
+	const nullUid = uid(email, "null.nullwalk.test");
+	seed(
+		{[nullUid]: null},
+		{
+			[oldUid]: {
+				to: nullUid,
+				serverurls: urls("null.nullwalk.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+
+	const resolved = await persistAccountSwitch(oldUid);
+
+	// The walk's "holds no record" test must read the corrupt-store null as absent: the
+	// entry's target holds no usable record, so step 3 warns (naming the walked-to key the
+	// store does not hold) and keeps the picked uid...
+	expect(resolved).toBe(oldUid);
+	expect(warn).toHaveBeenCalledWith(
+		"machloket: switching to an account the store does not hold",
+		nullUid,
+	);
+	// ...and the pointer never lands on the key holding the null.
+	expect(sessionStorage.getItem("currentuser")).toBe(oldUid);
+	expect(Localuser.users.currentuser).toBe(oldUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(stored.users[nullUid]).toBeNull();
+	expect(stored.currentuser).toBe(oldUid);
+});
+
 it("a resolving switch in a tab that holds the picked session live moves its drafts (D4 step 2)", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

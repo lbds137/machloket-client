@@ -188,11 +188,16 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 	const freshByKey = new Map<string, Specialuser["serverurls"]>();
 	await Promise.all(
 		Object.keys(first.users).map(async (user) => {
+			// The corrupt-store shape the read-time fold skips (F1): a null (or shapeless)
+			// value at a key holds no URLs to refresh — skip it instead of rejecting the
+			// whole pass for every account.
+			const firstRecord = first.users[user];
+			if (firstRecord === null || typeof firstRecord !== "object") return;
 			const key =
-				first.users[user].serverurls.value ??
-				first.users[user].serverurls.wellknown ??
-				first.users[user].serverurls.api;
-			const old = first.users[user].serverurls;
+				firstRecord.serverurls.value ??
+				firstRecord.serverurls.wellknown ??
+				firstRecord.serverurls.api;
+			const old = firstRecord.serverurls;
 			const fresh = await getapiurls(key);
 			// An instance that didn't answer keeps its URLs instead of losing them.
 			if (!fresh) return;
@@ -209,6 +214,9 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 			console.warn("machloket: skipping a key a concurrent writer already moved", user);
 			continue;
 		}
+		// The fold's F1 shape: a null (or shapeless) record holds no URLs to re-apply onto,
+		// and assigning into one would throw — skip it silently, like the fold does.
+		if (record === null || typeof record !== "object") continue;
 		record.serverurls = keepAuthCookie({...urls}, record.serverurls);
 	}
 	// The re-keyed store lands in one write, records under their recomputed uids, each move

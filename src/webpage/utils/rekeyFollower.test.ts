@@ -745,6 +745,84 @@ it("a refused-window instance (uid moved, record at the old key) takes the prese
 	expect(localStorage.getItem("userinfos")).toBe(bytes);
 });
 
+it("a null record at the adoption target key is replaced by the recovery, not thrown on", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "nulladopt@example.test";
+	const mover = new Specialuser({
+		serverurls: urls("old.nulladopt.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const oldUid = mover.uid;
+	const newUid = uid(email, "new.nulladopt.test");
+	// The corrupt-store shape the read-time fold skips without removing (F1): the recovery
+	// must neither throw on it nor mistake it for a stale duplicate token.
+	seed({[newUid]: null});
+
+	expect(mover.adoptMovedInstanceUrls({...urls("new.nulladopt.test")})).toBe(true);
+
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("a null record at an armed move's old key stays armed instead of throwing", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	// A silencer only: this file's earlier tests leave live instances whose fold warns fire
+	// during any later drive(), so warn-count assertions are unsound here.
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "nullarm@example.test";
+	const mover = new Specialuser({
+		serverurls: urls("old.nullarm.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const oldUid = mover.uid;
+	const newUid = uid(email, "new.nullarm.test");
+	seed({
+		[oldUid]: {
+			serverurls: urls("old.nullarm.test"),
+			email,
+			token: "mover-token",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+
+	// The landed adoption arms the mover memory.
+	expect(mover.adoptMovedInstanceUrls({...urls("new.nullarm.test")})).toBe(true);
+
+	// The erasing interleave leaves the corrupt-store null at the old key, nothing at the
+	// new key, no ledger: nothing is provably this move's record — the heal stays armed.
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {[oldUid]: null}}));
+
+	expect(() => drive()).not.toThrow();
+
+	// No heal fired: the null is not the mover's record, and the store is untouched —
+	// silently, as an anchor mismatch stays armed (D7's residual).
+	expect(storedUsers()[newUid]).toBeUndefined();
+	expect(storedUsers()[oldUid]).toBeNull();
+
+	// The arming SURVIVED the null: restore the move's own anchor-matching interleave shape
+	// and the heal lands on the next drive — a pass that spent the memory on the null would
+	// fail here.
+	seed({
+		[oldUid]: {
+			serverurls: urls("old.nullarm.test"),
+			email,
+			token: "mover-token",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	drive();
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid]).toBeUndefined();
+});
+
 it("an entry whose target key holds no record warns as hostile state and touches nothing", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

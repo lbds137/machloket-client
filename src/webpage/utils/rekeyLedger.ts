@@ -214,6 +214,9 @@ export function rekeyAnchorFieldsMatch(
 	anchor: {id?: string; token: string | null},
 	record: {id?: unknown; token?: unknown},
 ): boolean {
+	// A null or shapeless record is the corrupt-store shape the fold skips (F1): it matches
+	// nothing, so every caller reads the same verdict instead of throwing on the deref.
+	if (record === null || typeof record !== "object") return false;
 	if (anchor.id !== undefined) return record.id === anchor.id;
 	return anchor.token !== null && record.token === anchor.token;
 }
