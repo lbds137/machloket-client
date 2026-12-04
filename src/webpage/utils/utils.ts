@@ -382,7 +382,7 @@ function foldRekeyedRecords(info: {
 		const incumbent = info.users[toUid];
 		if (incumbent !== undefined) {
 			// Store corruption at the arrival key: decline without reading into it.
-			if (incumbent === null || typeof incumbent !== "object") {
+			if (!isStoredRecord(incumbent)) {
 				foldWarn(
 					"machloket: fold declined — the moved-to key holds a record that isn't the moved account",
 					fromUid,
@@ -900,9 +900,9 @@ export class Specialuser {
 			// account behind it gets the pointer instead of leaving it unset.
 			let derived: string | null = null;
 			for (const record of Object.values(info.users)) {
-				if (!isStoredRecord(record)) continue;
-				const urls = (record as {serverurls?: unknown}).serverurls;
-				if (urls === null || typeof urls !== "object") continue;
+				// A record without a usable serverurls object is the junk shape: skip it and
+				// keep looking (the guard is also the fast path past a construction throw).
+				if (!hasServerurlsObject(record)) continue;
 				try {
 					derived = new Specialuser(record).uid;
 					break;
@@ -1233,12 +1233,7 @@ export class Specialuser {
 			const info = parseStoredAccounts(localStorage.getItem("userinfos"));
 			let key = this.storeKeyUid ?? this.uid;
 			let saved = info?.users[key] as {serverurls?: unknown; localuserStore?: unknown} | undefined;
-			if (
-				(!isStoredRecord(saved) ||
-					saved.serverurls === null ||
-					typeof saved.serverurls !== "object") &&
-				key !== this.uid
-			) {
+			if (!hasServerurlsObject(saved) && key !== this.uid) {
 				// No usable record at the window key: either the window closed underneath (the
 				// record landed at this.uid) or the corrupt-store shape (F1) sits there — a
 				// null or non-object value, or a truthy object without a serverurls object
@@ -1541,7 +1536,7 @@ export class Specialuser {
 			return false;
 		}
 		const oldRecord = info.users[oldUid];
-		if (oldRecord === undefined || oldRecord === null || typeof oldRecord !== "object") {
+		if (oldRecord === undefined || !isStoredRecord(oldRecord)) {
 			return false;
 		}
 		if (info.users[toUid] !== undefined) return false;
@@ -1677,7 +1672,7 @@ function convergeOnForeignMove(): void {
 			continue;
 		}
 		const atTarget = info.users[entry.to] as {email?: unknown} | null | undefined;
-		if (atTarget === undefined || atTarget === null || typeof atTarget !== "object") {
+		if (atTarget === undefined || !isStoredRecord(atTarget)) {
 			// Entry-present + target-absent is hostile state: removals prune the entry, and
 			// the ledger lands atomically with the re-key, so no legitimate path leaves this
 			// pair behind.
@@ -1798,11 +1793,10 @@ export function moveLiveSpecialusersInMemory(
  * caller lands the whole store in one write. Collisions — two records re-keying onto one
  * uid, or a junk record at a key a moved record took — resolve to the constructable record:
  * two constructable records fall last-in-iteration-order (the drop warned), and a record
- * Specialuser can't construct at a contested key drops loudly. Every move is recorded in the
- * re-key ledger (D1's invariant: the
- * entry lands atomically with the re-key, built from the moved record at its new key with the
- * D1 hygiene adoption uses), so stale tabs converge onto the new keys (R3-2). Returns the moves
- * as old uid -> new uid. */
+ * Specialuser can't construct at a contested key drops loudly. Every move is recorded in
+ * the re-key ledger (D1's invariant: the entry lands atomically with the re-key, built
+ * from the moved record at its new key with the D1 hygiene adoption uses), so stale tabs
+ * converge onto the new keys (R3-2). Returns the moves as old uid -> new uid. */
 export function rekeyStoredUsers(info: {
 	currentuser?: string | null;
 	users: Record<string, any>;
@@ -2092,6 +2086,16 @@ function hostnameOf(host: string): string {
 export function isStoredRecord(value: unknown): value is Record<string, any> {
 	return value !== undefined && value !== null && typeof value === "object";
 }
+/** Whether a stored record carries a serverurls object — the "usable record" shape the re-key
+ * guards skip junk for: a non-record, or a record whose serverurls is null or not an object,
+ * holds no instance URLs to refresh, keep, or write through. The guard shape shared by the
+ * dev button's read and assignment passes, the saveFieldsQuietly heal and remove()'s
+ * re-derivation. */
+export function hasServerurlsObject(value: unknown): boolean {
+	if (!isStoredRecord(value)) return false;
+	const serverurls = (value as {serverurls?: unknown}).serverurls;
+	return serverurls !== null && typeof serverurls === "object";
+}
 /** Whether a stored account record is a logged-in cookie account in cookie slot `slot`: the
  * slot's one cookie is then that account's. */
 function holdsCookieSlot(u: any, slot: string): boolean {
@@ -2252,6 +2256,11 @@ function recordDroppedCookieRecord(
 		const api = (dropped as {serverurls?: {api?: unknown}} | null)?.serverurls?.api;
 		if (typeof api !== "string" || !holdsCookieSlot(dropped, cookieSlot(api))) return;
 		if (survivor !== undefined) {
+			// The survivor holding the slot as a logged-in cookie account is a live session
+			// in the slot — the fold's rule: the dropped cookie is not an orphan, proof or
+			// not (a pre-READY survivor carries no id to prove). Recording it would end the
+			// survivor's own cookie at the next start.
+			if (holdsCookieSlot(survivor, cookieSlot(api))) return;
 			try {
 				const survivorApi = (survivor as {serverurls?: {api?: unknown}}).serverurls?.api;
 				if (

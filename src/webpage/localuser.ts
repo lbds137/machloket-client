@@ -21,7 +21,7 @@ import {
 	getViewportHeight,
 	keepAuthCookie,
 	installPGet,
-	isStoredRecord,
+	hasServerurlsObject,
 	onCookieSessionAdopted,
 	onIdentityMoved,
 	moveLiveSpecialusersInMemory,
@@ -194,12 +194,7 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 			// hold no URLs to refresh — skip them instead of rejecting the whole pass for
 			// every account.
 			const firstRecord = first.users[user];
-			if (
-				!isStoredRecord(firstRecord) ||
-				firstRecord.serverurls === null ||
-				typeof firstRecord.serverurls !== "object"
-			)
-				return;
+			if (!hasServerurlsObject(firstRecord)) return;
 			const key =
 				firstRecord.serverurls.value ??
 				firstRecord.serverurls.wellknown ??
@@ -230,12 +225,13 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 		// authCookie against — skip both like the fold does. (Handing bare junk the fetched
 		// URLs would give it the only serverurls it will ever get, an identity the next
 		// re-key would then record.)
-		if (
-			!isStoredRecord(record) ||
-			record.serverurls === null ||
-			typeof record.serverurls !== "object"
-		)
-			continue;
+		if (!hasServerurlsObject(record)) continue;
+		// One shape deeper, mirroring the read-side key guard: a serverurls object with no
+		// URL field is a record the constructor rejects — the fetched URLs must not land
+		// on it and mint an identity the next re-key pass would record.
+		const recordKey =
+			record.serverurls.value ?? record.serverurls.wellknown ?? record.serverurls.api;
+		if (typeof recordKey !== "string") continue;
 		record.serverurls = keepAuthCookie({...urls}, record.serverurls);
 	}
 	// The re-keyed store lands in one write, records under their recomputed uids, each move
