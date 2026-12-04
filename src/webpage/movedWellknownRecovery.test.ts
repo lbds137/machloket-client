@@ -278,6 +278,98 @@ it("the dev button skips a record whose serverurls object holds no URL field", a
 	expect(after.users[uidK]).toEqual({email: "btn-k@btn.test", serverurls: {}});
 });
 
+it("the dev button's fresh-read assignment skips a record turned serverurls-less mid-window", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	addInstance("http://btn-l.test");
+	const emailL = "btn-l@btn.test";
+	const uidL = emailL + "http://btn-l.test";
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				[uidL]: {
+					serverurls: {
+						api: "http://btn-l.test/api/v9",
+						cdn: "http://btn-l.test/cdn",
+						gateway: "ws://btn-l.test/gateway",
+						wellknown: "http://btn-l.test",
+					},
+					email: emailL,
+					token: "btn-l-token",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+
+	// Hold L's discovery mid-window; a concurrent writer replaces the record with the junk
+	// shape (a serverurls object with no URL field) while it is out.
+	let releaseL!: (value: Response) => void;
+	const heldL = new Promise<Response>((res) => (releaseL = res));
+	const wellknownL = captureRequests("http://btn-l.test/.well-known/spacebar/client", () => heldL);
+	const run = refreshWellKnownsAndRekey();
+	await vi.waitUntil(() => wellknownL.length === 1);
+	const info = JSON.parse(localStorage.getItem("userinfos")!);
+	info.users[uidL] = {email: emailL, serverurls: {}};
+	localStorage.setItem("userinfos", JSON.stringify(info));
+	releaseL(v2Shape("http://btn-l.test"));
+	await run;
+
+	// The assignment guard skipped the junk shape: the fetched URLs did not land on a
+	// record that cannot construct — handing it the URLs would give it an identity the
+	// next re-key pass records against. The junk keeps the only shape it had (re-keying
+	// may have moved it to its derived uid-key; it is still the same bare record).
+	const after = JSON.parse(localStorage.getItem("userinfos")!);
+	const junkL = after.users[uidL] ?? after.users[emailL + "undefinedhttp://btn-l.test"];
+	expect(junkL).toEqual({email: emailL, serverurls: {}});
+});
+
+it("the dev button's fresh-read assignment skips a record turned serverurls-null mid-window", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	addInstance("http://btn-m.test");
+	const emailM = "btn-m@btn.test";
+	const uidM = emailM + "http://btn-m.test";
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				[uidM]: {
+					serverurls: {
+						api: "http://btn-m.test/api/v9",
+						cdn: "http://btn-m.test/cdn",
+						gateway: "ws://btn-m.test/gateway",
+						wellknown: "http://btn-m.test",
+					},
+					email: emailM,
+					token: "btn-m-token",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+
+	// Hold M's discovery mid-window; a concurrent writer strips the record's serverurls
+	// (null — the F1 shape) while it is out.
+	let releaseM!: (value: Response) => void;
+	const heldM = new Promise<Response>((res) => (releaseM = res));
+	const wellknownM = captureRequests("http://btn-m.test/.well-known/spacebar/client", () => heldM);
+	const run = refreshWellKnownsAndRekey();
+	await vi.waitUntil(() => wellknownM.length === 1);
+	const info = JSON.parse(localStorage.getItem("userinfos")!);
+	info.users[uidM] = {email: emailM, serverurls: null};
+	localStorage.setItem("userinfos", JSON.stringify(info));
+	releaseM(v2Shape("http://btn-m.test"));
+	await run;
+
+	// The guard's serverurls clause skipped it: the fetched URLs did not overwrite the
+	// null — same identity-minting hazard as the junk-object shape, same posture.
+	const after = JSON.parse(localStorage.getItem("userinfos")!);
+	const junkM = after.users[uidM] ?? after.users[emailM + "undefinedhttp://btn-m.test"];
+	expect(junkM).toEqual({email: emailM, serverurls: null});
+});
+
 it("the dev button does not resurrect a record removed during its window", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -1236,6 +1328,7 @@ it("the re-key collision drop records a dropped cookie account's orphaned cookie
 	const info: {
 		currentuser: string | null;
 		users: Record<string, any>;
+		rekeys?: Record<string, {to: string; token: string}>;
 		pendingLogouts?: Record<string, string>;
 	} = {
 		currentuser: null,
@@ -1260,10 +1353,192 @@ it("the re-key collision drop records a dropped cookie account's orphaned cookie
 	expect(Object.keys(info.users)).toEqual([newUid]);
 	expect(info.users[newUid].token).toBe("b");
 	expect(warn).toHaveBeenCalledTimes(1);
+	// The dropped mover's ledger entry is built from the record captured at move time
+	// (R7), not from whatever the collision left at the moved key: it names the dropped
+	// record's own token — null here (the dropped mover is the cookie record) — where a
+	// rebuild from the survivor would name "b".
+	expect(info.rekeys?.["rekey@example.testhttps://old1.test"]).toMatchObject({
+		to: newUid,
+		token: null,
+	});
 	// The recorded api is the dropped record's at drop time — already folded to /v9 by its
 	// own construction pass (the constructor normalizes serverurls in place). The host,
 	// which the next start's cookie ender keys on, is what the recording is for.
 	expect(info.pendingLogouts).toEqual({"cookiehost.test": "https://cookiehost.test/api/v9"});
+});
+
+it("a collision drop onto a cookie survivor holding the slot records nothing", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// The fold's rule, mirrored: the survivor keeping the key is itself a logged-in
+	// cookie account on the same api host — the slot's one cookie is the survivor's own
+	// live session, so the dropped record's cookie is not an orphan, proof or not
+	// (pre-READY records carry no id to prove).
+	const info: {
+		currentuser: string | null;
+		users: Record<string, any>;
+		pendingLogouts?: Record<string, string>;
+	} = {
+		currentuser: null,
+		users: {
+			"rekey@example.testhttps://old1.test": {
+				email: "rekey@example.test",
+				serverurls: {...movedUrls(), api: "https://cookiehost.test/api"},
+				auth_mode: "cookie",
+				loggedin: true,
+			},
+			"rekey@example.testhttps://old2.test": {
+				email: "rekey@example.test",
+				serverurls: {...movedUrls(), api: "https://cookiehost.test/api"},
+				auth_mode: "cookie",
+				loggedin: true,
+			},
+		},
+	};
+
+	rekeyStoredUsers(info);
+
+	expect(info.pendingLogouts).toBeUndefined();
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("a collision drop onto a same-account same-host token survivor records nothing (self-race)", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// The survivor is the same account's token record (same string id and email, same api
+	// host): it does not hold the cookie slot, but the dropped cookie is that account's
+	// own live session — the self-race exemption suppresses the recording.
+	const info: {
+		currentuser: string | null;
+		users: Record<string, any>;
+		pendingLogouts?: Record<string, string>;
+	} = {
+		currentuser: null,
+		users: {
+			"rekey@example.testhttps://old1.test": {
+				email: "rekey@example.test",
+				id: "acct-1",
+				serverurls: {...movedUrls(), api: "https://cookiehost.test/api"},
+				auth_mode: "cookie",
+				loggedin: true,
+			},
+			"rekey@example.testhttps://old2.test": {
+				email: "rekey@example.test",
+				id: "acct-1",
+				token: "b",
+				serverurls: {...movedUrls(), api: "https://cookiehost.test/api"},
+			},
+		},
+	};
+
+	rekeyStoredUsers(info);
+
+	expect(info.pendingLogouts).toBeUndefined();
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("the self-race proof stays fail-closed on a missing email", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// Both records share a string id and the same api host but carry no email: the proof
+	// needs a string email on BOTH sides (two missing emails are not a proof), so the
+	// recording stands — the dropped cookie is treated as orphaned.
+	const info: {
+		currentuser: string | null;
+		users: Record<string, any>;
+		pendingLogouts?: Record<string, string>;
+	} = {
+		currentuser: null,
+		users: {
+			"undefinedhttps://old1.test": {
+				id: "acct-1",
+				serverurls: {...movedUrls(), api: "https://cookiehost.test/api"},
+				auth_mode: "cookie",
+				loggedin: true,
+			},
+			"undefinedhttps://old2.test": {
+				id: "acct-1",
+				token: "b",
+				serverurls: {...movedUrls(), api: "https://cookiehost.test/api"},
+			},
+		},
+	};
+
+	rekeyStoredUsers(info);
+
+	expect(info.pendingLogouts).toEqual({"cookiehost.test": "https://cookiehost.test/api/v9"});
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("the catch-branch junk drop records the junk's cookie, not the survivor's", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// The constructable mover lands first; the cookie-shaped junk at its key (a wellknown
+	// the URL constructor rejects) drops through the catch — and the recording names the
+	// JUNK's api. Swapped arguments would name the survivor's instead.
+	const info: {
+		currentuser: string | null;
+		users: Record<string, any>;
+		pendingLogouts?: Record<string, string>;
+	} = {
+		currentuser: null,
+		users: {
+			"rekey@example.testhttps://old1.test": {
+				email: "rekey@example.test",
+				serverurls: {...movedUrls(), api: "https://cookiea.test/api"},
+				auth_mode: "cookie",
+				loggedin: true,
+			},
+			"rekey@example.testhttps://moved.test": {
+				email: "junk@example.test",
+				serverurls: {
+					api: "https://cookiejunk.test/api",
+					cdn: "https://cookiejunk.test",
+					gateway: "wss://cookiejunk.test/gateway",
+					wellknown: "not a url",
+				},
+				auth_mode: "cookie",
+				loggedin: true,
+			},
+		},
+	};
+
+	rekeyStoredUsers(info);
+
+	expect(info.pendingLogouts).toEqual({"cookiejunk.test": "https://cookiejunk.test/api"});
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("a collision drop whose api is not a URL records nothing and does not throw", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// Throw-safety: the junk's api must be URL-parseable before a slot can name it — an
+	// api that isn't a URL holds no cookie this client could end, and the drop must stay
+	// a warn, not a throw out of the pass.
+	const info: {
+		currentuser: string | null;
+		users: Record<string, any>;
+		pendingLogouts?: Record<string, string>;
+	} = {
+		currentuser: null,
+		users: {
+			"rekey@example.testhttps://old1.test": {
+				email: "rekey@example.test",
+				serverurls: movedUrls(),
+			},
+			"rekey@example.testhttps://moved.test": {
+				email: "junk@example.test",
+				serverurls: {
+					api: "not a url",
+					cdn: "https://cookiejunk.test",
+					gateway: "wss://cookiejunk.test/gateway",
+					wellknown: "https://moved.test",
+				},
+				auth_mode: "cookie",
+				loggedin: true,
+			},
+		},
+	};
+
+	rekeyStoredUsers(info);
+
+	expect(info.pendingLogouts).toBeUndefined();
+	expect(warn).toHaveBeenCalledTimes(1);
 });
 
 it("recovery replacing a stale duplicate warns; re-adopting its own record stays silent", () => {
