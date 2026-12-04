@@ -32,4 +32,29 @@ describe("logging out of one of two accounts", () => {
 
 		expect(JSON.parse(localStorage.getItem("userinfos")!).currentuser).toBe(b.uid);
 	});
+
+	it("re-derivation keeps looking when a remaining record's serverurls object has no URL field", () => {
+		// The junk shape one step past the null-record case: a record whose serverurls IS an
+		// object but carries no URL field defeats the constructor. It sits at another key
+		// ahead of the real account, so the re-derivation must skip it and keep looking —
+		// the real account behind it gets the pointer, not unset.
+		const a = new Specialuser(account("a@x"));
+		const junkKey = "junk@xhttp://acct.test";
+		const b = new Specialuser(account("b@x"));
+		localStorage.setItem(
+			"userinfos",
+			JSON.stringify({
+				users: {
+					[a.uid]: a.toJSON(),
+					[junkKey]: {email: "junk@x", serverurls: {}},
+					[b.uid]: b.toJSON(),
+				},
+				currentuser: a.uid,
+			}),
+		);
+
+		a.remove();
+
+		expect(JSON.parse(localStorage.getItem("userinfos")!).currentuser).toBe(b.uid);
+	});
 });

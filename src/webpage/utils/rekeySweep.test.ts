@@ -7,9 +7,15 @@ import {afterEach, expect, it, vi} from "vitest";
 // (invite/template/oauth2/embed) that never load channel.js at all.
 vi.mock("../channel.js", () => ({Channel: class Channel {}}));
 await import("../localuser");
-const {getBulkUsers, Specialuser, onIdentityMoved, rekeyUsersSnapshot, resetFoldWarnsForTests} =
-	await import("./utils.js");
-const {insertRekey} = await import("./rekeyLedger.js");
+const {
+	getBulkUsers,
+	Specialuser,
+	onIdentityMoved,
+	rekeyUsersSnapshot,
+	resetFoldWarnsForTests,
+	isStoredRecord,
+} = await import("./utils.js");
+const {insertRekey, rekeyAnchorFieldsMatch} = await import("./rekeyLedger.js");
 const {resetSettingOverlayForTests} = await import("./storage/settingOverlay");
 
 const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
@@ -1210,4 +1216,23 @@ it("rekeyUsersSnapshot refuses to move a live instance that has not adopted", ()
 	rekeyUsersSnapshot({currentuser: null, users: snapshot2}, oldUid, newUid);
 	expect(Object.keys(snapshot2)).toEqual([newUid]);
 	expect(snapshot2[newUid]).toBe(adopted);
+});
+
+it("rekeyLedger's open-coded record gate stays in step with isStoredRecord", () => {
+	// The ledger module imports nothing from the app, so its record gate is an open-coded
+	// mirror of isStoredRecord kept in step by hand: every shape isStoredRecord rejects
+	// must be rejected by the anchor rule too, or the ledger's verdicts and the rekey
+	// paths' diverge on the corrupt shapes.
+	for (const v of [undefined, null, 0, "", false, 5]) {
+		expect(isStoredRecord(v)).toBe(false);
+		// The gate's declared parameter type names a record; the mirror exists to answer
+		// junk shapes without throwing, so the table feeds them deliberately.
+		expect(
+			rekeyAnchorFieldsMatch({id: undefined, token: "t"}, v as {id?: unknown; token?: unknown}),
+		).toBe(false);
+	}
+	// Positive control: a record passes both gates (the anchor logic itself decides the
+	// match; the gate only keeps junk out).
+	expect(isStoredRecord({token: "t"})).toBe(true);
+	expect(rekeyAnchorFieldsMatch({id: undefined, token: "t"}, {token: "t"})).toBe(true);
 });

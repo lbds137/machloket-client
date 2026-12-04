@@ -258,6 +258,26 @@ it("the dev button skips a junk object at a key instead of failing the whole pas
 	expect(after.users[uidJ]).toEqual({});
 });
 
+it("the dev button skips a record whose serverurls object holds no URL field", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const uidK = "btn-k@btn.testfieldless-key";
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[uidK]: {email: "btn-k@btn.test", serverurls: {}}},
+		}),
+	);
+
+	// The junk shape one step past the missing-serverurls one: serverurls IS an object, so
+	// the object guards pass, but no URL field derives a key — getapiurls would throw on
+	// it inside the Promise.all and reject the pass for every account on the instance.
+	await expect(refreshWellKnownsAndRekey()).resolves.toBeUndefined();
+
+	const after = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(after.users[uidK]).toEqual({email: "btn-k@btn.test", serverurls: {}});
+});
+
 it("the dev button does not resurrect a record removed during its window", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
