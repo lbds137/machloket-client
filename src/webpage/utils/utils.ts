@@ -1548,9 +1548,11 @@ export class Specialuser {
 	): boolean {
 		const info = readStoredAccounts();
 		if (!info) return false;
-		// The instance no longer lives at toUid — a chained move superseded this one (PR
-		// #255 review; a refused later move shifts uid the same) — so healing onto toUid
-		// is unproven: spend the memory, store untouched.
+		// The instance no longer lives at toUid — the heal pass composes chains and
+		// pre-checks `inst.uid === finalTo` before reaching here, so this bail is the
+		// fail-safe behind that pre-check (a chained move superseded this one, PR #255
+		// review; a refused later move shifts uid the same) — healing onto toUid is
+		// unproven: spend the memory, store untouched.
 		if (this.uid !== toUid) {
 			inMemoryMoves.delete(oldUid);
 			return false;
@@ -1603,36 +1605,93 @@ export class Specialuser {
 }
 /** The D3 heal pass (design doc D3): one pass over the mover memory, firing a heal only on
  * the interleave signature (the moved-to key absent, the old key holding an anchor-matching
- * record, no ledger entry). Returns whether any heal wrote, so the caller re-reads the store
- * before its entry pass. */
+ * record, no ledger entry). A chain of armed moves — one move's `to` equals another armed
+ * move's map key — is ONE unit (TASK-204): it is evaluated once, from its head (a key that
+ * is no other armed move's `to`) to its tail, and every disposition spends or keeps the
+ * WHOLE chain. Returns whether any heal wrote, so the caller re-reads the store before its
+ * entry pass. */
 function runRekeyHealPass(info: {users: Record<string, any>; rekeys?: unknown}): boolean {
 	let wrote = false;
-	for (const [oldUid, move] of inMemoryMoves) {
-		const inst = move.instance.deref();
-		if (!inst) {
-			inMemoryMoves.delete(oldUid);
+	// Chains are built from heads — map keys are unique, so membership is unambiguous — then
+	// evaluated per chain in map order. The second spread picks up arms no head reaches (a
+	// hostile armed cycle): the visited set makes them their own partial chains, so every
+	// arm is evaluated exactly once.
+	const heads = [...inMemoryMoves.keys()].filter(
+		(key) => ![...inMemoryMoves.values()].some((move) => move.to === key),
+	);
+	const visited = new Set<string>();
+	for (const head of [...heads, ...inMemoryMoves.keys()]) {
+		if (visited.has(head)) continue;
+		// Walk head→tail: each hop's `to` names the next armed move's map key; the walk ends
+		// at the tail, whose `to` no armed move names (or at a revisit, which the visited
+		// set bounds).
+		const chain: string[] = [];
+		let cursor: string | undefined = head;
+		while (cursor !== undefined && inMemoryMoves.has(cursor) && !visited.has(cursor)) {
+			visited.add(cursor);
+			chain.push(cursor);
+			cursor = inMemoryMoves.get(cursor)!.to;
+		}
+		const finalTo = inMemoryMoves.get(chain[chain.length - 1]!)!.to;
+		// The arms share one instance (each hop's adoption is the same tab's move): a dead
+		// WeakRef on ANY arm retires the whole chain.
+		let inst: Specialuser | undefined;
+		let dead = false;
+		for (const key of chain) {
+			const inst_ = inMemoryMoves.get(key)!.instance.deref();
+			if (!inst_) {
+				dead = true;
+				break;
+			}
+			inst ??= inst_;
+		}
+		if (dead) {
+			for (const key of chain) inMemoryMoves.delete(key);
 			continue;
 		}
-		const oldRecord = info.users[oldUid];
-		if (oldRecord === undefined && info.users[move.to] === undefined) {
-			// The removal shape (R2-3): both keys gone is a logout, not a race — nothing is
-			// resurrected, and the memory is spent.
-			inMemoryMoves.delete(oldUid);
+		// healFrom is the DEEPEST hop whose old key holds a readable stored record matching
+		// THAT hop's armed anchor; the walk keeps going past a mismatch — a later hop may
+		// still match.
+		let healFrom: string | undefined;
+		let healAnchor: {id?: string; token: string | null} | undefined;
+		for (const key of chain) {
+			const move = inMemoryMoves.get(key)!;
+			const record = info.users[key];
+			if (isStoredRecord(record) && rekeyAnchorFieldsMatch(move.anchor, record)) {
+				healFrom = key;
+				healAnchor = move.anchor;
+			}
+		}
+		if (healFrom === undefined) {
+			// No hop's old key holds a matching record. A key still holding anything — a
+			// readable record that mismatches its own hop's anchor (D7's residual,
+			// unprovable) or the corrupt-store junk the anchor gate skips — is not a
+			// removal: stay armed whole.
+			if (chain.some((key) => info.users[key] !== undefined)) continue;
+			// Converged (only the final target holds the record): stay armed — a later
+			// interleave may still need the heal.
+			if (info.users[finalTo] !== undefined) continue;
+			// The removal shape (R2-3) generalized: no old key and the final target too are
+			// gone is a logout, not a race — nothing is resurrected, and the whole chain is
+			// spent.
+			for (const key of chain) inMemoryMoves.delete(key);
 			continue;
 		}
-		// Converged (only the new key holds the record): stay armed — a later interleave may
-		// still need the heal.
-		if (oldRecord === undefined) continue;
-		// The signature is false while the moved-to key holds anything: stay armed.
-		if (info.users[move.to] !== undefined) continue;
-		// An entry at the old key means the ordinary entry paths own the state (whether it
-		// names this move or a newer one from the same key): no heal.
-		if (peekRekey(info, oldUid) !== undefined) continue;
-		// An anchor mismatch is not provably this move's record (D7's residual): stay armed.
-		if (!rekeyAnchorFieldsMatch(move.anchor, oldRecord)) continue;
-		if (inst.healInterleavedMove(oldUid, move.to, move.anchor)) {
-			// One heal per move, counted on heals that landed: the memory is spent.
-			inMemoryMoves.delete(oldUid);
+		// The signature is false while the final target holds anything: stay armed whole.
+		if (info.users[finalTo] !== undefined) continue;
+		// An entry at the healing key means the ordinary entry paths own the state (whether
+		// it names this move or a newer one from the same key): no heal, stay armed whole.
+		if (peekRekey(info, healFrom) !== undefined) continue;
+		// The instance no longer lives at the final target — a refused later move shifted it
+		// without arming anything — so the whole chain's disposition is unreconstructable:
+		// spend it, store untouched.
+		if (inst!.uid !== finalTo) {
+			for (const key of chain) inMemoryMoves.delete(key);
+			continue;
+		}
+		if (inst!.healInterleavedMove(healFrom, finalTo, healAnchor!)) {
+			// One heal per chain, counted on heals that landed: the whole chain is spent.
+			for (const key of chain) inMemoryMoves.delete(key);
 			wrote = true;
 		}
 	}

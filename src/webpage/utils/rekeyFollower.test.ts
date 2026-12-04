@@ -1398,3 +1398,181 @@ it("the storage-follower registration is absent under the test runner (MODE test
 	// browser test files; the production-only seam must not have registered.
 	expect(rekeyFollowerRegisteredForTests()).toBe(false);
 });
+
+/** Arms the TASK-204 chain fixture the way the file's landed adoptions do: one tab re-keys
+ * twice, O→N then N→M, arming both moves on the same instance. Returns the three keys. */
+function armChainFixture(email: string) {
+	const mover = new Specialuser({
+		serverurls: urls("old." + email.split("@")[0] + ".test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const oldUid = mover.uid;
+	seed({
+		[oldUid]: {
+			serverurls: urls("old." + email.split("@")[0] + ".test"),
+			email,
+			token: "mover-token",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	expect(mover.adoptMovedInstanceUrls({...urls("n." + email.split("@")[0] + ".test")})).toBe(true);
+	expect(mover.adoptMovedInstanceUrls({...urls("m." + email.split("@")[0] + ".test")})).toBe(true);
+	return {
+		oldUid,
+		nUid: uid(email, "n." + email.split("@")[0] + ".test"),
+		mUid: uid(email, "m." + email.split("@")[0] + ".test"),
+		mover,
+	};
+}
+
+/** The stale bulk write the chain pins interleave with: only `users` survives the write —
+ * the ledger and every other key are erased. */
+function staleBulkWrite(users: Record<string, unknown>) {
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users}));
+}
+
+const chainRecord = (host: string, email: string) => ({
+	serverurls: urls(host),
+	email,
+	token: "mover-token",
+	id: "same-id",
+	loggedin: true,
+});
+
+it("a chained pair heals once, composed: the stale bulk write lands the whole O→M re-key (TASK-204)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	// A silencer only: this file's earlier tests leave live instances whose fold warns fire
+	// during any later drive(), so warn-count assertions are unsound here.
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "compose@example.test";
+	const {oldUid, mUid} = armChainFixture(email);
+
+	// The filed shape: the stale bulk write leaves O present and anchor-matching, N absent,
+	// M absent, ledger erased.
+	staleBulkWrite({[oldUid]: chainRecord("old.compose.test", email)});
+
+	drive();
+
+	// The chain healed as ONE unit, from its head straight to the final target: M holds the
+	// instance's payload, O is gone, and the re-inserted entry names O→M.
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedRekeys()[oldUid]).toMatchObject({to: mUid, id: "same-id"});
+	const bytes = localStorage.getItem("userinfos");
+
+	// Termination: the chain's memory was spent whole — a second event no-ops.
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+});
+
+it("a chained pair with every key absent spends whole and resurrects nothing (TASK-204)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "composegone@example.test";
+	const {oldUid} = armChainFixture(email);
+
+	// A logout removed the account: neither O, nor N, nor M, no ledger.
+	staleBulkWrite({});
+
+	drive();
+
+	// Nothing resurrected (a logout must not be laundered back into a session).
+	expect(storedUsers()).toEqual({});
+
+	// The chain was spent whole: restoring O at the OLD anchor and driving again heals
+	// nothing — only a NEW armed move may heal.
+	staleBulkWrite({[oldUid]: chainRecord("old.composegone.test", email)});
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+	expect(Object.keys(storedUsers())).toEqual([oldUid]);
+	expect(storedRekeys()).toEqual({});
+});
+
+it("a chain with the mid key's record surviving heals composed from that hop (TASK-204)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "composemid@example.test";
+	const {nUid, mUid} = armChainFixture(email);
+
+	// The stale bulk write left N's record (matching N→M's armed anchor) in place: O absent,
+	// M absent, ledger erased.
+	staleBulkWrite({[nUid]: chainRecord("n.composemid.test", email)});
+
+	drive();
+
+	// The heal fired from N straight to M: M holds the payload, N is gone, and the entry
+	// names N→M.
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[nUid]).toBeUndefined();
+	expect(storedRekeys()[nUid]).toMatchObject({to: mUid, id: "same-id"});
+});
+
+it("a converged chain stays armed and heals composed when the stale erase lands (TASK-204)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "composeconv@example.test";
+	const {oldUid, mUid} = armChainFixture(email);
+
+	// Converged: only M holds the record. The event must write nothing — the chain stays
+	// armed.
+	staleBulkWrite({[mUid]: chainRecord("m.composeconv.test", email)});
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+
+	// Then the stale bulk write lands: O back (anchor-matching), M gone, ledger erased.
+	staleBulkWrite({[oldUid]: chainRecord("old.composeconv.test", email)});
+
+	drive();
+
+	// The armed chain healed composed, O→M in one write.
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedRekeys()[oldUid]).toMatchObject({to: mUid, id: "same-id"});
+});
+
+it("an entry at the chain's healing key leaves the chain armed — the entry paths own the state (TASK-204)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "composeentry@example.test";
+	const {oldUid, nUid, mUid} = armChainFixture(email);
+
+	// The stale bulk write left O's record AND a valid ledger entry O→N: the ordinary entry
+	// paths own the state.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[oldUid]: chainRecord("old.composeentry.test", email)},
+			rekeys: {
+				[oldUid]: {
+					to: nUid,
+					serverurls: urls("n.composeentry.test"),
+					id: "same-id",
+					token: null,
+					at: 1,
+				},
+			},
+		}),
+	);
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+
+	// No heal — and the store is untouched.
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+	expect(storedUsers()[mUid]).toBeUndefined();
+
+	// The chain stayed ARMED: erase the entry (the stale bulk write's next edition) and the
+	// next event heals the chain composed, O→M.
+	staleBulkWrite({[oldUid]: chainRecord("old.composeentry.test", email)});
+
+	drive();
+
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedRekeys()[oldUid]).toMatchObject({to: mUid, id: "same-id"});
+});
