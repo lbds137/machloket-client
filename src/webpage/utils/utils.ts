@@ -893,20 +893,21 @@ export class Specialuser {
 		}
 		if (orphanedCookieApi !== undefined) addPendingLogout(info, orphanedCookieApi);
 		if (info.currentuser === this.uid || info.currentuser === key) {
-			// `users` is keyed by uid, not an array. The pointer re-derivation reads the first
-			// remaining STORED RECORD: a truthy object without serverurls is the junk shape,
-			// not an account to point at (TASK-212), and neither is a null — a record the
-			// constructor still rejects leaves the pointer unset instead of throwing out of
-			// the logout.
-			const user = Object.values(info.users).find(
-				(u) => isStoredRecord(u) && (u as {serverurls?: unknown}).serverurls,
-			);
+			// `users` is keyed by uid, not an array. The pointer re-derivation takes the first
+			// remaining record that CONSTRUCTS: a truthy object without a serverurls object is
+			// the junk shape, not an account to point at (TASK-212), and neither is a null —
+			// and a record the constructor still rejects is skipped, not a stop, so the real
+			// account behind it gets the pointer instead of leaving it unset.
 			let derived: string | null = null;
-			if (user) {
+			for (const record of Object.values(info.users)) {
+				if (!isStoredRecord(record)) continue;
+				const urls = (record as {serverurls?: unknown}).serverurls;
+				if (urls === null || typeof urls !== "object") continue;
 				try {
-					derived = new Specialuser(user).uid;
+					derived = new Specialuser(record).uid;
+					break;
 				} catch {
-					// The first record's shape defeated even the constructor: no pointer.
+					// That record's shape defeated even the constructor: keep looking.
 				}
 			}
 			info.currentuser = derived;
@@ -1794,10 +1795,11 @@ export function moveLiveSpecialusersInMemory(
 /** Re-keys every record in `info` whose recomputed uid differs from its stored key (the
  * dev-settings well-known clear moves N records at once): each record's URLs are normalised by
  * the construction pass even when its key stays, `currentuser` follows a moved key, and the
- * caller lands the whole store in one write. Collisions — two records re-keying onto one uid,
- * or an unconstructable record kept at a key a moved record took — resolve
- * last-in-iteration-order. A record Specialuser can't construct keeps its old key — dropping
- * it is not this pass's call. Every move is recorded in the re-key ledger (D1's invariant: the
+ * caller lands the whole store in one write. Collisions — two records re-keying onto one
+ * uid, or a junk record at a key a moved record took — resolve to the constructable record:
+ * two constructable records fall last-in-iteration-order (the drop warned), and a record
+ * Specialuser can't construct at a contested key drops loudly. Every move is recorded in the
+ * re-key ledger (D1's invariant: the
  * entry lands atomically with the re-key, built from the moved record at its new key with the
  * D1 hygiene adoption uses), so stale tabs converge onto the new keys (R3-2). Returns the moves
  * as old uid -> new uid. */
@@ -1823,8 +1825,9 @@ export function rekeyStoredUsers(info: {
 				movedRecords.set(uid, record);
 			}
 			if (users[rekeyed] !== undefined) {
-				// Two records re-keyed onto one uid (or a kept unconstructable record sat at a
-				// moved key): last wins — make the drop visible instead of silent data loss.
+				// Two constructable records re-keyed onto one uid: last wins — make the drop
+				// visible instead of silent data loss. (A junk record at a contested key takes
+				// the catch below: the constructable record wins there too.)
 				// The dropped record's cookie is orphaned unless the survivor provably holds
 				// the same account's slot (the self-race exemption, as in the fold); the
 				// recording rides `info`, the caller's same write (TASK-206, D6).

@@ -204,6 +204,10 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 				firstRecord.serverurls.value ??
 				firstRecord.serverurls.wellknown ??
 				firstRecord.serverurls.api;
+			// A serverurls object with no URL field derives no key: getapiurls would throw on
+			// it inside the Promise.all and reject the whole pass for every account — skip
+			// the record like the guards above.
+			if (typeof key !== "string") return;
 			const old = firstRecord.serverurls;
 			const fresh = await getapiurls(key);
 			// An instance that didn't answer keeps its URLs instead of losing them.
