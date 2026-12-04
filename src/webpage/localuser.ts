@@ -168,6 +168,15 @@ export function newTotpSecret(): string {
  * retry re-arms. READY alone never counts, however long it held. (Exported for the tests.) */
 export const GOOD_CONNECTION_MS = 20_000;
 
+/** The discovery-fetch key a stored record's serverurls derive — `value`, else `wellknown`,
+ * else `api` — the shared rule for the dev button's read pass and its assignment pass (both
+ * call it under the hasServerurlsObject guard; a serverurls object with no URL field derives
+ * no key, and a non-string one is no key). One copy so the two passes cannot drift. */
+function storedRecordKey(record: {serverurls: Record<string, any>}): string | undefined {
+	const key = record.serverurls.value ?? record.serverurls.wellknown ?? record.serverurls.api;
+	return typeof key === "string" ? key : undefined;
+}
+
 /** The dev-settings "clear well-knowns" button's body, extracted as a seam (TASK-195 slice 4):
  * refreshes every stored account's URLs from discovery and lands the re-keyed store in one
  * write — read fresh AFTER the awaits (R3-2), so a foreign adoption that lands during the
@@ -195,14 +204,11 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 			// every account.
 			const firstRecord = first.users[user];
 			if (!hasServerurlsObject(firstRecord)) return;
-			const key =
-				firstRecord.serverurls.value ??
-				firstRecord.serverurls.wellknown ??
-				firstRecord.serverurls.api;
 			// A serverurls object with no URL field derives no key: getapiurls would throw on
 			// it inside the Promise.all and reject the whole pass for every account — skip
 			// the record like the guards above.
-			if (typeof key !== "string") return;
+			const key = storedRecordKey(firstRecord);
+			if (key === undefined) return;
 			const old = firstRecord.serverurls;
 			const fresh = await getapiurls(key);
 			// An instance that didn't answer keeps its URLs instead of losing them.
@@ -229,9 +235,8 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 		// One shape deeper, mirroring the read-side key guard: a serverurls object with no
 		// URL field is a record the constructor rejects — the fetched URLs must not land
 		// on it and mint an identity the next re-key pass would record.
-		const recordKey =
-			record.serverurls.value ?? record.serverurls.wellknown ?? record.serverurls.api;
-		if (typeof recordKey !== "string") continue;
+		const recordKey = storedRecordKey(record);
+		if (recordKey === undefined) continue;
 		record.serverurls = keepAuthCookie({...urls}, record.serverurls);
 	}
 	// The re-keyed store lands in one write, records under their recomputed uids, each move
