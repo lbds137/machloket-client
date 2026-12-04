@@ -505,7 +505,7 @@ it("an id-less heal does not fire when the old-key record's token differs (D7 re
 	expect(mover.uid).toBe(newUid);
 });
 
-it("a chained move supersedes the armed heal: nothing writes at the superseded target, memory spent", () => {
+it("a chained move defers at the converged target and spends whole on the uid shift: nothing writes at the superseded target", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	const email = "chain@example.test";
@@ -566,8 +566,8 @@ it("a chained move supersedes the armed heal: nothing writes at the superseded t
 	expect(storedRekeys()[newUidN]).toBeUndefined();
 	expect(Object.keys(storedRekeys())).toEqual([]);
 
-	// The spend pin: the same interleave shape again heals nothing — the first bail spent
-	// the superseded O→N memory.
+	// The same interleave shape again heals nothing — the chain stayed armed at the
+	// converged target (M holds the record); the spend happens at the uid shift below.
 	interleave();
 	drive();
 	expect(storedUsers()[newUidN]).toBeUndefined();
@@ -575,9 +575,10 @@ it("a chained move supersedes the armed heal: nothing writes at the superseded t
 	expect(storedRekeys()[oldUid]).toBeUndefined();
 
 	// The spend pin, discriminating: put the instance back on N (moveIdentityInMemory arms
-	// nothing) and re-seed with the O record ONLY, then drive. Without the spend the O→N
-	// heal would fire here (uid === to again); with it, nothing is armed for O, so nothing
-	// lands at N and the store is unchanged.
+	// nothing) and re-seed with the O record ONLY, then drive. Without the uid-shift
+	// whole-spend the O→N heal would fire here (uid === to again); with it the chain is
+	// spent whole and nothing is armed for O, so nothing lands at N and the store is
+	// unchanged.
 	mover.moveIdentityInMemory({...urls("n.chain.test")});
 	expect(mover.uid).toBe(newUidN);
 	localStorage.setItem(
@@ -1572,6 +1573,107 @@ it("an entry at the chain's healing key leaves the chain armed — the entry pat
 
 	drive();
 
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedRekeys()[oldUid]).toMatchObject({to: mUid, id: "same-id"});
+});
+
+it("a move-back flap leaves one live arm: the stale erase still heals composed (TASK-204 review 1)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "flap@example.test";
+	// One tab flaps O→N→O→N: three landed adoptions. A move back arming over this tab's
+	// own earlier arm at the key it returns to is that arm's dead history (the
+	// mover-memory mirror of the ledger's self-loop delete), so the map ends with the
+	// single live arm O→N — never a same-instance armed cycle the pass mis-composes from.
+	const mover = new Specialuser({
+		serverurls: urls("old.flap.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const oldUid = mover.uid;
+	seed({[oldUid]: chainRecord("old.flap.test", email)});
+	expect(mover.adoptMovedInstanceUrls({...urls("n.flap.test")})).toBe(true);
+	expect(mover.adoptMovedInstanceUrls({...urls("old.flap.test")})).toBe(true);
+	expect(mover.adoptMovedInstanceUrls({...urls("n.flap.test")})).toBe(true);
+	const nUid = uid(email, "n.flap.test");
+
+	// The stale bulk write lands the filed shape against the LIVE arm: O present and
+	// anchor-matching, N absent, ledger erased.
+	staleBulkWrite({[oldUid]: chainRecord("old.flap.test", email)});
+
+	drive();
+
+	// The live arm healed composed: N holds the payload, O is gone, the entry names O→N.
+	expect(storedUsers()[nUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedRekeys()[oldUid]).toMatchObject({to: nUid, id: "same-id"});
+});
+
+it("a twin's ledger adoption does not splice into the mover's chain: arms link same-instance only (TASK-204 review 2)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "twinchain@example.test";
+	// Tab A re-keys O→N (arming O for A). Twin tab B, still living at O, then saves: the
+	// D2 guard converges it through the ledger and its adoption OVERWRITES the arm at O
+	// with B's instance. A then re-keys N→M (arming N for A). The arms must not compose —
+	// B's uid (N) is not the chain's final target (M) — and the mixed chain must not cost
+	// A its live arm.
+	const a = new Specialuser({
+		serverurls: urls("old.twinchain.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const oldUid = a.uid;
+	seed({[oldUid]: chainRecord("old.twinchain.test", email)});
+	expect(a.adoptMovedInstanceUrls({...urls("n.twinchain.test")})).toBe(true);
+	const nUid = uid(email, "n.twinchain.test");
+	// Twin B at the old key: its save adopts through the ledger entry O→N.
+	const b = new Specialuser({
+		serverurls: urls("old.twinchain.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	expect(b.uid).toBe(oldUid);
+	b.updateLocal();
+	expect(b.uid).toBe(nUid);
+	// A moves on to M.
+	expect(a.adoptMovedInstanceUrls({...urls("m.twinchain.test")})).toBe(true);
+	const mUid = uid(email, "m.twinchain.test");
+
+	// Stale bulk write: N present (anchor-matching), O and M absent, ledger erased.
+	staleBulkWrite({[nUid]: chainRecord("n.twinchain.test", email)});
+
+	drive();
+
+	// A's N→M heal fired composed: M holds the payload, N is gone, the entry names N→M.
+	// (B's overwritten arm at O stays armed on its own chain — no O record to heal.)
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[nUid]).toBeUndefined();
+	expect(storedRekeys()[nUid]).toMatchObject({to: mUid, id: "same-id"});
+});
+
+it("a chain whose old key holds a mismatching record stays armed whole and heals composed once the mismatch clears (TASK-204 review 5)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "mismatch@example.test";
+	const {oldUid, mUid} = armChainFixture(email);
+	// The stale bulk write left a DIFFERENT account's record at O (anchor-mismatching),
+	// N and M absent, ledger erased: unprovable, D7's residual — the chain stays armed
+	// whole (the old per-arm code spent the N→M arm as a removal here).
+	staleBulkWrite({
+		[oldUid]: {...chainRecord("old.mismatch.test", email), id: "stranger-id"},
+	});
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+	// The mismatch clears (the stale write's next edition leaves O anchor-matching): the
+	// still-armed chain heals composed, O→M in one write.
+	staleBulkWrite({[oldUid]: chainRecord("old.mismatch.test", email)});
+	drive();
 	expect(storedUsers()[mUid].token).toBe("mover-token");
 	expect(storedUsers()[oldUid]).toBeUndefined();
 	expect(storedRekeys()[oldUid]).toMatchObject({to: mUid, id: "same-id"});

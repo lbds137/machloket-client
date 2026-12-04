@@ -1465,6 +1465,13 @@ export class Specialuser {
 			// Arm the D3 mover memory (landed path only): this move is the heal's
 			// authorization if a stale interleave later erases both the re-keyed record and
 			// its ledger entry.
+			// The mover-memory mirror of the ledger's self-loop delete (M-b, TASK-204
+			// review): a move back arming over this tab's own earlier arm at the key it
+			// returns to is that arm's dead history — the flap O→N→O must not leave a
+			// same-instance armed cycle for the heal pass to mis-compose. Another tab's arm
+			// at the key is left alone: its owner tab still needs it.
+			const back = inMemoryMoves.get(newUid);
+			if (back !== undefined && back.instance.deref() === this) inMemoryMoves.delete(newUid);
 			const anchorId = typeof this.json.id === "string" ? this.json.id : undefined;
 			inMemoryMoves.set(oldUid, {
 				to: newUid,
@@ -1608,33 +1615,48 @@ export class Specialuser {
  * record, no ledger entry). A chain of armed moves — one move's `to` equals another armed
  * move's map key — is ONE unit (TASK-204): it is evaluated once, from its head (a key that
  * is no other armed move's `to`) to its tail, and every disposition spends or keeps the
- * WHOLE chain. Returns whether any heal wrote, so the caller re-reads the store before its
- * entry pass. */
+ * WHOLE chain. Arms are linked only while they share one live instance (the arm site's
+ * self-loop mirror keeps same-instance cycles from forming; a different tab's arm cuts the
+ * chain), so a chain is one tab's moves. Returns whether any heal wrote, so the caller
+ * re-reads the store before its entry pass. */
 function runRekeyHealPass(info: {users: Record<string, any>; rekeys?: unknown}): boolean {
 	let wrote = false;
 	// Chains are built from heads — map keys are unique, so membership is unambiguous — then
-	// evaluated per chain in map order. The second spread picks up arms no head reaches (a
-	// hostile armed cycle): the visited set makes them their own partial chains, so every
-	// arm is evaluated exactly once.
+	// evaluated per chain in map order. The second spread picks up arms no head reaches:
+	// arms CUT OFF mid-walk (a different instance's or a dead arm at the next key), each its
+	// own chain, so every arm is evaluated exactly once. The visited set stays as the
+	// walk's termination bound.
 	const heads = [...inMemoryMoves.keys()].filter(
 		(key) => ![...inMemoryMoves.values()].some((move) => move.to === key),
 	);
 	const visited = new Set<string>();
 	for (const head of [...heads, ...inMemoryMoves.keys()]) {
 		if (visited.has(head)) continue;
-		// Walk head→tail: each hop's `to` names the next armed move's map key; the walk ends
-		// at the tail, whose `to` no armed move names (or at a revisit, which the visited
-		// set bounds).
+		// Walk head→tail, linking same-instance arms only (TASK-204 review): chain
+		// membership decides every member's disposition, and two tabs' arms must never
+		// spend each other. A dead ref or a different instance at the next key ends the
+		// chain there.
 		const chain: string[] = [];
 		let cursor: string | undefined = head;
 		while (cursor !== undefined && inMemoryMoves.has(cursor) && !visited.has(cursor)) {
 			visited.add(cursor);
 			chain.push(cursor);
-			cursor = inMemoryMoves.get(cursor)!.to;
+			// Annotated: the cursor's narrowed type would otherwise cycle through this read.
+			const nextKey: string = inMemoryMoves.get(cursor)!.to;
+			const next = inMemoryMoves.get(nextKey);
+			if (
+				next === undefined ||
+				next.instance.deref() !== inMemoryMoves.get(cursor)!.instance.deref()
+			)
+				break;
+			cursor = nextKey;
 		}
+		// Belt for the storage handler: the walk above always pushes the head first, but a
+		// TypeError here would be an uncaught one.
+		if (chain.length === 0) continue;
 		const finalTo = inMemoryMoves.get(chain[chain.length - 1]!)!.to;
-		// The arms share one instance (each hop's adoption is the same tab's move): a dead
-		// WeakRef on ANY arm retires the whole chain.
+		// The arms share one live instance by construction (the link rule above): take it
+		// from the first arm whose ref is alive; a dead WeakRef retires the whole chain.
 		let inst: Specialuser | undefined;
 		let dead = false;
 		for (const key of chain) {
@@ -1952,6 +1974,10 @@ export function rekeyStoredUsers(info: {
 					at: Date.now(),
 				},
 				users,
+				// Batch inserts (TASK-200 review): the pass's inserts are simultaneous moves
+				// over one snapshot — later inserts are not earlier entries' superseding
+				// evidence, and each twin's stale tab converges through its own entry.
+				{supersede: false},
 			);
 		}
 		info.rekeys = entries;

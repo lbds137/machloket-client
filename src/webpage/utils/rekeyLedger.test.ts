@@ -507,3 +507,26 @@ it("the witnessed cycle shape is broken at insert: no B→C survives an agreeing
 		seen.add(cursor);
 	}
 });
+
+it("a batch insert (supersede: false) keeps the onward entry beside the insert (TASK-200 review 3)", () => {
+	// The dev button's pass inserts SIMULTANEOUS moves over one snapshot: neither insert
+	// is later evidence of the other, and each twin's stale tab converges through its own
+	// entry (R3-2). Only adoption and the heal — a genuine arrive-at-to witnessing —
+	// supersede.
+	const first = insertRekey(
+		{},
+		"x@x",
+		{to: "y@x", serverurls: urls("y.test"), id: "id-1", token: null, at: 1},
+		{},
+		{supersede: false},
+	);
+	const result = insertRekey(
+		first,
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), id: "id-1", token: null, at: 2},
+		{},
+		{supersede: false},
+	);
+	expect(result["w@x"]).toMatchObject({to: "x@x"});
+	expect(result["x@x"]).toMatchObject({to: "y@x"});
+});

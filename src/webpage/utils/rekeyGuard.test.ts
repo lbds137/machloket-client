@@ -1176,8 +1176,10 @@ it("the adoption self-race exemption passes on two null emails: a null-null proo
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	// The 12-04 relax of the 12-03 strict letter: both records AFFIRMATIVELY email-less
-	// (null on BOTH sides) with the same string id are provably the same account — READY's
-	// shape for an instance that allows registration without email. Two undefineds are
+	// (null on BOTH sides) with the same string id are provably the same account — a
+	// defensive shape: this client's producers write email only as a string (adduser), so
+	// affirmative nulls reach the proof from foreign stores, where the proof is the string
+	// id plus the hostname slot. Two undefineds are
 	// still not a proof (the pin above).
 	const user = new Specialuser({
 		serverurls: urls("old.nullselfexempt.test"),
