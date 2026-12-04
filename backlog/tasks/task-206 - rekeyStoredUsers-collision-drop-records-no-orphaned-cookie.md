@@ -1,9 +1,11 @@
 ---
 id: TASK-206
 title: rekeyStoredUsers' collision drop records no orphaned cookie
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - machloket-client
 created_date: '2026-12-03T18:07:00Z'
+updated_date: '2026-12-04T08:09:26Z'
 labels:
   - store
 dependencies: []

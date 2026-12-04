@@ -3,9 +3,11 @@ id: TASK-211
 title: >-
   saveFieldsQuietly silently drops the fields save when the window key holds a
   corrupt non-record
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - machloket-client
 created_date: '2026-12-04T00:25:00Z'
+updated_date: '2026-12-04T08:09:27Z'
 labels:
   - store
   - bug

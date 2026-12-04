@@ -3,10 +3,11 @@ id: TASK-212
 title: >-
   Specialuser.remove throws out of logout when the first remaining record is a
   truthy object without serverurls
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - machloket-client
 created_date: '2026-12-04T00:25:00Z'
-updated_date: '2026-12-04T03:13:00Z'
+updated_date: '2026-12-04T08:09:28Z'
 labels:
   - store
   - bug

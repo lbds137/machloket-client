@@ -3,9 +3,11 @@ id: TASK-205
 title: >-
   Rekey ledger entry can describe a move whose record placement a kept
   unconstructable record silently overwrote
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - machloket-client
 created_date: '2026-12-03T15:48:00Z'
+updated_date: '2026-12-04T08:09:25Z'
 labels:
   - bug
   - rekey
