@@ -1,10 +1,11 @@
 ---
 id: TASK-207
 title: adoption's replaced.token read throws on a null record at the target key
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - machloket-client
 created_date: '2026-12-03T18:07:00Z'
-updated_date: '2026-12-03T18:08:00Z'
+updated_date: '2026-12-04T00:04:00Z'
 labels:
   - store
 dependencies: []

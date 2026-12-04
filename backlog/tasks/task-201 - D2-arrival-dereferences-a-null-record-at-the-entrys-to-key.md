@@ -1,9 +1,11 @@
 ---
 id: TASK-201
 title: D2 arrival dereferences a null record at the entry's to-key
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - machloket-client
 created_date: '2026-12-03T06:20:00Z'
+updated_date: '2026-12-04T00:04:00Z'
 labels:
   - bug
   - data
