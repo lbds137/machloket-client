@@ -1898,9 +1898,10 @@ export function rekeyStoredUsers(info: {
 				movedRecords.set(uid, record);
 			}
 			if (users[rekeyed] !== undefined) {
-				// Two constructable records re-keyed onto one uid: last wins — make the drop
-				// visible instead of silent data loss. (A junk record at a contested key takes
-				// the catch below: the constructable record wins there too.)
+				// A constructable record, or junk an earlier catch iteration kept at its own
+				// key, contested at one uid: last wins — make the drop visible instead of
+				// silent data loss. (A junk record at a contested key takes the catch below:
+				// the constructable record wins there too.)
 				// The dropped record's cookie is orphaned unless the survivor provably holds
 				// the same account's slot (the self-race exemption, as in the fold); the
 				// recording rides `info`, the caller's same write (TASK-206, D6).
@@ -2170,7 +2171,9 @@ export function isStoredRecord(value: unknown): value is Record<string, any> {
  * holds no instance URLs to refresh, keep, or write through. The guard shape shared by the
  * dev button's read and assignment passes, the saveFieldsQuietly heal and remove()'s
  * re-derivation. */
-export function hasServerurlsObject(value: unknown): boolean {
+export function hasServerurlsObject(
+	value: unknown,
+): value is {serverurls: Record<string, any>} & Record<string, any> {
 	if (!isStoredRecord(value)) return false;
 	const serverurls = (value as {serverurls?: unknown}).serverurls;
 	return serverurls !== null && typeof serverurls === "object";
@@ -3089,8 +3092,13 @@ export async function getapiurls(str: string): Promise<InstanceUrls | null> {
 	return urls;
 }
 
-/** A refreshed discovery that got no `authCookie` answer keeps the one `old` had. */
-export function keepAuthCookie<T extends InstanceUrls>(fresh: T, old: InstanceUrls | undefined): T {
+/** A refreshed discovery that got no `authCookie` answer keeps the one `old` had. `old` also
+ * accepts the stored-record serverurls shape (`Record<string, any>` — what the
+ * hasServerurlsObject guard narrows to): only the authCookie flag is read off it. */
+export function keepAuthCookie<T extends InstanceUrls>(
+	fresh: T,
+	old: InstanceUrls | Record<string, any> | undefined,
+): T {
 	if (fresh.authCookie === undefined && old?.authCookie !== undefined) {
 		fresh.authCookie = old.authCookie;
 	}
