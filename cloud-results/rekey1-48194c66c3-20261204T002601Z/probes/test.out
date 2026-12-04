@@ -1,0 +1,31 @@
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=48194c66
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.1 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+ Test Files  290 passed (290)
+      Tests  2776 passed (2776)
+   Start at  00:36:52
+   Duration  55.87s (tests 83%, worker 8%, import 8%, setup 1%)
+
+rc=0
