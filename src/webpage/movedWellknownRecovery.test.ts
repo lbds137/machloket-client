@@ -244,6 +244,20 @@ it("the dev button skips a null record at a key instead of failing the whole pas
 	expect(after.users[uidD]).toBeNull();
 });
 
+it("the dev button skips a junk object at a key instead of failing the whole pass", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const uidJ = "btn-j@btn.testjunk-key";
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {[uidJ]: {}}}));
+
+	// A truthy object without serverurls passes the object check but holds no URLs to read
+	// (TASK-212's junk surface): the button's per-key read must skip it too, not reject the
+	// whole Promise.all for every account on the instance.
+	await expect(refreshWellKnownsAndRekey()).resolves.toBeUndefined();
+
+	const after = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(after.users[uidJ]).toEqual({});
+});
+
 it("the dev button does not resurrect a record removed during its window", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -1164,6 +1178,74 @@ it("rekeyStoredUsers warns when a collision drops a record", () => {
 	expect(warn).toHaveBeenCalledTimes(1);
 });
 
+it("rekeyStoredUsers drops an unconstructable record loudly when a move claimed its key", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// Iteration order puts the moveable record first: it re-keys onto the junk record's old
+	// key, and the constructor-throw catch then keeps the junk AT THAT KEY — silently
+	// displacing the landed move while the ledger entry still describes it (TASK-205). The
+	// constructable record must win, loudly.
+	const info: {
+		currentuser: string | null;
+		users: Record<string, {email: string; token?: string; serverurls?: unknown}>;
+	} = {
+		currentuser: null,
+		users: {
+			"rekey@example.testhttps://old1.test": {
+				email: "rekey@example.test",
+				token: "a",
+				serverurls: movedUrls(),
+			},
+			"rekey@example.testhttps://moved.test": {email: "junk@example.test"},
+		},
+	};
+
+	const moved = rekeyStoredUsers(info);
+
+	const newUid = "rekey@example.testhttps://moved.test";
+	expect(moved.get("rekey@example.testhttps://old1.test")).toBe(newUid);
+	// The landed move survives at its key; the junk is dropped, not displacing it.
+	expect(info.users[newUid].token).toBe("a");
+	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("the re-key collision drop records a dropped cookie account's orphaned cookie", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// Two constructable records re-key onto one uid: last wins — and the DROPPED one here is
+	// a logged-in cookie account whose cookie outlives the record (TASK-206, D6's class
+	// outside D6's named sites). The pending logout rides `info`, the caller's save.
+	const info: {
+		currentuser: string | null;
+		users: Record<string, any>;
+		pendingLogouts?: Record<string, string>;
+	} = {
+		currentuser: null,
+		users: {
+			"rekey@example.testhttps://old1.test": {
+				email: "rekey@example.test",
+				serverurls: {...movedUrls(), api: "https://cookiehost.test/api"},
+				auth_mode: "cookie",
+				loggedin: true,
+			},
+			"rekey@example.testhttps://old2.test": {
+				email: "rekey@example.test",
+				token: "b",
+				serverurls: movedUrls(),
+			},
+		},
+	};
+
+	rekeyStoredUsers(info);
+
+	const newUid = "rekey@example.testhttps://moved.test";
+	expect(Object.keys(info.users)).toEqual([newUid]);
+	expect(info.users[newUid].token).toBe("b");
+	expect(warn).toHaveBeenCalledTimes(1);
+	// The recorded api is the dropped record's at drop time — already folded to /v9 by its
+	// own construction pass (the constructor normalizes serverurls in place). The host,
+	// which the next start's cookie ender keys on, is what the recording is for.
+	expect(info.pendingLogouts).toEqual({"cookiehost.test": "https://cookiehost.test/api/v9"});
+});
+
 it("recovery replacing a stale duplicate warns; re-adopting its own record stays silent", () => {
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 	const suser = makeAccount();
@@ -1308,12 +1390,14 @@ it("a refused write leaves the button's live instance and the tab's pick at the 
 	expect(error).toHaveBeenCalledTimes(1);
 });
 
-it("the ledger entry builds from the moved record even when a kept record took its key (R7)", () => {
+it("the ledger entry builds from the moved record even when a kept record shares its key (R7)", () => {
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 	const good = {email: "rekey@example.test", token: "b", serverurls: movedUrls()};
 	// Iteration order matters: the moved record is processed first and lands at the moved
-	// key; the kept unconstructable record (no serverurls) sits at that same key and is
-	// written there last — `users[newUid]` then names IT, and an entry built from it throws.
+	// key; the kept unconstructable record (no serverurls) sits at that same key and its
+	// construction throws into the catch — which must NOT displace the landed move
+	// (TASK-205): the constructable record the entry describes keeps the key, the junk
+	// drops loudly.
 	const info: {
 		currentuser: string | null;
 		users: Record<string, {email: string; token: string; serverurls?: unknown}>;
@@ -1328,16 +1412,15 @@ it("the ledger entry builds from the moved record even when a kept record took i
 
 	const moved = rekeyStoredUsers(info);
 
-	// Reaching here at all is the fix: the entry must come from the record captured at move
-	// time, not from whatever a collision left at the moved key.
+	// The entry must come from the record captured at move time, not from whatever a
+	// collision left at the moved key — this is what makes the TASK-205 drop safe: the
+	// entry still describes the record that holds the key.
 	const oldUid = "rekey@example.testhttps://old2.test";
 	const newUid = "rekey@example.testhttps://moved.test";
 	expect(moved).toEqual(new Map([[oldUid, newUid]]));
 	expect(info.rekeys?.[oldUid]).toMatchObject({to: newUid, token: "b"});
 	expect(info.rekeys?.[oldUid]?.serverurls.wellknown).toBe("https://moved.test");
-	// The kept record still takes the moved key back (its "old key" IS the moved key), the
-	// same last-wins the pass has always resolved — but through the constructor-throw catch
-	// path, so the two-constructable collision warn is not the mechanism here.
-	expect(info.users[newUid].token).toBe("bad");
-	expect(warn.mock.calls.some((call) => String(call[0]).includes("re-key collision"))).toBe(false);
+	// The constructable record keeps the key; the junk drop is the loud collision warn.
+	expect(info.users[newUid].token).toBe("b");
+	expect(warn.mock.calls.some((call) => String(call[0]).includes("re-key collision"))).toBe(true);
 });

@@ -1128,6 +1128,50 @@ it("a token taker adopting onto its own account's cookie record at its new api h
 	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
 });
 
+it("the adoption self-race exemption needs a proven email: two undefined emails still record", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	// The taker's own record omits its email like the incumbent does: undefined ===
+	// undefined is not a proof (the exemption is fail-closed on unprovable fields) — the
+	// replaced record's cookie must be recorded.
+	const user = new Specialuser({
+		serverurls: urls("old.selfexempt2.test"),
+		token: "tok",
+		id: "same-id2",
+	});
+	// A no-email account's key is `email + wellknown` with email undefined, so the
+	// moved-to key adoption computes for this taker is exactly the string below — the
+	// incumbent sits where a real store would hold it for an account that never learned
+	// its email.
+	const newUid = "undefined" + "https://new.selfexempt2.test";
+	const sharedUrls = {
+		api: "https://api.selfexempt2.test/v9",
+		cdn: "https://new.selfexempt2.test/cdn",
+		gateway: "wss://new.selfexempt2.test/gateway",
+		wellknown: "https://new.selfexempt2.test",
+	};
+	seed({
+		[user.uid]: {
+			serverurls: urls("old.selfexempt2.test"),
+			token: "tok",
+			id: "same-id2",
+			loggedin: true,
+		},
+		[newUid]: {
+			serverurls: {...sharedUrls},
+			auth_mode: "cookie",
+			id: "same-id2",
+			loggedin: true,
+		},
+	});
+
+	expect(user.adoptMovedInstanceUrls({...sharedUrls})).toBe(true);
+
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toEqual({
+		"api.selfexempt2.test": "https://api.selfexempt2.test/v9",
+	});
+});
+
 it("the self-race exemption fails closed: a same-host incumbent with a different id still records", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});

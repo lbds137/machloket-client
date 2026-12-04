@@ -214,8 +214,11 @@ export function rekeyAnchorFieldsMatch(
 	anchor: {id?: string; token: string | null},
 	record: {id?: unknown; token?: unknown},
 ): boolean {
-	// A null or shapeless record is the corrupt-store shape the fold skips (F1): it matches
+	// A null or non-object record is the corrupt-store shape the fold skips (F1): it matches
 	// nothing, so every caller reads the same verdict instead of throwing on the deref.
+	// Mirrors utils.ts's isStoredRecord, open-coded here by design — this module imports
+	// nothing from the app, so it can never join an import cycle; their tests keep the two
+	// in step.
 	if (record === null || typeof record !== "object") return false;
 	if (anchor.id !== undefined) return record.id === anchor.id;
 	return anchor.token !== null && record.token === anchor.token;

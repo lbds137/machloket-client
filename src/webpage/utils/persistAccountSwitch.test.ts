@@ -202,6 +202,46 @@ it("a null record at the walked-to key does not take the pointer: step 3 keeps t
 	expect(stored.currentuser).toBe(oldUid);
 });
 
+it("a null at the picked key walks the ledger to the real record the entry names", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "nullpick@example.test";
+	const pickedUid = uid(email, "old.nullpick.test");
+	const realUid = uid(email, "new.nullpick.test");
+	const record = {
+		serverurls: urls("new.nullpick.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+		loggedin: true,
+	};
+	seed(
+		{[pickedUid]: null, [realUid]: record},
+		{
+			[pickedUid]: {
+				to: realUid,
+				serverurls: urls("new.nullpick.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+
+	const resolved = await persistAccountSwitch(pickedUid);
+
+	// The walk follows the entry past the corrupt-store null (the fold skips it without
+	// removing), and the pointer-only write lands on the REAL record the entry names —
+	// not on the key holding the null (the #261 carried low's pin).
+	expect(resolved).toBe(realUid);
+	expect(sessionStorage.getItem("currentuser")).toBe(realUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(JSON.stringify(stored.users[realUid])).toBe(JSON.stringify(record));
+	expect(stored.users[pickedUid]).toBeNull();
+	expect(stored.currentuser).toBe(realUid);
+	expect(machloketWarns(warn)).toEqual([]);
+});
+
 it("a resolving switch in a tab that holds the picked session live moves its drafts (D4 step 2)", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
