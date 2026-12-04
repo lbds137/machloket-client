@@ -21,6 +21,7 @@ import {
 	getViewportHeight,
 	keepAuthCookie,
 	installPGet,
+	isStoredRecord,
 	onCookieSessionAdopted,
 	onIdentityMoved,
 	moveLiveSpecialusersInMemory,
@@ -188,11 +189,17 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 	const freshByKey = new Map<string, Specialuser["serverurls"]>();
 	await Promise.all(
 		Object.keys(first.users).map(async (user) => {
-			// The corrupt-store shape the read-time fold skips (F1): a null (or shapeless)
-			// value at a key holds no URLs to refresh — skip it instead of rejecting the
-			// whole pass for every account.
+			// The corrupt-store shapes the read-time fold skips (F1): a null or non-object
+			// value, and a truthy object without a serverurls object (TASK-212's junk class),
+			// hold no URLs to refresh — skip them instead of rejecting the whole pass for
+			// every account.
 			const firstRecord = first.users[user];
-			if (firstRecord === null || typeof firstRecord !== "object") return;
+			if (
+				!isStoredRecord(firstRecord) ||
+				firstRecord.serverurls === null ||
+				typeof firstRecord.serverurls !== "object"
+			)
+				return;
 			const key =
 				firstRecord.serverurls.value ??
 				firstRecord.serverurls.wellknown ??
@@ -214,9 +221,17 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 			console.warn("machloket: skipping a key a concurrent writer already moved", user);
 			continue;
 		}
-		// The fold's F1 shape: a null (or shapeless) record holds no URLs to re-apply onto,
-		// and assigning into one would throw — skip it silently, like the fold does.
-		if (record === null || typeof record !== "object") continue;
+		// The fold's F1 shapes: a null or primitive record throws on the assignment, and a
+		// truthy object without a serverurls object holds nothing to keep the fetched
+		// authCookie against — skip both like the fold does. (Handing bare junk the fetched
+		// URLs would give it the only serverurls it will ever get, an identity the next
+		// re-key would then record.)
+		if (
+			!isStoredRecord(record) ||
+			record.serverurls === null ||
+			typeof record.serverurls !== "object"
+		)
+			continue;
 		record.serverurls = keepAuthCookie({...urls}, record.serverurls);
 	}
 	// The re-keyed store lands in one write, records under their recomputed uids, each move

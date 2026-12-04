@@ -241,6 +241,46 @@ it("quiet account writes do not throw or show a Dialog when refused", async () =
 	expect(dialogTexts()).toEqual([]);
 });
 
+it("remove() re-derives currentuser past a corrupt first record", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const real = new Specialuser(account("remove-real@example.test"));
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: "leaving@example.testhttp://acct.test",
+			users: {
+				"junk-key": {email: "junk@example.test"},
+				[real.uid]: JSON.parse(JSON.stringify(real.toJSON())),
+			},
+		}),
+	);
+	const leaving = new Specialuser(account("leaving@example.test"));
+	sessionStorage.setItem("currentuser", leaving.uid);
+	// The logged-out account is the current one, so remove() re-derives the pointer from the
+	// remaining records: a truthy object without serverurls is not an account (TASK-212) —
+	// the re-derivation must skip it instead of throwing out of the logout.
+	expect(() => leaving.remove()).not.toThrow();
+	expect(JSON.parse(localStorage.getItem("userinfos")!).currentuser).toBe(real.uid);
+});
+
+it("remove() re-derivation skips a null first record too", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const real = new Specialuser(account("remove-real2@example.test"));
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: "leaving@example.testhttp://acct.test",
+			users: {"junk-key": null, [real.uid]: JSON.parse(JSON.stringify(real.toJSON()))},
+		}),
+	);
+	const leaving = new Specialuser(account("leaving@example.test"));
+	sessionStorage.setItem("currentuser", leaving.uid);
+	// A null is not an account either: today's truthiness check points currentuser at it
+	// (null), losing the real record that sits behind it.
+	expect(() => leaving.remove()).not.toThrow();
+	expect(JSON.parse(localStorage.getItem("userinfos")!).currentuser).toBe(real.uid);
+});
+
 it("remove() and pingEndpoint on an unreadable store skip writing and keep the corrupt string", async () => {
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	localStorage.setItem("userinfos", "{");

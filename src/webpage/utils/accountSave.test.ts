@@ -24,6 +24,22 @@ function storedUser(uid: string) {
 	return JSON.parse(localStorage.getItem("userinfos")!).users[uid];
 }
 
+/** Refuses only the whole-account save (updateLocal deletes the refused window's key from its
+ * copy, so its blob is the one without the window key); a fields save that heals to this.uid
+ * writes the raw-read shape and keeps the key. Sizing the refusal instead is not an option
+ * here: growing localuserStore to shift sizes fires full saves through its proxy setter, and
+ * the pin traces its own cascade. Also resets the setting overlay: updateLocal reads through
+ * readItem (overlay first), and an earlier test's refused write leaves a stale blob there. */
+async function refuseWholeSaveOnly(windowKey: string) {
+	const {resetSettingOverlayForTests} = await import("./storage/settingOverlay.js");
+	resetSettingOverlayForTests();
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		if (this === localStorage && key === "userinfos" && !value.includes(windowKey)) throw quota();
+		return realSetItem.call(this, key, value);
+	});
+}
+
 const stored = localStorage.getItem("userinfos");
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -142,3 +158,63 @@ it.each([1, 2])(
 		}).toThrow(TypeError);
 	},
 );
+
+it("a refreshed token still saves when the refused window's key holds a null record", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const user = makeUser();
+	const windowKey = "account-save@example.testhttps://window.test";
+	// The refused window's key holds the corrupt-store null (F1); the record itself lives at
+	// this.uid. There is no stored serverurls/localuserStore to keep at the window key, so
+	// the fields save must heal to this.uid like the window-closed branch — not drop the
+	// token at the !saved gate (TASK-211).
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: user.uid,
+			users: {[windowKey]: null, [user.uid]: JSON.parse(JSON.stringify(user.toJSON()))},
+		}),
+	);
+	const storedStore = storedUser(user.uid).localuserStore;
+	await refuseWholeSaveOnly(windowKey);
+	user.storeKeyUid = windowKey;
+	sessionStorage.setItem("currentuser", windowKey);
+
+	// READY's auth_token refresh: the whole save refuses; the fields save may write.
+	user.json.token = "new-token";
+	expect(user.tryUpdateLocal()).toBe(false);
+
+	expect(storedUser(user.uid).token).toBe("new-token");
+	// The corrupt null is not resurrected or repaired by the fields save.
+	expect(JSON.parse(localStorage.getItem("userinfos")!).users[windowKey]).toBeNull();
+	// The heal moves the frozen pick with the record, like the window-closed branch.
+	expect(sessionStorage.getItem("currentuser")).toBe(user.uid);
+	// The store as last saved stays: the heal keeps the STORED localuserStore.
+	expect(storedUser(user.uid).localuserStore).toEqual(storedStore);
+});
+
+it("the fields save does not propagate a junk shape from the refused window's key", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const user = makeUser();
+	const windowKey = "account-save@example.testhttps://window.test";
+	// A truthy object without serverurls at the window key passes today's truthiness gate:
+	// the save then writes a serverurls-less record over it — the junk shape propagates into
+	// a fresh record no boot can construct. The heal must treat it like the null (TASK-211):
+	// nothing usable to keep there.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: user.uid,
+			users: {[windowKey]: {}, [user.uid]: JSON.parse(JSON.stringify(user.toJSON()))},
+		}),
+	);
+	await refuseWholeSaveOnly(windowKey);
+	user.storeKeyUid = windowKey;
+
+	user.json.token = "new-token";
+	expect(user.tryUpdateLocal()).toBe(false);
+
+	const after = JSON.parse(localStorage.getItem("userinfos")!).users;
+	// The junk shape is untouched — the fields save healed to this.uid instead.
+	expect(after[windowKey]).toEqual({});
+	expect(after[user.uid].token).toBe("new-token");
+});

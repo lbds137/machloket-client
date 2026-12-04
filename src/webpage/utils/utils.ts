@@ -192,7 +192,8 @@ function validPendingLogouts(pending: unknown): Record<string, string> {
 	return valid;
 }
 /** userinfos when it holds a usable `users` map; null when it is missing, unparseable or
- * shapeless (another tab or an extension changed the store), which is the store's state. */
+ * without a usable users map (another tab or an extension changed the store), which is the
+ * store's state. */
 export function readStoredAccounts() {
 	return parseStoredAccounts(readItem("userinfos"));
 }
@@ -322,10 +323,10 @@ function foldRekeyedRecords(info: {
 	let changed = false;
 	for (const [fromUid, entry] of Object.entries(entries)) {
 		const record = info.users[fromUid];
-		// Store corruption, not a fold input: a null or shapeless record at a from-key is
+		// Store corruption, not a fold input: a null or non-object record at a from-key is
 		// dropped by the construction loop's try/catch below. Reading into one here would
 		// throw out of getBulkUsers — at boot, a failed module load.
-		if (record === null || typeof record !== "object") continue;
+		if (!isStoredRecord(record)) continue;
 		if (!rekeyAnchorMatches(entry, record)) {
 			const pruned = pruneRekeyOnIdMismatch(entries, fromUid, record);
 			if (pruned !== entries) {
@@ -411,11 +412,7 @@ function foldRekeyedRecords(info: {
 					let selfRace = false;
 					try {
 						selfRace =
-							typeof incumbent.id === "string" &&
-							typeof record.id === "string" &&
-							incumbent.id === record.id &&
-							incumbent.email === record.email &&
-							cookieSlot(incumbent.serverurls.api) === slot;
+							sameAccountProof(incumbent, record) && cookieSlot(incumbent.serverurls.api) === slot;
 					} catch {
 						// The incumbent's own api is unprovable: no exemption, fail closed.
 					}
@@ -896,13 +893,23 @@ export class Specialuser {
 		}
 		if (orphanedCookieApi !== undefined) addPendingLogout(info, orphanedCookieApi);
 		if (info.currentuser === this.uid || info.currentuser === key) {
-			// `users` is keyed by uid, not an array.
-			const user = Object.values(info.users)[0];
+			// `users` is keyed by uid, not an array. The pointer re-derivation reads the first
+			// remaining STORED RECORD: a truthy object without serverurls is the junk shape,
+			// not an account to point at (TASK-212), and neither is a null — a record the
+			// constructor still rejects leaves the pointer unset instead of throwing out of
+			// the logout.
+			const user = Object.values(info.users).find(
+				(u) => isStoredRecord(u) && (u as {serverurls?: unknown}).serverurls,
+			);
+			let derived: string | null = null;
 			if (user) {
-				info.currentuser = new Specialuser(user).uid;
-			} else {
-				info.currentuser = null;
+				try {
+					derived = new Specialuser(user).uid;
+				} catch {
+					// The first record's shape defeated even the constructor: no pointer.
+				}
 			}
+			info.currentuser = derived;
 		}
 		saveAccounts(serialiseForStore(info));
 	}
@@ -1002,11 +1009,11 @@ export class Specialuser {
 		if (entry !== undefined && rekeyAnchorMatches(entry, this.json)) {
 			return this.adoptThroughLedgerEntry(info, entry);
 		}
-		// Only a usable record takes the present-key branch: a null (or shapeless) record at
+		// Only a usable record takes the present-key branch: a null (or non-object) record at
 		// the own key is the corrupt-store shape the fold skips (F1) — no id to compare —
 		// so the D5 scan below classifies the evidence instead of throwing here.
 		const ownStored = info.users[this.uid] as {id?: unknown} | null | undefined;
-		if (ownStored !== undefined && ownStored !== null && typeof ownStored === "object") {
+		if (isStoredRecord(ownStored)) {
 			if (
 				typeof this.json.id === "string" &&
 				typeof ownStored.id === "string" &&
@@ -1024,10 +1031,10 @@ export class Specialuser {
 		for (const [otherUid, record] of Object.entries(info.users)) {
 			// This account's own record inside a refused re-key window is not "another record".
 			if (otherUid === this.storeKeyUid) continue;
-			// The corrupt-store shape the fold skips (F1): a null or shapeless record holds no
+			// The corrupt-store shape the fold skips (F1): a null or non-object record holds no
 			// credential, so it is not an ambiguity evidence state — and reading into one
 			// would throw.
-			if (record === null || typeof record !== "object") continue;
+			if (!isStoredRecord(record)) continue;
 			const other = record as {id?: unknown; token?: unknown};
 			const sameId = typeof this.json.id === "string" && other.id === this.json.id;
 			// The live json token, like the anchor check above (this.token goes stale when
@@ -1097,9 +1104,9 @@ export class Specialuser {
 		// Two independent instances can mint the same id: a record at the target key with
 		// another email is not this account's moved record.
 		const atTarget = info.users[entry.to] as {email?: unknown} | null | undefined;
-		if (atTarget !== undefined && (atTarget === null || typeof atTarget !== "object")) {
+		if (atTarget !== undefined && !isStoredRecord(atTarget)) {
 			// The D3 entry pass's twin for the same evidence state (its warn text below is that
-			// pass's): a null (or shapeless) value at the target key is the corrupt-store shape
+			// pass's): a null (or non-object) value at the target key is the corrupt-store shape
 			// the fold skips without removing (F1) — not a record, so not "another account"
 			// either. Decline like the entry pass does; the save falls back to its plain
 			// whole-record write at the old key (the switch seam's pointer-only tolerance
@@ -1225,11 +1232,20 @@ export class Specialuser {
 			const info = parseStoredAccounts(localStorage.getItem("userinfos"));
 			let key = this.storeKeyUid ?? this.uid;
 			let saved = info?.users[key] as {serverurls?: unknown; localuserStore?: unknown} | undefined;
-			if (saved === undefined && key !== this.uid) {
-				// The window closed underneath: another writer (the switcher's bulk save) already
-				// landed the re-key. The record lives at this.uid; the window is over — the record
-				// AND the pointers frozen at the vanished key follow it, whatever this fallback's
-				// own write then does (the record is at uid regardless).
+			if (
+				(!isStoredRecord(saved) ||
+					saved.serverurls === null ||
+					typeof saved.serverurls !== "object") &&
+				key !== this.uid
+			) {
+				// No usable record at the window key: either the window closed underneath (the
+				// record landed at this.uid) or the corrupt-store shape (F1) sits there — a
+				// null or non-object value, or a truthy object without a serverurls object
+				// (TASK-211): the fields save would keep its missing serverurls and land a
+				// record no boot can construct. There is nothing to keep at that key either
+				// way, so the fields heal to this.uid like the window-closed branch: the store
+				// keeps what it holds at this.uid, and the pointers frozen at the dead key
+				// follow it.
 				const healedFrom = key;
 				key = this.uid;
 				saved = info?.users[key] as {serverurls?: unknown; localuserStore?: unknown} | undefined;
@@ -1350,20 +1366,19 @@ export class Specialuser {
 			// session's record replaces it. A DIFFERENT token is what makes it a duplicate
 			// (the account's own record from an earlier landed write has the same token) —
 			// replacing one is a drop the owner of the dropped token should see.
-			// A null (or shapeless) value at the target key is the corrupt-store shape the
+			// A null (or non-object) value at the target key is the corrupt-store shape the
 			// read-time fold skips (F1): no token to compare, no id to race, no cookie to
 			// orphan. Normalize it to absent so every guard below reads one shape — the same
 			// verdict the gate, the walk and the anchor rule give this shape.
 			const replacedRecord: unknown = info.users[newUid];
-			const replaced =
-				replacedRecord !== null && typeof replacedRecord === "object"
-					? (replacedRecord as {
-							token?: unknown;
-							serverurls?: {api?: unknown};
-							id?: unknown;
-							email?: unknown;
-						})
-					: undefined;
+			const replaced = isStoredRecord(replacedRecord)
+				? (replacedRecord as {
+						token?: unknown;
+						serverurls?: {api?: unknown};
+						id?: unknown;
+						email?: unknown;
+					})
+				: undefined;
 			if (!opts?.ledger && replaced !== undefined && replaced.token !== this.json.token) {
 				console.warn("machloket: recovery replaced a stale duplicate record at", newUid);
 			}
@@ -1384,14 +1399,11 @@ export class Specialuser {
 			// recording it would turn cookieVerdictFor401's self-healing into "dead"
 			// (cookieAdoptionIsStale treats ANY pending logout in the slot as stale). The
 			// pre-slice behavior for this shape was recovery, and the exemption preserves it.
-			// Fail-closed: any unprovable field (a non-string id on either side, a differing
-			// email) means the recording stands.
+			// Fail-closed: any unprovable field (a non-string id or email on either side)
+			// means the recording stands.
 			const selfRace =
 				replaced !== undefined &&
-				typeof replaced.id === "string" &&
-				typeof this.json.id === "string" &&
-				replaced.id === this.json.id &&
-				replaced.email === this.email &&
+				sameAccountProof(replaced, this.json) &&
 				replacedSlot === cookieSlot(moved.api);
 			const orphans =
 				replacedSlot !== undefined &&
@@ -1793,6 +1805,9 @@ export function rekeyStoredUsers(info: {
 	currentuser?: string | null;
 	users: Record<string, any>;
 	rekeys?: unknown;
+	/** Written when a collision drops a logged-in cookie record (the D6 recording, TASK-206);
+	 * rides `info` into the caller's save. */
+	pendingLogouts?: Record<string, string>;
 }): Map<string, string> {
 	const users: Record<string, any> = {};
 	const moved = new Map<string, string>();
@@ -1810,11 +1825,24 @@ export function rekeyStoredUsers(info: {
 			if (users[rekeyed] !== undefined) {
 				// Two records re-keyed onto one uid (or a kept unconstructable record sat at a
 				// moved key): last wins — make the drop visible instead of silent data loss.
+				// The dropped record's cookie is orphaned unless the survivor provably holds
+				// the same account's slot (the self-race exemption, as in the fold); the
+				// recording rides `info`, the caller's same write (TASK-206, D6).
 				console.warn("machloket: record dropped in a re-key collision at", rekeyed);
+				recordDroppedCookieRecord(info, users[rekeyed], record);
 			}
 			users[rekeyed] = record;
 		} catch {
-			users[uid] = record;
+			if (users[uid] !== undefined) {
+				// A kept unconstructable record must not silently displace the record an
+				// earlier iteration's move landed here (the reverse order warns above): the
+				// constructable record stays — the ledger entry describes IT — and the junk
+				// drops loudly (TASK-205).
+				console.warn("machloket: record dropped in a re-key collision at", uid);
+				recordDroppedCookieRecord(info, record, users[uid]);
+			} else {
+				users[uid] = record;
+			}
 		}
 	}
 	info.users = users;
@@ -2052,14 +2080,17 @@ function cookieSlot(api: string): string {
 function hostnameOf(host: string): string {
 	return new URL("http://" + host).hostname;
 }
-/** Whether a stored account record is a logged-in cookie account in cookie slot `slot`: the
- * slot's one cookie is then that account's. */
 /** Whether a stored value is a record the rekey paths may read into: the corrupt-store null
- * (the shape the read-time fold skips, F1) and shapeless junk are not — they hold no account,
- * and reading into them throws. */
-function isStoredRecord(value: unknown): boolean {
+ * (the shape the read-time fold skips, F1) and non-object junk are not — they hold no
+ * account, and reading into them throws. Exported so a future tightening happens in one
+ * place; accepts arrays — harmless today, every reader derefs named fields an array does
+ * not carry. rekeyLedger.ts mirrors this check open-coded by design (that module imports
+ * nothing from the app); their tests keep the two in step. */
+export function isStoredRecord(value: unknown): value is Record<string, any> {
 	return value !== undefined && value !== null && typeof value === "object";
 }
+/** Whether a stored account record is a logged-in cookie account in cookie slot `slot`: the
+ * slot's one cookie is then that account's. */
 function holdsCookieSlot(u: any, slot: string): boolean {
 	if (u?.auth_mode !== "cookie" || u.loggedin === false) return false;
 	try {
@@ -2181,6 +2212,63 @@ function addPendingLogout(info: {pendingLogouts?: Record<string, string>}, api: 
 	const host = new URL(api).host;
 	cookieModeHosts.add(host);
 	info.pendingLogouts = {...info.pendingLogouts, [host]: api};
+}
+/** The self-race exemption's account-proof half, fail-closed: the two records are PROVABLY
+ * the same account — same string id and same string email on BOTH sides; two undefineds are
+ * not a proof, and any unprovable field means no exemption. One copy for adoption and the
+ * fold sweep so the rule can't drift; the slot compare stays at each site (the two compare
+ * different apis). */
+function sameAccountProof(
+	a: {id?: unknown; email?: unknown} | undefined | null,
+	b: {id?: unknown; email?: unknown},
+): boolean {
+	return (
+		a !== undefined &&
+		a !== null &&
+		typeof a.id === "string" &&
+		typeof b.id === "string" &&
+		a.id === b.id &&
+		typeof a.email === "string" &&
+		typeof b.email === "string" &&
+		a.email === b.email
+	);
+}
+/** A re-key collision's dropped record may be a logged-in cookie account: its cookie outlives
+ * the record, so the next start must end it (TASK-206 — the D6 recording outside D6's named
+ * sites). Records into `info` (the caller's same write); `survivor`, when given, is the
+ * record keeping the key — a provably same-account same-host survivor holds the slot for its
+ * own session, so no orphan is recorded. Throw-safe on any dropped value: a record the
+ * constructor rejected may still parse as a cookie account, and an api that isn't a URL
+ * holds no cookie this client could end. */
+function recordDroppedCookieRecord(
+	info: {pendingLogouts?: Record<string, string>},
+	dropped: unknown,
+	survivor?: unknown,
+): void {
+	try {
+		const api = (dropped as {serverurls?: {api?: unknown}} | null)?.serverurls?.api;
+		if (typeof api !== "string" || !holdsCookieSlot(dropped, cookieSlot(api))) return;
+		if (survivor !== undefined) {
+			try {
+				const survivorApi = (survivor as {serverurls?: {api?: unknown}}).serverurls?.api;
+				if (
+					typeof survivorApi === "string" &&
+					sameAccountProof(
+						survivor as {id?: unknown; email?: unknown},
+						dropped as {id?: unknown; email?: unknown},
+					) &&
+					cookieSlot(survivorApi) === cookieSlot(api)
+				) {
+					return;
+				}
+			} catch {
+				// The survivor's own api is unprovable: no exemption, the recording stands.
+			}
+		}
+		addPendingLogout(info, api);
+	} catch {
+		// An api that isn't a URL, or otherwise unreadable: nothing to record.
+	}
 }
 /** Clears the host's pending logout if it is still the one for `api`: one written meanwhile is
  * a newer orphaned cookie, still to end. */

@@ -1132,6 +1132,56 @@ it("a cookie arrival dropped onto a same-host same-id token incumbent records no
 	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
 });
 
+it("the self-race exemption needs a proven email: two undefined emails still record", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// The 12-03 self-race pin's shape with BOTH emails missing: undefined === undefined is
+	// not a proof (the exemption is fail-closed on unprovable fields) — the dropped
+	// arrival's cookie must be recorded for the next start to end.
+	const email = "sweep2@example.test";
+	const fromUid = uid(email, "old.drop-self2.test");
+	const toUid = uid(email, "new.drop-self2.test");
+	const sharedApi = {
+		api: "https://api.drop-self2.test/v9",
+		cdn: "https://old.drop-self2.test/cdn",
+		gateway: "wss://api.drop-self2.test/gateway",
+		wellknown: "https://old.drop-self2.test",
+	};
+	seed(
+		{
+			[fromUid]: {
+				serverurls: {...sharedApi},
+				auth_mode: "cookie",
+				id: "acct-2",
+				loggedin: true,
+			},
+			[toUid]: {
+				serverurls: {...sharedApi, wellknown: "https://new.drop-self2.test"},
+				token: "t-incumbent",
+				id: "acct-2",
+				loggedin: true,
+			},
+		},
+		{
+			[fromUid]: {
+				to: toUid,
+				serverurls: {...sharedApi},
+				id: "acct-2",
+				token: null,
+				at: Date.now(),
+			},
+		},
+	);
+
+	getBulkUsers();
+
+	// The fold itself stands (the incumbent kept, the arrival dropped, no warn); only the
+	// recording changes.
+	expect(warn).not.toHaveBeenCalled();
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toEqual({
+		"api.drop-self2.test": "https://api.drop-self2.test/v9",
+	});
+});
+
 it("rekeyUsersSnapshot tolerates absent info (defensive)", () => {
 	// No boot path hands undefined here today: the snapshot hook registers after the
 	// Localuser class body, so the boot fold (inside the static init) never fires it —
