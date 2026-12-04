@@ -328,6 +328,98 @@ it("the same-email rule: a record at the entry's target with another email is no
 	);
 });
 
+it("a null record at the entry's target key declines the convergence instead of throwing", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "nulltarget@example.test";
+	const oldUid = uid(email, "https://old.nulltarget.test");
+	const newUid = uid(email, "https://new.nulltarget.test");
+	seed(
+		// The corrupt-store shape the read-time fold skips without removing (F1): a null is
+		// not a record, so it is not "another account" either — the gate declines like the
+		// fold's own twin for this evidence state.
+		{[newUid]: null},
+		{
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.nulltarget.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const stale = new Specialuser({
+		serverurls: urls("old.nulltarget.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	let saved: boolean | undefined;
+	expect(() => (saved = stale.tryUpdateLocal())).not.toThrow();
+	expect(saved).toBe(true);
+
+	// The decline: the hostile pair warns and nothing converges...
+	expect(warn).toHaveBeenCalledWith(
+		"machloket: re-key ledger names a move onto a key that holds no record; not converging",
+		oldUid,
+		newUid,
+	);
+	expect(storedUsers()[newUid]).toBeNull();
+	// ...and the save stayed pointer-only at the old key.
+	expect(storedUsers()[oldUid].token).toBe("stale-token");
+});
+
+it("a null record at the account's own key falls to the plain write instead of throwing", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "nullown@example.test";
+	const ownUid = uid(email, "https://own.null.test");
+	// No ledger entry, own key holds the corrupt-store null (F1): the present-key branch
+	// is not a usable record — the save re-adds over it.
+	seed({[ownUid]: null});
+	const user = new Specialuser({
+		serverurls: urls("own.null.test"),
+		email,
+		token: "fresh-token",
+		id: "same-id",
+	});
+
+	let saved: boolean | undefined;
+	expect(() => (saved = user.tryUpdateLocal())).not.toThrow();
+	expect(saved).toBe(true);
+
+	expect(storedUsers()[ownUid].token).toBe("fresh-token");
+	expect(warn).not.toHaveBeenCalled();
+});
+
+it("a null record at another key is skipped by the ambiguity scan instead of throwing", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "scan@example.test";
+	const otherUid = uid("other@example.test", "https://other.null.test");
+	// Own key absent, no ledger entry, an unrelated key holds the corrupt-store null: the
+	// D5 scan classifies evidence states, and a null record is not one.
+	seed({[otherUid]: null});
+	const user = new Specialuser({
+		serverurls: urls("own.scan.test"),
+		email,
+		token: "fresh-token",
+		id: "same-id",
+	});
+
+	let saved: boolean | undefined;
+	expect(() => (saved = user.tryUpdateLocal())).not.toThrow();
+	expect(saved).toBe(true);
+
+	// The plain re-add at the live key stands; the corrupt key is not read into, and no
+	// credential warn fires for it.
+	expect(storedUsers()[user.uid].token).toBe("fresh-token");
+	expect(storedUsers()[otherUid]).toBeNull();
+	expect(warn).not.toHaveBeenCalled();
+});
+
 it("adoption records the entry; an identical re-adoption leaves it byte-equal", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const email = "adopt@example.test";

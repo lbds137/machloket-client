@@ -1002,18 +1002,21 @@ export class Specialuser {
 		if (entry !== undefined && rekeyAnchorMatches(entry, this.json)) {
 			return this.adoptThroughLedgerEntry(info, entry);
 		}
-		if (info.users[this.uid] !== undefined) {
-			const stored = info.users[this.uid] as {id?: unknown};
+		// Only a usable record takes the present-key branch: a null (or shapeless) record at
+		// the own key is the corrupt-store shape the fold skips (F1) — no id to compare —
+		// so the D5 scan below classifies the evidence instead of throwing here.
+		const ownStored = info.users[this.uid] as {id?: unknown} | null | undefined;
+		if (ownStored !== undefined && ownStored !== null && typeof ownStored === "object") {
 			if (
 				typeof this.json.id === "string" &&
-				typeof stored.id === "string" &&
-				this.json.id !== stored.id
+				typeof ownStored.id === "string" &&
+				this.json.id !== ownStored.id
 			) {
 				// Visibility, not refusal: token rotation needs unconditional present-key writes.
 				console.warn(
 					"machloket: account save over a stored record with a different id",
 					this.json.id,
-					stored.id,
+					ownStored.id,
 				);
 			}
 			return false;
@@ -1021,6 +1024,10 @@ export class Specialuser {
 		for (const [otherUid, record] of Object.entries(info.users)) {
 			// This account's own record inside a refused re-key window is not "another record".
 			if (otherUid === this.storeKeyUid) continue;
+			// The corrupt-store shape the fold skips (F1): a null or shapeless record holds no
+			// credential, so it is not an ambiguity evidence state — and reading into one
+			// would throw.
+			if (record === null || typeof record !== "object") continue;
 			const other = record as {id?: unknown; token?: unknown};
 			const sameId = typeof this.json.id === "string" && other.id === this.json.id;
 			// The live json token, like the anchor check above (this.token goes stale when
@@ -1034,7 +1041,7 @@ export class Specialuser {
 				// Ambiguous evidence (design D5's rule — an anchor match without a ledger entry
 				// is never adopted): named, not folded; today's re-add stands.
 				console.warn(
-					"machloket: account key absent while another stored record holds its credential; re-adding at",
+					"machloket: account key without a usable record while another stored record holds its credential; re-adding at",
 					this.uid,
 					"credential also held by",
 					otherUid,
@@ -1089,7 +1096,21 @@ export class Specialuser {
 		}
 		// Two independent instances can mint the same id: a record at the target key with
 		// another email is not this account's moved record.
-		const atTarget = info.users[entry.to] as {email?: unknown} | undefined;
+		const atTarget = info.users[entry.to] as {email?: unknown} | null | undefined;
+		if (atTarget !== undefined && (atTarget === null || typeof atTarget !== "object")) {
+			// The D3 entry pass's twin for the same evidence state (its warn text below is that
+			// pass's): a null (or shapeless) value at the target key is the corrupt-store shape
+			// the fold skips without removing (F1) — not a record, so not "another account"
+			// either. Decline like the entry pass does; the save falls back to its plain
+			// whole-record write at the old key (the switch seam's pointer-only tolerance
+			// already covers its own decline).
+			console.warn(
+				"machloket: re-key ledger names a move onto a key that holds no record; not converging",
+				this.uid,
+				entry.to,
+			);
+			return false;
+		}
 		if (atTarget !== undefined && atTarget.email !== this.email) {
 			console.warn(
 				"machloket: re-key ledger names a move onto a key held by another account",
@@ -1329,8 +1350,20 @@ export class Specialuser {
 			// session's record replaces it. A DIFFERENT token is what makes it a duplicate
 			// (the account's own record from an earlier landed write has the same token) —
 			// replacing one is a drop the owner of the dropped token should see.
-			const replaced = info.users[newUid] as
-				{token?: unknown; serverurls?: {api?: unknown}; id?: unknown; email?: unknown} | undefined;
+			// A null (or shapeless) value at the target key is the corrupt-store shape the
+			// read-time fold skips (F1): no token to compare, no id to race, no cookie to
+			// orphan. Normalize it to absent so every guard below reads one shape — the same
+			// verdict the gate, the walk and the anchor rule give this shape.
+			const replacedRecord: unknown = info.users[newUid];
+			const replaced =
+				replacedRecord !== null && typeof replacedRecord === "object"
+					? (replacedRecord as {
+							token?: unknown;
+							serverurls?: {api?: unknown};
+							id?: unknown;
+							email?: unknown;
+						})
+					: undefined;
 			if (!opts?.ledger && replaced !== undefined && replaced.token !== this.json.token) {
 				console.warn("machloket: recovery replaced a stale duplicate record at", newUid);
 			}
@@ -1855,7 +1888,7 @@ export async function persistAccountSwitch(pickedUid: string): Promise<string> {
 	let hops = 0;
 	if (info) {
 		const visited = new Set<string>([pickedUid]);
-		while (info.users[resolved] === undefined) {
+		while (!isStoredRecord(info.users[resolved])) {
 			const entry = peekRekey(info, resolved);
 			if (entry === undefined) break;
 			if (visited.has(entry.to) || hops >= 8) {
@@ -1914,17 +1947,17 @@ export async function persistAccountSwitch(pickedUid: string): Promise<string> {
 	// After a landed adoption, re-read fresh: the adoption's write is the store now.
 	let fresh = info;
 	if (adopted) fresh = readStoredAccounts() ?? info;
-	if (fresh && fresh.users[resolved] !== undefined) {
+	if (fresh && isStoredRecord(fresh.users[resolved])) {
 		// D4 step 2: pointer-only — the store's own bytes, the pick changed.
 		fresh.currentuser = resolved;
 		saveAccounts(JSON.stringify(fresh));
 		sessionStorage.setItem("currentuser", resolved);
 		return resolved;
 	}
-	// D4 step 3: absent with no entry — whether or not an anchor match exists elsewhere, this
-	// is a record the store does not hold: loudly warned. In the degenerate chain case (the
-	// walk moved past a key whose record is absent too) the pointers keep the picked uid — the
-	// key the tab's snapshot actually holds the record at.
+	// D4 step 3: no usable record with no entry — whether or not an anchor match exists
+	// elsewhere, this is a record the store does not hold: loudly warned. In the degenerate
+	// chain case (the walk moved past a key whose record is absent too) the pointers keep the
+	// picked uid — the key the tab's snapshot actually holds the record at.
 	console.warn("machloket: switching to an account the store does not hold", resolved);
 	Localuser.users.currentuser = pickedUid;
 	if (fresh) {
@@ -2021,6 +2054,12 @@ function hostnameOf(host: string): string {
 }
 /** Whether a stored account record is a logged-in cookie account in cookie slot `slot`: the
  * slot's one cookie is then that account's. */
+/** Whether a stored value is a record the rekey paths may read into: the corrupt-store null
+ * (the shape the read-time fold skips, F1) and shapeless junk are not — they hold no account,
+ * and reading into them throws. */
+function isStoredRecord(value: unknown): boolean {
+	return value !== undefined && value !== null && typeof value === "object";
+}
 function holdsCookieSlot(u: any, slot: string): boolean {
 	if (u?.auth_mode !== "cookie" || u.loggedin === false) return false;
 	try {

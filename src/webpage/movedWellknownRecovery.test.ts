@@ -229,6 +229,21 @@ it("the dev button's re-key re-reads after its awaits and records entries, so a 
 	expect(stale.uid).toBe(newA);
 });
 
+it("the dev button skips a null record at a key instead of failing the whole pass", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const emailD = "btn-d@btn.test";
+	const uidD = emailD + "http://btn-d.test";
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {[uidD]: null}}));
+
+	// The corrupt-store shape the fold skips (F1): the button's per-key read must skip it,
+	// not reject the whole Promise.all for every account on the instance.
+	await expect(refreshWellKnownsAndRekey()).resolves.toBeUndefined();
+
+	// The corrupt key survives the button's write untouched — never resurrected, never read.
+	const after = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(after.users[uidD]).toBeNull();
+});
+
 it("the dev button does not resurrect a record removed during its window", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
