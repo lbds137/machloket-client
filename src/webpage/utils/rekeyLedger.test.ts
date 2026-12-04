@@ -530,3 +530,26 @@ it("a batch insert (supersede: false) keeps the onward entry beside the insert (
 	expect(result["w@x"]).toMatchObject({to: "x@x"});
 	expect(result["x@x"]).toMatchObject({to: "y@x"});
 });
+
+it("a batch insert does not compress an earlier sibling entry (TASK-200 review 2, F4)", () => {
+	// Compression rewrites back-pointers with the new insert's identity fields — also
+	// "later evidence", so the batch opt-out gates it too: whichever order the dev
+	// button's simultaneous inserts run in, both entries come out intact (W→X beside
+	// X→Y, the recovery pin's shape; the sibling pin above drives the other order).
+	const first = insertRekey(
+		{},
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), id: "id-1", token: null, at: 1},
+		{},
+		{supersede: false},
+	);
+	const result = insertRekey(
+		first,
+		"x@x",
+		{to: "y@x", serverurls: urls("y.test"), id: "id-1", token: null, at: 2},
+		{},
+		{supersede: false},
+	);
+	expect(result["w@x"]).toMatchObject({to: "x@x"});
+	expect(result["x@x"]).toMatchObject({to: "y@x"});
+});
