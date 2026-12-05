@@ -747,7 +747,7 @@ it("a store-built last-hop-first chain (W→X→Y) converges one read per hop", 
 	const yUid = uid("sweep@example.test", "y.sweep.test");
 	// The same-anchor chain built directly in STORE state, keyed last-hop-first ([X, W]):
 	// an anchor-agreeing insert deletes the onward entry at insert time (TASK-200,
-	// 12-04), but the dev button's batch inserts opt out (supersede: false), so
+	// 12-04), but the dev button's batch inserts opt out (batchKeys), so
 	// same-account forward chains still form in store state — and survive one fold
 	// read; pre-amendment stores and hostile writes hold them too. The fold must still
 	// converge them: one read per hop (two reads, two writes here), silent throughout;
