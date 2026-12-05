@@ -113,27 +113,30 @@ function sameMove(a: RekeyEntry, b: RekeyEntry): boolean {
  * entry's identity fields wholesale, so no fold or adoption lands at a dead hop; a rewritten
  * entry whose `to` equals its own from-key is deleted (a move back is a net no-op); an
  * identical re-insert is a no-op (its old `at` stands); over cap, the oldest entry whose
- * from-key holds no record is evicted. Insert-time supersession (`opts.supersede`, default
- * on) deletes the entry anchored at the insert's own to-key when the anchors agree — pass
- * `supersede: false` for a BATCH of simultaneous inserts (the dev button's pass), whose
- * inserts are not each other's later evidence — no supersession, and no compression of
- * earlier entries either. */
+ * from-key holds no record is evicted. Insert-time supersession (TASK-200, default on)
+ * deletes the entry anchored at the insert's own to-key when the anchors agree. `opts.batchKeys`
+ * (the dev button's pass) marks the from-keys the batch itself has already inserted: a batch's
+ * inserts are SIMULTANEOUS moves over one snapshot, so they are not each other's later
+ * evidence — no supersession and no compression between siblings (review 3 + F4). Entries
+ * that predate the batch keep the default rules: a batch insert still supersedes a
+ * pre-existing agreeing onward entry and still compresses pre-existing back-pointers, so a
+ * move-back insert deletes the dead reverse hop it supersedes instead of leaving a 2-cycle
+ * the next save would undo (TASK-204 review 3, finding 1). */
 export function insertRekey(
 	entries: Rekeys,
 	fromUid: string,
 	entry: RekeyEntry,
 	users: Record<string, unknown>,
-	opts?: {supersede?: boolean},
+	opts?: {batchKeys?: Set<string>},
 ): Rekeys {
 	if (fromUid === entry.to) return entries;
 	const stored = normalisedEntry(entry);
 	const next: Rekeys = {};
 	for (const [key, existing] of Object.entries(entries)) {
 		if (key === fromUid) continue;
-		// The rewrite is the insert's later evidence too, so the batch opt-out gates it
-		// beside the supersession below: whichever order a simultaneous batch runs in,
-		// both entries come out intact (TASK-200 review 2, F4).
-		if (existing.to !== fromUid || opts?.supersede === false) {
+		// Only sibling entries are simultaneous with this insert; pre-existing entries
+		// keep the rewrite (and the self-loop delete below it).
+		if (existing.to !== fromUid || opts?.batchKeys?.has(key)) {
 			next[key] = existing;
 			continue;
 		}
@@ -146,10 +149,10 @@ export function insertRekey(
 	// account arriving at `to` by a real adoption, so the old onward move is dead: keeping it
 	// would re-key the live record onto a possibly-dead hop and can form cycles. A disagreeing
 	// or unprovable anchor keeps the entry: the fold's mismatch prune owns that shape. A
-	// batch insert (supersede: false) is not later evidence of anything — its siblings are
+	// sibling from this same batch is not later evidence of anything — the two inserts are
 	// simultaneous moves over one snapshot, and each twin's stale tab converges through its
 	// own entry (R3-2) — so it supersedes nothing.
-	const onward = opts?.supersede === false ? undefined : next[entry.to];
+	const onward = opts?.batchKeys?.has(entry.to) ? undefined : next[entry.to];
 	if (onward !== undefined && rekeyAnchorFieldsMatch(stored, onward)) {
 		delete next[entry.to];
 	}

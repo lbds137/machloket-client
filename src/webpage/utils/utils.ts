@@ -437,7 +437,7 @@ function foldRekeyedRecords(info: {
 		// back and forth: a store write on every fresh read. A cycle is hostile, or a
 		// stale-ledger shape — TASK-200 amended 12-04: an anchor-agreeing insert deletes
 		// the entry at its to-key, but the dev button's batch inserts opt out
-		// (supersede: false), so a same-account forward chain DOES still form at insert
+		// (batchKeys), so a same-account forward chain DOES still form at insert
 		// time (the recovery pin holds one) — the shape is transient in store state: the
 		// next fold matches the record at the middle key to the middle entry and folds it
 		// onward, leaving the head entry pointing at an emptied key. A chain of
@@ -1616,62 +1616,71 @@ export class Specialuser {
 }
 /** The D3 heal pass (design doc D3): one pass over the mover memory, firing a heal only on
  * the interleave signature (the moved-to key absent, the old key holding an anchor-matching
- * record, no ledger entry). A chain of armed moves — one move's `to` equals another armed
- * move's map key — is ONE unit (TASK-204): it is evaluated once, from its head (a key that
- * is no other armed move's `to`) to its tail, and every disposition spends or keeps the
- * WHOLE chain. Arms are linked only while they share one live instance (the arm site's
- * self-loop mirror keeps same-instance cycles from forming; a different instance's arm
- * cuts the chain), so a chain is one instance's moves. Returns whether any heal wrote, so
+ * record, no ledger entry). One instance's armed moves form a connected COMPONENT through
+ * shared keys — a tree as well as a line — and the component is ONE unit (TASK-204): it is
+ * evaluated once, from its sink (the member whose target holds no member's key) to its
+ * final target, and every disposition spends or keeps the WHOLE component. Arms are linked
+ * by the deref-equal rule (one live instance's arms, or a wholly dead run retired
+ * together); same-instance cycles cannot form (the arm site's self-loop mirror), so each
+ * live component is an in-tree with exactly one sink, and map order is no input. After a
+ * landed heal the pass re-reads the store: healInterleavedMove writes through its own fresh
+ * read, which the pass's snapshot never sees, so later components would otherwise judge
+ * stale state (review 2's F1 guard deferred that judgment to the next event; the re-read
+ * removes the staleness input altogether — review 3). Returns whether any heal wrote, so
  * the caller re-reads the store before its entry pass. */
-function runRekeyHealPass(info: {users: Record<string, any>; rekeys?: unknown}): boolean {
+function runRekeyHealPass(
+	info: {users: Record<string, any>; rekeys?: unknown},
+	readFresh: () => {users: Record<string, any>; rekeys?: unknown} | undefined,
+): boolean {
 	let wrote = false;
-	// Chains are built from heads — keys no arm of their own instance points at (the
-	// link predicate below, deref-equal, decides predecessor-hood; TASK-204 review 2,
-	// F2: an instance-blind predecessor here let map order split a same-instance chain
-	// tail-first, spending its head against a stale finalTo) — then evaluated per chain
-	// in map order. The second spread picks up arms no head reaches: arms CUT OFF
-	// mid-walk, each its own chain, so every arm is evaluated exactly once. The visited
-	// set stays as the walk's termination bound.
-	const heads = [...inMemoryMoves.keys()].filter(
-		(key) =>
-			![...inMemoryMoves.values()].some(
-				(move) =>
-					move.to === key && move.instance.deref() === inMemoryMoves.get(key)!.instance.deref(),
-			),
-	);
-	const visited = new Set<string>();
-	for (const head of [...heads, ...inMemoryMoves.keys()]) {
-		if (visited.has(head)) continue;
-		// Walk head→tail, linking arms whose refs deref equal (the round-1 rule, with
-		// the round-2 nuance: two DEAD arms also deref equal, so a wholly dead run is
-		// one chain and the dead-retire below spends it whole — verified correct there):
-		// chain membership decides every member's disposition, and two instances' arms
-		// must never spend each other. A live arm meeting a different or dead instance
-		// at the next key ends the chain there.
-		const chain: string[] = [];
-		let cursor: string | undefined = head;
-		while (cursor !== undefined && inMemoryMoves.has(cursor) && !visited.has(cursor)) {
-			visited.add(cursor);
-			chain.push(cursor);
-			// Annotated: the cursor's narrowed type would otherwise cycle through this read.
-			const nextKey: string = inMemoryMoves.get(cursor)!.to;
-			const next = inMemoryMoves.get(nextKey);
-			if (
-				next === undefined ||
-				next.instance.deref() !== inMemoryMoves.get(cursor)!.instance.deref()
-			)
-				break;
-			cursor = nextKey;
+	// Deref-equal links, both directions: succ maps a member to the same-instance arm at
+	// its target key (when such an arm exists), pred reverses it.
+	const succ = new Map<string, string>();
+	const pred = new Map<string, string[]>();
+	for (const [key, move] of inMemoryMoves) {
+		const inst = move.instance.deref();
+		const next = inMemoryMoves.get(move.to);
+		if (next !== undefined && next.instance.deref() === inst) {
+			succ.set(key, move.to);
+			const preds = pred.get(move.to);
+			if (preds === undefined) pred.set(move.to, [key]);
+			else preds.push(key);
 		}
-		// Belt for the storage handler: the walk above always pushes the head first, but a
-		// TypeError here would be an uncaught one.
-		if (chain.length === 0) continue;
-		const finalTo = inMemoryMoves.get(chain[chain.length - 1]!)!.to;
-		// The arms share one live instance by construction (the link rule above): take it
-		// from the first arm whose ref is alive; a dead WeakRef retires the whole chain.
+	}
+	const visited = new Set<string>();
+	for (const start of inMemoryMoves.keys()) {
+		if (visited.has(start)) continue;
+		// Collect the component both ways over the deref-equal links.
+		const component: string[] = [];
+		const queue = [start];
+		visited.add(start);
+		while (queue.length > 0) {
+			const key = queue.pop()!;
+			component.push(key);
+			const nextKey = succ.get(key);
+			if (nextKey !== undefined && !visited.has(nextKey)) {
+				visited.add(nextKey);
+				queue.push(nextKey);
+			}
+			for (const p of pred.get(key) ?? []) {
+				if (!visited.has(p)) {
+					visited.add(p);
+					queue.push(p);
+				}
+			}
+		}
+		// The sink: the member with no same-instance successor. Unique for a connected
+		// out-degree-one component without cycles; a second one would mean the arm site's
+		// mirror was bypassed, so the belt declines the component.
+		const sink = component.find((key) => !succ.has(key));
+		if (sink === undefined) continue;
+		const finalTo = inMemoryMoves.get(sink)!.to;
+		// The members share one live instance by construction (the link rule): take it
+		// from the first arm whose ref is alive; a dead WeakRef retires the whole
+		// component (a wholly dead run links — both owners gone — and retires together).
 		let inst: Specialuser | undefined;
 		let dead = false;
-		for (const key of chain) {
+		for (const key of component) {
 			const inst_ = inMemoryMoves.get(key)!.instance.deref();
 			if (!inst_) {
 				dead = true;
@@ -1680,42 +1689,51 @@ function runRekeyHealPass(info: {users: Record<string, any>; rekeys?: unknown}):
 			inst ??= inst_;
 		}
 		if (dead) {
-			for (const key of chain) inMemoryMoves.delete(key);
+			for (const key of component) inMemoryMoves.delete(key);
 			continue;
 		}
-		// healFrom is the DEEPEST hop whose old key holds a readable stored record matching
-		// THAT hop's armed anchor; the walk keeps going past a mismatch — a later hop may
-		// still match.
+		// healFrom is the matching member CLOSEST TO THE SINK (the old chain walk took the
+		// deepest hop in line order; the BFS depth generalises it for trees).
+		const depth = new Map<string, number>([[sink, 0]]);
+		const depthQueue = [sink];
+		while (depthQueue.length > 0) {
+			const key = depthQueue.shift()!;
+			for (const p of pred.get(key) ?? []) {
+				if (!depth.has(p)) {
+					depth.set(p, depth.get(key)! + 1);
+					depthQueue.push(p);
+				}
+			}
+		}
 		let healFrom: string | undefined;
 		let healAnchor: {id?: string; token: string | null} | undefined;
-		for (const key of chain) {
+		let best = Number.POSITIVE_INFINITY;
+		for (const key of component) {
 			const move = inMemoryMoves.get(key)!;
 			const record = info.users[key];
 			if (isStoredRecord(record) && rekeyAnchorFieldsMatch(move.anchor, record)) {
-				healFrom = key;
-				healAnchor = move.anchor;
+				const d = depth.get(key)!;
+				if (d < best) {
+					best = d;
+					healFrom = key;
+					healAnchor = move.anchor;
+				}
 			}
 		}
 		if (healFrom === undefined) {
-			// No hop's old key holds a matching record. A key still holding anything — a
-			// readable record that mismatches its own hop's anchor (D7's residual,
+			// No member's old key holds a matching record. A key still holding anything —
+			// a readable record that mismatches its own hop's anchor (D7's residual,
 			// unprovable) or the corrupt-store junk the anchor gate skips — is not a
 			// removal: stay armed whole.
-			if (chain.some((key) => info.users[key] !== undefined)) continue;
+			if (component.some((key) => info.users[key] !== undefined)) continue;
 			// Converged (only the final target holds the record): stay armed — a later
 			// interleave may still need the heal.
 			if (info.users[finalTo] !== undefined) continue;
 			// The removal shape (R2-3) generalized: no old key and the final target too are
-			// gone is a logout, not a race — nothing is resurrected, and the whole chain is
-			// spent. But a landed heal earlier in this pass made this chain's snapshot
-			// stale (healInterleavedMove reads the store into its own object, and this
-			// pass never sees its write): the empty-store conclusion may be false there,
-			// and spending on it kills a chain a fresh pass would heal — stay armed; the
-			// next event's pass re-judges on a fresh read (TASK-204 review 2, F1). The
-			// heal shape needs no such guard: its own write block re-verifies everything
-			// against a fresh read and bails armed when the store moved.
-			if (wrote) continue;
-			for (const key of chain) inMemoryMoves.delete(key);
+			// gone is a logout, not a race — nothing is resurrected, and the whole
+			// component is spent. The snapshot here is never stale: a landed heal re-reads
+			// the store below, so an empty-store conclusion is about real state.
+			for (const key of component) inMemoryMoves.delete(key);
 			continue;
 		}
 		// The signature is false while the final target holds anything: stay armed whole.
@@ -1724,16 +1742,22 @@ function runRekeyHealPass(info: {users: Record<string, any>; rekeys?: unknown}):
 		// it names this move or a newer one from the same key): no heal, stay armed whole.
 		if (peekRekey(info, healFrom) !== undefined) continue;
 		// The instance no longer lives at the final target — a refused later move shifted it
-		// without arming anything — so the whole chain's disposition is unreconstructable:
+		// without arming anything — so the whole component's disposition is unreconstructable:
 		// spend it, store untouched.
 		if (inst!.uid !== finalTo) {
-			for (const key of chain) inMemoryMoves.delete(key);
+			for (const key of component) inMemoryMoves.delete(key);
 			continue;
 		}
 		if (inst!.healInterleavedMove(healFrom, finalTo, healAnchor!)) {
-			// One heal per chain, counted on heals that landed: the whole chain is spent.
-			for (const key of chain) inMemoryMoves.delete(key);
+			// One heal per component, counted on heals that landed: the whole component is
+			// spent. And the re-read: healInterleavedMove judged and wrote against its own
+			// fresh parse, which this pass's snapshot never sees — every later component
+			// judges the real store state, never the pre-heal one.
+			for (const key of component) inMemoryMoves.delete(key);
 			wrote = true;
+			const fresh = readFresh();
+			if (fresh === undefined) return wrote;
+			info = fresh;
 		}
 	}
 	return wrote;
@@ -1754,8 +1778,9 @@ function convergeOnForeignMove(): void {
 	if (!info) return;
 	// The heal pass first, and a fresh re-read when it wrote: a heal that lands puts the
 	// mover's own instance's key back in the store, so the entry pass skips it instead of
-	// warning on it.
-	if (runRekeyHealPass(info)) {
+	// warning on it. (The pass also re-reads internally per landed heal — its later
+	// components judge fresh state.)
+	if (runRekeyHealPass(info, () => readStoredAccounts() ?? undefined)) {
 		info = readStoredAccounts();
 		if (!info) return;
 	}
@@ -1793,9 +1818,11 @@ function convergeOnForeignMove(): void {
 		}
 		const atTarget = info.users[entry.to] as {email?: unknown} | null | undefined;
 		if (atTarget === undefined || !isStoredRecord(atTarget)) {
-			// Entry-present + target-absent is hostile state: removals prune the entry, and
-			// the ledger lands atomically with the re-key, so no legitimate path leaves this
-			// pair behind.
+			// Entry-present + target-absent: removals prune the entry and the ledger lands
+			// atomically with the re-key, so a lasting pair like this is hostile or stale —
+			// the one transient exception is the batch-built chain a fold has not yet
+			// collapsed (its head entry names an emptied key until that read; TASK-200
+			// review 3). The warn is the safe answer for all of them.
 			foldWarn(
 				"machloket: re-key ledger names a move onto a key that holds no record; not converging",
 				oldUid,
@@ -1974,6 +2001,11 @@ export function rekeyStoredUsers(info: {
 		// holds one, the token fallback only when it doesn't (insertRekey's normalisation
 		// nulls it otherwise), authMode only for a cookie record.
 		let entries = readRekeys(info);
+		// The batch's own from-keys: inserts are simultaneous moves over one snapshot, so
+		// they are not each other's later evidence (no sibling supersession or
+		// compression) — entries predating the batch keep the default rules (TASK-200
+		// review; review 3 finding 1 scoped the opt-out to exactly these keys).
+		const batchKeys = new Set<string>();
 		for (const [oldUid, newUid] of moved) {
 			const record = movedRecords.get(oldUid);
 			entries = insertRekey(
@@ -1993,11 +2025,9 @@ export function rekeyStoredUsers(info: {
 					at: Date.now(),
 				},
 				users,
-				// Batch inserts (TASK-200 review): the pass's inserts are simultaneous moves
-				// over one snapshot — later inserts are not earlier entries' superseding
-				// evidence, and each twin's stale tab converges through its own entry.
-				{supersede: false},
+				{batchKeys},
 			);
+			batchKeys.add(oldUid);
 		}
 		info.rekeys = entries;
 	}

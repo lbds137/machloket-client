@@ -508,32 +508,31 @@ it("the witnessed cycle shape is broken at insert: no B→C survives an agreeing
 	}
 });
 
-it("a batch insert (supersede: false) keeps the onward entry beside the insert (TASK-200 review 3)", () => {
+it("a batch sibling (batchKeys) does not supersede the onward sibling entry (TASK-200 review 3)", () => {
 	// The dev button's pass inserts SIMULTANEOUS moves over one snapshot: neither insert
 	// is later evidence of the other, and each twin's stale tab converges through its own
 	// entry (R3-2). Only adoption and the heal — a genuine arrive-at-to witnessing —
-	// supersede.
+	// supersede. batchKeys carries the keys the batch itself has already inserted.
 	const first = insertRekey(
 		{},
 		"x@x",
 		{to: "y@x", serverurls: urls("y.test"), id: "id-1", token: null, at: 1},
 		{},
-		{supersede: false},
 	);
 	const result = insertRekey(
 		first,
 		"w@x",
 		{to: "x@x", serverurls: urls("x.test"), id: "id-1", token: null, at: 2},
 		{},
-		{supersede: false},
+		{batchKeys: new Set(["x@x"])},
 	);
 	expect(result["w@x"]).toMatchObject({to: "x@x"});
 	expect(result["x@x"]).toMatchObject({to: "y@x"});
 });
 
-it("a batch insert does not compress an earlier sibling entry (TASK-200 review 2, F4)", () => {
+it("a batch sibling does not compress an earlier sibling entry (TASK-200 review 2, F4)", () => {
 	// Compression rewrites back-pointers with the new insert's identity fields — also
-	// "later evidence", so the batch opt-out gates it too: whichever order the dev
+	// "later evidence", so the sibling keys gate it too: whichever order the dev
 	// button's simultaneous inserts run in, both entries come out intact (W→X beside
 	// X→Y, the recovery pin's shape; the sibling pin above drives the other order).
 	const first = insertRekey(
@@ -541,15 +540,37 @@ it("a batch insert does not compress an earlier sibling entry (TASK-200 review 2
 		"w@x",
 		{to: "x@x", serverurls: urls("x.test"), id: "id-1", token: null, at: 1},
 		{},
-		{supersede: false},
 	);
 	const result = insertRekey(
 		first,
 		"x@x",
 		{to: "y@x", serverurls: urls("y.test"), id: "id-1", token: null, at: 2},
 		{},
-		{supersede: false},
+		{batchKeys: new Set(["w@x"])},
 	);
 	expect(result["w@x"]).toMatchObject({to: "x@x"});
 	expect(result["x@x"]).toMatchObject({to: "y@x"});
+});
+
+it("a batch move-back insert deletes the pre-existing reverse hop (TASK-204 review 3, finding 1)", () => {
+	// The ledger holds X→W from an earlier recovery; the dev button re-resolves the
+	// record at W back to X and inserts W→X. The insert is genuinely later evidence
+	// against the PRE-EXISTING entry, so the default rules apply to it: the compression
+	// rewrite lands X→X (a net move back) and the self-loop delete removes it — leaving
+	// no 2-cycle for the fold to decline and the next save to "converge" through (the
+	// entry-before-present-key branch would re-key the account back onto W). The
+	// round-2 boolean opt-out was too wide: it disabled exactly this and let the cycle
+	// survive.
+	const pre = {
+		"x@x": {to: "w@x", serverurls: urls("w.test"), id: "id-1", token: null, at: 1},
+	};
+	const result = insertRekey(
+		pre,
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), id: "id-1", token: null, at: 2},
+		{},
+		{batchKeys: new Set()},
+	);
+	expect(result["x@x"]).toBeUndefined();
+	expect(result["w@x"]).toMatchObject({to: "x@x"});
 });

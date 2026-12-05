@@ -1705,17 +1705,18 @@ it("a chain whose old key holds a mismatching record stays armed whole and heals
 	expect(storedRekeys()[oldUid]).toMatchObject({to: mUid, id: "same-id"});
 });
 
-it("a landed heal in one chain does not spend the next chain on the stale snapshot (TASK-204 review 2, F1)", () => {
+it("a landed heal never leaves the next chain on a stale snapshot: it heals in the same pass (TASK-204 review 2, F1; review 3 re-read)", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	const email = "twino@example.test";
 	// The twin-mixed pin's arms — O→N (B), N→M (A) — but the stale bulk write leaves
 	// only O. Chain [O] heals B onto N first; healInterleavedMove reads the store into
-	// its own object, so the pass's snapshot never sees that write. Chain [N] is then
-	// judged on the stale snapshot, where N reads absent: the unguarded pass took the
-	// removal shape and spent A's arm — a logout that is not one, A never converging.
-	// With the guard the chain stays armed, and the next drive's fresh pass finds B's
-	// record at N matching A's twin anchor: A's N→M heal fires composed.
+	// its own object, so the pass's snapshot never sees that write. Judged on that
+	// stale snapshot, chain [N] reads N absent and took the removal shape — A's arm
+	// spent as a false "logout", A never converging (the round-1 finding; the round-2
+	// guard deferred A to the next event). The re-read closes it for real: the pass
+	// re-reads after a landed heal, so chain [N] finds B's record at N matching A's
+	// twin anchor and heals N→M IN THE SAME PASS (review 3, item 5).
 	const a = new Specialuser({
 		serverurls: urls("old.twino.test"),
 		email,
@@ -1745,17 +1746,22 @@ it("a landed heal in one chain does not spend the next chain on the stale snapsh
 
 	drive();
 
-	// Chain [O] healed: B's payload at N, O gone, the entry names O→N.
-	expect(storedUsers()[nUid].token).toBe("mover-token");
+	// One pass, both heals composed: B's payload landed at N, then A's N→M heal moved
+	// it onward — M holds it, N and O are gone. The entries tell both stories: the
+	// N→M heal's insert compressed O→N into O→M (stale tabs at O skip the dead hop),
+	// and its own entry N→M names the same target (under the stale-snapshot pass this
+	// finds no M record at all: A's arm was spent as a "logout").
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[nUid]).toBeUndefined();
 	expect(storedUsers()[oldUid]).toBeUndefined();
-	expect(storedRekeys()[oldUid]).toMatchObject({to: nUid, id: "same-id"});
-	// Chain [N] NOT spent on the stale snapshot: the next drive's fresh pass lands
-	// A's N→M heal composed (under the unguarded pass this assertion finds no M
-	// record at all — A's arm was spent as a "logout").
+	expect(storedRekeys()[oldUid]).toMatchObject({to: mUid, id: "same-id"});
+	expect(storedRekeys()[nUid]).toMatchObject({to: mUid, id: "same-id"});
+
+	// The second drive asserts the settled state: every arm spent, nothing left to do.
 	drive();
 	expect(storedUsers()[mUid].token).toBe("mover-token");
 	expect(storedUsers()[nUid]).toBeUndefined();
-	expect(storedRekeys()[nUid]).toMatchObject({to: mUid, id: "same-id"});
+	expect(Object.keys(storedRekeys()).sort()).toEqual([oldUid, nUid].sort());
 });
 
 it("a cross-instance predecessor does not strip a key of head status: the same-instance chain composes head-first (TASK-204 review 2, F2)", () => {
@@ -1818,4 +1824,44 @@ it("a cross-instance predecessor does not strip a key of head status: the same-i
 	expect(storedUsers()[k3Uid].token).toBe("mover-token");
 	expect(storedUsers()[k1Uid]).toBeUndefined();
 	expect(storedRekeys()[k1Uid]).toMatchObject({to: k3Uid, id: "same-id"});
+});
+
+it("one instance's in-tree arms compose through their shared sink regardless of map order (TASK-204 review 3, finding 2)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "inreed@example.test";
+	// One tab re-keys O→N→P→N→M: the P→N revisit deletes this instance's own N→P arm
+	// (the arm-site mirror), leaving arms {O→N, P→N, N→M} in map order O, P, N — a
+	// TREE (two arms point into N), not a line. Map order must not matter: the
+	// component's sink is N (finalTo M), its matching member is P, and the heal composes
+	// P→M whole. The old chain walk spent [O,N] as a false removal (taking N→M with it),
+	// then spent [P] whole on uid M ≠ finalTo N — the record stranded at P forever.
+	const mover = new Specialuser({
+		serverurls: urls("old.inreed.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const oldUid = mover.uid;
+	seed({[oldUid]: chainRecord("old.inreed.test", email)});
+	expect(mover.adoptMovedInstanceUrls({...urls("n.inreed.test")})).toBe(true);
+	const nUid = uid(email, "n.inreed.test");
+	expect(mover.adoptMovedInstanceUrls({...urls("p.inreed.test")})).toBe(true);
+	const pUid = uid(email, "p.inreed.test");
+	// The revisit: arming P→N deletes this instance's own N→P arm.
+	expect(mover.adoptMovedInstanceUrls({...urls("n.inreed.test")})).toBe(true);
+	expect(mover.uid).toBe(nUid);
+	expect(mover.adoptMovedInstanceUrls({...urls("m.inreed.test")})).toBe(true);
+	const mUid = mover.uid;
+
+	// Stale bulk write: P present (anchor-matching), O/N/M absent, ledger erased.
+	staleBulkWrite({[pUid]: chainRecord("p.inreed.test", email)});
+
+	drive();
+
+	// The tree healed composed: M holds the payload, P is gone, the entry names P→M
+	// (under the chain walk this finds no M record at all — every arm spent).
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[pUid]).toBeUndefined();
+	expect(storedRekeys()[pUid]).toMatchObject({to: mUid, id: "same-id"});
 });
