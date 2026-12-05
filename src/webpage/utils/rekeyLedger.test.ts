@@ -574,3 +574,44 @@ it("a batch move-back insert deletes the pre-existing reverse hop (TASK-204 revi
 	expect(result["x@x"]).toBeUndefined();
 	expect(result["w@x"]).toMatchObject({to: "x@x"});
 });
+
+it("compression keeps a rewritten pre-existing entry's own account, in either sibling order (TASK-204 review 4, finding 2)", () => {
+	// Pre-existing P→W (id-W, P's account sitting at W); the batch then moves W→X (id-W —
+	// the same account on) AND X→Y (id-X — a different account's move off X). Walking P
+	// through the X→Y hop must not adopt id-X: P's account never moved to Y. Round 3's
+	// wholesale rewrite did, order-dependently — W-first left P naming Y with X's
+	// identity, and P's stale tab then re-added a duplicate id-W record at dead key P. The
+	// anchor-match guard makes both orders leave P→X with id-W intact (a non-matching
+	// entry keeps pointing where it did; the fold's prune-on-read owns the mismatch).
+	const p = {to: "w@x", serverurls: urls("w.test"), id: "id-W", token: null, at: 1};
+	const wFirst = insertRekey(
+		insertRekey(
+			{"p@x": p},
+			"w@x",
+			{to: "x@x", serverurls: urls("x.test"), id: "id-W", token: null, at: 2},
+			{},
+			{batchKeys: new Set()},
+		),
+		"x@x",
+		{to: "y@x", serverurls: urls("y.test"), id: "id-X", token: null, at: 3},
+		{},
+		{batchKeys: new Set(["w@x"])},
+	);
+	expect(wFirst["p@x"]).toMatchObject({to: "x@x", id: "id-W"});
+	const xFirst = insertRekey(
+		insertRekey(
+			{"p@x": p},
+			"x@x",
+			{to: "y@x", serverurls: urls("y.test"), id: "id-X", token: null, at: 2},
+			{},
+			{batchKeys: new Set()},
+		),
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), id: "id-W", token: null, at: 3},
+		{},
+		{batchKeys: new Set(["x@x"])},
+	);
+	expect(xFirst["p@x"]).toMatchObject({to: "x@x", id: "id-W"});
+	expect(xFirst["w@x"]).toMatchObject({to: "x@x"});
+	expect(xFirst["x@x"]).toMatchObject({to: "y@x"});
+});

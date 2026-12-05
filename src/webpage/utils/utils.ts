@@ -1574,6 +1574,12 @@ export class Specialuser {
 		}
 		if (info.users[toUid] !== undefined) return false;
 		if (peekRekey(info, oldUid) !== undefined) return false;
+		// The deliberate return (review 4, finding 1): an entry from this move's target
+		// back to this move's old key is the move-back's own insert — the record was
+		// carried back on purpose and the entry paths own the state; healing it forward
+		// again would undo that move. (This bail stays armed: nothing landed.)
+		const returnEntry = peekRekey(info, toUid);
+		if (returnEntry !== undefined && returnEntry.to === oldUid) return false;
 		if (!rekeyAnchorFieldsMatch(anchor, oldRecord)) return false;
 		try {
 			delete info.users[oldUid];
@@ -1669,15 +1675,12 @@ function runRekeyHealPass(
 				}
 			}
 		}
-		// The sink: the member with no same-instance successor. Unique for a connected
-		// out-degree-one component without cycles; a second one would mean the arm site's
-		// mirror was bypassed, so the belt declines the component.
-		const sink = component.find((key) => !succ.has(key));
-		if (sink === undefined) continue;
-		const finalTo = inMemoryMoves.get(sink)!.to;
-		// The members share one live instance by construction (the link rule): take it
-		// from the first arm whose ref is alive; a dead WeakRef retires the whole
-		// component (a wholly dead run links — both owners gone — and retires together).
+		// The wholly dead run retires before the sink belt: dead refs deref-equal and link
+		// regardless of owner, so a dead CROSS-owner cycle has no sink and would otherwise
+		// be skipped forever (review 4, nit 4 — two inert leaked arms). A live component
+		// needs a sink: unique for a connected out-degree-one component without cycles
+		// (the arm-site mirror is what keeps it acyclic); the belt declines a component
+		// with zero sinks (that means a cycle — two sinks cannot occur at out-degree one).
 		let inst: Specialuser | undefined;
 		let dead = false;
 		for (const key of component) {
@@ -1692,8 +1695,12 @@ function runRekeyHealPass(
 			for (const key of component) inMemoryMoves.delete(key);
 			continue;
 		}
+		const sink = component.find((key) => !succ.has(key));
+		if (sink === undefined) continue;
+		const finalTo = inMemoryMoves.get(sink)!.to;
 		// healFrom is the matching member CLOSEST TO THE SINK (the old chain walk took the
-		// deepest hop in line order; the BFS depth generalises it for trees).
+		// deepest hop in line order; the BFS depth generalises it for trees; equal-depth
+		// ties break by key below, so collection order is never the decider).
 		const depth = new Map<string, number>([[sink, 0]]);
 		const depthQueue = [sink];
 		while (depthQueue.length > 0) {
@@ -1713,7 +1720,9 @@ function runRekeyHealPass(
 			const record = info.users[key];
 			if (isStoredRecord(record) && rekeyAnchorFieldsMatch(move.anchor, record)) {
 				const d = depth.get(key)!;
-				if (d < best) {
+				// Equal-depth ties break by key (review 4, nit 5): the outcome is symmetric
+				// either way — one duplicate remains — but it is always the SAME one.
+				if (d < best || (d === best && key < healFrom!)) {
 					best = d;
 					healFrom = key;
 					healAnchor = move.anchor;
@@ -1741,6 +1750,13 @@ function runRekeyHealPass(
 		// An entry at the healing key means the ordinary entry paths own the state (whether
 		// it names this move or a newer one from the same key): no heal, stay armed whole.
 		if (peekRekey(info, healFrom) !== undefined) continue;
+		// So does the deliberate return (review 4, finding 1): an entry from the final
+		// target back to the healing key is the move-back's own insert — the record was
+		// carried back to the old key on purpose, and healing forward would undo that
+		// move. (The reverse hop this gate's older form read was deleted by TASK-200's
+		// supersession and review 3's batch scoping; this names the return entry instead.)
+		const returnEntry = peekRekey(info, finalTo);
+		if (returnEntry !== undefined && returnEntry.to === healFrom) continue;
 		// The instance no longer lives at the final target — a refused later move shifted it
 		// without arming anything — so the whole component's disposition is unreconstructable:
 		// spend it, store untouched.

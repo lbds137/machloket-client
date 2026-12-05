@@ -109,19 +109,23 @@ function sameMove(a: RekeyEntry, b: RekeyEntry): boolean {
 }
 
 /** Records `fromUid → entry.to` (`users` = the blob's users map, for eviction protection).
- * Chain compression rewrites every entry pointing at `fromUid` to the new target with the new
- * entry's identity fields wholesale, so no fold or adoption lands at a dead hop; a rewritten
- * entry whose `to` equals its own from-key is deleted (a move back is a net no-op); an
- * identical re-insert is a no-op (its old `at` stands); over cap, the oldest entry whose
- * from-key holds no record is evicted. Insert-time supersession (TASK-200, default on)
- * deletes the entry anchored at the insert's own to-key when the anchors agree. `opts.batchKeys`
- * (the dev button's pass) marks the from-keys the batch itself has already inserted: a batch's
- * inserts are SIMULTANEOUS moves over one snapshot, so they are not each other's later
- * evidence — no supersession and no compression between siblings (review 3 + F4). Entries
- * that predate the batch keep the default rules: a batch insert still supersedes a
- * pre-existing agreeing onward entry and still compresses pre-existing back-pointers, so a
- * move-back insert deletes the dead reverse hop it supersedes instead of leaving a 2-cycle
- * the next save would undo (TASK-204 review 3, finding 1). */
+ * Chain compression rewrites every entry pointing at `fromUid` whose anchor matches the
+ * insert's identity — the same account moving on; the rewritten entry takes the new target
+ * with that account's fields (equal by the match), so no fold or adoption lands at a dead
+ * hop. An entry describing a DIFFERENT account keeps pointing where it did: walking its
+ * identity through another account's onward hop would re-anchor it to the wrong id,
+ * order-dependently (review 4, finding 2); the fold's prune-on-read owns that mismatch. A
+ * rewritten entry whose `to` equals its own from-key is deleted (a move back is a net
+ * no-op); an identical re-insert is a no-op (its old `at` stands); over cap, the oldest
+ * entry whose from-key holds no record is evicted. Insert-time supersession (TASK-200,
+ * default on) deletes the entry anchored at the insert's own to-key when the anchors agree.
+ * `opts.batchKeys` (the dev button's pass) marks the from-keys the batch itself has already
+ * inserted: a batch's inserts are SIMULTANEOUS moves over one snapshot, so they are not
+ * each other's later evidence — no supersession and no compression between siblings
+ * (review 3 + F4). Entries that predate the batch keep the default rules: a batch insert
+ * still supersedes a pre-existing agreeing onward entry and still compresses pre-existing
+ * matching back-pointers, so a move-back insert deletes the dead reverse hop it supersedes
+ * instead of leaving a 2-cycle the next save would undo (TASK-204 review 3, finding 1). */
 export function insertRekey(
 	entries: Rekeys,
 	fromUid: string,
@@ -137,6 +141,15 @@ export function insertRekey(
 		// Only sibling entries are simultaneous with this insert; pre-existing entries
 		// keep the rewrite (and the self-loop delete below it).
 		if (existing.to !== fromUid || opts?.batchKeys?.has(key)) {
+			next[key] = existing;
+			continue;
+		}
+		// Compression crosses a hop only within one account: a pre-existing entry is
+		// rewritten onto the new target only when its anchor describes the same account as
+		// this insert (review 4, finding 2 — the wholesale rewrite walked a foreign
+		// account's identity through a sibling's onward hop, order-dependently). With the
+		// match, `{...stored}` below carries exactly the identity the entry already had.
+		if (!rekeyAnchorFieldsMatch(existing, stored)) {
 			next[key] = existing;
 			continue;
 		}
