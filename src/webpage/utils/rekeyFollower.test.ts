@@ -1876,8 +1876,9 @@ it("a deliberate move-back entry owns the state: the original arm stays armed an
 	// reverse hop X→W is deleted (insert-time supersession — round 3's fix). Round 3 lost
 	// the old heal gate along with that hop: the armed tab read the empty ledger at X as
 	// the interleave signature and healed the record forward to W, undoing the button and
-	// never converging. The return entry itself is the gate: healing stays off, the entry
-	// paths own the state, and A converges onto X through it.
+	// never converging. The postdating return entry is the gate (review 6 scoped its
+	// decline test to the fold-prune's positive id mismatch): healing stays off, the
+	// entry paths own the state, and A converges onto X through it.
 	const a = new Specialuser({
 		serverurls: urls("x.mbgate.test"),
 		email,
@@ -1908,8 +1909,9 @@ it("a deliberate move-back entry owns the state: the original arm stays armed an
 	expect(Object.keys(storedRekeys())).toEqual([wUid]);
 	// And the armed tab converged through the return entry, in memory: A lives at X again.
 	expect(a.uid).toBe(xUid);
-	// The arm sits while the return entry stands (a second event no-ops — it can never
-	// heal again: the instance's uid is the entry's target, not its own to-key).
+	// The arm sits while the return entry stands: the bytes pin the STATE (a heal would
+	// rewrite them; the removal shape needs the record erased first, which this store
+	// doesn't invite) — what they do not pin is the arm's internal disposition.
 	const bytes2 = localStorage.getItem("userinfos");
 	drive();
 	expect(localStorage.getItem("userinfos")).toBe(bytes2);
@@ -1937,7 +1939,8 @@ it("a stale-restored return entry predates the arm and does not block a genuine 
 	// shape, where the round-3 behavior (heal) was correct. The store-visible
 	// discriminator is time: a deliberate return POSTDATES the arm; a stale-restored
 	// entry predates it. The gate (both forms) fires only on returnEntry.at > armedAt,
-	// and anchor-checks the entry against the record at the healing key.
+	// and anchor-checks the entry against the record at the healing key; review 6 replaced
+	// that conjunct with the fold-prune's decline test.
 	const a = new Specialuser({
 		serverurls: urls("x.mbgate2.test"),
 		email,
@@ -1969,6 +1972,144 @@ it("a stale-restored return entry predates the arm and does not block a genuine 
 	// the re-inserted entry names X→W, and A still lives at W.
 	expect(storedUsers()[wUid].token).toBe("mover-token");
 	expect(storedUsers()[xUid]).toBeUndefined();
+	expect(storedRekeys()[xUid]).toMatchObject({to: wUid, id: "same-id"});
+	expect(a.uid).toBe(wUid);
+});
+
+it("a token-anchored deliberate return keeps blocking after READY rotates the token (TASK-204 review 6, finding)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "mbgate3@example.test";
+	// Round 6 finding: the round-5 gate anchor-MATCHED the return entry against the
+	// record at the healing key — for an id-less entry that is token equality, and
+	// READY breaks it (the token rotates). The gate that was closed opens at the
+	// rotation, and the old arm undoes the deliberate return. The decline test is the
+	// fold-prune's positive id mismatch (review 6): a postdating return entry keeps
+	// blocking unless it PROVABLY names a different account. T1 (id same-id, token ta)
+	// adopts X→W and arms; T2 — a fresh pre-READY login of the same account at W
+	// (token tb, no id) — moves the record BACK to X, inserting the token-anchored
+	// return entry W→X (T1's reverse hop is compressed through it into a self-loop
+	// and deleted).
+	const a = new Specialuser({
+		serverurls: urls("x.mbgate3.test"),
+		email,
+		token: "ta",
+		id: "same-id",
+	});
+	const xUid = a.uid;
+	seed({[xUid]: chainRecord("x.mbgate3.test", email)});
+	expect(a.adoptMovedInstanceUrls({...urls("w.mbgate3.test")})).toBe(true);
+	const wUid = a.uid;
+	const b = new Specialuser({serverurls: urls("w.mbgate3.test"), email, token: "tb"});
+	const s = JSON.parse(localStorage.getItem("userinfos")!);
+	s.users[wUid] = {serverurls: urls("w.mbgate3.test"), email, token: "tb", loggedin: true};
+	localStorage.setItem("userinfos", JSON.stringify(s));
+	await new Promise((r) => setTimeout(r, 5)); // the return postdates the arm
+	expect(b.adoptMovedInstanceUrls({...urls("x.mbgate3.test")})).toBe(true);
+
+	drive();
+
+	// T1's first event: the gate blocks — the return stands.
+	expect(storedUsers()[wUid]).toBeUndefined();
+	expect(storedUsers()[xUid]?.token).toBe("tb");
+
+	// T2 reaches READY: the id setter's real save rotates the record at X to id
+	// same-id, token tb-ready.
+	b.token = "tb-ready";
+	b.json.token = "tb-ready";
+	b.id = "same-id";
+
+	drive();
+
+	// The rotated token no longer matches the entry, but the return is still
+	// deliberate: the gate stays closed, the record stays at X.
+	expect(storedUsers()[wUid]).toBeUndefined();
+	expect(storedUsers()[xUid]?.token).toBe("tb-ready");
+	expect(Object.keys(storedRekeys())).toEqual([wUid]);
+});
+
+it("a cookie-converted return entry (token cleared, no id) keeps blocking the heal (TASK-204 review 6, finding — same class)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "mbgate4@example.test";
+	// clearRekeyTokensForUid nulls the return entry's token, and an entry with neither
+	// id nor token matches nothing — under the round-5 anchor conjunct the gate opens
+	// and the arm undoes the return (review 6 reproduced it with this stored shape
+	// hand-seeded). An unprovable entry keeps blocking, exactly as it blocks the fold.
+	const a = new Specialuser({
+		serverurls: urls("x.mbgate4.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const xUid = a.uid;
+	seed({[xUid]: chainRecord("x.mbgate4.test", email)});
+	expect(a.adoptMovedInstanceUrls({...urls("w.mbgate4.test")})).toBe(true);
+	const wUid = a.uid;
+	seed(
+		{[xUid]: chainRecord("x.mbgate4.test", email)},
+		{
+			[wUid]: {
+				to: xUid,
+				serverurls: urls("x.mbgate4.test"),
+				id: undefined,
+				token: null,
+				at: Date.now() + 5000,
+			},
+		},
+	);
+
+	drive();
+
+	// No heal: the record stays at X, the ledger stays W→X. The anchor-less entry
+	// converges nobody (it matches no record), so A keeps living at W with the arm
+	// sitting — unlike the id-bearing return pin above, there is no convergence
+	// through this entry.
+	expect(storedUsers()[wUid]).toBeUndefined();
+	expect(storedUsers()[xUid].token).toBe("mover-token");
+	expect(storedRekeys()[wUid]).toMatchObject({to: xUid});
+	expect(a.uid).toBe(wUid);
+});
+
+it("a foreign id-bearing return entry blocks nothing (TASK-204 review 6 — the decline test's other half)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "mbgate5@example.test";
+	// The gate must not over-block either: a postdating W→X entry naming a DIFFERENT
+	// account (positive id mismatch — the fold-prune's own test) is not this account's
+	// return, and the interleave heal proceeds. Green by design at HEAD (the round-5
+	// anchor conjunct declined it too): this pins what the round-6 decline test keeps.
+	const a = new Specialuser({
+		serverurls: urls("x.mbgate5.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const xUid = a.uid;
+	seed({[xUid]: chainRecord("x.mbgate5.test", email)});
+	expect(a.adoptMovedInstanceUrls({...urls("w.mbgate5.test")})).toBe(true);
+	const wUid = a.uid;
+	seed(
+		{[xUid]: chainRecord("x.mbgate5.test", email)},
+		{
+			[wUid]: {
+				to: xUid,
+				serverurls: urls("x.mbgate5.test"),
+				id: "other-id",
+				token: null,
+				at: Date.now() + 5000,
+			},
+		},
+	);
+
+	drive();
+
+	// The interleave heal fired: W holds the payload, X is gone, and the foreign
+	// entry stays (the heal insert's compression declines it on the positive
+	// mismatch).
+	expect(storedUsers()[wUid].token).toBe("mover-token");
+	expect(storedUsers()[xUid]).toBeUndefined();
+	expect(storedRekeys()[wUid]).toMatchObject({to: xUid, id: "other-id"});
 	expect(storedRekeys()[xUid]).toMatchObject({to: wUid, id: "same-id"});
 	expect(a.uid).toBe(wUid);
 });
