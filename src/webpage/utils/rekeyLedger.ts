@@ -147,13 +147,15 @@ export function insertRekey(
 		}
 		// Compression crosses a hop unless it can prove a DIFFERENT account: the rewrite
 		// is declined only on a positive id mismatch (both anchors id-bearing and
-		// different) — the fold-prune's own test (pruneRekeyOnIdMismatch), for the same
+		// different) — the fold-prune's own test (rekeyPositiveIdMismatch), for the same
 		// reason (review 4, finding 2: the wholesale rewrite re-anchored a foreign
 		// account's entry order-dependently). Unprovable mixes — an id-less side —
 		// collapse as they always have (M-a's dead-hop avoidance): declining those
 		// re-opens the mixed-anchor 2-cycle, whose next ordinary save re-keys the record
-		// onto the dead hop (review 5, finding 1); the fold's token fallback owns the
-		// unprovable case, as it did before this branch.
+		// onto the dead hop (review 5, finding 1). The rewrite carries the insert's
+		// identity (its id, token nulled), so the account question is settled by the id
+		// from then on: a foreign record arriving at that key prunes the entry by id
+		// mismatch, the same account matches it (review 6, nit).
 		if (existing.id !== undefined && stored.id !== undefined && existing.id !== stored.id) {
 			next[key] = existing;
 			continue;
@@ -209,6 +211,17 @@ export function pruneRekeysFor(entries: Rekeys, removedUids: string[]): Rekeys {
 	return next ?? entries;
 }
 
+/** The fold-prune's positive-mismatch test, in one place: an entry PROVES it names a
+ * different account only when both anchors are id-bearing and the ids differ — every other
+ * mix is a match or unprovable (an id-less side). Shared by `pruneRekeyOnIdMismatch` and
+ * the D3 heal's deliberate-return gates (review 6: the gates must decline on exactly this
+ * test — an anchor-MATCH conjunct re-opens the deliberate-return undo for token-anchored
+ * entries, whose token rotates at READY and stops matching, and for cookie-converted
+ * entries, which match nothing). */
+export function rekeyPositiveIdMismatch(entry: {id?: string}, record: {id?: unknown}): boolean {
+	return entry.id !== undefined && typeof record.id === "string" && entry.id !== record.id;
+}
+
 /** Prunes only on a positive `id` mismatch at a from-key (a different server account now sits
  * there); token mismatch alone never prunes — that is the READY-divergence shape, and an
  * id-bearing record at an id-less (pre-READY) entry's from-key is not a mismatch either:
@@ -219,12 +232,7 @@ export function pruneRekeyOnIdMismatch(
 	storedRecord: {id?: unknown; token?: unknown},
 ): Rekeys {
 	const entry = entries[fromUid];
-	if (
-		entry === undefined ||
-		entry.id === undefined ||
-		typeof storedRecord.id !== "string" ||
-		entry.id === storedRecord.id
-	) {
+	if (entry === undefined || !rekeyPositiveIdMismatch(entry, storedRecord)) {
 		return entries;
 	}
 	const next = {...entries};

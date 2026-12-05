@@ -17,6 +17,7 @@ import {
 	readRekeys,
 	rekeyAnchorFieldsMatch,
 	rekeyAnchorMatches,
+	rekeyPositiveIdMismatch,
 	type RekeyEntry,
 	type Rekeys,
 } from "./rekeyLedger";
@@ -1580,19 +1581,23 @@ export class Specialuser {
 		}
 		if (info.users[toUid] !== undefined) return false;
 		if (peekRekey(info, oldUid) !== undefined) return false;
-		// The deliberate return (review 4, finding 1; review 5 scoped it): an entry from
-		// this move's target back to this move's old key that POSTDATES the arm and
-		// describes the record at the old key is the move-back's own insert — the record
-		// was carried back on purpose and the entry paths own the state; healing it
-		// forward again would undo that move. A stale-restored old entry predates the arm
-		// and blocks nothing (review 5, finding 2). (This bail stays armed: nothing
-		// landed.)
+		// The deliberate return (review 4, finding 1; the at scope is review 5, finding 2;
+		// the decline test is review 6's finding): an entry from this move's target back to
+		// this move's old key that POSTDATES the arm is the move-back's own insert — the
+		// record was carried back on purpose and the entry paths own the state; healing it
+		// forward again would undo that move. It keeps blocking unless it PROVABLY names a
+		// different account (rekeyPositiveIdMismatch, the fold-prune's own test): an
+		// anchor-MATCH conjunct would re-open the undo, because a token-anchored return
+		// stops matching when READY rotates the token and a cookie-converted entry matches
+		// nothing (review 6, finding — runtime-confirmed). A foreign id-bearing return
+		// entry blocks nothing, and a stale-restored old entry predates the arm (review 5,
+		// finding 2). (This bail stays armed: nothing landed.)
 		const returnEntry = peekRekey(info, toUid);
 		if (
 			returnEntry !== undefined &&
 			returnEntry.to === oldUid &&
 			returnEntry.at > armedAt &&
-			rekeyAnchorFieldsMatch(returnEntry, oldRecord)
+			!rekeyPositiveIdMismatch(returnEntry, oldRecord)
 		) {
 			return false;
 		}
@@ -1773,27 +1778,31 @@ function runRekeyHealPass(
 		// An entry at the healing key means the ordinary entry paths own the state (whether
 		// it names this move or a newer one from the same key): no heal, stay armed whole.
 		if (peekRekey(info, healFrom) !== undefined) continue;
-		// So does the deliberate return (review 4, finding 1; at- and anchor-scoped by
-		// review 5, finding 2): an entry from the final target back to the healing key is
-		// the move-back's own insert — the record was carried back to the old key on
-		// purpose, and healing forward would undo that move. A genuine interleave can
-		// leave the same byte-shape (a stale tab's whole-blob write restoring an OLD W→X
-		// entry from prior flap history), so presence alone is not the signal: a
-		// deliberate return POSTDATES the component's arms (the button ran after they
-		// armed); a stale-restored entry predates them. The entry must also describe the
-		// account at the healing key — a foreign finalTo→healFrom entry blocks nothing.
-		// Once the entry pass has converged this tab through the return entry, the arm
-		// can never heal again (its uid is the entry's target, not its own to-key): it
-		// sits while the entry stands, or spends at the uid check below if the entry
-		// vanishes — its only live disposition is the removal shape's resurrect-nothing
-		// spend. (The reverse hop this gate's older form read was deleted by TASK-200's
-		// supersession and review 3's batch scoping; this names the return entry instead.)
+		// So does the deliberate return (review 4, finding 1; the at scope is review 5,
+		// finding 2; the decline test is review 6's finding): an entry from the final
+		// target back to the healing key is the move-back's own insert — the record was
+		// carried back to the old key on purpose, and healing forward would undo that
+		// move. A genuine interleave can leave the same byte-shape (a stale tab's
+		// whole-blob write restoring an OLD W→X entry from prior flap history), so
+		// presence alone is not the signal: a deliberate return POSTDATES the component's
+		// arms (the button ran after they armed); a stale-restored entry predates them.
+		// The postdating entry keeps blocking unless it PROVABLY names a different account
+		// (rekeyPositiveIdMismatch — the fold-prune's own test, mirroring D1's compression
+		// decline): an anchor-MATCH conjunct would re-open the undo once READY rotates the
+		// token of a token-anchored return, and a cookie-converted entry matches nothing
+		// (review 6, finding — runtime-confirmed); a foreign id-bearing return entry
+		// blocks nothing, as it did under the anchor conjunct. While the entry stands and
+		// this tab's uid is its target, the arm sits at the uid bail below; the entry
+		// vanishing (or a later entry converging the tab elsewhere) spends or re-lives it —
+		// the removal shape's resurrect-nothing spend stays its own disposition. (The
+		// reverse hop this gate's older form read was deleted by TASK-200's supersession
+		// and review 3's batch scoping; this names the return entry instead.)
 		const returnEntry = peekRekey(info, finalTo);
 		if (
 			returnEntry !== undefined &&
 			returnEntry.to === healFrom &&
 			returnEntry.at > armedAt &&
-			rekeyAnchorFieldsMatch(returnEntry, info.users[healFrom])
+			!rekeyPositiveIdMismatch(returnEntry, info.users[healFrom])
 		) {
 			continue;
 		}
