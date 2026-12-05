@@ -4,7 +4,7 @@ title: SW deferral pack (EU family)
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-20T02:42:00Z'
+updated_date: '2026-12-05T17:06:00Z'
 labels:
   - sw
   - deferred
@@ -31,4 +31,6 @@ Needs the SW harness (service.ts is not importable in a page test) — before an
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner ruling 2026-11-19 (ask tool): daily phone use runs a PRODUCTION build, not the dev server. The dev-server-vs-build bullet is settled; SW fixes in this pack are judged on a build.
+
+Ultrareview 2026-12-05 (main 26903abe), code-read confirmed: re-found EU-2 (service.ts ~403-408: respondWith after await fetch; the throw is swallowed and the page re-sends, so API POSTs double — duplicate messages/actions while interceptApiTraces is on; fix: respondWith(fetch(...).then(r => {inspect r.clone(); return r;}))) and EU-3 (~388-390 putInCache with no f.ok check; a 403/404/5xx stays pinned across reloads). Query-less key's size-param half filed as TASK-219.
 <!-- SECTION:NOTES:END -->

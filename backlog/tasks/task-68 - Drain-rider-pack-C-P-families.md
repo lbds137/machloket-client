@@ -4,7 +4,7 @@ title: Drain rider pack (C/P families)
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:21:00Z'
-updated_date: '2026-11-20T02:38:00Z'
+updated_date: '2026-12-05T17:06:00Z'
 labels:
   - deferred
 dependencies: []
@@ -24,3 +24,9 @@ ordinal: 910
 - P11: the instance ping is cached forever in userinfos.instances (localuser.ts:7134) — fetchedAt + TTL.
 Trigger: next touch of each file.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Ultrareview 2026-12-05 (main 26903abe), code-read confirmed: R11 re-found (embed.ts ~357 generateLink img.src = thumbnail.proxy_url, no url fallback, no refreshIfNeeded); fix as generateRich: refreshIfNeeded(proxy_url || url).
+<!-- SECTION:NOTES:END -->

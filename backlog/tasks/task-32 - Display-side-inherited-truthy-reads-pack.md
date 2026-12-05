@@ -4,7 +4,7 @@ title: Display-side inherited/truthy reads pack
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-20T02:38:00Z'
+updated_date: '2026-12-05T17:06:00Z'
 labels:
   - deferred
 dependencies: []
@@ -21,3 +21,9 @@ ordinal: 530
 (d) Embed icon_url/proxy_url passed to new URL (embed.ts:145-146/224/236): a truthy non-string rejects unhandled and the image silently never appears.
 Trigger: next touch of each site.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Ultrareview 2026-12-05 (main 26903abe), code-read confirmed: one more site: embed.ts ~304, generateImage's GIF-favourite star runs new URL(pic.url) unguarded inside isAnimated().then; an animated image embed with only proxy_url (or a relative url) rejects unhandled.
+<!-- SECTION:NOTES:END -->
