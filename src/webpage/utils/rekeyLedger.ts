@@ -109,12 +109,13 @@ function sameMove(a: RekeyEntry, b: RekeyEntry): boolean {
 }
 
 /** Records `fromUid → entry.to` (`users` = the blob's users map, for eviction protection).
- * Chain compression rewrites every entry pointing at `fromUid` whose anchor matches the
- * insert's identity — the same account moving on; the rewritten entry takes the new target
- * with that account's fields (equal by the match), so no fold or adoption lands at a dead
- * hop. An entry describing a DIFFERENT account keeps pointing where it did: walking its
- * identity through another account's onward hop would re-anchor it to the wrong id,
- * order-dependently (review 4, finding 2); the fold's prune-on-read owns that mismatch. A
+ * Chain compression rewrites every entry pointing at `fromUid` unless it can prove a
+ * DIFFERENT account (a positive id mismatch — both anchors id-bearing and different, the
+ * fold-prune's own test): the rewritten entry takes the new target with the insert's
+ * identity fields, so no fold or adoption lands at a dead hop. Unprovable mixes (an
+ * id-less side) collapse as they always have; a provably foreign entry keeps pointing
+ * where it did (review 4, finding 2 — walking its identity through another account's hop
+ * re-anchors it to the wrong id, order-dependently). A
  * rewritten entry whose `to` equals its own from-key is deleted (a move back is a net
  * no-op); an identical re-insert is a no-op (its old `at` stands); over cap, the oldest
  * entry whose from-key holds no record is evicted. Insert-time supersession (TASK-200,
@@ -124,7 +125,7 @@ function sameMove(a: RekeyEntry, b: RekeyEntry): boolean {
  * each other's later evidence — no supersession and no compression between siblings
  * (review 3 + F4). Entries that predate the batch keep the default rules: a batch insert
  * still supersedes a pre-existing agreeing onward entry and still compresses pre-existing
- * matching back-pointers, so a move-back insert deletes the dead reverse hop it supersedes
+ * back-pointers, so a move-back insert deletes the dead reverse hop it supersedes
  * instead of leaving a 2-cycle the next save would undo (TASK-204 review 3, finding 1). */
 export function insertRekey(
 	entries: Rekeys,
@@ -144,12 +145,16 @@ export function insertRekey(
 			next[key] = existing;
 			continue;
 		}
-		// Compression crosses a hop only within one account: a pre-existing entry is
-		// rewritten onto the new target only when its anchor describes the same account as
-		// this insert (review 4, finding 2 — the wholesale rewrite walked a foreign
-		// account's identity through a sibling's onward hop, order-dependently). With the
-		// match, `{...stored}` below carries exactly the identity the entry already had.
-		if (!rekeyAnchorFieldsMatch(existing, stored)) {
+		// Compression crosses a hop unless it can prove a DIFFERENT account: the rewrite
+		// is declined only on a positive id mismatch (both anchors id-bearing and
+		// different) — the fold-prune's own test (pruneRekeyOnIdMismatch), for the same
+		// reason (review 4, finding 2: the wholesale rewrite re-anchored a foreign
+		// account's entry order-dependently). Unprovable mixes — an id-less side —
+		// collapse as they always have (M-a's dead-hop avoidance): declining those
+		// re-opens the mixed-anchor 2-cycle, whose next ordinary save re-keys the record
+		// onto the dead hop (review 5, finding 1); the fold's token fallback owns the
+		// unprovable case, as it did before this branch.
+		if (existing.id !== undefined && stored.id !== undefined && existing.id !== stored.id) {
 			next[key] = existing;
 			continue;
 		}

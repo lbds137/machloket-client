@@ -615,3 +615,44 @@ it("compression keeps a rewritten pre-existing entry's own account, in either si
 	expect(xFirst["w@x"]).toMatchObject({to: "x@x"});
 	expect(xFirst["x@x"]).toMatchObject({to: "y@x"});
 });
+
+it("a mixed-anchor move-back insert still collapses the reverse hop (TASK-204 review 5, finding 1)", () => {
+	// Round 5 finding 1: round 4's anchor-match guard declined EVERY non-matching mix,
+	// so an id-bearing move-back over an id-less (pre-READY) reverse hop left the 2-cycle
+	// alive — and the mover's next ordinary save re-keyed the record back onto the dead
+	// hop (D2's entry branch matches the id-less entry by token). Compression collapses
+	// unless it can prove a DIFFERENT account — the fold-prune's own positive-id-mismatch
+	// test — so both mixed orders collapse again, as round 3's wholesale rewrite did.
+	const result = insertRekey(
+		{"x@x": {to: "w@x", serverurls: urls("w.test"), id: undefined, token: "tok-T", at: 1}},
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), id: "same-id", token: null, at: 2},
+		{},
+		{batchKeys: new Set()},
+	);
+	expect(result["x@x"]).toBeUndefined();
+	expect(result["w@x"]).toMatchObject({to: "x@x", id: "same-id"});
+});
+
+it("the opposite mixed-anchor move-back (id-less insert over an id-bearing hop) collapses too (TASK-204 review 5, finding 1)", () => {
+	const result = insertRekey(
+		{"x@x": {to: "w@x", serverurls: urls("w.test"), id: "id-1", token: null, at: 1}},
+		"w@x",
+		{to: "x@x", serverurls: urls("x.test"), id: undefined, token: "tok-T", at: 2},
+		{},
+		{batchKeys: new Set()},
+	);
+	expect(result["x@x"]).toBeUndefined();
+	expect(result["w@x"]).toMatchObject({to: "x@x", token: "tok-T"});
+});
+
+it("a mixed-anchor forward chain still compresses (TASK-204 review 5, finding 1)", () => {
+	const result = insertRekey(
+		{"x@x": {to: "w@x", serverurls: urls("w.test"), id: undefined, token: "tok-T", at: 1}},
+		"w@x",
+		{to: "v@x", serverurls: urls("v.test"), id: "id-1", token: null, at: 2},
+		{},
+		{batchKeys: new Set()},
+	);
+	expect(result["x@x"]).toMatchObject({to: "v@x", id: "id-1"});
+});
