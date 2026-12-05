@@ -10,6 +10,7 @@ const {
 	moveLiveSpecialusersInMemory,
 	onIdentityMoved,
 	rekeyFollowerRegisteredForTests,
+	rekeyStoredUsers,
 	resetFoldWarnsForTests,
 	resetInMemoryMovesForTests,
 } = await import("./utils.js");
@@ -1864,4 +1865,138 @@ it("one instance's in-tree arms compose through their shared sink regardless of 
 	expect(storedUsers()[mUid].token).toBe("mover-token");
 	expect(storedUsers()[pUid]).toBeUndefined();
 	expect(storedRekeys()[pUid]).toMatchObject({to: mUid, id: "same-id"});
+});
+
+it("a deliberate move-back entry owns the state: the original arm stays armed and converges through it (TASK-204 review 4, finding 1)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "mbgate@example.test";
+	// Tab A adopts X→W (arming X→W), then a foreign tab's dev button moves the record
+	// BACK to X: the record returns to X anchor-intact, the ledger now names W→X, and the
+	// reverse hop X→W is deleted (insert-time supersession — round 3's fix). Round 3 lost
+	// the old heal gate along with that hop: the armed tab read the empty ledger at X as
+	// the interleave signature and healed the record forward to W, undoing the button and
+	// never converging. The return entry itself is the gate: healing stays off, the entry
+	// paths own the state, and A converges onto X through it.
+	const a = new Specialuser({
+		serverurls: urls("x.mbgate.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const xUid = a.uid;
+	seed({[xUid]: chainRecord("x.mbgate.test", email)});
+	expect(a.adoptMovedInstanceUrls({...urls("w.mbgate.test")})).toBe(true);
+	const wUid = a.uid;
+	seed(
+		{[xUid]: chainRecord("x.mbgate.test", email)},
+		{
+			[wUid]: {
+				to: xUid,
+				serverurls: urls("x.mbgate.test"),
+				id: "same-id",
+				token: null,
+				at: Date.now(),
+			},
+		},
+	);
+
+	drive();
+
+	// No heal: the record stays at X, the ledger stays W→X.
+	expect(storedUsers()[wUid]).toBeUndefined();
+	expect(Object.keys(storedRekeys())).toEqual([wUid]);
+	// And the armed tab converged through the return entry, in memory: A lives at X again.
+	expect(a.uid).toBe(xUid);
+
+	// The arm is still a live erasure guard: erase everything (a genuine logout) and the
+	// arm spends as the removal shape, resurrecting nothing.
+	staleBulkWrite({});
+	drive();
+	expect(storedUsers()).toEqual({});
+	// Spent: restoring X heals nothing more.
+	seed({[xUid]: chainRecord("x.mbgate.test", email)});
+	const restored = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(restored);
+	expect(storedRekeys()).toEqual({});
+});
+
+it("the batch's lone move-back keeps the default rules: the reverse hop is deleted (TASK-204 review 4, nit 3 — caller level)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "mback@example.test";
+	// rekeyStoredUsers builds batchKeys as it inserts, so a batch of ONE move passes an
+	// empty set: the move-back insert runs the DEFAULT rules and supersedes the
+	// pre-existing reverse hop X→W — no 2-cycle. The ledger-level pin cannot discriminate
+	// the round-2 shape: the old code ignored the unknown opt and ran the same defaults
+	// here; only the caller's opt-out spelling differed (round 2 passed a boolean, which
+	// exempted this insert and kept the cycle alive).
+	const xUid = uid(email, "x.mback.test");
+	const wUid = uid(email, "w.mback.test");
+	seed(
+		// The record sits at W but its urls re-resolve to X — the dev button's move-back.
+		{[wUid]: chainRecord("x.mback.test", email)},
+		{
+			[xUid]: {
+				to: wUid,
+				serverurls: urls("w.mback.test"),
+				id: "same-id",
+				token: null,
+				at: Date.now(),
+			},
+		},
+	);
+	const info = JSON.parse(localStorage.getItem("userinfos")!);
+	rekeyStoredUsers(info);
+	localStorage.setItem("userinfos", JSON.stringify(info));
+
+	expect(Object.keys(storedRekeys())).toEqual([wUid]);
+	expect(storedRekeys()[wUid]).toMatchObject({to: xUid, id: "same-id"});
+});
+
+it("equal-depth ties pick the lexicographically first matching member, not collection order (TASK-204 review 4, nit 5)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "tiein@example.test";
+	// The in-tree shape with BOTH old keys holding matching records: P and O are at equal
+	// BFS depth from the sink, so the heal fires from one of them and the other's record
+	// stays behind as the leftover duplicate. Which one must not depend on collection
+	// order — the arms here insert P first (the in-tree fixture's O-first order picks O
+	// on HEAD too and would not discriminate). Tie broken by key: O < P, so O heals and
+	// P's record is the named leftover.
+	const mover = new Specialuser({
+		serverurls: urls("p.tiein.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const pUid = mover.uid;
+	seed({[pUid]: chainRecord("p.tiein.test", email)});
+	expect(mover.adoptMovedInstanceUrls({...urls("n.tiein.test")})).toBe(true);
+	const nUid = uid(email, "n.tiein.test");
+	expect(mover.adoptMovedInstanceUrls({...urls("o.tiein.test")})).toBe(true);
+	const oUid = uid(email, "o.tiein.test");
+	// The revisit: arming O→N deletes this instance's own N→O arm.
+	expect(mover.adoptMovedInstanceUrls({...urls("n.tiein.test")})).toBe(true);
+	expect(mover.uid).toBe(nUid);
+	expect(mover.adoptMovedInstanceUrls({...urls("m.tiein.test")})).toBe(true);
+	const mUid = mover.uid;
+
+	// Stale bulk write: P AND O present (both anchor-matching), N/M absent, ledger erased.
+	staleBulkWrite({
+		[pUid]: chainRecord("p.tiein.test", email),
+		[oUid]: chainRecord("o.tiein.test", email),
+	});
+
+	drive();
+
+	// O healed (the key-order tie-break): O is gone, its entry names O→M, and P's record
+	// is the leftover duplicate (the outcome is symmetric either way — one duplicate
+	// remains — but it is always the same one).
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[oUid]).toBeUndefined();
+	expect(storedUsers()[pUid]).toBeDefined();
+	expect(storedRekeys()[oUid]).toMatchObject({to: mUid, id: "same-id"});
+	expect(storedRekeys()[pUid]).toBeUndefined();
 });
