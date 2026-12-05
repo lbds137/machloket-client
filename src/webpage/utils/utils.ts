@@ -686,6 +686,10 @@ interface InMemoryMove {
 	to: string;
 	anchor: {id?: string; token: string | null};
 	instance: WeakRef<Specialuser>;
+	/** When the adoption armed this move (Date.now() at the arm site). The deliberate-return
+	 * gate's discriminator: a move-back's own ledger entry postdates the arm it reverses; a
+	 * stale tab's restored copy of an OLD entry predates it (review 5, finding 2). */
+	armedAt: number;
 }
 const inMemoryMoves = new Map<string, InMemoryMove>();
 /** Clears the D3 mover memory (test reset), so one test's landed move cannot heal inside the
@@ -1484,6 +1488,7 @@ export class Specialuser {
 					token: anchorId === undefined ? (this.json.token ?? null) : null,
 				},
 				instance: new WeakRef(this),
+				armedAt: Date.now(),
 			});
 			// The host caches follow the landed move (D6, the r6 low): the store now holds
 			// the account at its new api host.
@@ -1556,6 +1561,7 @@ export class Specialuser {
 		oldUid: string,
 		toUid: string,
 		anchor: {id?: string; token: string | null},
+		armedAt: number,
 	): boolean {
 		const info = readStoredAccounts();
 		if (!info) return false;
@@ -1574,12 +1580,22 @@ export class Specialuser {
 		}
 		if (info.users[toUid] !== undefined) return false;
 		if (peekRekey(info, oldUid) !== undefined) return false;
-		// The deliberate return (review 4, finding 1): an entry from this move's target
-		// back to this move's old key is the move-back's own insert — the record was
-		// carried back on purpose and the entry paths own the state; healing it forward
-		// again would undo that move. (This bail stays armed: nothing landed.)
+		// The deliberate return (review 4, finding 1; review 5 scoped it): an entry from
+		// this move's target back to this move's old key that POSTDATES the arm and
+		// describes the record at the old key is the move-back's own insert — the record
+		// was carried back on purpose and the entry paths own the state; healing it
+		// forward again would undo that move. A stale-restored old entry predates the arm
+		// and blocks nothing (review 5, finding 2). (This bail stays armed: nothing
+		// landed.)
 		const returnEntry = peekRekey(info, toUid);
-		if (returnEntry !== undefined && returnEntry.to === oldUid) return false;
+		if (
+			returnEntry !== undefined &&
+			returnEntry.to === oldUid &&
+			returnEntry.at > armedAt &&
+			rekeyAnchorFieldsMatch(returnEntry, oldRecord)
+		) {
+			return false;
+		}
 		if (!rekeyAnchorFieldsMatch(anchor, oldRecord)) return false;
 		try {
 			delete info.users[oldUid];
@@ -1695,6 +1711,13 @@ function runRekeyHealPass(
 			for (const key of component) inMemoryMoves.delete(key);
 			continue;
 		}
+		// The component's latest arm time — the deliberate-return gate's discriminator
+		// (review 5, finding 2): a move-back's entry postdates every arm it reverses; a
+		// stale-restored old entry predates them all.
+		let armedAt = 0;
+		for (const key of component) {
+			armedAt = Math.max(armedAt, inMemoryMoves.get(key)!.armedAt);
+		}
 		const sink = component.find((key) => !succ.has(key));
 		if (sink === undefined) continue;
 		const finalTo = inMemoryMoves.get(sink)!.to;
@@ -1750,13 +1773,30 @@ function runRekeyHealPass(
 		// An entry at the healing key means the ordinary entry paths own the state (whether
 		// it names this move or a newer one from the same key): no heal, stay armed whole.
 		if (peekRekey(info, healFrom) !== undefined) continue;
-		// So does the deliberate return (review 4, finding 1): an entry from the final
-		// target back to the healing key is the move-back's own insert — the record was
-		// carried back to the old key on purpose, and healing forward would undo that
-		// move. (The reverse hop this gate's older form read was deleted by TASK-200's
+		// So does the deliberate return (review 4, finding 1; at- and anchor-scoped by
+		// review 5, finding 2): an entry from the final target back to the healing key is
+		// the move-back's own insert — the record was carried back to the old key on
+		// purpose, and healing forward would undo that move. A genuine interleave can
+		// leave the same byte-shape (a stale tab's whole-blob write restoring an OLD W→X
+		// entry from prior flap history), so presence alone is not the signal: a
+		// deliberate return POSTDATES the component's arms (the button ran after they
+		// armed); a stale-restored entry predates them. The entry must also describe the
+		// account at the healing key — a foreign finalTo→healFrom entry blocks nothing.
+		// Once the entry pass has converged this tab through the return entry, the arm
+		// can never heal again (its uid is the entry's target, not its own to-key): it
+		// sits while the entry stands, or spends at the uid check below if the entry
+		// vanishes — its only live disposition is the removal shape's resurrect-nothing
+		// spend. (The reverse hop this gate's older form read was deleted by TASK-200's
 		// supersession and review 3's batch scoping; this names the return entry instead.)
 		const returnEntry = peekRekey(info, finalTo);
-		if (returnEntry !== undefined && returnEntry.to === healFrom) continue;
+		if (
+			returnEntry !== undefined &&
+			returnEntry.to === healFrom &&
+			returnEntry.at > armedAt &&
+			rekeyAnchorFieldsMatch(returnEntry, info.users[healFrom])
+		) {
+			continue;
+		}
 		// The instance no longer lives at the final target — a refused later move shifted it
 		// without arming anything — so the whole component's disposition is unreconstructable:
 		// spend it, store untouched.
@@ -1764,7 +1804,7 @@ function runRekeyHealPass(
 			for (const key of component) inMemoryMoves.delete(key);
 			continue;
 		}
-		if (inst!.healInterleavedMove(healFrom, finalTo, healAnchor!)) {
+		if (inst!.healInterleavedMove(healFrom, finalTo, healAnchor!, armedAt)) {
 			// One heal per component, counted on heals that landed: the whole component is
 			// spent. And the re-read: healInterleavedMove judged and wrote against its own
 			// fresh parse, which this pass's snapshot never sees — every later component

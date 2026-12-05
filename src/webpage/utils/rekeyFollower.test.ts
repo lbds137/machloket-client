@@ -1896,7 +1896,7 @@ it("a deliberate move-back entry owns the state: the original arm stays armed an
 				serverurls: urls("x.mbgate.test"),
 				id: "same-id",
 				token: null,
-				at: Date.now(),
+				at: Date.now() + 5000,
 			},
 		},
 	);
@@ -1908,9 +1908,14 @@ it("a deliberate move-back entry owns the state: the original arm stays armed an
 	expect(Object.keys(storedRekeys())).toEqual([wUid]);
 	// And the armed tab converged through the return entry, in memory: A lives at X again.
 	expect(a.uid).toBe(xUid);
+	// The arm sits while the return entry stands (a second event no-ops — it can never
+	// heal again: the instance's uid is the entry's target, not its own to-key).
+	const bytes2 = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(bytes2);
 
-	// The arm is still a live erasure guard: erase everything (a genuine logout) and the
-	// arm spends as the removal shape, resurrecting nothing.
+	// Its remaining live disposition is the removal shape: erase everything (a genuine
+	// logout) and the arm spends, resurrecting nothing.
 	staleBulkWrite({});
 	drive();
 	expect(storedUsers()).toEqual({});
@@ -1920,6 +1925,52 @@ it("a deliberate move-back entry owns the state: the original arm stays armed an
 	drive();
 	expect(localStorage.getItem("userinfos")).toBe(restored);
 	expect(storedRekeys()).toEqual({});
+});
+
+it("a stale-restored return entry predates the arm and does not block a genuine interleave heal (TASK-204 review 5, finding 2)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "mbgate2@example.test";
+	// Round 5 finding 2: the return gate read the entry's PRESENCE alone, but a genuine
+	// interleave can restore an OLD W→X entry (prior flap history) through a stale tab's
+	// whole-blob write — leaving the store byte-identical to the deliberate-move-back
+	// shape, where the round-3 behavior (heal) was correct. The store-visible
+	// discriminator is time: a deliberate return POSTDATES the arm; a stale-restored
+	// entry predates it. The gate (both forms) fires only on returnEntry.at > armedAt,
+	// and anchor-checks the entry against the record at the healing key.
+	const a = new Specialuser({
+		serverurls: urls("x.mbgate2.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const xUid = a.uid;
+	seed({[xUid]: chainRecord("x.mbgate2.test", email)});
+	expect(a.adoptMovedInstanceUrls({...urls("w.mbgate2.test")})).toBe(true);
+	const wUid = a.uid;
+	// The stale tab's whole-blob write: the record returned to X, and the OLD W→X entry
+	// (at: 1 — written long before this tab armed) came back with it.
+	seed(
+		{[xUid]: chainRecord("x.mbgate2.test", email)},
+		{
+			[wUid]: {
+				to: xUid,
+				serverurls: urls("x.mbgate2.test"),
+				id: "same-id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+
+	drive();
+
+	// The interleave heal fired (the round-3 behavior): W holds the payload, X is gone,
+	// the re-inserted entry names X→W, and A still lives at W.
+	expect(storedUsers()[wUid].token).toBe("mover-token");
+	expect(storedUsers()[xUid]).toBeUndefined();
+	expect(storedRekeys()[xUid]).toMatchObject({to: wUid, id: "same-id"});
+	expect(a.uid).toBe(wUid);
 });
 
 it("the batch's lone move-back keeps the default rules: the reverse hop is deleted (TASK-204 review 4, nit 3 — caller level)", () => {
