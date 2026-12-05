@@ -2009,7 +2009,11 @@ it("a token-anchored deliberate return keeps blocking after READY rotates the to
 
 	drive();
 
-	// T1's first event: the gate blocks — the return stands.
+	// T1's first event: no heal yet — the return stands. (Before READY the record at X
+	// is id-less, so it fails the id-bearing arm's anchor at healFrom selection: the
+	// component stays armed and the gate itself is first reached only after READY makes
+	// the record anchor-match — which is what makes the post-rotation half below the
+	// discriminating red.)
 	expect(storedUsers()[wUid]).toBeUndefined();
 	expect(storedUsers()[xUid]?.token).toBe("tb");
 

@@ -1791,10 +1791,10 @@ function runRekeyHealPass(
 		// decline): an anchor-MATCH conjunct would re-open the undo once READY rotates the
 		// token of a token-anchored return, and a cookie-converted entry matches nothing
 		// (review 6, finding — runtime-confirmed); a foreign id-bearing return entry
-		// blocks nothing, as it did under the anchor conjunct. While the entry stands and
-		// this tab's uid is its target, the arm sits at the uid bail below; the entry
-		// vanishing (or a later entry converging the tab elsewhere) spends or re-lives it —
-		// the removal shape's resurrect-nothing spend stays its own disposition. (The
+		// blocks nothing, as it did under the anchor conjunct. While the entry stands, the
+		// arm is held by this gate's own continue; the entry vanishing spends the component
+		// at the uid check below (a later entry converging the tab elsewhere re-lives the
+		// arm) — the removal shape's resurrect-nothing spend stays its own disposition. (The
 		// reverse hop this gate's older form read was deleted by TASK-200's supersession
 		// and review 3's batch scoping; this names the return entry instead.)
 		const returnEntry = peekRekey(info, finalTo);
