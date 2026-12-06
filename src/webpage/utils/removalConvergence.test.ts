@@ -5,8 +5,17 @@ import {afterEach, expect, it, vi} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("../localuser");
-const {Specialuser, adduser, getBulkUsers, rekeyStoredUsers} = await import("./utils.js");
+const {
+	Specialuser,
+	adduser,
+	getBulkUsers,
+	handleRekeyStorageEvent,
+	rekeyStoredUsers,
+	resetFoldWarnsForTests,
+	resetInMemoryMovesForTests,
+} = await import("./utils.js");
 const {resetSettingOverlayForTests} = await import("./storage/settingOverlay");
+const {recordRequests} = await import("../test/setup");
 
 /** Normalised instance URLs (idempotent under the app's normalisation) for `host`. */
 function urls(host: string) {
@@ -38,6 +47,8 @@ afterEach(() => {
 	if (storedUserinfos !== null) localStorage.setItem("userinfos", storedUserinfos);
 	else localStorage.removeItem("userinfos");
 	resetSettingOverlayForTests();
+	resetFoldWarnsForTests();
+	resetInMemoryMovesForTests();
 });
 
 it("remove() tombstones the key it deletes, in the same write", () => {
@@ -542,4 +553,155 @@ it("the heal refuses onto a tombstoned target: a stale re-add after the move's r
 
 	expect(storedUsers()[toUid]).toBeUndefined();
 	expect(storedRemovals()[toUid]).toEqual({at: 1});
+});
+
+it("a stale tab's refused save ends the instance: logged out in memory, one logout with its own token (D8 outcome)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "info").mockImplementation(() => {});
+	const email = "outcome@save.test";
+	const user = new Specialuser({
+		serverurls: urls("outcome.save.test"),
+		email,
+		token: "dead",
+		loggedin: true,
+	});
+	seedWithRemovals({}, {[user.uid]: {at: 1}});
+	const logouts = recordRequests("https://outcome.save.test/v9/auth/logout");
+
+	expect(user.tryUpdateLocal()).toBe(false);
+
+	expect(user.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+	expect(logouts[0].headers.get("Authorization")).toBe("dead");
+	// Idempotent per instance: a second refused save sends nothing more.
+	expect(user.tryUpdateLocal()).toBe(false);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(logouts).toHaveLength(1);
+	expect(storedUsers()[user.uid]).toBeUndefined();
+});
+
+it("an adoption refused as ended-elsewhere ends the instance too (D8 outcome)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "adoptend@ended.test";
+	const user = new Specialuser({
+		serverurls: urls("old.adoptend.test"),
+		email,
+		token: "dead",
+		loggedin: true,
+	});
+	seedWithRemovals({}, {[user.uid]: {at: 1}});
+	const logouts = recordRequests("https://old.adoptend.test/v9/auth/logout");
+
+	expect(user.adoptMovedInstanceUrls(urls("new.adoptend.test"))).toBe(false);
+
+	expect(user.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+});
+
+it("after this tab's own remove(), a later save is refused quietly: no second logout, no error log", async () => {
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	const info = vi.spyOn(console, "info").mockImplementation(() => {});
+	const email = "own@remove.test";
+	const user = new Specialuser({
+		serverurls: urls("own.remove.test"),
+		email,
+		token: "own",
+		loggedin: true,
+	});
+	seed({[user.uid]: {serverurls: urls("own.remove.test"), email, token: "own"}});
+	const logouts = recordRequests("https://own.remove.test/v9/auth/logout");
+
+	user.remove();
+	expect(user.tryUpdateLocal()).toBe(false);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+
+	// This tab ran the logout itself: the outcome has nothing left to end, and the refusal is
+	// the expected state of a removed account, not an error.
+	expect(logouts).toHaveLength(0);
+	expect(error).not.toHaveBeenCalled();
+	expect(info).toHaveBeenCalled();
+	expect(storedUsers()[user.uid]).toBeUndefined();
+});
+
+it("forward: the moved-to key leaves the store's pointer and this tab's pick", () => {
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, {status: 204}));
+	const {newUid, stale} = movedAccount("fwdpick");
+	const blob = stored();
+	blob.currentuser = newUid;
+	localStorage.setItem("userinfos", JSON.stringify(blob));
+	sessionStorage.setItem("currentuser", newUid);
+
+	try {
+		stale.remove();
+
+		expect(stored().currentuser).toBeNull();
+		expect(sessionStorage.getItem("currentuser")).toBeNull();
+	} finally {
+		sessionStorage.removeItem("currentuser");
+	}
+});
+
+it("forward: a removal through the ledger disarms the mover memory aimed at the forward key", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, {status: 204}));
+	const email = "disarmfwd@forward.test";
+	const o = uid(email, "https://o.disarmfwd.test");
+	const x = uid(email, "https://x.disarmfwd.test");
+	const n = uid(email, "https://n.disarmfwd.test");
+	const record = (host: string) => ({
+		serverurls: urls(host),
+		email,
+		token: "m-token",
+		id: "same-id",
+		loggedin: true,
+	});
+	// O → X already landed; the mover at X then adopts N, arming its memory X → N and
+	// compressing the ledger to O → N, X → N.
+	seed(
+		{[x]: record("x.disarmfwd.test")},
+		{[o]: {to: x, serverurls: urls("x.disarmfwd.test"), id: "same-id", token: null, at: 1}},
+	);
+	const mover = new Specialuser(record("x.disarmfwd.test"));
+	expect(mover.adoptMovedInstanceUrls({...urls("n.disarmfwd.test")})).toBe(true);
+	expect(storedRekeys()[o]?.to).toBe(n);
+	// A stale instance still at O logs out: forward resolution removes N, and the memory armed
+	// at X aims at N — not one of the remover's own keys.
+	const stale = new Specialuser({...record("o.disarmfwd.test"), token: "o-token"});
+	stale.remove();
+	expect(storedUsers()[n]).toBeUndefined();
+
+	// A stale tab's re-add at X: the interleave signature on its face.
+	const reAdd = {currentuser: null, users: {[x]: record("x.disarmfwd.test")}};
+	localStorage.setItem("userinfos", JSON.stringify(reAdd));
+	handleRekeyStorageEvent(new StorageEvent("storage", {key: "userinfos", newValue: "{}"}));
+
+	// Disarmed: nothing heals the logged-out account back onto N.
+	expect(storedUsers()).toEqual(reAdd.users);
+	expect(storedUsers()[n]).toBeUndefined();
+});
+
+it("this tab's own logout ends only the sessions it logged out: a same-tab instance at a backward key holding another token still gets its logout", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(console, "info").mockImplementation(() => {});
+	const {at} = chainedAccount("bmark");
+	const mover = at("c", "c-token");
+	const twin = at("c", "c-token");
+	const stale = at("a", "a-token");
+	const staleLogouts = recordRequests("https://a.bmark.test/v9/auth/logout");
+	const moverLogouts = recordRequests("https://c.bmark.test/v9/auth/logout");
+
+	mover.remove();
+	expect(twin.tryUpdateLocal()).toBe(false);
+	expect(stale.tryUpdateLocal()).toBe(false);
+
+	// The twin holds the token the remover logged out: nothing more to end.
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(moverLogouts).toHaveLength(0);
+	// The stale instance's token was never logged out by this removal: the outcome ends it.
+	expect(stale.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(staleLogouts).toHaveLength(1));
+	expect(staleLogouts[0].headers.get("Authorization")).toBe("a-token");
 });

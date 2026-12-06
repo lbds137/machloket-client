@@ -1078,6 +1078,7 @@
 	"failedToLoadGifs": "Failed to load GIFs.",
 	"settingNotSaved": "Couldn't save this setting: this browser's storage for Machloket is full. It applies until you reload.",
 	"accountNotSaved": "Signed in for this session only: this browser's storage for Machloket is full, so you'll need to sign in again after a reload.",
+	"accountEndedElsewhere": "$1 was logged out in another tab. Sign in again to use this account.",
 	"settings": {
 		"clear": "Clear",
 		"feedback": "Give feedback about this design",

@@ -82,3 +82,18 @@ export function endedElsewhere(
 	const removals = readRemovals(info);
 	return own.some((k) => Object.hasOwn(removals, k));
 }
+
+/** The ended check for one live instance (D8 item 1), by its `uid` and `storeKeyUid`. While a
+ * refused re-key window is open (`storeKeyUid` set and different), `uid` never landed in the
+ * store, so a tombstone there predates the window: every live landing clears its key's
+ * tombstone, and every removal of this instance tombstones the store key. Presence still counts
+ * at both keys (a quota overlay may hold the record at `uid`); tombstones count only at the
+ * store key. */
+export function instanceEndedElsewhere(
+	info: {users?: unknown; removals?: unknown},
+	uid: string,
+	storeKeyUid: string | undefined,
+): boolean {
+	if (storeKeyUid === undefined || storeKeyUid === uid) return endedElsewhere(info, [uid]);
+	return endedElsewhere(info, [uid, storeKeyUid]) && endedElsewhere(info, [storeKeyUid]);
+}

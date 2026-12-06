@@ -127,6 +127,71 @@ it("a switch to an account the store does not hold warns and keeps today's write
 	expect(sessionStorage.getItem("currentuser")).toBe(pickedUid);
 });
 
+it("a switch to an account logged out in another tab refuses and writes nothing (D8, tombstoned twin of D4 step 3)", async () => {
+	// The owner's ruling ("end it everywhere"): a removed account is not re-added by a switch.
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "ended@example.test";
+	const pickedUid = uid(email, "ended.test");
+	const seedBlob = JSON.stringify({currentuser: null, users: {}, removals: {[pickedUid]: {at: 1}}});
+	localStorage.setItem("userinfos", seedBlob);
+	sessionStorage.removeItem("currentuser");
+	const snapshotPick = Localuser.users.currentuser;
+	Localuser.users.users[pickedUid] = new Specialuser({
+		serverurls: urls("ended.test"),
+		email,
+		token: "ended-token",
+	});
+
+	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
+	try {
+		result = await persistAccountSwitch(pickedUid);
+	} finally {
+		delete Localuser.users.users[pickedUid];
+	}
+
+	expect(result).toEqual({refused: "ended-elsewhere"});
+	expect(localStorage.getItem("userinfos")).toBe(seedBlob);
+	expect(sessionStorage.getItem("currentuser")).toBeNull();
+	expect(Localuser.users.currentuser).toBe(snapshotPick);
+});
+
+it("a switch whose ledger walk lands on a tombstoned key refuses too (D8: the resolved key is checked)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "endedwalk@example.test";
+	const oldUid = uid(email, "old.endedwalk.test");
+	const newUid = uid(email, "new.endedwalk.test");
+	// A degenerate unpruned entry: the picked key holds no record and no tombstone, and the
+	// walk lands on a key that was logged out.
+	const seedBlob = JSON.stringify({
+		currentuser: null,
+		users: {},
+		rekeys: {
+			[oldUid]: {to: newUid, serverurls: urls("new.endedwalk.test"), token: "walk-token", at: 1},
+		},
+		removals: {[newUid]: {at: 2}},
+	});
+	localStorage.setItem("userinfos", seedBlob);
+	sessionStorage.removeItem("currentuser");
+	Localuser.users.users[oldUid] = {
+		serverurls: urls("old.endedwalk.test"),
+		email,
+		token: "walk-token",
+	};
+
+	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
+	try {
+		result = await persistAccountSwitch(oldUid);
+	} finally {
+		delete Localuser.users.users[oldUid];
+	}
+
+	expect(result).toEqual({refused: "ended-elsewhere"});
+	expect(localStorage.getItem("userinfos")).toBe(seedBlob);
+	expect(sessionStorage.getItem("currentuser")).toBeNull();
+});
+
 it("a switch to a moved account does not revert another tab's landed re-key", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -747,4 +812,59 @@ it("step 3 in the degenerate chain case returns the picked uid it wrote", async 
 	} finally {
 		delete Localuser.users.users[oldUid];
 	}
+});
+
+it("a pick in a refused re-key window is judged at its own keys: an old tombstone at its unlanded key does not refuse it while its store key is live (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "winpick@example.test";
+	const storeKey = uid(email, "a.winpick.test");
+	const pickedUid = uid(email, "b.winpick.test");
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[storeKey]: {serverurls: urls("a.winpick.test"), email, token: "winpick-token"}},
+			removals: {[pickedUid]: {at: 1}},
+		}),
+	);
+	const picked = new Specialuser({
+		serverurls: urls("b.winpick.test"),
+		email,
+		token: "winpick-token",
+	});
+	picked.storeKeyUid = storeKey;
+	Localuser.users.users[pickedUid] = picked;
+
+	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
+	try {
+		result = await persistAccountSwitch(pickedUid);
+	} finally {
+		delete Localuser.users.users[pickedUid];
+	}
+
+	expect(result).not.toEqual({refused: "ended-elsewhere"});
+});
+
+it("a pick in a refused re-key window whose store key was logged out refuses and writes nothing (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "winend@example.test";
+	const storeKey = uid(email, "a.winend.test");
+	const pickedUid = uid(email, "b.winend.test");
+	const seedBlob = JSON.stringify({currentuser: null, users: {}, removals: {[storeKey]: {at: 1}}});
+	localStorage.setItem("userinfos", seedBlob);
+	const picked = new Specialuser({serverurls: urls("b.winend.test"), email, token: "winend-token"});
+	picked.storeKeyUid = storeKey;
+	Localuser.users.users[pickedUid] = picked;
+
+	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
+	try {
+		result = await persistAccountSwitch(pickedUid);
+	} finally {
+		delete Localuser.users.users[pickedUid];
+	}
+
+	expect(result).toEqual({refused: "ended-elsewhere"});
+	expect(localStorage.getItem("userinfos")).toBe(seedBlob);
 });
