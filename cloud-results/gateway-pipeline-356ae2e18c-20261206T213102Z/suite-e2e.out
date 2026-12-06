@@ -1,0 +1,1042 @@
+
+> machloket@0.2.0 check:e2e
+> npx tsc -p tsconfig.e2e.json --noEmit
+
+
+> machloket@0.2.0 test:e2e
+> playwright test
+
+e2e: tree=/home/cloudtest/cloud/repo branch=(detached) sha=356ae2e1
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[WebServer] [plugin builtin:vite-reporter] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, src/webpage/utils/switcher.ts, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[WebServer] 
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+Running 203 tests using 1 worker
+
+  ✓    1 [chromium-phone] › e2e/app-boot.spec.ts:14:1 › picking the mock instance and logging in renders the fixture guild, channel, and messages (2.4s)
+  ✘    2 [chromium-phone] › e2e/app-boot.spec.ts:99:1 › a bare guild deep link auto-opens the guild's channel (7.7s)
+  ✓    3 [chromium-phone] › e2e/app-boot.spec.ts:107:1 › a guild arriving before the pillar is built shows one icon, below Home (2.6s)
+  ✘    4 [chromium-phone] › e2e/app-boot.spec.ts:122:1 › a channel deep link boots into the named channel (7.9s)
+  ✘    5 [chromium-phone] › e2e/app-boot.spec.ts:132:1 › a channel deep link boots with the guild's channels listed (7.8s)
+  ✘    6 [chromium-phone] › e2e/app-boot.spec.ts:147:1 › a bare guild deep link lands with a working composer (7.8s)
+  ✘    7 [chromium-phone] › e2e/app-boot.spec.ts:179:1 › a deep link to an unknown channel lands in the fallback with a working composer (7.9s)
+  ✘    8 [chromium-phone] › e2e/app-boot.spec.ts:208:1 › a deep link to a hidden channel keeps the fallback focused (8.0s)
+  ✘    9 [chromium-phone] › e2e/app-boot.spec.ts:229:1 › a reconnect re-init leaves a closed chat closed (7.8s)
+  ✘   10 [chromium-phone] › e2e/app-boot.spec.ts:281:1 › a session-less retry over a live pillar leaves one pillar, the open guild marked (7.7s)
+  ✓   11 [chromium-phone] › e2e/app-boot.spec.ts:319:1 › the send button keeps its box while its icon is still loading (3.2s)
+  ✓   12 [chromium-phone] › e2e/app-boot.spec.ts:353:1 › /app opens the app with its query and hash (486ms)
+  ✓   13 [chromium-phone] › e2e/backup-codes.spec.ts:18:1 › the codes fit a phone and survive a tap outside and Escape, until I've saved them (5.2s)
+  ✓   14 [chromium-phone] › e2e/backup-codes.spec.ts:77:1 › viewing codes from the security grid shows them; regenerate replaces them in the same dialog (4.2s)
+pinShot skipped under CI: blocked-bar.png
+  ✓   15 [chromium-phone] › e2e/blocked-bar.spec.ts:15:1 › the blocked run collapses behind one bar with the right count (1.5s)
+  ✓   16 [chromium-phone] › e2e/blocked-bar.spec.ts:32:1 › expanding the bar shows the run and holds the view at the tap point, then re-collapses (2.0s)
+  ✓   17 [chromium-phone] › e2e/channel-reopen.spec.ts:8:1 › re-tapping a channel still loading doesn't leave its skeleton up (2.3s)
+  ✓   18 [chromium-phone] › e2e/channel-reopen.spec.ts:36:2 › on desktop › tapping a loading channel's own row doesn't leave its skeleton up (1.9s)
+  ✓   19 [chromium-phone] › e2e/channel-reopen.spec.ts:60:2 › on desktop › leaving a channel still loading for a panel channel takes its skeleton down (1.9s)
+  ✓   20 [chromium-phone] › e2e/channel-reopen.spec.ts:82:3 › on desktop › with a forum › leaving a channel still loading for a forum takes its skeleton down (1.8s)
+  ✓   21 [chromium-phone] › e2e/channel-self-drop.spec.ts:34:1 › a channel dropped where it started stays listed and sends no reorder (1.9s)
+  ✓   22 [chromium-phone] › e2e/composer-attachments.spec.ts:66:1 › two files waiting in the composer both come back after a channel switch, and both send (2.2s)
+  ✓   23 [chromium-phone] › e2e/composer-attachments.spec.ts:79:1 › tapping the open channel again keeps both files (2.1s)
+  ✓   24 [chromium-phone] › e2e/composer-attachments.spec.ts:89:1 › a file already sent doesn't come back after a channel switch (2.2s)
+  ✓   25 [chromium-phone] › e2e/composer-attachments.spec.ts:100:1 › a file cleared with Escape doesn't come back after a channel switch (2.3s)
+  ✓   26 [chromium-phone] › e2e/composer-attachments.spec.ts:112:1 › a spoiler marked after a channel switch is the one that sends (2.1s)
+  ✓   27 [chromium-phone] › e2e/composer-attachments.spec.ts:122:1 › a file removed after a channel switch stays out of the send (1.9s)
+  ✓   28 [chromium-phone] › e2e/composer-attachments.spec.ts:148:1 › a spoiler marked on a file a refused send gave back is the one that resends (2.0s)
+  ✓   29 [chromium-phone] › e2e/composer-attachments.spec.ts:189:1 › a file refused after a switch away and back comes back, and its controls still work (2.4s)
+  ✓   30 [chromium-phone] › e2e/composer-attachments.spec.ts:233:1 › a file a refused send gave back survives a trip to another server (2.3s)
+  ✓   31 [chromium-phone] › e2e/composer-attachments.spec.ts:248:1 › files and text waiting in the composer survive a trip to another server (2.3s)
+  ✓   32 [chromium-phone] › e2e/composer-attachments.spec.ts:265:1 › files and text waiting in the composer survive the home page and then another server (2.7s)
+  ✘   33 [chromium-phone] › e2e/composer-attachments.spec.ts:285:1 › files and text waiting in the composer survive a reconnect that starts a new session (11.3s)
+  ✘   34 [chromium-phone] › e2e/composer-attachments.spec.ts:308:1 › a file left in a channel that isn't open survives a new session, and its controls still work (30.3s)
+  ✓   35 [chromium-phone] › e2e/composer-attachments.spec.ts:331:1 › files and text waiting in the composer survive a trip to the home page (2.6s)
+  ✓   36 [chromium-phone] › e2e/composer-paste.spec.ts:51:1 › a message copied in the page pastes into the composer with its mention and emoji intact (2.2s)
+  ✓   37 [chromium-phone] › e2e/composer-refusal.spec.ts:13:1 › a sent message empties the composer and takes the send button with it (3.0s)
+  ✓   38 [chromium-phone] › e2e/composer-refusal.spec.ts:27:1 › the same text typed again right after a tap-send still shows the send button (3.2s)
+  ✓   39 [chromium-phone] › e2e/composer-refusal.spec.ts:46:1 › a too-long message's refusal is spelled out in a notice above the composer (3.0s)
+  ✓   40 [chromium-phone] › e2e/cookie-login.spec.ts:47:2 › cookie-session instance › logs in by cookie and connects with no token anywhere in page script (2.1s)
+  ✓   41 [chromium-phone] › e2e/cookie-login.spec.ts:98:1 › a stock instance logs in by token, with no cookie opt-in (2.2s)
+  ✓   42 [chromium-phone] › e2e/csp.spec.ts:17:1 › the preview serves the policy the build ships in _headers (236ms)
+  ✓   43 [chromium-phone] › e2e/csp.spec.ts:24:1 › control: an element can still be cleared through innerHTML (263ms)
+  ✓   44 [chromium-phone] › e2e/csp.spec.ts:36:1 › markup assigned to innerHTML is refused and reported (259ms)
+  ✓   45 [chromium-phone] › e2e/csp.spec.ts:55:1 › a cross-origin worker URL is refused (266ms)
+  ✓   46 [chromium-phone] › e2e/csp.spec.ts:78:1 › an injected inline event handler is refused and reported (280ms)
+  ✘   47 [chromium-phone] › e2e/csp.spec.ts:101:6 › a violation nobody expected fails the test (308ms)
+  ✓   48 [chromium-phone] › e2e/csp.spec.ts:117:1 › the page can fetch a blob: and a data: URL it made (262ms)
+  ✓   49 [chromium-phone] › e2e/csp.spec.ts:135:1 › the hCaptcha script may load (285ms)
+  ✓   50 [chromium-phone] › e2e/csp.spec.ts:165:2 › with the service worker on › it registers at boot under the policy (298ms)
+  ✓   51 [chromium-phone] › e2e/csp.spec.ts:185:1 › the sound editor parses its formulas and loads its worklet under the policy (365ms)
+pinShot skipped under CI: embed-rich-thumb.png
+  ✓   52 [chromium-phone] › e2e/embeds.spec.ts:10:1 › the rich embed shows its thumbnail at the top right, text flowing beside (1.9s)
+  ✓   53 [chromium-phone] › e2e/embeds.spec.ts:52:1 › the video embed swaps its poster for a YouTube player iframe on tap (2.7s)
+  ✓   54 [chromium-phone] › e2e/embeds.spec.ts:82:1 › the video embed's poster and player stay on a phone screen and keep their shape (2.7s)
+  ✓   55 [chromium-phone] › e2e/embeds.spec.ts:117:1 › the player's border reset stays on the player, away from other frames (2.3s)
+  ✓   56 [chromium-phone] › e2e/embeds.spec.ts:157:2 › an article embed whose image reports no size › stays on a phone screen and keeps its shape (2.6s)
+  ✓   57 [chromium-phone] › e2e/emoji-button.spec.ts:14:2 › emoji button opens the picker (mouse) (2.9s)
+  ✓   58 [chromium-phone] › e2e/emoji-button.spec.ts:14:2 › emoji button opens the picker (touch) (2.9s)
+  ✓   59 [chromium-phone] › e2e/emoji-button.spec.ts:39:2 › a picked emoji lands at a mid-text caret (mouse) (3.3s)
+  ✓   60 [chromium-phone] › e2e/emoji-button.spec.ts:39:2 › a picked emoji lands at a mid-text caret (touch) (3.3s)
+  ✓   61 [chromium-phone] › e2e/emoji-button.spec.ts:78:1 › emoji button opens the picker on a fresh boot, before the box is touched (2.7s)
+  ✓   62 [chromium-phone] › e2e/emoji-button.spec.ts:90:1 › with text selected in a message, a picked emoji goes after the draft (3.4s)
+  ✓   63 [chromium-phone] › e2e/emoji-tone.spec.ts:13:1 › header tone selector applies tone modifier to flagged cells and leaves unflagged cells unchanged (3.2s)
+  ✘   64 [chromium-phone] › e2e/emoji-tone.spec.ts:41:1 › picked skin tone persists across reload when reopening the picker (30.4s)
+  ✓   65 [chromium-phone] › e2e/emoji-tone.spec.ts:67:1 › plain-clicking a flagged cell with a tone picked inserts the toned emoji into #typebox (3.6s)
+  ✓   66 [chromium-phone] › e2e/emoji-tone.spec.ts:88:1 › hovering a picker cell shows :name: in .emojiFooter and moving off the picker clears it (3.0s)
+pinShot skipped under CI: forward-card.png
+  ✓   67 [chromium-phone] › e2e/forward.spec.ts:16:1 › a forwarded message renders its card from the snapshot (2.2s)
+  ✓   68 [chromium-phone] › e2e/forward.spec.ts:32:1 › right-click -> Forward sends through the picker with the source reference (3.2s)
+  ✘   69 [chromium-phone] › e2e/full-storage-boot.spec.ts:6:1 › a signed-in reload boots with localStorage full (7.8s)
+  ✓   70 [chromium-phone] › e2e/full-storage-boot.spec.ts:63:1 › a plain signed-in reload doesn't rewrite userPreferences (2.6s)
+  ✓   71 [chromium-phone] › e2e/full-storage-boot.spec.ts:86:1 › changing a setting on a full store applies it for the session and shows one dialog (3.2s)
+  ✓   72 [chromium-phone] › e2e/full-storage-login.spec.ts:13:1 › signing in with localStorage full boots for the session with one dialog, and asks to sign in again after a reload (2.2s)
+  ✓   73 [chromium-phone] › e2e/full-storage-login.spec.ts:75:1 › a session-only account the app can't start is used up without its Dialog, so a reload signs out (525ms)
+  ✓   74 [chromium-phone] › e2e/full-storage-login.spec.ts:141:1 › booting a stored account from a hand-off that also carries a session-only one shows no session-only Dialog (2.6s)
+  ✓   75 [chromium-phone] › e2e/full-storage-login.spec.ts:218:1 › a reload of the login page drops a session-only account the hand-off carried there (497ms)
+  ✓   76 [chromium-phone] › e2e/full-storage-login.spec.ts:240:1 › the app's own reload keeps the hand-off once; the user's next reload drops it (592ms)
+  ✓   77 [chromium-phone] › e2e/full-storage-login.spec.ts:260:1 › a reload marked for another page still drops the hand-off (476ms)
+  ✓   78 [chromium-phone] › e2e/full-storage-login.spec.ts:270:1 › an in-app navigation to the page already open keeps the hand-off: it is not a reload (487ms)
+  ✓   79 [chromium-phone] › e2e/guild-menu.spec.ts:36:1 › Mute asks for a duration, mutes the guild icon; Unmute undoes it (2.9s)
+  ✓   80 [chromium-phone] › e2e/guild-menu.spec.ts:78:1 › Copy server info puts the guild's name and id on the clipboard (1.8s)
+  ✓   81 [chromium-phone] › e2e/guild-open.spec.ts:9:1 › a server opened before its member arrives opens its channel once the member does (1.8s)
+  ✓   82 [chromium-phone] › e2e/guild-open.spec.ts:35:1 › a server left before its member arrives doesn't pull the user back when it does (1.7s)
+  ✓   83 [chromium-phone] › e2e/harness.spec.ts:11:1 › control: an answered same-origin API request passes (232ms)
+  ✓   84 [chromium-phone] › e2e/harness.spec.ts:20:1 › control: a page load with no stray request passes (240ms)
+[e2e-mock] unmocked request: GET /api/v9/e2e-unmocked
+  ✘   85 [chromium-phone] › e2e/harness.spec.ts:25:6 › an unmocked same-origin API request fails the test (286ms)
+  ✘   86 [chromium-phone] › e2e/harness.spec.ts:31:6 › a request to another localhost port fails the test (256ms)
+  ✘   87 [chromium-phone] › e2e/harness.spec.ts:36:6 › an off-origin websocket fails the test (254ms)
+  ✘   88 [chromium-phone] › e2e/harness.spec.ts:49:6 › a same-origin request outside the mock's allowlist fails the test (292ms)
+  ✓   89 [chromium-phone] › e2e/harness.spec.ts:58:1 › control: a built-app static serves through the catch-all (266ms)
+  ✓   90 [chromium-phone] › e2e/icons.spec.ts:10:1 › the app chrome's icons resolve real mask files (2.3s)
+pinShot skipped under CI: header-icons.png
+  ✓   91 [chromium-phone] › e2e/icons.spec.ts:50:1 › the header's icons render and look right (2.3s)
+pinShot skipped under CI: context-menu.png
+  ✓   92 [chromium-phone] › e2e/icons.spec.ts:66:1 › the context menu's icons render and the menu looks right (2.6s)
+  ✓   93 [chromium-phone] › e2e/icons.spec.ts:99:1 › the queued menu rows carry icons and every new mask serves (2.5s)
+  ✓   94 [chromium-phone] › e2e/invite-embed.spec.ts:54:1 › an invite to another instance contacts it only after a tap (2.8s)
+  ✓   95 [chromium-phone] › e2e/invite-errors.spec.ts:11:1 › a dead invite says so and drops the Accept button (2.4s)
+  ✓   96 [chromium-phone] › e2e/invite-errors.spec.ts:32:1 › a server failure keeps Accept and explains itself (2.7s)
+  ✓   97 [chromium-phone] › e2e/invite-errors.spec.ts:65:1 › an invite preview without a guild is a dead invite (2.4s)
+pinShot skipped under CI: invite-page.png
+  ✘   98 [chromium-phone] › e2e/invite.spec.ts:17:1 › the invite page previews the guild, and accept lands in it (7.0s)
+  ✓   99 [chromium-phone] › e2e/join-landing.spec.ts:23:1 › joining a guild the session already knows lands in its channel (2.5s)
+  ✓  100 [chromium-phone] › e2e/join-landing.spec.ts:38:1 › joining a guild before its GUILD_CREATE lands in it when it arrives (2.5s)
+  ✓  101 [chromium-phone] › e2e/join-landing.spec.ts:55:1 › a server clicked before its member arrives shows a loading state, not the old channel (1.9s)
+  ✓  102 [chromium-phone] › e2e/join-landing.spec.ts:79:1 › leaving for home during the member wait clears the loading state (1.8s)
+  ✓  103 [chromium-phone] › e2e/login-layer.spec.ts:21:1 › a refused login shows the field refusal and stays on the form (1.8s)
+  ✓  104 [chromium-phone] › e2e/login-layer.spec.ts:55:1 › a nested field refusal the form has no field for says its reason (1.7s)
+  ✓  105 [chromium-phone] › e2e/login-layer.spec.ts:88:1 › Spacebar's own field refusal shows under the form and keeps it up (1.8s)
+  ✓  106 [chromium-phone] › e2e/login-layer.spec.ts:130:1 › the instance-rewrite dialog renders above the raised auth dialog (1.8s)
+  ✓  107 [chromium-phone] › e2e/login-layer.spec.ts:220:1 › the auth layer's instance picker renders input, suggestions and verdict (1.3s)
+  ✓  108 [chromium-phone] › e2e/member-menu.spec.ts:80:1 › the member menu orders moderation, then roles, then copy-id, with dividers and red moderation rows (2.1s)
+  ✓  109 [chromium-phone] › e2e/message-edit-empty.spec.ts:54:2 › a text message › an edit emptied out offers to delete, and saves nothing (2.1s)
+  ✓  110 [chromium-phone] › e2e/message-edit-empty.spec.ts:66:2 › a text message › an edit emptied to whitespace offers to delete too (2.0s)
+  ✓  111 [chromium-phone] › e2e/message-edit-empty.spec.ts:78:2 › a text message › a normal edit still saves (2.1s)
+  ✘  112 [chromium-phone] › e2e/message-edit-empty.spec.ts:91:2 › a text message › editing a message twice shows the latest text and keeps it in channel history (7.8s)
+  ✓  113 [chromium-phone] › e2e/message-edit-empty.spec.ts:127:2 › a text message › the confirm's No keeps the message and its text (2.8s)
+  ✓  114 [chromium-phone] › e2e/message-edit-empty.spec.ts:142:2 › a text message › the confirm's Yes deletes the message (2.5s)
+  ✓  115 [chromium-phone] › e2e/message-edit-empty.spec.ts:164:2 › a message with attachments › an edit emptied out still saves (2.2s)
+  ✓  116 [chromium-phone] › e2e/message-length.spec.ts:39:1 › over the limit: nothing is sent, and the text and reply target stay (2.2s)
+  ✓  117 [chromium-phone] › e2e/message-length.spec.ts:70:1 › a forum post over the limit isn't sent and says why (2.1s)
+  ✓  118 [chromium-phone] › e2e/mock-perm.spec.ts:18:2 › when extraEveryonePermissions grants SEND_POLLS › composer "+" menu shows "Make poll" and "Upload" (2.7s)
+  ✓  119 [chromium-phone] › e2e/mock-perm.spec.ts:32:1 › default mount: composer "+" menu omits "Make poll" and shows "Upload" (2.6s)
+  ✓  120 [chromium-phone] › e2e/modal-server-errors.spec.ts:40:1 › a refused submit's server errors land under their fields and the modal stays open (3.1s)
+  ✓  121 [chromium-phone] › e2e/modal-server-errors.spec.ts:65:1 › clearing the server refusal lets the resubmit through (3.5s)
+pinShot skipped under CI: modal-errors.png
+  ✓  122 [chromium-phone] › e2e/modal-validation.spec.ts:29:1 › an empty submit is blocked with per-field errors and nothing sent (3.0s)
+  ✓  123 [chromium-phone] › e2e/modal-validation.spec.ts:58:1 › the length window rejects out-of-band values, then a valid submit sends (3.5s)
+pinShot skipped under CI: notify-bar.png
+  ✓  124 [chromium-phone] › e2e/notify-bar.spec.ts:20:1 › the bar shows while permission is unset (2.4s)
+  ✓  125 [chromium-phone] › e2e/notify-bar.spec.ts:36:1 › dismissing the bar sticks across a reload (2.9s)
+  ✓  126 [chromium-phone] › e2e/notify-bar.spec.ts:58:1 › with notifications granted, the bar never shows (2.2s)
+  ✓  127 [chromium-phone] › e2e/phone-layout.spec.ts:27:1 › a bot's form is one sheet the size of the phone viewport (3.1s)
+pinShot skipped under CI: form-sheet-keyboard.png
+  ✓  128 [chromium-phone] › e2e/phone-layout.spec.ts:54:1 › with the keyboard up, the sheet fills the band above it and Submit stays in reach (3.2s)
+  ✓  129 [chromium-phone] › e2e/phone-layout.spec.ts:94:1 › the form modal names the opener message in its submit (3.3s)
+  ✓  130 [chromium-phone] › e2e/poll-modal.spec.ts:13:2 › poll modal validation (SEND_POLLS granted) › gates submit on validation, caps question/answer lengths live, and clamps answer rows between MIN and MAX (4.2s)
+  ✓  131 [chromium-phone] › e2e/poll-modal.spec.ts:124:1 › default mount without SEND_POLLS omits "Make poll" and never opens the poll modal (2.6s)
+  ✓  132 [chromium-phone] › e2e/recovery-banner.spec.ts:59:1 › with no request pending there's no bar and the app has the whole screen (2.3s)
+pinShot skipped under CI: recovery-bar.png
+  ✓  133 [chromium-phone] › e2e/recovery-banner.spec.ts:69:1 › a running hold warns on the phone's chat and channel list, with its date and time left (2.6s)
+  ✓  134 [chromium-phone] › e2e/recovery-banner.spec.ts:98:1 › the phone's full-screen search leaves the warning and its button reachable (2.2s)
+  ✓  135 [chromium-phone] › e2e/recovery-banner.spec.ts:115:1 › a hold whose notice isn't out yet warns with no countdown (2.2s)
+  ✓  136 [chromium-phone] › e2e/recovery-banner.spec.ts:126:1 › cancelling sends the DELETE, and the app takes the room back (2.3s)
+  ✓  137 [chromium-phone] › e2e/recovery-banner.spec.ts:140:1 › a refused cancel says so and leaves the warning and its button up (2.3s)
+  ✓  138 [chromium-phone] › e2e/recovery-banner.spec.ts:157:1 › gateway frames raise and clear the warning on a running session (2.6s)
+  ✓  139 [chromium-phone] › e2e/recovery-banner.spec.ts:186:1 › a resumed connection reads the state again, since a drop can miss an event (2.3s)
+  ✓  140 [chromium-phone] › e2e/recovery-banner.spec.ts:202:2 › on a desktop › the bar spans the top and the app fills the rest (1.6s)
+  ✓  141 [chromium-phone] › e2e/refused-send-bubble.spec.ts:26:1 › typing after a send: the refused message stays, failed, with Retry (1.7s)
+  ✓  142 [chromium-phone] › e2e/refused-send-bubble.spec.ts:50:1 › changing channel after a send: the refused message is there when you come back (1.8s)
+  ✓  143 [chromium-phone] › e2e/refused-send-bubble.spec.ts:74:1 › a send the gateway already delivered gets no failed bubble when its request errors (1.9s)
+  ✓  144 [chromium-phone] › e2e/refused-send-bubble.spec.ts:143:1 › a refusal that arrives late does not pull the view down from history (2.0s)
+  ✓  145 [chromium-phone] › e2e/register-dob.spec.ts:38:1 › default config keeps the DOB field, posts date_of_birth, and renders a server field error on it (583ms)
+  ✓  146 [chromium-phone] › e2e/register-dob.spec.ts:94:2 › when register_dateOfBirth_required is false › hides the DOB field and drops date_of_birth from the register payload (589ms)
+pinShot skipped under CI: sheet-open.png
+  ✓  147 [chromium-phone] › e2e/select-sheet.spec.ts:64:1 › tapping the select box opens the sheet without focusing it (2.7s)
+  ✓  148 [chromium-phone] › e2e/select-sheet.spec.ts:89:1 › sheet chrome: rows, count, header join, disable-at-max, Apply sends (3.1s)
+  ✓  149 [chromium-phone] › e2e/select-sheet.spec.ts:153:1 › closing the sheet discards: the choice reverts and nothing is sent (2.8s)
+  ✓  150 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (2.5s)
+  ✓  151 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (2.6s)
+  ✓  152 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (2.6s)
+  ✓  153 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (2.5s)
+  ✓  154 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (3.1s)
+  ✓  155 [chromium-phone] › e2e/settings-app.spec.ts:17:1 › Appearance holds the theme and accent controls; Notifications holds the sound controls (2.1s)
+  ✓  156 [chromium-phone] › e2e/settings-app.spec.ts:40:1 › Chat holds the emoji font and join-avatar controls (2.1s)
+  ✓  157 [chromium-phone] › e2e/settings-app.spec.ts:52:1 › Voice & video renders the input device picker with System default first (2.1s)
+  ✓  158 [chromium-phone] › e2e/settings-app.spec.ts:71:1 › Application keeps Update settings and Trusted Domains and loses Language (2.0s)
+  ✓  159 [chromium-phone] › e2e/settings-app.spec.ts:91:1 › deep link #settings/app-settings pre-activates the section (1.8s)
+  ✘  160 [chromium-phone] › e2e/settings-content-controls.spec.ts:52:1 › spoiler media: covered by default, a placeholder on block, raw on show (7.5s)
+  ✘  161 [chromium-phone] › e2e/settings-content-controls.spec.ts:73:1 › nsfw channel: the default asks, block refuses, show opens for an allowed account (7.8s)
+  ✓  162 [chromium-phone] › e2e/settings-nav.spec.ts:12:1 › search box renders and filters nav rows live (2.1s)
+  ✓  163 [chromium-phone] › e2e/settings-nav.spec.ts:37:1 › the chevron toggles a section and the label click navigates without collapsing (2.4s)
+  ✓  164 [chromium-phone] › e2e/settings-nav.spec.ts:67:1 › activating a section sets the hash and reload pre-activates that section (2.5s)
+  ✓  165 [chromium-phone] › e2e/settings-nav.spec.ts:91:1 › keyboard ArrowRight and ArrowLeft on a focused header flip aria-expanded (1.9s)
+  ✓  166 [chromium-phone] › e2e/settings-nav.spec.ts:117:1 › foot build info row renders and contains a version-looking string (1.8s)
+  ✓  167 [chromium-phone] › e2e/settings-persist.spec.ts:22:1 › theme change in Appearance updates body theme class and persists across a reboot (2.5s)
+  ✓  168 [chromium-phone] › e2e/settings-persist.spec.ts:48:1 › Privacy spoiler Block selection survives a subsequent preference write and reload (3.3s)
+  ✓  169 [chromium-phone] › e2e/settings-privacy.spec.ts:25:1 › the nav shows each section header with its leaves in order (1.9s)
+  ✓  170 [chromium-phone] › e2e/settings-privacy.spec.ts:53:1 › Download your data saves the exported JSON with the Content-Disposition filename (2.7s)
+  ✓  171 [chromium-phone] › e2e/settings-privacy.spec.ts:71:1 › a 500 on export shows the refusal line and triggers no download (2.6s)
+  ✓  172 [chromium-phone] › e2e/settings-privacy.spec.ts:98:1 › an aborted export request shows the offline refusal line and triggers no download (2.9s)
+  ✓  173 [chromium-phone] › e2e/settings-privacy.spec.ts:119:1 › sensitive-content selects persist across page reload (3.0s)
+  ✓  174 [chromium-phone] › e2e/settings-privacy.spec.ts:152:1 › searching a query that matches only the Privacy leaf keeps the Your account header visible (1.9s)
+pinShot skipped under CI: single-sheet-open.png
+  ✓  175 [chromium-phone] › e2e/single-select-sheet.spec.ts:11:1 › the single-select sheet answers on tap with radio markers and no Apply (2.9s)
+  ✘  176 [chromium-phone] › e2e/slash-archived.spec.ts:13:1 › an archived thread shows the unavailable hint and no command rows (7.8s)
+  ✓  177 [chromium-phone] › e2e/slash-archived.spec.ts:39:1 › the parent text channel still lists commands and shows no archived hint (2.9s)
+pinShot skipped under CI: slash-popup.png
+  ✓  178 [chromium-phone] › e2e/slash-perms.spec.ts:12:1 › the slash popup lists allowed commands and filters denied ones (2.8s)
+  ✓  179 [chromium-phone] › e2e/slash-perms.spec.ts:37:1 › the bare slash browse panel filters the same way (2.7s)
+  ✓  180 [chromium-phone] › e2e/slash-perms.spec.ts:58:2 › a member without USE_APPLICATION_COMMANDS › the slash popup offers no commands, until the bit is granted (2.8s)
+  ✓  181 [chromium-phone] › e2e/smoke.spec.ts:4:1 › the home page lists the bundled instances (290ms)
+  ✓  182 [chromium-phone] › e2e/source-offer.spec.ts:8:1 › Client information credits Fermo and links the source of this build (2.3s)
+  ✓  183 [chromium-phone] › e2e/sticker-picker.spec.ts:38:2 › populated guild stickers › opens with Frequently Used section in score order when frecency is seeded in userinfos storage (2.8s)
+  ✓  184 [chromium-phone] › e2e/sticker-picker.spec.ts:87:2 › populated guild stickers › picking a sticker sends it and records frecency so subsequent opens show Frequently Used in score order (4.5s)
+  ✓  185 [chromium-phone] › e2e/sticker-picker.spec.ts:144:2 › populated guild stickers › closing without a pick settles cleanly with no unhandled rejection and the composer still works (3.5s)
+  ✓  186 [chromium-phone] › e2e/sticker-picker.spec.ts:186:1 › empty-sticker mount (default MOCK_GUILD.stickers: []) shows no-stickers title, closes cleanly, and settles (3.5s)
+  ✓  187 [chromium-phone] › e2e/text-without-key.spec.ts:8:1 › the header search box reads as searching for text that arrives without a key (1.6s)
+  ✓  188 [chromium-phone] › e2e/text-without-key.spec.ts:20:1 › the GIF search runs on text that arrives without a key (2.2s)
+  ✘  189 [chromium-phone] › e2e/two-tab-rekey.spec.ts:46:1 › a second tab opened before the recovery follows the re-key without a reload (2.0m)
+  ✓  190 [chromium-phone] › e2e/typed-mention.spec.ts:11:1 › sending a typed @name resolves a unique member to <@id> and leaves an unknown name literal (3.7s)
+  ✓  191 [chromium-phone] › e2e/user-dock.spec.ts:16:1 › a hovered dock panel never paints over the mic, whatever the name's width (1.8s)
+  ✓  192 [chromium-phone] › e2e/user-popout.spec.ts:60:1 › the popout is a bottom sheet spanning a 412px phone, wherever the avatar was (3.1s)
+  ✓  193 [chromium-phone] › e2e/user-popout.spec.ts:82:1 › a member's bio shows its role mention as @RoleName, and the nick is the name shown (2.7s)
+  -  194 [chromium-phone] › e2e/ux-shots.spec.ts:37:1 › capture: floating emoji picker + bare rows (phone)
+  -  195 [chromium-phone] › e2e/ux-shots.spec.ts:64:2 › desktop › capture: floating emoji picker (desktop)
+  -  196 [chromium-phone] › e2e/ux-shots.spec.ts:87:2 › landing › capture: settings (landing feature image)
+  -  197 [chromium-phone] › e2e/ux-shots.spec.ts:100:1 › capture: GIF picker (phone)
+  -  198 [chromium-phone] › e2e/ux-shots.spec.ts:123:1 › capture: sticker picker (phone)
+  ✓  199 [chromium-phone] › e2e/voice-chat-toggle.spec.ts:39:2 › a voice channel's chat button › brings up the channel's messages (1.8s)
+  ✓  200 [chromium-phone] › e2e/voice-chat-toggle.spec.ts:55:2 › a voice channel's chat button › hides the chat again on a second tap, and adds nothing to back (1.8s)
+  ✓  201 [chromium-phone] › e2e/voice-chat-toggle.spec.ts:70:2 › a voice channel's chat button › reopens the chat with its messages after hiding it (2.1s)
+  ✓  202 [chromium-phone] › e2e/voice-chat-toggle.spec.ts:88:2 › an 18+ voice channel's chat button › shows the age gate, not the messages, until it's answered (2.0s)
+  ✓  203 [chromium-phone] › e2e/voice-chat-toggle.spec.ts:115:1 › leaving a channel still loading for a voice channel takes its skeleton down (1.8s)
+
+
+  1) [chromium-phone] › e2e/app-boot.spec.ts:99:1 › a bare guild deep link auto-opens the guild's channel 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#general"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      101 | 	await loginAndOpenChannel(page);
+      102 | 	await page.goto(`/channels/${MOCK_GUILD_ID}`);
+    > 103 | 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+          | 	                                           ^
+      104 | });
+      105 |
+      106 | // The mock's GUILD_CREATE sits queued behind READY, so it lands before the pillar exists.
+        at /home/cloudtest/cloud/repo/e2e/app-boot.spec.ts:103:45
+
+    Error Context: test-results/app-boot-a-bare-guild-deep-2a735-o-opens-the-guild-s-channel-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/app-boot-a-bare-guild-deep-2a735-o-opens-the-guild-s-channel-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/app-boot-a-bare-guild-deep-2a735-o-opens-the-guild-s-channel-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium-phone] › e2e/app-boot.spec.ts:122:1 › a channel deep link boots into the named channel 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#general"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      124 | 	await loginAndOpenChannel(page);
+      125 | 	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_CHANNEL.id}`);
+    > 126 | 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+          | 	                                           ^
+      127 | 	await expect(page.getByText("Welcome to the mock guild!", {exact: true})).toBeVisible();
+      128 | });
+      129 |
+        at /home/cloudtest/cloud/repo/e2e/app-boot.spec.ts:126:45
+
+    Error Context: test-results/app-boot-a-channel-deep-link-boots-into-the-named-channel-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/app-boot-a-channel-deep-link-boots-into-the-named-channel-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/app-boot-a-channel-deep-link-boots-into-the-named-channel-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium-phone] › e2e/app-boot.spec.ts:132:1 › a channel deep link boots with the guild's channels listed 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#general"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      134 | 	await loginAndOpenChannel(page);
+      135 | 	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_CHANNEL.id}`);
+    > 136 | 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+          | 	                                           ^
+      137 | 	await expect(
+      138 | 		page.locator("#channels button.channelbutton").filter({hasText: MOCK_CHANNEL.name}),
+      139 | 	).toHaveCount(1);
+        at /home/cloudtest/cloud/repo/e2e/app-boot.spec.ts:136:45
+
+    Error Context: test-results/app-boot-a-channel-deep-li-42e67-the-guild-s-channels-listed-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/app-boot-a-channel-deep-li-42e67-the-guild-s-channels-listed-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/app-boot-a-channel-deep-li-42e67-the-guild-s-channels-listed-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [chromium-phone] › e2e/app-boot.spec.ts:147:1 › a bare guild deep link lands with a working composer 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#general"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      148 | 	await loginAndOpenChannel(page);
+      149 | 	await page.goto(`/channels/${MOCK_GUILD_ID}`);
+    > 150 | 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+          | 	                                           ^
+      151 | 	// The boot's open rides the checkbox's change event, so #page's class syncs with it -
+      152 | 	// the drawer-swipe state and the CSS slide both read these.
+      153 | 	await expect(page.locator("#page")).toHaveClass(/mobileMainOpen/);
+        at /home/cloudtest/cloud/repo/e2e/app-boot.spec.ts:150:45
+
+    Error Context: test-results/app-boot-a-bare-guild-deep-9c74d-nds-with-a-working-composer-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/app-boot-a-bare-guild-deep-9c74d-nds-with-a-working-composer-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/app-boot-a-bare-guild-deep-9c74d-nds-with-a-working-composer-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [chromium-phone] › e2e/app-boot.spec.ts:179:1 › a deep link to an unknown channel lands in the fallback with a working composer 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#general"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      183 | 	await loginAndOpenChannel(page);
+      184 | 	await page.goto(`/channels/${MOCK_GUILD_ID}/1299999999999999999`);
+    > 185 | 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+          | 	                                           ^
+      186 | 	await expect(page.locator("#page")).toHaveClass(/mobileMainOpen/);
+      187 |
+      188 | 	const typebox = page.locator("#typebox");
+        at /home/cloudtest/cloud/repo/e2e/app-boot.spec.ts:185:45
+
+    Error Context: test-results/app-boot-a-deep-link-to-an-b7f22-ack-with-a-working-composer-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/app-boot-a-deep-link-to-an-b7f22-ack-with-a-working-composer-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/app-boot-a-deep-link-to-an-b7f22-ack-with-a-working-composer-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [chromium-phone] › e2e/app-boot.spec.ts:208:1 › a deep link to a hidden channel keeps the fallback focused 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#general"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      209 | 	await loginAndOpenChannel(page);
+      210 | 	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_HIDDEN_CHANNEL_ID}`);
+    > 211 | 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+          | 	                                           ^
+      212 | 	await expect(page.locator("#page")).toHaveClass(/mobileMainOpen/);
+      213 |
+      214 | 	const typebox = page.locator("#typebox");
+        at /home/cloudtest/cloud/repo/e2e/app-boot.spec.ts:211:45
+
+    Error Context: test-results/app-boot-a-deep-link-to-a--76df8--keeps-the-fallback-focused-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/app-boot-a-deep-link-to-a--76df8--keeps-the-fallback-focused-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/app-boot-a-deep-link-to-a--76df8--keeps-the-fallback-focused-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) [chromium-phone] › e2e/app-boot.spec.ts:229:1 › a reconnect re-init leaves a closed chat closed 
+
+    Error: expect(locator).toHaveClass(expected) failed
+
+    Locator: locator('#page')
+    Expected pattern: /mobileMainOpen/
+    Received string:  "flexltr"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveClass" locator('#page') with timeout 5000ms
+      - waiting for locator('#page')
+        14 × locator resolved to <div id="page" class="flexltr">…</div>
+           - unexpected value "flexltr"
+
+
+      230 | 	await loginAndOpenChannel(page);
+      231 | 	await page.goto(`/channels/${MOCK_GUILD_ID}`);
+    > 232 | 	await expect(page.locator("#page")).toHaveClass(/mobileMainOpen/);
+          | 	                                    ^
+      233 |
+      234 | 	await page.locator("#maintoggleicon").tap();
+      235 | 	await expect(page.locator("#page")).not.toHaveClass(/mobileMainOpen/);
+        at /home/cloudtest/cloud/repo/e2e/app-boot.spec.ts:232:38
+
+    Error Context: test-results/app-boot-a-reconnect-re-init-leaves-a-closed-chat-closed-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/app-boot-a-reconnect-re-init-leaves-a-closed-chat-closed-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/app-boot-a-reconnect-re-init-leaves-a-closed-chat-closed-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  8) [chromium-phone] › e2e/app-boot.spec.ts:281:1 › a session-less retry over a live pillar leaves one pillar, the open guild marked 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('#servers .serveropen img.servericon')
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('#servers .serveropen img.servericon') with timeout 5000ms
+      - waiting for locator('#servers .serveropen img.servericon')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      304 | 	]);
+      305 | 	// First: the guild's own frame sits behind READY, and a count before it lands would miss a late icon.
+    > 306 | 	await expect(page.locator("#servers .serveropen img.servericon")).toHaveCount(1);
+          | 	                                                                  ^
+      307 | 	await expect(home, "one Home: the new one beside no old one").toHaveCount(1);
+      308 | 	await expect(page.locator("#servers > .servernoti")).toHaveCount(2);
+      309 | 	await expect(page.locator("#servers #sentdms")).toHaveCount(1);
+        at /home/cloudtest/cloud/repo/e2e/app-boot.spec.ts:306:68
+
+    Error Context: test-results/app-boot-a-session-less-re-4a22b-illar-the-open-guild-marked-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/app-boot-a-session-less-re-4a22b-illar-the-open-guild-marked-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/app-boot-a-session-less-re-4a22b-illar-the-open-guild-marked-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  9) [chromium-phone] › e2e/composer-attachments.spec.ts:285:1 › files and text waiting in the composer survive a reconnect that starts a new session 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#general"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      299 | 	await expect.poll(identifies, {timeout: 15_000}).toBeGreaterThan(before);
+      300 | 	await expect(page.locator("#loading")).toHaveClass(/doneloading/);
+    > 301 | 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+          | 	                                           ^
+      302 |
+      303 | 	await expect(page.locator("#typebox")).toHaveText("a draft");
+      304 | 	await expect(thumbnails(page)).toHaveCount(1);
+        at /home/cloudtest/cloud/repo/e2e/composer-attachments.spec.ts:301:45
+
+    Error Context: test-results/composer-attachments-files-3cbdb-t-that-starts-a-new-session-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/composer-attachments-files-3cbdb-t-that-starts-a-new-session-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/composer-attachments-files-3cbdb-t-that-starts-a-new-session-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  10) [chromium-phone] › e2e/composer-attachments.spec.ts:308:1 › a file left in a channel that isn't open survives a new session, and its controls still work 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for locator('#channels button.channelbutton').filter({ hasText: 'general' })
+
+
+      321 | 	await expect.poll(identifies, {timeout: 15_000}).toBeGreaterThan(before);
+      322 | 	await expect(page.locator("#loading")).toHaveClass(/doneloading/);
+    > 323 | 	await channelRow(page, MOCK_CHANNEL.name).click();
+          | 	                                          ^
+      324 | 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+      325 |
+      326 | 	await expect(thumbnails(page)).toHaveCount(1);
+        at /home/cloudtest/cloud/repo/e2e/composer-attachments.spec.ts:323:44
+
+    Error Context: test-results/composer-attachments-a-fil-a87ee-and-its-controls-still-work-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/composer-attachments-a-fil-a87ee-and-its-controls-still-work-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/composer-attachments-a-fil-a87ee-and-its-controls-still-work-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  11) [chromium-phone] › e2e/emoji-tone.spec.ts:41:1 › picked skin tone persists across reload when reopening the picker 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Browser logs:
+
+    [pid=2825][err] [1206/213627.073651:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213627.073704:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213627.076884:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213627.196455:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213628.201971:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213628.202076:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213628.502139:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213628.502232:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213628.502319:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213628.502381:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213628.853815:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213628.934822:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213629.343008:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213629.361506:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213629.370151:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213629.370971:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213629.372914:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213629.373189:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213629.471477:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213630.455617:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213630.455695:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213630.734815:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213630.734913:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213630.734962:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213630.735069:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213631.101111:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213631.152382:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213631.907222:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213631.925433:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213631.925546:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213631.925604:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213631.925664:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213631.926489:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213632.027158:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213633.001492:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213633.001579:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213633.267838:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213633.267901:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213633.268023:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213633.268057:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213633.696765:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213633.751376:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213634.851903:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213634.870371:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213634.870615:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213634.870827:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213634.871002:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213634.874149:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213634.972611:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213635.934920:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213635.935233:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213636.219660:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213636.219733:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213636.219776:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213636.219810:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213636.588647:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213636.657198:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213637.773838:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213637.794128:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213637.794691:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213637.803378:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213637.803600:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213637.809530:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213637.897569:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213638.885340:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213638.885437:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213639.169040:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213639.169133:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213639.169164:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213639.169443:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213639.531660:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213639.613560:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213641.044273:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213641.065669:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213641.065952:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213641.066222:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213641.066286:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213641.066439:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213641.186409:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213642.186921:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213642.187354:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213642.451088:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213642.451196:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213642.451246:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213642.451632:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213642.864412:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213642.917119:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213644.344512:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213644.370563:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213644.370812:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213644.370928:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213644.371051:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213644.371133:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213644.474764:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213645.469628:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213645.469700:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213645.755903:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213645.755986:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213645.756044:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213645.756171:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213646.170887:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213646.238374:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213647.049868:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213647.070842:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213647.072110:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213647.072457:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213647.072604:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213647.072752:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213647.190343:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213648.188615:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213648.188694:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213648.500724:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213648.500858:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213648.500924:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213648.500980:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213648.967455:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213649.030311:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213650.447121:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213650.465473:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213650.467323:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213650.467491:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213650.467615:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213650.467749:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213650.560865:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213651.568243:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213651.568340:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213651.871281:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213651.871388:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213651.871456:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213651.871600:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213652.285428:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213652.303356:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213653.681251:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213653.697859:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213653.707224:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213653.707492:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213653.707731:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213653.707807:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=2825][err] [1206/213653.809894:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213654.803445:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213654.803518:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213655.085024:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213655.085139:INFO:CONSOLE:43] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213655.085191:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213655.085307:INFO:CONSOLE:43] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-C7tE2Von.js (43)
+    [pid=2825][err] [1206/213655.459569:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213655.503089:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825][err] [1206/213656.801269:INFO:CONSOLE:49] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-C7tE2Von.js (49)
+    [pid=2825][err] [1206/213656.843483:INFO:CONSOLE:100] "WebSocket connected", source: http://localhost:4173/assets/localuser-C7tE2Von.js (100)
+    [pid=2825] <gracefully close start>
+    Call log:
+      - waiting for locator('#emojiTB')
+        - locator resolved to <span id="emojiTB" class="svgicon svg-emoji"></span>
+      - attempting click action
+        2 × waiting for element to be visible, enabled and stable
+          - element is visible, enabled and stable
+          - scrolling into view if needed
+          - done scrolling
+          - element is outside of the viewport
+        - retrying click action
+        - waiting 20ms
+        - waiting for element to be visible, enabled and stable
+        - element is visible, enabled and stable
+        - scrolling into view if needed
+        - done scrolling
+        - element is outside of the viewport
+      2 × retrying click action
+          - waiting 100ms
+          - waiting for element to be visible, enabled and stable
+          - element is not visible
+      51 × retrying click action
+           - waiting 500ms
+           - waiting for element to be visible, enabled and stable
+           - element is not visible
+      - retrying click action
+        - waiting 500ms
+        - waiting for element to be visible, enabled and stable
+
+
+      57 | 	await expect(page.locator("#emojiTB")).toBeVisible();
+      58 |
+    > 59 | 	await page.locator("#emojiTB").click();
+         | 	                               ^
+      60 | 	await expect(picker).toBeVisible();
+      61 | 	await picker.locator(".emojirow .emojiSelect", {hasText: "👋"}).click();
+      62 | 	await expect(picker.locator(".emojiBody .emojiSelect:has(.emojiToneBadge)").first()).toHaveText(
+        at /home/cloudtest/cloud/repo/e2e/emoji-tone.spec.ts:59:33
+
+    Error Context: test-results/emoji-tone-picked-skin-ton-c207d-d-when-reopening-the-picker-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/emoji-tone-picked-skin-ton-c207d-d-when-reopening-the-picker-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/emoji-tone-picked-skin-ton-c207d-d-when-reopening-the-picker-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  12) [chromium-phone] › e2e/full-storage-boot.spec.ts:6:1 › a signed-in reload boots with localStorage full 
+
+    Error: {"uncaught":[],"consoleErrors":["QuotaExceededError: Quota exceeded writing userPreferences at     at r (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:220) |     at F (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:5507) |     at async http://localhost:4173/assets/i18n-MWbDkHNu.js:20:5588","QuotaExceededError: Quota exceeded writing userinfos at     at x (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:3212) |     at t.updateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9304) |     at t.tryUpdateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9465) |     at Object.set (http://localhost:4173/assets/localuser-C7tE2Von.js:43:6593)","QuotaExceededError: Quota exceeded writing userinfos at     at x (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:3212) |     at t.updateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9304) |     at t.tryUpdateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9465) |     at Object.set (http://localhost:4173/assets/localuser-C7tE2Von.js:43:6593)","QuotaExceededError: Quota exceeded writing userinfos at     at x (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:3212) |     at t.updateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9304) |     at t.tryUpdateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9465) |     at Object.set (http://localhost:4173/assets/localuser-C7tE2Von.js:43:6593)","QuotaExceededError: Quota exceeded writing userinfos at     at x (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:3212) |     at t.updateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9304) |     at t.tryUpdateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9465) |     at set username (http://localhost:4173/assets/localuser-C7tE2Von.js:43:6334)","QuotaExceededError: Quota exceeded writing userinfos at     at x (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:3212) |     at t.updateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9304) |     at t.tryUpdateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9465) |     at set id (http://localhost:4173/assets/localuser-C7tE2Von.js:43:7033)","QuotaExceededError: Quota exceeded writing userinfos at     at x (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:3212) |     at t.updateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9304) |     at t.tryUpdateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9465) |     at set pfpsrc (http://localhost:4173/assets/localuser-C7tE2Von.js:43:6238)","QuotaExceededError: Quota exceeded writing userinfos at     at x (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:3212) |     at t.updateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9304) |     at t.tryUpdateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9465) |     at set status (http://localhost:4173/assets/localuser-C7tE2Von.js:43:6949)","Failed to load resource: the server responded with a status of 404 (Not Found)","QuotaExceededError: Quota exceeded writing userinfos at     at x (http://localhost:4173/assets/i18n-MWbDkHNu.js:20:3212) |     at t.updateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9304) |     at t.tryUpdateLocal (http://localhost:4173/assets/localuser-C7tE2Von.js:43:9465) |     at Object.set (http://localhost:4173/assets/localuser-C7tE2Von.js:43:6593)"]}
+    expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#general"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      20 | 	const withDiagnosis = (wait: Promise<void>) =>
+      21 | 		wait.catch((error: Error) => {
+    > 22 | 			throw new Error(JSON.stringify({uncaught, consoleErrors}) + "\n" + error.message);
+         | 			      ^
+      23 | 		});
+      24 |
+      25 | 	// A setting from before userPreferences existed, waiting for the boot migration to move it.
+        at /home/cloudtest/cloud/repo/e2e/full-storage-boot.spec.ts:22:10
+        at /home/cloudtest/cloud/repo/e2e/full-storage-boot.spec.ts:50:2
+
+    Error Context: test-results/full-storage-boot-a-signed-fb7f6-oots-with-localStorage-full-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/full-storage-boot-a-signed-fb7f6-oots-with-localStorage-full-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/full-storage-boot-a-signed-fb7f6-oots-with-localStorage-full-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  13) [chromium-phone] › e2e/invite.spec.ts:17:1 › the invite page previews the guild, and accept lands in it 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#general"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      48 | 	// The accept must LAND the user in the guild's channel view: the boot auto-opens the
+      49 | 	// guild's channel (Discord's invite behavior), not a channelless holding state.
+    > 50 | 	await expect(page.locator("#channelname")).toHaveText("#general");
+         | 	                                           ^
+      51 | });
+      52 |
+        at /home/cloudtest/cloud/repo/e2e/invite.spec.ts:50:45
+
+    Error Context: test-results/invite-the-invite-page-pre-553c6-uild-and-accept-lands-in-it-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/invite-the-invite-page-pre-553c6-uild-and-accept-lands-in-it-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/invite-the-invite-page-pre-553c6-uild-and-accept-lands-in-it-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  14) [chromium-phone] › e2e/message-edit-empty.spec.ts:91:2 › a text message › editing a message twice shows the latest text and keeps it in channel history 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.messagediv').filter({ hasText: 'Welcome to the mock guild! (second edit)' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.messagediv').filter({ hasText: 'Welcome to the mock guild! (second edit)' }) with timeout 5000ms
+      - waiting for locator('.messagediv').filter({ hasText: 'Welcome to the mock guild! (second edit)' })
+
+
+      122 | 		await page.reload();
+      123 | 		await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+    > 124 | 		await expect(page.locator(".messagediv", {hasText: second})).toBeVisible();
+          | 		                                                             ^
+      125 | 	});
+      126 |
+      127 | 	test("the confirm's No keeps the message and its text", async ({page, mockInstance}) => {
+        at /home/cloudtest/cloud/repo/e2e/message-edit-empty.spec.ts:124:64
+
+    Error Context: test-results/message-edit-empty-a-text--68fa8-keeps-it-in-channel-history-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/message-edit-empty-a-text--68fa8-keeps-it-in-channel-history-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/message-edit-empty-a-text--68fa8-keeps-it-in-channel-history-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  15) [chromium-phone] › e2e/settings-content-controls.spec.ts:52:1 › spoiler media: covered by default, a placeholder on block, raw on show 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('.messagediv').filter({ hasText: 'here, one spoiler:' }).locator('.fSpoilBlocked')
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('.messagediv').filter({ hasText: 'here, one spoiler:' }).locator('.fSpoilBlocked') with timeout 5000ms
+      - waiting for locator('.messagediv').filter({ hasText: 'here, one spoiler:' }).locator('.fSpoilBlocked')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      63 |
+      64 | 	await setActionAndBoot(page, MOCK_CHANNEL_ID, "Spoiler-tagged content", "Block");
+    > 65 | 	await expect(spoiler.locator(".fSpoilBlocked")).toHaveCount(1);
+         | 	                                                ^
+      66 | 	await expect(spoiler.locator("img.messageimg")).toHaveCount(0);
+      67 |
+      68 | 	await setActionAndBoot(page, MOCK_CHANNEL_ID, "Spoiler-tagged content", "Show");
+        at /home/cloudtest/cloud/repo/e2e/settings-content-controls.spec.ts:65:50
+
+    Error Context: test-results/settings-content-controls--4b998-holder-on-block-raw-on-show-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/settings-content-controls--4b998-holder-on-block-raw-on-show-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/settings-content-controls--4b998-holder-on-block-raw-on-show-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  16) [chromium-phone] › e2e/settings-content-controls.spec.ts:73:1 › nsfw channel: the default asks, block refuses, show opens for an allowed account 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#after-dark"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      92 |
+      93 | 	await setActionAndBoot(page, MOCK_NSFW_CHANNEL_ID, "NSFW content", "Block");
+    > 94 | 	await expect(page.locator("#channelname")).toHaveText("#after-dark");
+         | 	                                           ^
+      95 | 	await expect(page.locator("#scrollWrap")).toContainText(
+      96 | 		"NSFW channels are blocked in your settings.",
+      97 | 	);
+        at /home/cloudtest/cloud/repo/e2e/settings-content-controls.spec.ts:94:45
+
+    Error Context: test-results/settings-content-controls--4db22-pens-for-an-allowed-account-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/settings-content-controls--4db22-pens-for-an-allowed-account-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/settings-content-controls--4db22-pens-for-an-allowed-account-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  17) [chromium-phone] › e2e/slash-archived.spec.ts:13:1 › an archived thread shows the unavailable hint and no command rows 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  locator('#channelname')
+    Expected: "#archived-thread"
+    Received: "Friend list"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('#channelname') with timeout 5000ms
+      - waiting for locator('#channelname')
+        14 × locator resolved to <span id="channelname">Friend list</span>
+           - unexpected value "Friend list"
+
+
+      18 | 	await loginAndOpenChannel(page);
+      19 | 	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_ARCHIVED_THREAD.id}`);
+    > 20 | 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_ARCHIVED_THREAD.name);
+         | 	                                           ^
+      21 | 	// Not about the hint: on the phone layout the composer sits off canvas until the
+      22 | 	// deep-link landing slides the chat in, so this waits for that open before typing.
+      23 | 	await expect(page.locator("#page")).toHaveClass(/mobileMainOpen/);
+        at /home/cloudtest/cloud/repo/e2e/slash-archived.spec.ts:20:45
+
+    Error Context: test-results/slash-archived-an-archived-727db-le-hint-and-no-command-rows-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/slash-archived-an-archived-727db-le-hint-and-no-command-rows-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/slash-archived-an-archived-727db-le-hint-and-no-command-rows-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  18) [chromium-phone] › e2e/two-tab-rekey.spec.ts:46:1 › a second tab opened before the recovery follows the re-key without a reload 
+
+    Test timeout of 120000ms exceeded.
+
+    Error Context: test-results/two-tab-rekey-a-second-tab-133f2-the-re-key-without-a-reload-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/two-tab-rekey-a-second-tab-133f2-the-re-key-without-a-reload-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/two-tab-rekey-a-second-tab-133f2-the-re-key-without-a-reload-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  18 failed
+    [chromium-phone] › e2e/app-boot.spec.ts:99:1 › a bare guild deep link auto-opens the guild's channel 
+    [chromium-phone] › e2e/app-boot.spec.ts:122:1 › a channel deep link boots into the named channel 
+    [chromium-phone] › e2e/app-boot.spec.ts:132:1 › a channel deep link boots with the guild's channels listed 
+    [chromium-phone] › e2e/app-boot.spec.ts:147:1 › a bare guild deep link lands with a working composer 
+    [chromium-phone] › e2e/app-boot.spec.ts:179:1 › a deep link to an unknown channel lands in the fallback with a working composer 
+    [chromium-phone] › e2e/app-boot.spec.ts:208:1 › a deep link to a hidden channel keeps the fallback focused 
+    [chromium-phone] › e2e/app-boot.spec.ts:229:1 › a reconnect re-init leaves a closed chat closed 
+    [chromium-phone] › e2e/app-boot.spec.ts:281:1 › a session-less retry over a live pillar leaves one pillar, the open guild marked 
+    [chromium-phone] › e2e/composer-attachments.spec.ts:285:1 › files and text waiting in the composer survive a reconnect that starts a new session 
+    [chromium-phone] › e2e/composer-attachments.spec.ts:308:1 › a file left in a channel that isn't open survives a new session, and its controls still work 
+    [chromium-phone] › e2e/emoji-tone.spec.ts:41:1 › picked skin tone persists across reload when reopening the picker 
+    [chromium-phone] › e2e/full-storage-boot.spec.ts:6:1 › a signed-in reload boots with localStorage full 
+    [chromium-phone] › e2e/invite.spec.ts:17:1 › the invite page previews the guild, and accept lands in it 
+    [chromium-phone] › e2e/message-edit-empty.spec.ts:91:2 › a text message › editing a message twice shows the latest text and keeps it in channel history 
+    [chromium-phone] › e2e/settings-content-controls.spec.ts:52:1 › spoiler media: covered by default, a placeholder on block, raw on show 
+    [chromium-phone] › e2e/settings-content-controls.spec.ts:73:1 › nsfw channel: the default asks, block refuses, show opens for an allowed account 
+    [chromium-phone] › e2e/slash-archived.spec.ts:13:1 › an archived thread shows the unavailable hint and no command rows 
+    [chromium-phone] › e2e/two-tab-rekey.spec.ts:46:1 › a second tab opened before the recovery follows the re-key without a reload 
+  5 skipped
+  180 passed (11.9m)
