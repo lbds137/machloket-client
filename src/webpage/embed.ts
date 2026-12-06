@@ -639,7 +639,11 @@ class Embed {
 		video.preload = pic ? "none" : "metadata";
 		const width = fittedWidth(this.json.video) ?? fittedWidth(pic);
 		if (width) video.style.width = width + "px";
-		Embed.gifPlaybackMode().then((mode) => applyGifPlayback(video, mode));
+		// A settings read that fails plays as the setting's default ("hover",
+		// AnimateTristateValue.OnlyOnHover), rather than never wiring playback at all.
+		Embed.gifPlaybackMode()
+			.catch(() => "hover")
+			.then((mode) => applyGifPlayback(video, mode));
 		div.append(video);
 		return div;
 	}
