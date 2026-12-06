@@ -294,4 +294,171 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			expect(FakeWebSocket.sockets).toHaveLength(1);
 		});
 	});
+
+	describe("TASK-10: deep-link URL waits for GUILD_CREATE after READY", () => {
+		function urlSession(path: string, initialGuilds: Record<string, unknown> = {}) {
+			window.history.replaceState(null, "", path);
+			const dm = {
+				id: "@me",
+				properties: {name: "Direct Messages"},
+				memberReady: Promise.resolve(),
+				html: document.createElement("div"),
+				getHTML: () => document.createElement("div"),
+				loadChannel: vi.fn(async () => {}),
+			};
+			const user = gatewayUser();
+			Object.assign(user, {
+				guildids: new Map<string, unknown>([["@me", dm], ...Object.entries(initialGuilds)]),
+				buildservers: vi.fn(),
+				generateFavicon: vi.fn(),
+				lookingguild: undefined,
+				channelfocus: undefined,
+				swapped: false,
+			});
+			const serverName = document.createElement("div");
+			serverName.id = "serverName";
+			const channels = document.createElement("div");
+			channels.id = "channels";
+			document.body.append(serverName, channels);
+			return {user, dm, cleanup: () => (serverName.remove(), channels.remove())};
+		}
+
+		it("defers a deep-link guild not in READY and resolves it when GUILD_CREATE arrives", async () => {
+			const {user, dm, cleanup} = urlSession("/channels/g1/c1/m1");
+			try {
+				await user.init();
+
+				// Fallback @me opens without pushing /channels/@me over the deep-link URL.
+				expect(user.lookingguild).toBe(dm);
+				expect(dm.loadChannel).toHaveBeenCalledWith(undefined, false);
+
+				const target = {
+					id: "g1",
+					properties: {name: "Guild One"},
+					memberReady: Promise.resolve(),
+					html: document.createElement("div"),
+					getHTML: () => document.createElement("div"),
+					loadChannel: vi.fn(async () => {}),
+				};
+				user.guildids.set("g1", target as never);
+				user.guildArrived("g1");
+
+				await vi.waitFor(() => expect(target.loadChannel).toHaveBeenCalledWith("c1", true, "m1"));
+				expect(user.lookingguild).toBe(target);
+				expect(target.html.classList.contains("serveropen")).toBe(true);
+				expect(dm.html.classList.contains("serveropen")).toBe(false);
+			} finally {
+				cleanup();
+			}
+		});
+
+		it("a user guild switch while waiting drops the deferred deep link", async () => {
+			const other = {
+				id: "g2",
+				properties: {name: "Guild Two"},
+				memberReady: Promise.resolve(),
+				html: document.createElement("div"),
+				getHTML: () => document.createElement("div"),
+				loadChannel: vi.fn(async () => {}),
+			};
+			const {user, cleanup} = urlSession("/channels/g1/c1", {g2: other});
+			try {
+				await user.init();
+				// User clicks another guild (or Home) before g1's GUILD_CREATE arrives.
+				user.loadGuild("g2");
+
+				const target = {
+					id: "g1",
+					properties: {name: "Guild One"},
+					memberReady: Promise.resolve(),
+					html: document.createElement("div"),
+					getHTML: () => document.createElement("div"),
+					loadChannel: vi.fn(async () => {}),
+				};
+				user.guildids.set("g1", target as never);
+				user.guildArrived("g1");
+				await new Promise((r) => setTimeout(r, 20));
+
+				expect(user.lookingguild).toBe(other);
+				expect(target.loadChannel).not.toHaveBeenCalled();
+			} finally {
+				cleanup();
+			}
+		});
+
+		it("a late GUILD_CREATE past the arrival window or after account swap is ignored", async () => {
+			const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+			const {user, dm, cleanup} = urlSession("/channels/g1/c1");
+			try {
+				await user.init();
+				now.mockReturnValue(1_000 + 15_001);
+
+				const target = {
+					id: "g1",
+					properties: {name: "Guild One"},
+					memberReady: Promise.resolve(),
+					html: document.createElement("div"),
+					getHTML: () => document.createElement("div"),
+					loadChannel: vi.fn(async () => {}),
+				};
+				user.guildids.set("g1", target as never);
+				user.guildArrived("g1");
+				await new Promise((r) => setTimeout(r, 20));
+
+				expect(user.lookingguild).toBe(dm);
+				expect(target.loadChannel).not.toHaveBeenCalled();
+			} finally {
+				cleanup();
+			}
+		});
+
+		it("a swapped-out account ignores a deferred deep-link GUILD_CREATE", async () => {
+			const {user, dm, cleanup} = urlSession("/channels/g1/c1");
+			try {
+				await user.init();
+				user.swapped = true;
+
+				const target = {
+					id: "g1",
+					properties: {name: "Guild One"},
+					memberReady: Promise.resolve(),
+					html: document.createElement("div"),
+					getHTML: () => document.createElement("div"),
+					loadChannel: vi.fn(async () => {}),
+				};
+				user.guildids.set("g1", target as never);
+				user.guildArrived("g1");
+				await new Promise((r) => setTimeout(r, 20));
+
+				expect(user.lookingguild).toBe(dm);
+				expect(target.loadChannel).not.toHaveBeenCalled();
+			} finally {
+				cleanup();
+			}
+		});
+
+		it("ignores slashes inside the URL hash when parsing guild, channel, and message segments", async () => {
+			const {user, cleanup} = urlSession("/channels/g1/c1#settings/application");
+			try {
+				await user.init();
+
+				const target = {
+					id: "g1",
+					properties: {name: "Guild One"},
+					memberReady: Promise.resolve(),
+					html: document.createElement("div"),
+					getHTML: () => document.createElement("div"),
+					loadChannel: vi.fn(async () => {}),
+				};
+				user.guildids.set("g1", target as never);
+				user.guildArrived("g1");
+
+				await vi.waitFor(() =>
+					expect(target.loadChannel).toHaveBeenCalledWith("c1", true, undefined),
+				);
+			} finally {
+				cleanup();
+			}
+		});
+	});
 });

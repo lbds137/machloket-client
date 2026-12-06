@@ -620,6 +620,7 @@ class Localuser {
 		await I18n.done;
 		this.errorBackoff = 0;
 		this.fastRetryAfterGood = false;
+		this.pendingUrlGuild = undefined;
 		// Not every rebuild unloads first (a retried close identifies straight away).
 		this.keepWaitingFiles();
 		this.channelids.clear();
@@ -787,6 +788,7 @@ class Localuser {
 	unload(): void {
 		this.keepWaitingFiles();
 		this.initialized = false;
+		this.pendingUrlGuild = undefined;
 		this.recoveryBannerState?.stop();
 		this.voiceFactory?.teardown();
 		this.disconnectComposer();
@@ -2492,6 +2494,7 @@ class Localuser {
 		}
 	}
 	async goToState(state: [string, string | undefined, string | undefined]) {
+		this.pendingUrlGuild = undefined;
 		const [guildid, channelid, messageid] = state;
 		if (!channelid) {
 			if (guildid === "@me") {
@@ -2506,6 +2509,7 @@ class Localuser {
 	gotoid: string | undefined;
 	gotoRes = () => {};
 	async goToChannel(channelid: string, addstate = true, messageid: undefined | string = undefined) {
+		this.pendingUrlGuild = undefined;
 		const channel = this.channelids.get(channelid);
 		if (channel) {
 			const guild = channel.guild;
@@ -2542,37 +2546,80 @@ class Localuser {
 		}
 	}
 	private async resolveUrl(landing: boolean) {
-		const parts = window.location.href.split("/");
+		this.pendingUrlGuild = undefined;
+		const parts = window.location.pathname.split("/");
 		this.buildservers();
 		this.generateFavicon();
-		if (parts[3] === "channels") {
-			const guild = this.loadGuild(parts[4]);
-			if (!guild) {
+		if (parts[1] === "channels") {
+			const guildId = parts[2] ?? "";
+			const channelId = parts[3] || undefined;
+			const messageId = parts[4] || undefined;
+			if (guildId && guildId !== "@me" && !this.guildids.has(guildId)) {
+				// Spacebar sends READY with guilds: [] and streams guilds in following GUILD_CREATE
+				// frames. Show @me without overwriting the URL and finish resolving when the target
+				// guild arrives, unless the user navigates elsewhere first.
+				const fallback = this.loadGuild("@me");
+				if (fallback) {
+					await fallback.loadChannel(undefined, false);
+				}
+				if (this.swapped || this.lookingguild !== fallback || this.channelfocus) {
+					return;
+				}
+				if (this.guildids.has(guildId)) {
+					await this.openResolvedGuild(guildId, channelId, messageId, landing);
+					return;
+				}
+				this.pendingUrlGuild = {
+					id: guildId,
+					channelId,
+					messageId,
+					landing,
+					until: Date.now() + JOIN_ARRIVAL_WINDOW_MS,
+					focus: this.channelfocus,
+					looking: this.lookingguild,
+				};
 				return;
 			}
-			// The URL's resolution checks permissions, which need the viewer's member — its
-			// fetch starts in the Guild constructor and settles after READY. Without this
-			// wait every channel reads invisible and a bare guild link parks in noChannel. The
-			// list loadGuild just built redraws itself when the member lands (Guild's constructor).
-			await guild.memberReady;
-			const messageId = parts[6]?.split("?")[0]?.split("#")[0];
-			await guild.loadChannel(parts[5], true, messageId);
-			// loadChannel has focused what it opened - the named channel or thread, or the
-			// visible fallback for a bare, unknown or hidden segment. The URL must not
-			// re-point that focus: the composer, typing and read-acks all read it.
-			// A deep-link landing resolves into a channel with no click to slide the mobile
-			// chat in, so the composer would stay off canvas: open it here, the same state
-			// a channel-list tap produces. The change event drives #page's class sync (the
-			// wiring lives in index.ts's mobile block). Only the first resolve may open:
-			// reconnect retries re-run init() on this instance with the URL unchanged, and
-			// must not yank the chat open over a drawer the user has closed since.
-			if (mobile && landing && this.channelfocus) {
-				const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
-				// checked only when the chat is not already open - a redundant dispatch.
-				if (toggle && !toggle.checked) {
-					toggle.checked = true;
-					toggle.dispatchEvent(new Event("change"));
-				}
+			await this.openResolvedGuild(guildId, channelId, messageId, landing);
+		}
+	}
+	private async openResolvedGuild(
+		guildId: string,
+		channelId: string | undefined,
+		messageId: string | undefined,
+		landing: boolean,
+	) {
+		const guild = this.loadGuild(guildId);
+		if (!guild) {
+			return;
+		}
+		// The URL's resolution checks permissions, which need the viewer's member — its
+		// fetch starts in the Guild constructor and settles after READY. Without this
+		// wait every channel reads invisible and a bare guild link parks in noChannel. The
+		// list loadGuild just built redraws itself when the member lands (Guild's constructor).
+		await guild.memberReady;
+		if (this.swapped || this.lookingguild !== guild) {
+			return;
+		}
+		await guild.loadChannel(channelId, true, messageId);
+		if (this.swapped || this.lookingguild !== guild) {
+			return;
+		}
+		// loadChannel has focused what it opened - the named channel or thread, or the
+		// visible fallback for a bare, unknown or hidden segment. The URL must not
+		// re-point that focus: the composer, typing and read-acks all read it.
+		// A deep-link landing resolves into a channel with no click to slide the mobile
+		// chat in, so the composer would stay off canvas: open it here, the same state
+		// a channel-list tap produces. The change event drives #page's class sync (the
+		// wiring lives in index.ts's mobile block). Only the first resolve may open:
+		// reconnect retries re-run init() on this instance with the URL unchanged, and
+		// must not yank the chat open over a drawer the user has closed since.
+		if (mobile && landing && this.channelfocus) {
+			const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
+			// checked only when the chat is not already open - a redundant dispatch.
+			if (toggle && !toggle.checked) {
+				toggle.checked = true;
+				toggle.dispatchEvent(new Event("change"));
 			}
 		}
 	}
@@ -2596,9 +2643,20 @@ class Localuser {
 
 	/** A guild just joined, waiting for its GUILD_CREATE. */
 	private joinedGuild?: {id: string; until: number; focus: Channel | undefined};
+	/** A deep-link URL guild whose GUILD_CREATE had not arrived yet when resolveUrl() ran. */
+	private pendingUrlGuild?: {
+		id: string;
+		channelId: string | undefined;
+		messageId: string | undefined;
+		landing: boolean;
+		until: number;
+		focus: Channel | undefined;
+		looking: Guild | undefined;
+	};
 	/** Opens a guild the user just joined. The join's HTTP answer can beat the gateway's
 	 * GUILD_CREATE, and loadGuild falls back to the DMs for an unknown id: wait for it instead. */
 	openJoinedGuild(id: string) {
+		this.pendingUrlGuild = undefined;
 		if (this.guildids.has(id)) {
 			this.joinedGuild = undefined;
 			this.loadGuildAndOpenChannel(id);
@@ -2612,13 +2670,31 @@ class Localuser {
 	}
 	guildArrived(id: string) {
 		const waiting = this.joinedGuild;
-		if (waiting?.id !== id) return;
-		this.joinedGuild = undefined;
-		// Object identity on purpose: any change of focus during the wait (another channel
-		// opened, or the focus cleared by a guild switch, the discovery view or a reset) means
-		// the user moved on, and the late open is dropped rather than pulling them back.
-		if (Date.now() <= waiting.until && this.channelfocus === waiting.focus) {
-			this.loadGuildAndOpenChannel(id);
+		if (waiting?.id === id) {
+			this.joinedGuild = undefined;
+			// Object identity on purpose: any change of focus during the wait (another channel
+			// opened, or the focus cleared by a guild switch, the discovery view or a reset) means
+			// the user moved on, and the late open is dropped rather than pulling them back.
+			if (Date.now() <= waiting.until && this.channelfocus === waiting.focus) {
+				this.loadGuildAndOpenChannel(id);
+			}
+			return;
+		}
+		const urlWaiting = this.pendingUrlGuild;
+		if (urlWaiting?.id !== id) return;
+		this.pendingUrlGuild = undefined;
+		if (
+			!this.swapped &&
+			Date.now() <= urlWaiting.until &&
+			this.lookingguild === urlWaiting.looking &&
+			this.channelfocus === urlWaiting.focus
+		) {
+			void this.openResolvedGuild(
+				id,
+				urlWaiting.channelId,
+				urlWaiting.messageId,
+				urlWaiting.landing,
+			).catch(console.error);
 		}
 	}
 	/** The join flows' landing: loadGuild, and when it switched guilds, open the guild's
@@ -2631,8 +2707,9 @@ class Localuser {
 		if (guild && guild !== was) guild.loadChannel().catch(console.error);
 	}
 	loadGuild(id: string, forceReload = false): Guild | undefined {
-		// The user went somewhere else: a joined guild arriving later mustn't pull them back.
+		// The user went somewhere else: a joined or pending deep-link guild arriving later mustn't pull them back.
 		if (id !== this.joinedGuild?.id) this.joinedGuild = undefined;
+		if (id !== this.pendingUrlGuild?.id) this.pendingUrlGuild = undefined;
 		this.searching = false;
 		let guild = this.guildids.get(id);
 		if (!guild) {
@@ -3282,6 +3359,7 @@ class Localuser {
 		return true;
 	}
 	async guildDiscovery() {
+		this.pendingUrlGuild = undefined;
 		this.guildids.get("@me")?.loadChannel("discover");
 	}
 	messageCreate(messagep: messageCreateJson): void {
