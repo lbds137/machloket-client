@@ -2392,14 +2392,21 @@ export async function persistAccountSwitch(
 	// seam is synchronous, so a storage event (or any foreign writer) can never slip into a
 	// microtask window between them and be reverted (R3).
 	const {Localuser} = await import("../localuser");
+	if (opts?.picked !== undefined && endedInstances.has(opts.picked)) {
+		return {refused: "ended-elsewhere"};
+	}
+	// When the caller passed the live Specialuser, read its current uid after the await so a
+	// re-key between reading .uid at the call site and resolving the import cannot leave a
+	// mismatch between the written record and the pointer.
+	const targetUid = opts?.picked !== undefined ? opts.picked.uid : pickedUid;
 	const info = readStoredAccounts();
 	// D4 step 1: follow the ledger while the current key holds no record and an entry names it.
 	// Single hop is the normal case (compression rewrites back-pointers); the loop with its
 	// visited set and hop cap is belt-and-braces.
-	let resolved = pickedUid;
+	let resolved = targetUid;
 	let hops = 0;
 	if (info) {
-		const visited = new Set<string>([pickedUid]);
+		const visited = new Set<string>([targetUid]);
 		while (!isStoredRecord(info.users[resolved])) {
 			const entry = peekRekey(info, resolved);
 			if (entry === undefined) break;
@@ -2419,18 +2426,15 @@ export async function persistAccountSwitch(
 	// first; this is the check for a removal that lands after theirs. The picked key is judged
 	// as the pick's own (its snapshot instance's refused re-key window included, the same rule
 	// as accountEndedElsewhere); the key the walk moved to, at itself.
-	if (opts?.picked !== undefined && endedInstances.has(opts.picked)) {
-		return {refused: "ended-elsewhere"};
-	}
 	const pickedStoreKey =
 		opts?.picked !== undefined
 			? opts.picked.storeKeyUid
-			: Localuser.users.users[pickedUid]?.storeKeyUid;
+			: Localuser.users.users[targetUid]?.storeKeyUid;
 	if (
 		info &&
 		!isStoredRecord(info.users[resolved]) &&
-		(instanceEndedElsewhere(info, pickedUid, pickedStoreKey) ||
-			(resolved !== pickedUid && endedElsewhere(info, [resolved])))
+		(instanceEndedElsewhere(info, targetUid, pickedStoreKey) ||
+			(resolved !== targetUid && endedElsewhere(info, [resolved])))
 	) {
 		return {refused: "ended-elsewhere"};
 	}
@@ -2443,10 +2447,10 @@ export async function persistAccountSwitch(
 	// stays at its old key until its own convergence path (the D3 follower) or the reload.
 	let adopted = false;
 	if (info && hops === 1) {
-		const entry = peekRekey(info, pickedUid);
+		const entry = peekRekey(info, targetUid);
 		if (entry !== undefined) {
 			for (const inst of liveInstances()) {
-				if (inst.uid !== pickedUid) continue;
+				if (inst.uid !== targetUid) continue;
 				// The anchor match is this call's branch condition, as in the D2 guard: an
 				// anchor-mismatched entry does not name this instance. A ledger-driven
 				// convergence is a designed one, not a recovery duplicate: adoption's
@@ -2493,34 +2497,29 @@ export async function persistAccountSwitch(
 	// chain case (the walk moved past a key whose record is absent too) the pointers keep the
 	// picked uid — the key the tab's snapshot actually holds the record at.
 	console.warn("machloket: switching to an account the store does not hold", resolved);
-	Localuser.users.currentuser = pickedUid;
+	Localuser.users.currentuser = targetUid;
 	if (fresh) {
 		// A readable store: the fresh read plus ONLY this tab's snapshot's record for the
 		// picked account, at its own key — bounded to the deliberately picked account, as the
 		// design's step 3 says (R2: no wholesale revert of other tabs' logins, removals or
 		// rekeys; the whole boot snapshot never rides along).
-		const pickedRecord =
-			opts?.picked !== undefined
-				? opts.picked.uid === pickedUid
-					? opts.picked
-					: undefined
-				: Localuser.users.users[pickedUid];
+		const pickedRecord = opts?.picked ?? Localuser.users.users[targetUid];
 		if (pickedRecord !== undefined) {
-			fresh.users[pickedUid] = pickedRecord;
-			// A live landing at pickedUid ends any removal recorded there (the D8 invariant):
+			fresh.users[targetUid] = pickedRecord;
+			// A live landing at targetUid ends any removal recorded there (the D8 invariant):
 			// e.g. a refused-window pick landing over an older tombstone at its unlanded key.
-			clearTombstones(fresh, [pickedUid]);
+			clearTombstones(fresh, [targetUid]);
 		}
-		fresh.currentuser = pickedUid;
+		fresh.currentuser = targetUid;
 		saveAccounts(JSON.stringify(fresh));
 	} else {
 		// Unreadable store: nothing to revert, today's whole-snapshot write stands.
 		saveAccounts(JSON.stringify(Localuser.users));
 	}
-	sessionStorage.setItem("currentuser", pickedUid);
+	sessionStorage.setItem("currentuser", targetUid);
 	// The picked uid: what step 3 wrote, and what the store now holds after the bounded
 	// write — the walked-to `resolved` may name a key the store lacks (the degenerate chain).
-	return pickedUid;
+	return targetUid;
 }
 function keepUnreadableAccounts(raw: string): void {
 	trySetItem("userinfos.unreadable", raw);
