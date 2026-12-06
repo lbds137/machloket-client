@@ -64,22 +64,35 @@ let unauthorizedNavGen = 0;
  * and every switch); undefined on pages that run none (the bot-authorize page, a boot whose
  * Localuser threw). */
 let activeAccountUid: string | undefined;
+/** The live Specialuser behind `activeAccountUid` when the caller registered one (Localuser's
+ * boot and switch). WeakRef so test fixtures and swapped-out sessions still collect. */
+let activeAccountOwner: WeakRef<object> | undefined;
 /** Changes whenever the registration does: a new session (even of the same account), a move to
  * another key, the test reset. A route claimed under one registration never fires under the
  * next. */
 let activeAccountGen = 0;
 
 /** Registers the account the page now runs: a dead session routes to /login only while its
- * account is the active one. */
-export function noteActiveAccount(uid: string): void {
+ * account is the active one. Passing `owner` pins the registration to that live instance so
+ * another instance sharing its `uid` (e.g. a refused-window collision) cannot claim its route
+ * or move its registration. */
+export function noteActiveAccount(uid: string, owner?: object): void {
 	activeAccountUid = uid;
+	activeAccountOwner = owner !== undefined ? new WeakRef(owner) : undefined;
 	activeAccountGen++;
 }
 
 /** Moves the registration when it names the account that moved: a recovery on a
  * swapped-out account must not steal the new account's registration. */
-export function moveActiveAccount(oldUid: string, newUid: string): void {
+export function moveActiveAccount(oldUid: string, newUid: string, owner?: object): void {
 	if (activeAccountUid !== oldUid || oldUid === newUid) return;
+	if (
+		activeAccountOwner !== undefined &&
+		owner !== undefined &&
+		activeAccountOwner.deref() !== owner
+	) {
+		return;
+	}
 	activeAccountUid = newUid;
 	activeAccountGen++;
 }
@@ -88,8 +101,16 @@ export function moveActiveAccount(oldUid: string, newUid: string): void {
  * ticket only while that account is the one this page runs, strictly — a page that runs none
  * (the bot-authorize page) or another one has nothing of the ended account's to leave. Claim
  * before any await; the ticket names the session that ended. */
-export function claimEndedAccountRoute(uid: string): number | undefined {
-	return activeAccountUid === uid ? activeAccountGen : undefined;
+export function claimEndedAccountRoute(uid: string, owner?: object): number | undefined {
+	if (activeAccountUid !== uid) return undefined;
+	if (
+		activeAccountOwner !== undefined &&
+		owner !== undefined &&
+		activeAccountOwner.deref() !== owner
+	) {
+		return undefined;
+	}
+	return activeAccountGen;
 }
 
 /** Routes to /login on a claimed ticket, unless the registration changed since the claim (a
@@ -115,6 +136,7 @@ export function resetUnauthorizedNavForTests(): void {
 	unauthorizedPending.clear();
 	loginNavScheduled = false;
 	activeAccountUid = undefined;
+	activeAccountOwner = undefined;
 	activeAccountGen++;
 	unauthorizedNavGen++;
 }

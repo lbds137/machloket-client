@@ -2500,3 +2500,325 @@ it("this tab's own logout of a cookie account ends its same-tab twins too: no ro
 	expect(go).not.toHaveBeenCalled();
 	resetUnauthorizedNavForTests();
 });
+
+it("the outcome for an ended account at B does not drag in a live refused-window instance A -> B (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const email = "r21a@example.test";
+	const keyA = uid(email, "a.r21a.test");
+	const keyB = uid(email, "b.r21a.test");
+	// Live instance X in a refused re-key window A -> B (live at users[A], active at B).
+	const instX = new Specialuser({
+		serverurls: urls("b.r21a.test"),
+		email,
+		token: "live-x-token",
+		id: "x-id",
+		loggedin: true,
+	});
+	instX.storeKeyUid = keyA;
+	// Separate instance Y at B, logged out in another tab (users[B] absent, removals[B] set).
+	const instY = new Specialuser({
+		serverurls: urls("b.r21a.test"),
+		email,
+		token: "dead-y-token",
+		id: "y-id",
+		loggedin: true,
+	});
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[keyA]: {serverurls: urls("a.r21a.test"), email, token: "live-x-token", id: "x-id"}},
+			removals: {[keyB]: {at: 1}},
+		}),
+	);
+	const logouts = recordRequests("https://b.r21a.test/v9/auth/logout");
+	noteActiveAccount(keyB, instX);
+
+	drive();
+
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(instY.json.loggedin).toBe(false);
+	expect(logouts.map((r) => r.headers.get("Authorization"))).toEqual(["dead-y-token"]);
+	// Live instX must not be touched, logged out, or routed away.
+	expect(instX.json.loggedin).toBe(true);
+	expect(go).not.toHaveBeenCalled();
+	resetUnauthorizedNavForTests();
+});
+
+it("the outcome for an ended refused-window instance A -> B does not drag in a live instance at B or C -> B (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const email = "r21b@example.test";
+	const keyA = uid(email, "a.r21b.test");
+	const keyB = uid(email, "b.r21b.test");
+	const keyC = uid(email, "c.r21b.test");
+	// Ended refused-window instance X (A -> B, users[A] absent, removals[A] set).
+	const instX = new Specialuser({
+		serverurls: urls("b.r21b.test"),
+		email,
+		token: "dead-x-token",
+		id: "x-id",
+		loggedin: true,
+	});
+	instX.storeKeyUid = keyA;
+	// Live refused-window instance Y (C -> B, users[C] present).
+	const instY = new Specialuser({
+		serverurls: urls("b.r21b.test"),
+		email,
+		token: "live-y-token",
+		id: "y-id",
+		loggedin: true,
+	});
+	instY.storeKeyUid = keyC;
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[keyC]: {serverurls: urls("c.r21b.test"), email, token: "live-y-token", id: "y-id"}},
+			removals: {[keyA]: {at: 1}},
+		}),
+	);
+	const logouts = recordRequests("https://b.r21b.test/v9/auth/logout");
+	noteActiveAccount(keyB, instY);
+
+	drive();
+
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(instX.json.loggedin).toBe(false);
+	expect(logouts.map((r) => r.headers.get("Authorization"))).toEqual(["dead-x-token"]);
+	expect(instY.json.loggedin).toBe(true);
+	expect(go).not.toHaveBeenCalled();
+	resetUnauthorizedNavForTests();
+});
+
+it("the outcome for an ended instance at A does not drag in a same-storeKey window A -> B that is live at B (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const email = "r21c@example.test";
+	const keyA = uid(email, "a.r21c.test");
+	const keyB = uid(email, "b.r21c.test");
+	// inst1 at A sees users[A] absent + removals[A] -> ended.
+	const inst1 = new Specialuser({
+		serverurls: urls("a.r21c.test"),
+		email,
+		token: "dead-1-token",
+		id: "id-1",
+		loggedin: true,
+	});
+	// inst2 in window A -> B sees users[B] present -> live.
+	const inst2 = new Specialuser({
+		serverurls: urls("b.r21c.test"),
+		email,
+		token: "live-2-token",
+		id: "id-2",
+		loggedin: true,
+	});
+	inst2.storeKeyUid = keyA;
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[keyB]: {serverurls: urls("b.r21c.test"), email, token: "live-2-token", id: "id-2"}},
+			removals: {[keyA]: {at: 1}},
+		}),
+	);
+	const logoutsA = recordRequests("https://a.r21c.test/v9/auth/logout");
+	const logoutsB = recordRequests("https://b.r21c.test/v9/auth/logout");
+	noteActiveAccount(keyB, inst2);
+
+	drive();
+
+	await vi.waitFor(() => expect(logoutsA).toHaveLength(1));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(inst1.json.loggedin).toBe(false);
+	expect(inst2.json.loggedin).toBe(true);
+	expect(logoutsB).toEqual([]);
+	expect(go).not.toHaveBeenCalled();
+	resetUnauthorizedNavForTests();
+});
+
+it("remove() of a cookie instance at B does not pre-mark a live refused-window cookie instance A -> B (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const email = "r24ck@example.test";
+	const keyA = uid(email, "a.r24ck.test");
+	const keyB = uid(email, "b.r24ck.test");
+	const recA = {serverurls: urls("a.r24ck.test"), email, auth_mode: "cookie", id: "x-id"};
+	const recB = {serverurls: urls("b.r24ck.test"), email, auth_mode: "cookie", id: "y-id"};
+	seed({[keyA]: recA, [keyB]: recB});
+	const instX = new Specialuser({
+		serverurls: urls("b.r24ck.test"),
+		email,
+		auth_mode: "cookie",
+		id: "x-id",
+		loggedin: true,
+	});
+	instX.storeKeyUid = keyA;
+	const instY = new Specialuser({...recB, loggedin: true});
+
+	// Removing Y at B must not pre-mark live instX (whose store key is A).
+	instY.remove();
+
+	// Later, another tab logs X out at A: instX must still take the ended-elsewhere outcome.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: null, users: {}, removals: {[keyA]: {at: 2}, [keyB]: {at: 1}}}),
+	);
+	noteActiveAccount(keyB);
+	drive();
+
+	expect(instX.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/login"));
+	resetUnauthorizedNavForTests();
+});
+
+it("remove() with a null token does not pre-mark an unrelated non-cookie instance holding token: null (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const email = "r24null@example.test";
+	const keyA = uid(email, "a.r24null.test");
+	const keyB = uid(email, "b.r24null.test");
+	// A moved to B; remover at B is a cookie account (token: null), while a stale non-cookie
+	// instance at A also happens to hold token: null.
+	seed(
+		{
+			[keyB]: {
+				serverurls: urls("b.r24null.test"),
+				email,
+				auth_mode: "cookie",
+				token: null,
+				id: "id",
+			},
+		},
+		{
+			[keyA]: {
+				to: keyB,
+				serverurls: urls("b.r24null.test"),
+				id: "id",
+				token: null,
+				at: 1,
+			},
+		},
+	);
+	const remover = new Specialuser({
+		serverurls: urls("b.r24null.test"),
+		email,
+		auth_mode: "cookie",
+		token: null,
+		id: "id",
+		loggedin: true,
+	});
+	const staleNonCookie = new Specialuser({
+		serverurls: urls("a.r24null.test"),
+		email,
+		token: null,
+		id: "id",
+		loggedin: true,
+	});
+
+	remover.remove();
+	noteActiveAccount(keyA);
+	drive();
+
+	// Not pre-marked via endedTokens.has(null): the outcome runs and ends staleNonCookie.
+	expect(staleNonCookie.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/login"));
+	resetUnauthorizedNavForTests();
+});
+
+it("an already-ended instance is skipped by convergeOnForeignMove so a mid-flight re-login+move cannot cancel its /login route (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const email = "r25move@example.test";
+	const keyA = uid(email, "a.r25move.test");
+	const keyB = uid(email, "b.r25move.test");
+	const inst = new Specialuser({
+		serverurls: urls("a.r25move.test"),
+		email,
+		token: "dead-token",
+		id: "same-id",
+		loggedin: true,
+	});
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: null, users: {}, removals: {[keyA]: {at: 1}}}),
+	);
+	let answerLogout!: (response: Response) => void;
+	const logouts = recordRequests(
+		"https://a.r25move.test/v9/auth/logout",
+		() => new Promise<Response>((resolve) => (answerLogout = resolve)),
+	);
+	noteActiveAccount(keyA);
+
+	drive();
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+
+	// While /auth/logout is in flight, another tab re-logs in at A and moves A -> B.
+	seed(
+		{[keyB]: {serverurls: urls("b.r25move.test"), email, token: "fresh-token", id: "same-id"}},
+		{
+			[keyA]: {
+				to: keyB,
+				serverurls: urls("b.r25move.test"),
+				id: "same-id",
+				token: null,
+				at: 2,
+			},
+		},
+	);
+	drive();
+
+	answerLogout(new Response(null, {status: 204}));
+	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/login"));
+	expect(inst.uid).toBe(keyA);
+	resetUnauthorizedNavForTests();
+});
+
+it("an already-ended instance refuses adoptMovedInstanceUrls even after another tab re-logs in at its old key (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const email = "r25adopt@example.test";
+	const keyA = uid(email, "a.r25adopt.test");
+	const keyB = uid(email, "b.r25adopt.test");
+	const inst = new Specialuser({
+		serverurls: urls("a.r25adopt.test"),
+		email,
+		token: "dead-token",
+		id: "same-id",
+		loggedin: true,
+	});
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: null, users: {}, removals: {[keyA]: {at: 1}}}),
+	);
+	recordRequests("https://a.r25adopt.test/v9/auth/logout");
+
+	drive();
+	expect(inst.json.loggedin).toBe(false);
+
+	// Another tab re-logs in at A, clearing removals[A].
+	seed({[keyA]: {serverurls: urls("a.r25adopt.test"), email, token: "fresh-token", id: "same-id"}});
+
+	expect(inst.adoptMovedInstanceUrls(urls("b.r25adopt.test"))).toBe(false);
+	expect(inst.uid).toBe(keyA);
+	expect(storedUsers()[keyB]).toBeUndefined();
+	expect(storedUsers()[keyA].token).toBe("fresh-token");
+	resetUnauthorizedNavForTests();
+});

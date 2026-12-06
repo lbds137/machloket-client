@@ -708,7 +708,8 @@ function* liveInstances(): Generator<Specialuser> {
  * per instance however many triggers (a storage event, a refused save) reach it. */
 const endedInstances = new WeakSet<Specialuser>();
 /** The ended-elsewhere outcome (design doc D8 item 5, the owner's "end it everywhere"): another
- * tab logged `inst`'s account out. Every live instance sharing an own key with it, not yet ended, is logged out in
+ * tab logged `inst`'s account out. Every live instance sharing its store key (`storeKeyUid ?? uid`)
+ * that is also ended in `info`, not yet ended, is logged out in
  * memory (a raw write: the store holds nothing to save it to), each header token among them gets
  * one best-effort logout (the server session the token names would otherwise outlive the removal;
  * a cookie account sends none, since the browser's cookie may already belong to a newer login),
@@ -716,25 +717,37 @@ const endedInstances = new WeakSet<Specialuser>();
  * before the first await, the route's claim included: a switch, a fresh login or a move onto the
  * key mid-flight changes nothing about what ends, and cancels the route (that session did not
  * end). */
-function endAccountEndedElsewhere(inst: Specialuser): void {
+function endAccountEndedElsewhere(
+	inst: Specialuser,
+	info: NonNullable<ReturnType<typeof readStoredAccounts>>,
+): void {
 	// Its triggers sit inside save and storage-event paths that must not throw for it: a fault
 	// here is logged, never surfaced as an unhandled rejection.
-	runEndedOutcome(inst).catch((error: unknown) => {
+	runEndedOutcome(inst, info).catch((error: unknown) => {
 		console.error("machloket: ending a logged-out account failed:", error);
 	});
 }
-async function runEndedOutcome(inst: Specialuser): Promise<void> {
+async function runEndedOutcome(
+	inst: Specialuser,
+	info: NonNullable<ReturnType<typeof readStoredAccounts>>,
+): Promise<void> {
 	if (endedInstances.has(inst)) return;
-	// One account across a refused re-key window lives at two keys: an instance in the window
-	// (uid at the new key, storeKeyUid at the old) and a twin still at the old key are the same
-	// account, so the group is every not-yet-ended instance sharing an own key with `inst`.
-	const ownKeys = (user: Specialuser) =>
-		user.storeKeyUid === undefined ? [user.uid] : [user.uid, user.storeKeyUid];
-	const keys = new Set(ownKeys(inst));
+	// One account across a refused re-key window lives at its store key (`storeKeyUid ?? uid`):
+	// an instance in the window (uid at the new key, storeKeyUid at the old) and a twin still
+	// at the old key share that store key, while an unlanded uid never pulls in another account
+	// at that key. Re-checking `instanceEndedElsewhere` on `other` ensures a live instance
+	// (e.g. a window whose new key is already present) is never dragged into an ended outcome.
+	const storeKey = (user: Specialuser) => user.storeKeyUid ?? user.uid;
+	const targetKey = storeKey(inst);
 	const group = [inst];
 	for (const other of liveInstances()) {
 		if (other === inst || endedInstances.has(other)) continue;
-		if (ownKeys(other).some((key) => keys.has(key))) group.push(other);
+		if (
+			storeKey(other) === targetKey &&
+			instanceEndedElsewhere(info, other.uid, other.storeKeyUid)
+		) {
+			group.push(other);
+		}
 	}
 	const logouts = new Map<string, string>();
 	for (const member of group) {
@@ -744,8 +757,8 @@ async function runEndedOutcome(inst: Specialuser): Promise<void> {
 		if (member.authMode === "cookie" || typeof token !== "string" || logouts.has(token)) continue;
 		logouts.set(token, trimTrailingSlashes(member.serverurls.api) + "/auth/logout");
 	}
-	// Claimed before the await, at every member's uid: whichever one this page runs.
-	const tickets = [...new Set(group.map((member) => member.uid))].map(claimEndedAccountRoute);
+	// Claimed before the await, for every ended member: whichever instance this page runs.
+	const tickets = group.map((member) => claimEndedAccountRoute(member.uid, member));
 	await Promise.all(
 		[...logouts].map(([token, url]) =>
 			apiFetch(url, {method: "POST", headers: {Authorization: token}, timeoutMs: 3000}).catch(
@@ -1024,15 +1037,18 @@ export class Specialuser {
 		// A cookie session has no token to match: when this removal ended a cookie session, a
 		// cookie instance at an ended key is that session too (the outcome sends a cookie account
 		// no logout, so only its route would run, and this tab's own logout owns the navigation).
-		const endedTokens = new Set<unknown>([this.json.token, forward?.record.token]);
-		endedTokens.delete(undefined);
+		const endedTokens = new Set<string>(
+			[this.json.token, forward?.record.token].filter((t): t is string => typeof t === "string"),
+		);
 		const endedCookie = this.authMode === "cookie" || forward?.record.auth_mode === "cookie";
 		for (const inst of liveInstances()) {
-			const atEndedKey =
-				tombstoned.includes(inst.uid) ||
-				(inst.storeKeyUid !== undefined && tombstoned.includes(inst.storeKeyUid));
+			// Match by authoritative store key (`storeKeyUid ?? uid`), never an unlanded
+			// refused-window `uid` that belongs to another account (`inst === this` covers `this`,
+			// and `tombstoned` holds `this.storeKeyUid` for any twin in the same window).
+			const atEndedKey = tombstoned.includes(inst.storeKeyUid ?? inst.uid);
 			const sameSession =
-				endedTokens.has(inst.json.token) || (endedCookie && inst.authMode === "cookie");
+				(typeof inst.json.token === "string" && endedTokens.has(inst.json.token)) ||
+				(endedCookie && inst.authMode === "cookie");
 			if (inst === this || (atEndedKey && sameSession)) {
 				endedInstances.add(inst);
 			}
@@ -1374,7 +1390,7 @@ export class Specialuser {
 		// fields fallback for this name. A logout in another tab ends the instance here too (the
 		// outcome is a no-op when this tab's own remove() ran it).
 		if (instanceEndedElsewhere(info, this.uid, this.storeKeyUid)) {
-			endAccountEndedElsewhere(this);
+			endAccountEndedElsewhere(this, info);
 			throw new DOMException("this account was logged out; its save is refused", ENDED_ELSEWHERE);
 		}
 		// The write-path convergence guard (TASK-195 design D2): a save whose key a recorded
@@ -1538,6 +1554,9 @@ export class Specialuser {
 	 * `{ledger: true}` (the D2 guard's call) the stale-duplicate warning stays off — a
 	 * ledger-driven convergence is a designed one, not a recovery duplicate. */
 	adoptMovedInstanceUrls(urls: InstanceUrls, opts?: {ledger?: boolean}): boolean {
+		// An instance already ended (by another tab's removal or this tab's own) adopts nothing:
+		// a later re-login at its old key must not let it adopt or bump activeAccountGen.
+		if (endedInstances.has(this)) return false;
 		const oldUid = this.uid;
 		let moved: InstanceUrls;
 		try {
@@ -1556,7 +1575,7 @@ export class Specialuser {
 		// falls through to the paths below, which already handle it. The instance ends (D8 item 5).
 		const before = readStoredAccounts();
 		if (before && instanceEndedElsewhere(before, oldUid, this.storeKeyUid)) {
-			endAccountEndedElsewhere(this);
+			endAccountEndedElsewhere(this, before);
 			return false;
 		}
 		const previousUrls = this.json.serverurls;
@@ -1597,7 +1616,7 @@ export class Specialuser {
 		// steal the new account's registration), and so does every follower of the move
 		// (Localuser's boot snapshot, the channel drafts) — memory-side state must never hold
 		// the old key again.
-		moveActiveAccount(oldUid, newUid);
+		moveActiveAccount(oldUid, newUid, this);
 		fireIdentityMovedHooks(oldUid, newUid);
 		try {
 			const info = readStoredAccounts();
@@ -1759,7 +1778,7 @@ export class Specialuser {
 			moved.authCookie = previousUrls.authCookie;
 		}
 		this.uidWellknown = moved.wellknown;
-		moveActiveAccount(oldUid, newUid);
+		moveActiveAccount(oldUid, newUid, this);
 		return newUid;
 	}
 	/** The D3 mover's race healer (design doc D3): when a stale interleave erased this
@@ -2081,6 +2100,9 @@ function convergeOnForeignMove(): void {
 	const entries = readRekeys(info);
 	const moves = new Map<string, {to: string; fromKeys: string[]}>();
 	for (const inst of liveInstances()) {
+		// An instance already ended must not converge on a later re-login+move at its old key
+		// (which would call moveActiveAccount and cancel its in-flight /login route).
+		if (endedInstances.has(inst)) continue;
 		const oldUid = inst.uid;
 		// A refused re-key window keeps the record at one of TWO keys, by the refusal's
 		// shape: a no-overlay refusal (unserialisable record) leaves the raw store at
@@ -2102,7 +2124,7 @@ function convergeOnForeignMove(): void {
 		// another tab logged the account out (D8 item 5), and an entry left behind (an unpruned
 		// or unrelated one) cannot keep it live or converge it elsewhere. The store is untouched.
 		if (instanceEndedElsewhere(info, oldUid, inst.storeKeyUid)) {
-			endAccountEndedElsewhere(inst);
+			endAccountEndedElsewhere(inst, info);
 			continue;
 		}
 		const entry =
@@ -2364,6 +2386,7 @@ export function rekeyStoredUsers(info: {
  * `{refused: "ended-elsewhere"}` with nothing written (design doc D8 item 4). */
 export async function persistAccountSwitch(
 	pickedUid: string,
+	opts?: {storeKeyUid?: string},
 ): Promise<string | {refused: "ended-elsewhere"}> {
 	// The Localuser import sits above the first store read: from the read to the write the
 	// seam is synchronous, so a storage event (or any foreign writer) can never slip into a
@@ -2396,7 +2419,8 @@ export async function persistAccountSwitch(
 	// first; this is the check for a removal that lands after theirs. The picked key is judged
 	// as the pick's own (its snapshot instance's refused re-key window included, the same rule
 	// as accountEndedElsewhere); the key the walk moved to, at itself.
-	const pickedStoreKey = Localuser.users.users[pickedUid]?.storeKeyUid;
+	const pickedStoreKey =
+		opts !== undefined ? opts.storeKeyUid : Localuser.users.users[pickedUid]?.storeKeyUid;
 	if (
 		info &&
 		!isStoredRecord(info.users[resolved]) &&
@@ -2471,7 +2495,12 @@ export async function persistAccountSwitch(
 		// design's step 3 says (R2: no wholesale revert of other tabs' logins, removals or
 		// rekeys; the whole boot snapshot never rides along).
 		const pickedRecord = Localuser.users.users[pickedUid];
-		if (pickedRecord !== undefined) fresh.users[pickedUid] = pickedRecord;
+		if (pickedRecord !== undefined) {
+			fresh.users[pickedUid] = pickedRecord;
+			// A live landing at pickedUid ends any removal recorded there (the D8 invariant):
+			// e.g. a refused-window pick landing over an older tombstone at its unlanded key.
+			clearTombstones(fresh, [pickedUid]);
+		}
 		fresh.currentuser = pickedUid;
 		saveAccounts(JSON.stringify(fresh));
 	} else {

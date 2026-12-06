@@ -7,7 +7,7 @@ import {afterEach, beforeEach, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 const {Localuser} = await import("./localuser");
 const {I18n} = await import("./i18n");
-const {adduser, SW} = await import("./utils/utils");
+const {adduser, Specialuser, SW} = await import("./utils/utils");
 const {AccountSwitcher} = await import("./utils/switcher");
 const {pageNav} = await import("./utils/netUtils");
 const {resetSettingOverlayForTests} = await import("./utils/storage/settingOverlay");
@@ -123,6 +123,88 @@ it("a removal that lands after the pre-check routes to /login instead of booting
 	vi.spyOn(AccountSwitcher.prototype, "show").mockResolvedValue(b);
 	// The snapshot holds the pick, as the switcher's list does: a switch that failed to refuse
 	// would write it back.
+	Localuser.users.users[b.uid] = b;
+
+	try {
+		await Localuser.showAccountSwitcher(first);
+
+		expect(go).toHaveBeenCalledWith("/login");
+		expect(onswap).not.toHaveBeenCalled();
+		expect(JSON.parse(localStorage.getItem("userinfos")!).users[b.uid]).toBeUndefined();
+	} finally {
+		delete Localuser.users.users[b.uid];
+	}
+});
+
+it("pre-check refusal leaves the snapshot slot alone when another live instance already occupies that uid (D8)", async () => {
+	vi.spyOn(SW, "postMessage").mockResolvedValue();
+	vi.spyOn(Localuser.prototype, "initwebsocket").mockReturnValue(new Promise(() => {}));
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const {a, b} = accounts();
+	const first = new Localuser(a);
+	constructed.push(first);
+	logOutElsewhere(b.uid);
+	// A different live instance (e.g. from a refused re-key window) now sits at b.uid in the snapshot.
+	const occupant = new Specialuser({
+		serverurls,
+		email: "ended-b@example.test",
+		token: "live-occupant",
+		loggedin: true,
+	});
+	occupant.storeKeyUid = "ended-b@example.testhttp://other-switchended.test";
+	Localuser.users.users[b.uid] = occupant;
+	vi.spyOn(AccountSwitcher.prototype, "show").mockResolvedValue(b);
+
+	try {
+		await Localuser.showAccountSwitcher(first);
+
+		expect(go).not.toHaveBeenCalled();
+		expect(document.body.textContent).toContain(I18n.accountEndedElsewhere("Bea"));
+		expect(Localuser.users.users[b.uid]).toBe(occupant);
+	} finally {
+		delete Localuser.users.users[b.uid];
+	}
+});
+
+it("post-pre-check race still refuses when another live refused-window instance overwrites the snapshot slot during unload (D8)", async () => {
+	vi.spyOn(SW, "postMessage").mockResolvedValue();
+	vi.spyOn(Localuser.prototype, "initwebsocket").mockReturnValue(new Promise(() => {}));
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const {a, b} = accounts();
+	const liveUrls = {
+		api: "http://live-other.test/api/v9",
+		cdn: "http://live-other.test/cdn",
+		gateway: "ws://live-other.test/gateway",
+		wellknown: "http://live-other.test",
+	};
+	const liveOther = adduser({
+		serverurls: liveUrls,
+		email: "ended-b@example.test",
+		token: "tok-live-other",
+		loggedin: true,
+	});
+	const first = new Localuser(a);
+	constructed.push(first);
+	const onswap = vi.fn((u: InstanceType<typeof Localuser>) => constructed.push(u));
+	first.onswap = onswap;
+	const impostor = new Specialuser({
+		serverurls,
+		email: "ended-b@example.test",
+		token: "tok-live-other",
+		loggedin: true,
+	});
+	impostor.storeKeyUid = liveOther.uid;
+	const realUnload = first.unload.bind(first);
+	vi.spyOn(first, "unload").mockImplementation(() => {
+		realUnload();
+		logOutElsewhere(b.uid);
+		Localuser.users.users[b.uid] = impostor;
+	});
+	vi.spyOn(AccountSwitcher.prototype, "show").mockResolvedValue(b);
 	Localuser.users.users[b.uid] = b;
 
 	try {
