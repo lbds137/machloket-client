@@ -1,10 +1,10 @@
 ---
 id: TASK-214
 title: A GIF link with a gifv embed renders as an empty message
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-05T17:06:00Z'
-updated_date: '2026-12-06T12:39:00Z'
+updated_date: '2026-12-06T13:03:00Z'
 labels:
   - embeds
   - regression
@@ -27,4 +27,6 @@ Fix: render gifv in Embed (looping video from video.url/proxy_url, image fallbac
 
 <!-- SECTION:NOTES:BEGIN -->
 Premise corrected 2026-12-06: this server's Tenor/Giphy handling (genericImageHandler) emits type image, not gifv; gifv appears in the server source only as an enum value. Reachable anyway: postHandleMessage keeps a client/bot-supplied embed type (falsy -> rich only), so any API client could blank a message; Discord-imported data also carries gifv. Local dev DB A: 0 gifv embeds in 465 messages. Fix on branch fix/gifv-embed: Embed.replacesLinkText is the single predicate; gifv renders as a muted looping video honouring Play GIFs; a11y follow-up TASK-221.
+
+Shipped in PR #264 (0cd9df3d). claude-review PASS with 6 lows: #1 relative image-embed URLs — no change needed: server code-read shows embed URLs are absolute (EmbedHandlers.ts:67-68 api proxy only when endpointPublic parses, :84 original new URL, :125 self-origin = url); unconfigured cdn endpoint yields 'null/...' (Attachment.ts:112) which never loaded before either; not runtime-confirmed (dev DB has no image embeds). #2 filed as its own task (video load failure). #3/#5 appended to TASK-221. #4/#6 carried lows.
 <!-- SECTION:NOTES:END -->
