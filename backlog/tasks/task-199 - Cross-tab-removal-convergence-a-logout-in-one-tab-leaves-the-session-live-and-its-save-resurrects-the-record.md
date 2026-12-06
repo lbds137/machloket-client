@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-02T23:08:00Z'
-updated_date: '2026-12-05T00:06:00Z'
+updated_date: '2026-12-06T14:50:00Z'
 labels:
   - bug
   - data
@@ -24,3 +24,9 @@ Slice-1 review addition (fable round 1, finding 5, spec-conformant — D7 puts r
 
 RULING (Lila, 2026-12-04, relayed verified via Deck — AskUserQuestion in session 96a99c2b): "End it everywhere" — a logout ends the session on the server, so other tabs get logged out on their next request (Discord's behavior); a stale tab cannot bring the account back. Companion ruling, same hour: the D3 heal's chain stay-armed rule ships as-is for now (narrowing it closes none of the resurrection problem while costing convergence — the TASK-204 duplicate shape), and THIS fix narrows it fail-closed as part of landing removal convergence. D7's residual bullet cites both rulings. The header-token vs cookie-case split still needs its design pass inside this task.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+D8 slice 1 MERGED: PR #267 (9ebbb802 2026-12-06) — tombstone ledger, remove() through the re-key ledger both ways (chains included), save-path refusals, clear-on-landing. Gemini r1 CHANGES -> r2 ACCEPT; claude-review PASS. Remaining: slice 2 (live storage handler, D4 switch refusal, ended-elsewhere outcome), slice 3 (chain narrowing, e2e-real logout pin).
+<!-- SECTION:NOTES:END -->
