@@ -22,6 +22,11 @@ import {
 	type Rekeys,
 } from "./rekeyLedger";
 import {addTombstones, clearTombstones, endedElsewhere} from "./removalLedger";
+
+/** The DOMException name of updateLocal's ended-elsewhere refusal (D8): a refusal through the
+ * store-refusal path its callers already handle, which tryUpdateLocal tells apart from a full
+ * store so that no fallback write follows it. */
+const ENDED_ELSEWHERE = "EndedElsewhereError";
 import {MarkDown} from "../markdown.js";
 import {API_TIMEOUT_MS, apiFetch, guardCredential, moveActiveAccount} from "./apiFetch.js";
 import {
@@ -910,8 +915,13 @@ export class Specialuser {
 		// remover whose key moved also removes the record it moved to — otherwise the logout
 		// ends the account only at the key this tab still holds, and every tab at the new key
 		// stays live. Read before any deletion.
-		const forward = this.forwardRemovalTarget(info, entries, key, removedKeys);
-		if (forward !== undefined) removedKeys.push(forward.to);
+		let forward: ReturnType<Specialuser["forwardRemovalTarget"]>;
+		for (const own of [...removedKeys]) {
+			forward ??= this.forwardRemovalTarget(info, entries, own, removedKeys);
+		}
+		// The hops the walk passed through are absent keys of this account: they leave the
+		// ledger and get tombstoned with the rest.
+		if (forward !== undefined) removedKeys.push(...forward.via, forward.to);
 		const removedRecords = new Map(removedKeys.map((k) => [k, info.users[k]] as const));
 		for (const removed of removedKeys) delete info.users[removed];
 		if (forward !== undefined) this.endForwardRecordSession(info, forward.record);
@@ -919,18 +929,26 @@ export class Specialuser {
 		// a stale tab still at it reads users, rekeys and removals all absent there and re-adds
 		// the account this remove just ended. Not an occupied one: that is a live landing an
 		// older entry never pruned. Not one whose entry proves another account.
+		// Run to a fixed point: a chain A → B → C whose middle key the fold already emptied
+		// reaches A only through B, and a head tab left at A untombstoned would converge
+		// through A → B and land the account again.
 		const tombstoned = [...removedKeys];
-		for (const [from, entry] of Object.entries(entries)) {
-			if (removedKeys.includes(from) || !removedKeys.includes(entry.to)) continue;
-			if (info.users[from] !== undefined) continue;
-			const at = removedRecords.get(entry.to);
-			if (rekeyPositiveIdMismatch(entry, isStoredRecord(at) ? at : this.json)) continue;
-			tombstoned.push(from);
+		for (let grew = true; grew;) {
+			grew = false;
+			for (const [from, entry] of Object.entries(entries)) {
+				if (tombstoned.includes(from) || !tombstoned.includes(entry.to)) continue;
+				if (info.users[from] !== undefined) continue;
+				const at = removedRecords.get(entry.to);
+				if (rekeyPositiveIdMismatch(entry, isStoredRecord(at) ? at : this.json)) continue;
+				tombstoned.push(from);
+				grew = true;
+			}
 		}
 		addTombstones(info, tombstoned, Date.now());
 		// A deliberately logged-out account must not be laundered back onto its moved-to key by
-		// a later fold, and its token must not linger in the ledger (TASK-195 design D1).
-		const pruned = pruneRekeysFor(entries, removedKeys);
+		// a later fold, and its token must not linger in the ledger (TASK-195 design D1) — at
+		// every key it was ended at, the tombstoned chain hops included.
+		const pruned = pruneRekeysFor(entries, tombstoned);
 		// A pruning remove writes the readRekeys-filtered map (raw invalid entries vanish
 		// with it — no loss, they were never readable to begin with). A nothing-pruned
 		// remove leaves the ledger as read, junk included — the write below exists for the
@@ -975,22 +993,33 @@ export class Specialuser {
 		}
 		saveAccounts(serialiseForStore(info));
 	}
-	/** D8 forward resolution's target: the record this remover's key moved to, when the ledger
-	 * entry at `key` anchors to this account and the record there is a stored record carrying
-	 * this account's email. `undefined` otherwise — an anchor mismatch is another account's
-	 * move, and a junk or absent record holds nothing to end. */
+	/** D8 forward resolution's target: the record this remover's key moved to, walking the
+	 * ledger from `key` through absent keys (a chain whose middle key the fold emptied) while
+	 * every hop's entry anchors to this account, to a stored record carrying this account's
+	 * email. `via` lists the absent keys passed. `undefined` otherwise: an anchor mismatch is
+	 * another account's move, a junk record or another email holds nothing of this account's
+	 * to end, and a cycle or a walk back into the remover's own keys ends nowhere. */
 	private forwardRemovalTarget(
 		info: {users: Record<string, unknown>},
 		entries: Rekeys,
 		key: string,
 		removedKeys: string[],
-	): {to: string; record: Record<string, any>} | undefined {
-		const entry = entries[key];
-		if (entry === undefined || removedKeys.includes(entry.to)) return undefined;
-		if (!rekeyAnchorMatches(entry, {id: this.json.id, token: this.token})) return undefined;
-		const record = info.users[entry.to];
-		if (!isStoredRecord(record) || record.email !== this.email) return undefined;
-		return {to: entry.to, record};
+	): {to: string; record: Record<string, any>; via: string[]} | undefined {
+		const via: string[] = [];
+		const seen = new Set(removedKeys);
+		for (let entry = entries[key]; entry !== undefined; entry = entries[entry.to]) {
+			if (seen.has(entry.to)) return undefined;
+			if (!rekeyAnchorMatches(entry, this.json)) return undefined;
+			const record = info.users[entry.to];
+			if (record === undefined) {
+				seen.add(entry.to);
+				via.push(entry.to);
+				continue;
+			}
+			if (!isStoredRecord(record) || record.email !== this.email) return undefined;
+			return {to: entry.to, record, via};
+		}
+		return undefined;
 	}
 	/** The forward-removed record's session, which this remover's own logout never reached: a
 	 * logged-in cookie account's cookie goes to `pendingLogouts` (unless this remover is a
@@ -1008,8 +1037,8 @@ export class Specialuser {
 			if (!covered) recordDroppedCookieRecord(info, record);
 			return;
 		}
-		if (typeof record.token !== "string" || record.token === this.token) return;
-		apiFetch(api + "/auth/logout", {
+		if (typeof record.token !== "string" || record.token === this.json.token) return;
+		apiFetch(trimTrailingSlashes(api) + "/auth/logout", {
 			method: "POST",
 			headers: {Authorization: record.token},
 		}).catch(() => {});
@@ -1249,10 +1278,10 @@ export class Specialuser {
 		if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
 		// D8: this account was logged out in another tab — every key this instance owns is gone
 		// and one is tombstoned. A save now would resurrect it; it writes nothing. Thrown as a
-		// DOMException so tryUpdateLocal reports "not saved" through its one refusal path (its
-		// fields fallback finds no record at any own key and writes nothing either).
+		// DOMException so tryUpdateLocal reports "not saved" through its one refusal path, which
+		// skips the fields fallback for this name.
 		if (endedElsewhere(info, [this.uid, this.storeKeyUid])) {
-			throw new DOMException("this account was logged out in another tab", "InvalidStateError");
+			throw new DOMException("this account was logged out in another tab", ENDED_ELSEWHERE);
 		}
 		// The write-path convergence guard (TASK-195 design D2): a save whose key a recorded
 		// re-key moved converges through the full adoption instead of re-adding the stale key.
@@ -1323,7 +1352,10 @@ export class Specialuser {
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
 			console.error(error);
-			this.saveFieldsQuietly();
+			// An ended-elsewhere refusal writes nothing at all: the fields fallback reads the RAW
+			// store, which can still hold the record when the removal itself was refused and
+			// lives only in this page's overlay.
+			if (error.name !== ENDED_ELSEWHERE) this.saveFieldsQuietly();
 			return false;
 		}
 	}

@@ -89,3 +89,24 @@ it("a corrupt users field reads every key as absent, so only a tombstone ends it
 	expect(endedElsewhere({users: null, removals: {a: {at: 1}}}, ["a"])).toBe(true);
 	expect(endedElsewhere({users: null, removals: {}}, ["a"])).toBe(false);
 });
+
+it("the keys being tombstoned are never the ones evicted, even when kept tombstones carry later times", () => {
+	const info: {removals?: unknown} = {};
+	for (let i = 0; i < REMOVAL_CAP; i++) addTombstones(info, [`future${i}`], 9_999_999_999_999);
+	addTombstones(info, ["now"], 1000);
+	const kept = readRemovals(info);
+	expect(kept.now).toEqual({at: 1000});
+	expect(Object.keys(kept)).toHaveLength(REMOVAL_CAP);
+});
+
+it("a __proto__ key is a junk entry, not a prototype write", () => {
+	const kept = readRemovals(JSON.parse('{"removals": {"__proto__": {"at": 1}, "a": {"at": 2}}}'));
+	expect(Object.getPrototypeOf(kept)).not.toEqual({at: 1});
+	expect((kept as Record<string, unknown>).at).toBeUndefined();
+	expect(kept.a).toEqual({at: 2});
+});
+
+it("inherited properties are neither present users nor tombstones", () => {
+	expect(endedElsewhere({users: Object.create(null), removals: {}}, ["toString"])).toBe(false);
+	expect(endedElsewhere({users: [], removals: {a: {at: 1}}}, ["a"])).toBe(true);
+});
