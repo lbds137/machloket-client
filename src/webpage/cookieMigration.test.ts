@@ -374,6 +374,75 @@ describe("the migration at start", () => {
 		expect(stored().users[user.uid]).toBeUndefined();
 	});
 
+	it("logs a 204-orphaned cookie out directly under the slot lock when userinfos is unreadable (#226)", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const origin = "http://mig-204-orphan-corrupt.test";
+		addInstance(origin, 0, {authCookie: true});
+		const user = headerAccount(origin, "corrupt@x", true);
+		const order: string[] = [];
+		let queued!: Promise<unknown>;
+		recordRequests(origin + "/api/v9/auth/session-cookie", () => {
+			localStorage.setItem("userinfos", "{not-json");
+			cookieModeHosts.delete("mig-204-orphan-corrupt.test");
+			queued = navigator.locks.request(
+				"machloket-cookie-session:mig-204-orphan-corrupt.test",
+				() => {
+					order.push("queued");
+				},
+			);
+			return noContent();
+		});
+		const logouts = recordRequests(origin + "/api/v9/auth/logout", () => {
+			order.push("logout");
+			return noContent();
+		});
+
+		await migrateToCookieSession(user);
+		await queued;
+
+		expect(user.authMode).toBeUndefined();
+		expect(order).toEqual(["logout", "queued"]);
+		expect(logouts).toHaveLength(1);
+		expect(logouts[0].headers.get("Authorization")).toBeNull();
+		expect(logouts[0].headers.get(CSRF_HEADER)).toBe("1");
+		expect(logouts[0].credentials).toBe("include");
+		expect(cookieModeHosts.has("mig-204-orphan-corrupt.test")).toBe(true);
+		expect(localStorage.getItem("userinfos")).toBe("{not-json");
+		expect(warn).toHaveBeenCalled();
+	});
+
+	it("skips direct logout for a 204-orphaned cookie on an unreadable store while a cookie login is in flight (#226)", async () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const origin = "http://mig-204-orphan-corrupt-login.test";
+		addInstance(origin, 0, {authCookie: true});
+		const user = headerAccount(origin, "corrupt-login@x", true);
+		let releaseLogin!: () => void;
+		recordRequests(origin + "/api/v9/auth/session-cookie", async () => {
+			localStorage.setItem("userinfos", "{not-json");
+			cookieModeHosts.delete("mig-204-orphan-corrupt-login.test");
+			// Another tab started a cookie login on this slot before our 204 landed.
+			await new Promise<void>((taken) => {
+				void navigator.locks.request(
+					"machloket-cookie-login:mig-204-orphan-corrupt-login.test",
+					() => {
+						taken();
+						return new Promise<void>((r) => (releaseLogin = r));
+					},
+				);
+			});
+			return noContent();
+		});
+		const logouts = recordRequests(origin + "/api/v9/auth/logout", noContent);
+
+		try {
+			await migrateToCookieSession(user);
+			expect(logouts).toHaveLength(0);
+			expect(cookieModeHosts.has("mig-204-orphan-corrupt-login.test")).toBe(true);
+		} finally {
+			releaseLogin?.();
+		}
+	});
+
 	it("doesn't re-add a record removed while its 401's cookie probe was out", async () => {
 		const origin = "http://mig-401-removed.test";
 		addInstance(origin, 0, {authCookie: true});

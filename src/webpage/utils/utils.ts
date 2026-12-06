@@ -96,24 +96,31 @@ function syncApiHostCaches(info: {
 		const urls = (record as {serverurls?: {api?: unknown; authCookie?: unknown} | null})
 			?.serverurls;
 		if (typeof urls?.api !== "string") continue;
-		let host: string;
+		let parsed: URL;
 		try {
-			host = new URL(urls.api).host;
+			parsed = new URL(urls.api);
 		} catch {
 			continue;
 		}
-		apiDoms.add(host);
+		apiDoms.add(parsed.host);
 		// Add-only: a stale entry only withholds credentials from unmarked requests.
+		// Keyed by hostname (matching cookieSlot): cookies ignore port.
 		if (
 			urls.authCookie === true ||
 			(record as {authMode?: unknown}).authMode === "cookie" ||
 			(record as {auth_mode?: unknown}).auth_mode === "cookie"
 		) {
-			cookieModeHosts.add(host);
+			cookieModeHosts.add(parsed.hostname);
 		}
 	}
 	// A pending logout's cookie is still in the browser, whatever accounts remain.
-	for (const host of Object.keys(info.pendingLogouts ?? {})) cookieModeHosts.add(host);
+	for (const host of Object.keys(info.pendingLogouts ?? {})) {
+		try {
+			cookieModeHosts.add(hostnameOf(host));
+		} catch {
+			// Corrupt pendingLogouts key; skip.
+		}
+	}
 	if (getDeveloperSettings().interceptApiTraces) {
 		SW.postMessage({
 			code: "apiUrls",
@@ -2552,7 +2559,7 @@ export function adduser(user: typeof Specialuser.prototype.json): Specialuser {
 			other.loggedin = false;
 			delete other.auth_mode;
 		}
-		cookieModeHosts.add(new URL(suser.serverurls.api).host);
+		cookieModeHosts.add(slot);
 	}
 	if (orphans) addPendingLogout(info, replacedApi as string);
 	info.users[suser.uid] = suser;
@@ -2586,7 +2593,7 @@ export function adduserFromAuth(
 function cookieSlot(api: string): string {
 	return new URL(api).hostname;
 }
-/** The hostname of a `host[:port]` key (pendingLogouts keys, cookieModeHosts entries). */
+/** The hostname of a `host[:port]` key (pendingLogouts keys). */
 function hostnameOf(host: string): string {
 	return new URL("http://" + host).hostname;
 }
@@ -2731,9 +2738,11 @@ export function addCookieOptIn(
 /** Records in `info` (the caller saves it) that the cookie on `api`'s host outlived its
  * account, for the next start to end. */
 function addPendingLogout(info: {pendingLogouts?: Record<string, string>}, api: string): void {
-	const host = new URL(api).host;
-	cookieModeHosts.add(host);
-	info.pendingLogouts = {...info.pendingLogouts, [host]: api};
+	const url = new URL(api);
+	// Add-only before the caller's save: even if storage refuses the write, the cookie is still
+	// in the browser, so withholding credentials on this hostname stays fail-safe.
+	cookieModeHosts.add(url.hostname);
+	info.pendingLogouts = {...info.pendingLogouts, [url.host]: api};
 }
 /** The self-race exemption's account-proof half, fail-closed: the two records are PROVABLY
  * the same account — same string id and (same string email on both sides, or both records
@@ -2898,10 +2907,22 @@ function announceCookieSession(uid: string): void {
  * beside the page's set: a tab started before the host turned cookie mode on learns it from the
  * record another tab's start refreshed. */
 function isCookieModeApi(api: string): boolean {
-	const host = new URL(api).host;
-	if (cookieModeHosts.has(host)) return true;
+	const url = new URL(api);
+	const host = url.host;
+	const slot = url.hostname;
+	if (cookieModeHosts.has(slot)) return true;
 	const info = readStoredAccounts();
-	if (Object.hasOwn(info?.pendingLogouts ?? {}, host)) return true;
+	if (
+		Object.keys(info?.pendingLogouts ?? {}).some((h) => {
+			try {
+				return hostnameOf(h) === slot;
+			} catch {
+				return false;
+			}
+		})
+	) {
+		return true;
+	}
 	return Object.values(info?.users ?? {}).some((u) => {
 		try {
 			return (
@@ -2945,9 +2966,9 @@ async function cookieSessionUserId(api: string): Promise<string | null | undefin
 /** Whether `uid`'s stored record no longer stands for the header session holding `deadToken`:
  * removed (another tab's logout), logged out, or replaced by a newer login. A stored cookie
  * record in slot `slot` is the same move made by another tab, so it still stands; one in another
- * slot (a login after the API moved host) replaced it. A session-only account is stored too
- * (readStoredAccounts reads the session overlay first), so no record means removed; an
- * unreadable store reads the same way. */
+ * slot (a login after the API moved host) replaced it. A session-only account is stored in this
+ * tab too (readStoredAccounts reads this tab's session overlay first), so no record means removed;
+ * an unreadable store reads the same way. */
 function cookieRecordSuperseded(uid: string, deadToken: string, slot: string): boolean {
 	const stored = readStoredAccounts()?.users[uid] as
 		{token?: unknown; auth_mode?: unknown; loggedin?: unknown} | null | undefined;
@@ -2973,7 +2994,7 @@ function recordOrphanedCookie(api: string): boolean {
 		console.warn(
 			"userinfos store is unreadable: the pending logout for",
 			api,
-			"can't be recorded; its cookie stays until a login or logout on that host",
+			"can't be recorded for retry; attempting a direct logout now",
 		);
 		return false;
 	}
@@ -3046,7 +3067,7 @@ function adoptCookieSession(uid: string, deadToken: string, api: string): void {
 		}
 		if (changed) saveAccounts(serialiseForStore(info));
 	}
-	cookieModeHosts.add(new URL(api).host);
+	cookieModeHosts.add(slot);
 	// Every key the account answers to: a Localuser holding a non-saver instance still sits at
 	// the old uid and must hear the re-apply/reconnect too.
 	for (const own of ownUids) announceCookieSession(own);
@@ -3125,7 +3146,7 @@ async function refreshAuthCookieFlag(user: Specialuser): Promise<void> {
 		if (typeof token !== "string") return;
 		const api = user.serverurls.api;
 		const offered = await discoverAuthCookie(api);
-		if (offered ?? user.serverurls.authCookie) cookieModeHosts.add(new URL(api).host);
+		if (offered ?? user.serverurls.authCookie) cookieModeHosts.add(cookieSlot(api));
 		if (offered === undefined || offered === user.serverurls.authCookie) return;
 		if (!stillHeaderLoggedIn(user, token)) return;
 		user.serverurls.authCookie = offered; // the record's own serverurls object
@@ -3146,6 +3167,21 @@ function stillHeaderLoggedIn(user: Specialuser, token: string): boolean {
 		stored.loggedin !== false &&
 		holdsCredential(stored, {uid: user.uid, token})
 	);
+}
+/** Sends a one-shot cookie logout for a 204-orphaned exchange when `userinfos` is unreadable
+ * and `pendingLogouts` cannot be persisted. The caller holds the slot's lock. */
+async function sendDirectOrphanLogout(api: string, slot: string): Promise<void> {
+	// Same ordering rule as sendPendingLogout: don't end a concurrent cookie login's session.
+	if (await cookieLoginInFlight(slot)) return;
+	try {
+		await apiFetch(trimTrailingSlashes(api) + "/auth/logout", {
+			method: "POST",
+			headers: {[CSRF_HEADER]: "1"},
+			credentials: "include",
+		});
+	} catch (e) {
+		console.warn("Direct logout for orphaned cookie on", slot, "got no answer", e);
+	}
 }
 /**
  * Moves the current account's header session into the cookie at start: its own discovery
@@ -3207,7 +3243,14 @@ export async function migrateToCookieSession(user: Specialuser): Promise<void> {
 				// login queued behind the exchange goes out after it, not beside a live cookie
 				// the server would keep over its opt-in.
 				if (!stillHeaderLoggedIn(user, token)) {
-					if (recordOrphanedCookie(api)) await sendPendingLogout(new URL(api).host);
+					if (recordOrphanedCookie(api)) {
+						await sendPendingLogout(new URL(api).host);
+					} else {
+						// Store is unreadable so no pending logout can be persisted for retry:
+						// still mark the slot and send a direct logout under this held lock.
+						cookieModeHosts.add(slot);
+						await sendDirectOrphanLogout(api, slot);
+					}
 					return;
 				}
 				adoptCookieSession(user.uid, token, api);
@@ -3263,7 +3306,9 @@ export function invalidateAccount(dead: AccountAuth): boolean {
 		// The save writes the whole record: over a newer login's, it would put the dead token
 		// back, and with no record (another tab removed the account) it would re-add it. So it
 		// saves only over a record still holding the dead credential; otherwise only these live
-		// instances flip, and the store stays as it is.
+		// instances flip, and the store stays as it is. A stored users[uid] that exists but is
+		// not an object (corrupt entry) is intentionally left untouched; other readers skip
+		// non-objects too.
 		const stored = storedRecord(before?.users[uid]);
 		const persist = !!stored && typeof stored === "object" && holdsCredential(stored, dead);
 		const prevs = instances.map((u) => ({
@@ -3515,13 +3560,21 @@ export interface InstanceInfo extends InstanceUrls {
 	value: string;
 }
 
-/** Resolves `str` to its instance's URLs, with discovery's `authCookie` when it answered. */
-export async function getapiurls(str: string): Promise<InstanceUrls | null> {
+/** Resolves `str` to its instance's URLs. Pass `{discoverAuthCookie: true}` when the caller
+ * uses or stores `authCookie` (login/register pick, stored-account refresh, moved-domain
+ * recovery); other callers skip the extra `/policies/instance/domains` round-trip and leave
+ * `cookieModeHosts` untouched. */
+export async function getapiurls(
+	str: string,
+	opts?: {discoverAuthCookie?: boolean},
+): Promise<InstanceUrls | null> {
 	const urls = await resolveApiUrls(str);
 	if (!urls) return null;
-	const authCookie = await discoverAuthCookie(urls.api);
-	if (authCookie !== undefined) urls.authCookie = authCookie;
-	if (authCookie) cookieModeHosts.add(new URL(urls.api).host);
+	if (opts?.discoverAuthCookie) {
+		const authCookie = await discoverAuthCookie(urls.api);
+		if (authCookie !== undefined) urls.authCookie = authCookie;
+		if (authCookie) cookieModeHosts.add(cookieSlot(urls.api));
+	}
 	return urls;
 }
 
@@ -3959,7 +4012,9 @@ export function createImg(
 async function checkInstance(instance: string): Promise<InstanceInfo | undefined> {
 	try {
 		await instancefetch;
-		const instanceinfo = (await getapiurls(instance)) as InstanceInfo | null;
+		const instanceinfo = (await getapiurls(instance, {
+			discoverAuthCookie: true,
+		})) as InstanceInfo | null;
 		if (!instanceinfo) return undefined;
 		instanceinfo.value = instance;
 		return instanceinfo;

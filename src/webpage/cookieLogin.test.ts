@@ -7,7 +7,7 @@ import type {Specialuser as SpecialuserT} from "./utils/utils";
 // Same bootstrap order as the other suites: localuser first.
 const {Localuser} = await import("./localuser");
 const {Options, Captcha} = await import("./settings");
-const {getapiurls, keepAuthCookie, Specialuser, runPendingLogouts, adduser} =
+const {getapiurls, getBulkUsers, keepAuthCookie, Specialuser, runPendingLogouts, adduser} =
 	await import("./utils/utils");
 const {cookieModeHosts} = await import("./utils/accountHeaders");
 const {makeLogin} = await import("./login");
@@ -54,9 +54,15 @@ function urlsFor(origin: string) {
 }
 
 /** Stores an account on `origin` straight into userinfos and returns it. */
-function storeAccount(origin: string, email: string, mode: "cookie" | "header", loggedin = true) {
+function storeAccount(
+	origin: string,
+	email: string,
+	mode: "cookie" | "header",
+	loggedin = true,
+	authCookie = true,
+) {
 	const u = new Specialuser({
-		serverurls: {...urlsFor(origin), authCookie: true},
+		serverurls: {...urlsFor(origin), authCookie},
 		email,
 		...(mode === "cookie" ? {auth_mode: "cookie"} : {token: "tok-" + email}),
 		loggedin,
@@ -93,14 +99,14 @@ function json(body: unknown, status = 200) {
 describe("discovery's authCookie", () => {
 	it("is kept on the instance's urls when discovery offers cookie sessions", async () => {
 		addInstance("http://offers.test", 0, {authCookie: true});
-		const urls = await getapiurls("http://offers.test");
+		const urls = await getapiurls("http://offers.test", {discoverAuthCookie: true});
 		expect(urls?.authCookie).toBe(true);
 		expect(cookieModeHosts.has("offers.test")).toBe(true);
 	});
 
 	it("is false when discovery answers without it", async () => {
 		addInstance("http://stock.test", 0);
-		const urls = await getapiurls("http://stock.test");
+		const urls = await getapiurls("http://stock.test", {discoverAuthCookie: true});
 		expect(urls?.authCookie).toBe(false);
 		expect(cookieModeHosts.has("stock.test")).toBe(false);
 	});
@@ -111,9 +117,70 @@ describe("discovery's authCookie", () => {
 			"http://silent.test/api/v9/policies/instance/domains",
 			() => new Response("nope", {status: 502}),
 		);
-		const urls = await getapiurls("http://silent.test");
+		const urls = await getapiurls("http://silent.test", {discoverAuthCookie: true});
 		expect(urls).not.toBeNull();
 		expect(urls && "authCookie" in urls).toBe(false);
+	});
+
+	it("is skipped by default when the caller doesn't opt into cookie discovery (TASK-161)", async () => {
+		addInstance("http://nodiscover.test", 0, {authCookie: true});
+		const domainsReqs = recordRequests(
+			"http://nodiscover.test/api/v9/policies/instance/domains",
+			() => json({authCookie: true}),
+		);
+		cookieModeHosts.delete("nodiscover.test");
+
+		const urls = await getapiurls("http://nodiscover.test");
+
+		expect(urls?.api).toBe("http://nodiscover.test/api/v9");
+		expect(domainsReqs).toHaveLength(0);
+		expect(urls && "authCookie" in urls).toBe(false);
+		expect(cookieModeHosts.has("nodiscover.test")).toBe(false);
+	});
+
+	it("keys cookieModeHosts by hostname across ports for cookie accounts and pending logouts (TASK-160)", async () => {
+		cookieModeHosts.delete("port-slot.test");
+		cookieModeHosts.delete("port-slot.test:3001");
+		const cookieOrigin = "http://port-slot.test:3001";
+		const headerOrigin = "http://port-slot.test:3002";
+		storeAccount(cookieOrigin, "c@x", "cookie");
+		// authCookie: false so only the :3001 cookie account can populate cookieModeHosts.
+		storeAccount(headerOrigin, "h@x", "header", true, false);
+		getBulkUsers();
+
+		expect(cookieModeHosts.has("port-slot.test")).toBe(true);
+		expect(cookieModeHosts.has("port-slot.test:3001")).toBe(false);
+		const reqs = recordRequests(headerOrigin + "/api/v9/channels/1");
+		await fetch(headerOrigin + "/api/v9/channels/1", {headers: {Authorization: "tok-h@x"}});
+		expect(reqs).toHaveLength(1);
+		expect(reqs[0].credentials).not.toBe("include");
+
+		// Same for a pending logout on :3001 alongside a header account on :3002.
+		cookieModeHosts.delete("pend-port.test");
+		cookieModeHosts.delete("pend-port.test:3001");
+		const pendHeaderOrigin = "http://pend-port.test:3002";
+		// authCookie: false so only the :3001 pendingLogout entry can populate cookieModeHosts.
+		storeAccount(pendHeaderOrigin, "ph@x", "header", true, false);
+		const info = stored();
+		info.pendingLogouts = {"pend-port.test:3001": "http://pend-port.test:3001/api/v9"};
+		localStorage.setItem("userinfos", JSON.stringify(info));
+		getBulkUsers();
+
+		expect(cookieModeHosts.has("pend-port.test")).toBe(true);
+		expect(cookieModeHosts.has("pend-port.test:3001")).toBe(false);
+		const pendReqs = recordRequests(pendHeaderOrigin + "/api/v9/channels/2");
+		await fetch(pendHeaderOrigin + "/api/v9/channels/2", {headers: {Authorization: "tok-ph@x"}});
+		expect(pendReqs).toHaveLength(1);
+		expect(pendReqs[0].credentials).not.toBe("include");
+
+		// Discovery on a port-qualified URL also keys cookieModeHosts by hostname.
+		cookieModeHosts.delete("disc-port.test");
+		cookieModeHosts.delete("disc-port.test:3001");
+		addInstance("http://disc-port.test:3001", 0, {authCookie: true});
+		const discUrls = await getapiurls("http://disc-port.test:3001", {discoverAuthCookie: true});
+		expect(discUrls?.authCookie).toBe(true);
+		expect(cookieModeHosts.has("disc-port.test")).toBe(true);
+		expect(cookieModeHosts.has("disc-port.test:3001")).toBe(false);
 	});
 
 	it("keepAuthCookie keeps the stored flag when discovery didn't answer, and takes a fresh one", () => {
