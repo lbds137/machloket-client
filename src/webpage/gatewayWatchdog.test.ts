@@ -16,19 +16,12 @@ describe("gateway heartbeat and watchdog", () => {
 		vi.useRealTimers();
 	});
 
-	/** A user mid-session with the maps the close path's member-request abandonment reads. */
+	/** A user mid-session with a resumable session (gatewayUser already provides the member maps). */
 	function sessionUser() {
 		const user = gatewayUser();
 		user.session_id = "sess-1";
 		user.resume_gateway_url = "wss://resume.test";
-		Object.assign(user, {
-			loaduser: () => {},
-			fetchingmembers: new Map(),
-			memberLookupDrops: new Map(),
-			noncemap: new Map(),
-			noncebuild: new Map(),
-			waitingmembers: new Map(),
-		});
+		user.loaduser = () => {};
 		return user;
 	}
 

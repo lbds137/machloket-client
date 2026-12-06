@@ -124,6 +124,29 @@ describe("gateway socket identity", () => {
 		expect(user.connectionSucceed).toBe(0);
 	});
 
+	it("a stale RESUMED from the dropped socket does not reset errorBackoff or refresh session state (TASK-67)", async () => {
+		const user = sessionUser();
+		user.userinfo.status = "dnd";
+		const getmembers = vi.spyOn(user, "getmembers").mockResolvedValue(undefined as never);
+		const announceStatus = vi.spyOn(user, "announceStatus").mockImplementation(() => {});
+		user.initwebsocket(true);
+		const A = FakeWebSocket.sockets[0];
+		await resumeOn(A);
+		await dropForResume(A);
+		expect(user.errorBackoff).toBe(1);
+		getmembers.mockClear();
+		announceStatus.mockClear();
+		user.recoveryBannerState.refresh.mockClear();
+
+		A.emit("message", {data: JSON.stringify({op: 0, t: "RESUMED", s: 43, d: {}})});
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(user.errorBackoff).toBe(1);
+		expect(getmembers).not.toHaveBeenCalled();
+		expect(announceStatus).not.toHaveBeenCalled();
+		expect(user.recoveryBannerState.refresh).not.toHaveBeenCalled();
+	});
+
 	it("op 7 on the current socket still closes it with 4000", async () => {
 		const user = sessionUser();
 		user.initwebsocket(true);
