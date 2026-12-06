@@ -123,16 +123,19 @@
 
 .Dark-Accent-theme {
 	color-scheme: dark;
-	/* Surfaces mix a clamped copy of the accent so a bright accent cannot wash them light
-	   under the pinned-light text (TASK-193); the raw accent keeps painting accent-colored
-	   content (--icon, --focus, links, mention chips). Engines without relative color syntax
-	   keep today's raw-accent behavior via this fallback. */
+	/* Surfaces and text backdrops mix a clamped copy of the accent so a bright accent cannot
+	   wash them light under the pinned-light text (TASK-193, TASK-197, TASK-198); accent-tinted
+	   foregrounds (--icon, --focus, --link) mix the raw accent with light bases so they keep
+	   their AA/3:1 floors across all accents. Engines without relative color syntax keep the
+	   raw-accent fallback via --accent-mix. */
 	--accent-mix: var(--accent-color);
 	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-mix));
 	--primary-bg: color-mix(in srgb, #3f3f3f 65%, var(--accent-mix));
 	--primary-hover: color-mix(in srgb, #373737 68%, var(--accent-mix));
 	--primary-text: #ebebeb;
-	--primary-text-soft: #ebebebb8;
+	/* Raised from #ebebebb8 (72.2%, 4.38:1 on --primary-bg) to 80% so composited soft text
+	   clears 4.5:1 AA on --primary-bg, .replying, and --message-jump-bg at every accent (TASK-197). */
+	--primary-text-soft: #ebebebcc;
 	--secondary-bg: color-mix(in srgb, #222222 72%, var(--accent-mix));
 	--secondary-hover: color-mix(in srgb, #222222 65%, var(--accent-mix));
 	--folder-bg: color-mix(in srgb, var(--primary-text-soft) 70%, var(--accent-mix));
@@ -143,18 +146,25 @@
 	--button-bg: color-mix(in srgb, #777777 56%, var(--accent-mix));
 	--button-hover: color-mix(in srgb, #585858 58%, var(--accent-mix));
 	--spoiler: color-mix(in srgb, #101010 72%, var(--accent-mix));
-	--link: color-mix(in srgb, #99ccff 75%, var(--accent-color));
+	/* Sky-blue base at 85% clears 4.5:1 AA on --primary-bg, .replying, and --message-jump-bg
+	   across all accents while staying clearly coloured against #ebebeb body text (TASK-197). */
+	--link: color-mix(in srgb, #9ce6ff 85%, var(--accent-color));
 	--black: color-mix(in srgb, #000000 90%, var(--accent-mix));
 	--icon: color-mix(in srgb, #ffffff, var(--accent-color));
+	/* 60% white keeps the accent tint while clearing WCAG 1.4.11's 3:1 floor on every
+	   interactive surface (including --typebox-bg) at every accent, #000000 included (TASK-197). */
+	--focus: color-mix(in srgb, #ffffff 60%, var(--accent-color));
 	--dock-bg: color-mix(in srgb, #171717 68%, var(--accent-mix));
 	--spoiler-hover: color-mix(in srgb, #111111 80%, var(--accent-mix));
 	--card-bg: color-mix(in srgb, #0b0b0b 70%, var(--accent-mix));
 	--spoiler-bg: #000000;
 	--reaction-reacted-bg: color-mix(in srgb, var(--reaction-bg) 80%, white);
-	/* The reply-preview row is a message backdrop, not accent content: it tints with the
-	   clamped accent too (TASK-193), so the reply spine and the row's text keep their floors
-	   under a bright accent. At the default accent this is identical to the raw accent. */
+	/* Message-row and chip backdrops tint with the clamped accent (TASK-193, TASK-197, TASK-198):
+	   at 15% the jump flash keeps soft text and links >=4.5:1; at 60% mention chips keep
+	   --primary-text >=4.5:1 both resting and hovered on every message backdrop. */
+	--message-jump-bg: color-mix(in srgb, var(--accent-mix) 15%, transparent);
 	--reply-highlight: var(--accent-mix);
+	--mention: color-mix(in srgb, var(--accent-mix) 60%, transparent);
 }
 
 @supports (color: rgb(from red clamp(0, r, 88) clamp(0, g, 101) clamp(0, b, 242))) {
@@ -209,9 +219,10 @@ body {
 	--spoiler-hover: color-mix(in srgb, var(--spoiler-bg), var(--primary-text-soft) 10%);
 	--spoiler-unspoiled: color-mix(in srgb, var(--primary-text-soft) 15%, var(--primary-bg));
 	--quote-line: color-mix(in srgb, var(--primary-text-soft), transparent);
-	/* Reply spine and thread connectors: 85% keeps 3:1 (WCAG 1.4.11) on every message backdrop in every
-	   built-in theme, Dark-Accent at any accent (its surfaces derive from a clamped accent since
-	   TASK-193; tightest: Light, on a reply to you); darkThemeContrast.test.ts pins it. */
+	/* Reply spine, thread connectors, and forward borders: 85% is the default that keeps 3:1
+	   (WCAG 1.4.11) on every message backdrop and sidebar (Light raises it to 95% for the
+	   forward border on --embed-bg; Dark-Accent clamps its surfaces since TASK-193);
+	   darkThemeContrast.test.ts pins all built-in themes. */
 	--reply-line: color-mix(in srgb, var(--primary-text-soft) 85%, transparent);
 	--reply-text: var(--primary-text-soft);
 	--reply-highlight: var(--accent-color);

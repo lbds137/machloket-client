@@ -1274,7 +1274,7 @@ textarea {
 .settingsCard input[type="date"]:focus,
 .settingsCard textarea:focus,
 .settingsCard select:focus {
-	border-color: var(--accent-color, var(--primary-text));
+	border-color: var(--focus, var(--primary-text));
 }
 
 input[type="text"]:focus,
@@ -1282,7 +1282,7 @@ input[type="password"]:focus,
 input[type="search"]:focus,
 input[type="date"]:focus,
 textarea:focus {
-	border-color: var(--accent-color, var(--primary-text));
+	border-color: var(--focus, var(--primary-text));
 	outline: none;
 }
 
@@ -6458,7 +6458,7 @@ fieldset input[type="radio"] {
 }
 
 .SettingsButton:focus-visible {
-	outline: 2px solid var(--accent-color, var(--primary-text));
+	outline: 2px solid var(--focus, var(--primary-text));
 	outline-offset: -2px;
 }
 
