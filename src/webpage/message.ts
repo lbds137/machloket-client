@@ -50,6 +50,36 @@ function embedReplacesText(embeds: Embed[], text: string) {
 	return embeds.some((embed) => embed.replacesLinkText(text));
 }
 
+/** Appends `list` of embeds into `container`. When a GIF's media fails at the network, drops the
+ * empty box and restores `hiddenText` if this embed stood in for it; returns false only when
+ * nothing visible remains so the embed can render a safe fallback link itself. */
+function appendEmbeds(
+	container: HTMLElement,
+	list: Embed[],
+	hiddenText: {text: string; restore: () => void} | undefined,
+	hasVisibleText: boolean,
+) {
+	const embeds = document.createElement("div");
+	for (const thing of list) {
+		const el = thing.generateHTML(() => {
+			if (hiddenText && thing.replacesLinkText(hiddenText.text)) {
+				el.remove();
+				if (!embeds.childElementCount) embeds.remove();
+				hiddenText.restore();
+				return true;
+			}
+			if (hasVisibleText) {
+				el.remove();
+				if (!embeds.childElementCount) embeds.remove();
+				return true;
+			}
+			return false;
+		});
+		embeds.appendChild(el);
+	}
+	container.appendChild(embeds);
+}
+
 /** What a preview of `message` shows: its own text, or for a forward (whose own body is
  * empty) the forwarded text. */
 export function previewContent(message: {content: MarkDown; forwardSnapshot?: ForwardSnapshot}) {
@@ -1502,6 +1532,8 @@ class Message extends SnowFlake {
 				div.classList.remove("topMessage");
 			}
 			const messagedwrap = document.createElement("div");
+			let hiddenText: {text: string; restore: () => void} | undefined;
+			let hasVisibleText = false;
 			if (editmode) {
 				const box = document.createElement("div");
 				box.classList.add("messageEditContainer");
@@ -1561,10 +1593,12 @@ class Message extends SnowFlake {
 			} else {
 				this.content.onUpdate = () => {};
 				const messaged = this.content.makeHTML();
-				if (!embedReplacesText(this.embeds, messaged.textContent ?? "")) {
-					messagedwrap.classList.add("flexttb");
+				const messagedText = messaged.textContent ?? "";
+				messagedwrap.classList.add("flexttb");
+				const showMessaged = () => {
+					if (messaged.parentNode) return;
 					if (this.content.rawString || this.message_reference?.type !== 1) {
-						messagedwrap.appendChild(messaged);
+						messagedwrap.prepend(messaged);
 					}
 					if (!combine && this.edited_timestamp) {
 						const edit = document.createElement("span");
@@ -1574,6 +1608,12 @@ class Message extends SnowFlake {
 						hover.addEvent(edit);
 						messaged.append(edit);
 					}
+				};
+				if (!embedReplacesText(this.embeds, messagedText)) {
+					showMessaged();
+					hasVisibleText = Boolean(messagedText.trim());
+				} else {
+					hiddenText = {text: messagedText, restore: showMessaged};
 				}
 			}
 			text.appendChild(messagedwrap);
@@ -1587,11 +1627,7 @@ class Message extends SnowFlake {
 				messagedwrap.appendChild(attach);
 			}
 			if (this.embeds.length) {
-				const embeds = document.createElement("div");
-				for (const thing of this.embeds) {
-					embeds.appendChild(thing.generateHTML());
-				}
-				messagedwrap.appendChild(embeds);
+				appendEmbeds(messagedwrap, this.embeds, hiddenText, hasVisibleText);
 			}
 
 			if (this.message_reference?.type === 1) {
@@ -1629,10 +1665,15 @@ class Message extends SnowFlake {
 					forwardBody.classList.add("forwardBody", "flexttb");
 
 					const snap = this.forwardSnapshot;
+					const snapEmbeds = snap.embeds ?? [];
+					let hiddenSnapText: {text: string; restore: () => void} | undefined;
+					let hasVisibleSnapText = false;
 					if (snap.content) {
 						snap.content.onUpdate = () => {};
 						const snapMessaged = snap.content.makeHTML();
-						if (!embedReplacesText(snap.embeds, snapMessaged.textContent ?? "")) {
+						const snapText = snapMessaged.textContent ?? "";
+						const showSnapMessaged = () => {
+							if (snapMessaged.parentNode) return;
 							if (snap.edited_timestamp) {
 								const edit = document.createElement("span");
 								edit.classList.add("timestamp");
@@ -1641,9 +1682,15 @@ class Message extends SnowFlake {
 								hover.addEvent(edit);
 								snapMessaged.append(edit);
 							}
-							if (snap.content.rawString || snap.edited_timestamp) {
-								forwardBody.appendChild(snapMessaged);
+							if (snap.content?.rawString || snap.edited_timestamp) {
+								forwardBody.prepend(snapMessaged);
 							}
+						};
+						if (!embedReplacesText(snapEmbeds, snapText)) {
+							showSnapMessaged();
+							hasVisibleSnapText = Boolean(snapText.trim());
+						} else {
+							hiddenSnapText = {text: snapText, restore: showSnapMessaged};
 						}
 					}
 
@@ -1656,12 +1703,8 @@ class Message extends SnowFlake {
 						forwardBody.appendChild(attach);
 					}
 
-					if (snap.embeds?.length) {
-						const embeds = document.createElement("div");
-						for (const thing of snap.embeds) {
-							embeds.appendChild(thing.generateHTML());
-						}
-						forwardBody.appendChild(embeds);
+					if (snapEmbeds.length) {
+						appendEmbeds(forwardBody, snapEmbeds, hiddenSnapText, hasVisibleSnapText);
 					}
 
 					forwardBlock.appendChild(forwardBody);

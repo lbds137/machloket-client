@@ -4,6 +4,11 @@ import {afterEach, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Embed, applyGifPlayback} = await import("./embed");
+const {DEFAULT_ANIMATE_GIFS, UserPreferences} = await import("./utils/storage/userPreferences");
+const {Message} = await import("./message");
+const {dmMessage} = await import("./test/interactionFixture");
+const {I18n} = await import("./i18n");
+await I18n.done;
 type Args = ConstructorParameters<typeof Embed>;
 
 afterEach(() => vi.restoreAllMocks());
@@ -295,4 +300,287 @@ it("'Play GIFs: never' leaves the still", () => {
 
 	expect(video.autoplay).toBe(false);
 	expect(play).not.toHaveBeenCalled();
+});
+
+function stubAuthor(id: string, username: string) {
+	return {
+		id,
+		username,
+		name: username,
+		relationshipType: 0,
+		buildpfp: () => document.createElement("div"),
+		bind: () => {},
+		subName: () => {},
+		getpfpsrc: () => "",
+		getCustomBadges: async () => [],
+		userupdate: () => {},
+		members: new Map(),
+	};
+}
+
+function setupMessageChannel() {
+	const {channel, localuser} = dmMessage();
+	(channel as any).name = "general";
+	(channel as any).infinite = {snapBottom: () => () => {}, focus: () => {}};
+	(channel as any).messages = new Map();
+	(channel as any).idToPrev = new Map();
+	(channel as any).idToNext = new Map();
+	(channel as any).getmessage = async () => null;
+	(channel as any).focus = () => {};
+	(channel.info as any).cdn = "http://dm.test/cdn";
+	const me = stubAuthor("me", "Me");
+	const author = stubAuthor("author-1", "Sender");
+	(localuser as any).user = me;
+	(localuser as any).userMap = new Map([
+		[me.id, me],
+		[author.id, author],
+	]);
+	(localuser as any).refreshURL = async (u: string) => u;
+	(localuser as any).favorites = {hasGif: () => false, emojiReactFreq: () => []};
+	localuser.channelids.set(channel.id, channel as never);
+	(channel.guild as any).roleids = new Map();
+	(channel.guild as any).member = null;
+	(channel.guild as any).properties = {name: "Test Guild"};
+	(channel.guild as any).cachedContextCommands = () => [];
+	(channel.guild as any).goToThread = () => {};
+	(channel as any).hasPermission = () => false;
+	(channel as any).canMessage = true;
+	(channel as any).lastmessageid = "0";
+	return channel;
+}
+
+function renderMessage(overrides: Record<string, unknown>) {
+	const channel = setupMessageChannel();
+	const json = {
+		id: "msg-gif-1",
+		type: 0,
+		content: LINK,
+		timestamp: "2026-12-06T12:00:00+00:00",
+		edited_timestamp: null,
+		author: {id: "author-1", username: "Sender"},
+		attachments: [],
+		embeds: [],
+		stickers: [],
+		reactions: [],
+		flags: 0,
+		pinned: false,
+		tts: false,
+		mention_everyone: false,
+		mentions: [],
+		channel_id: channel.id,
+		guild_id: "@me",
+		...overrides,
+	};
+	const msg = new Message(json as never, channel as never);
+	const div = document.createElement("div");
+	msg.div = div;
+	msg.generateMessage(undefined, false, div);
+	return {msg, div};
+}
+
+it("a GIF whose video fails at the network falls back to its still", async () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const html = embed(gifv).generateHTML();
+	const video = html.querySelector("video")!;
+	expect(video).not.toBeNull();
+
+	video.dispatchEvent(new Event("error"));
+
+	expect(html.querySelector("video")).toBeNull();
+	const img = html.querySelector("img");
+	expect(img).not.toBeNull();
+	await vi.waitFor(() => expect(img?.src).toBe("https://cdn.example/proxy/cat.png"));
+});
+
+it("a GIF without a still whose video fails shows a safe link instead of an empty box", () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const html = embed({...gifv, thumbnail: undefined}).generateHTML();
+	const video = html.querySelector("video")!;
+
+	video.dispatchEvent(new Event("error"));
+
+	expect(html.querySelector("video")).toBeNull();
+	const link = html.querySelector("a");
+	expect(link).not.toBeNull();
+	expect(link?.textContent).toBe(LINK);
+	expect(link?.rel).toBe("noopener noreferrer");
+});
+
+it("a GIF without a still and with a non-http embed url never renders an unsafe fallback link", () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const html = embed({
+		...gifv,
+		url: "javascript:alert(1)",
+		thumbnail: undefined,
+	}).generateHTML();
+
+	html.querySelector("video")!.dispatchEvent(new Event("error"));
+
+	expect(html.querySelector("video")).toBeNull();
+	expect(html.querySelector("a")).toBeNull();
+});
+
+it("a GIF whose video fails before playback settings resolve does not play the removed video", async () => {
+	let resolveMode!: (mode: string) => void;
+	vi.spyOn(Embed, "gifPlaybackMode").mockReturnValue(
+		new Promise<string>((r) => {
+			resolveMode = r;
+		}),
+	);
+	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	const html = embed({...gifv, thumbnail: undefined}).generateHTML();
+
+	html.querySelector("video")!.dispatchEvent(new Event("error"));
+	resolveMode("always");
+	await Promise.resolve();
+	await Promise.resolve();
+
+	expect(play).not.toHaveBeenCalled();
+});
+
+it("a link-only GIF message restores its hidden link text (and keeps flexttb) when the video fails without a still", () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const {div} = renderMessage({
+		content: LINK,
+		edited_timestamp: "2026-12-06T12:05:00+00:00",
+		embeds: [{...gifv, thumbnail: undefined}],
+	});
+
+	// While the video is shown, the link text is hidden and messagedwrap still carries flexttb.
+	const video = div.querySelector("video")!;
+	expect(video).not.toBeNull();
+	expect(div.querySelector("a")).toBeNull();
+	const messagedwrap = div.querySelector(".commentrow > div:not(.userwrap)");
+	expect(messagedwrap?.classList.contains("flexttb")).toBe(true);
+
+	video.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector("video")).toBeNull();
+	expect(messagedwrap?.querySelector("a")).not.toBeNull();
+	expect(messagedwrap?.textContent).toContain(LINK);
+});
+
+it("a link-only GIF message with a still swaps to the still on video error and restores text if the still also fails", async () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const {div} = renderMessage({
+		content: LINK,
+		embeds: [gifv],
+	});
+
+	div.querySelector("video")!.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector("video")).toBeNull();
+	const img = div.querySelector("img")!;
+	expect(img).not.toBeNull();
+	// Still displayed -> link text remains hidden.
+	expect(div.querySelector("a")).toBeNull();
+
+	img.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector("img")).toBeNull();
+	expect(div.textContent).toContain(LINK);
+});
+
+it("a GIF message with surrounding text removes the failed video without duplicating the link", () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const {div} = renderMessage({
+		content: `look at this ${LINK}`,
+		embeds: [{...gifv, thumbnail: undefined}],
+	});
+
+	const linksBefore = div.querySelectorAll("a").length;
+	expect(linksBefore).toBe(1);
+
+	div.querySelector("video")!.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector("video")).toBeNull();
+	expect(div.querySelectorAll("a").length).toBe(1);
+});
+
+it("a forwarded link-only GIF message restores its hidden snapshot text when the video fails without a still", () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const {div} = renderMessage({
+		content: "",
+		message_reference: {message_id: "1000000000000001", channel_id: "dm-1", type: 1},
+		message_snapshots: [
+			{
+				message: {
+					content: LINK,
+					type: 0,
+					timestamp: "2026-12-06T12:00:00+00:00",
+					attachments: [],
+					embeds: [{...gifv, thumbnail: undefined}],
+				},
+			},
+		],
+	});
+
+	const video = div.querySelector(".forwardBody video")!;
+	expect(video).not.toBeNull();
+	expect(div.querySelector(".forwardBody a")).toBeNull();
+
+	video.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector(".forwardBody video")).toBeNull();
+	expect(div.querySelector(".forwardBody")?.textContent).toContain(LINK);
+});
+
+it("a bot message with empty text and a broken gifv without a still falls back to a safe link", () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const {div} = renderMessage({
+		content: "",
+		embeds: [{...gifv, thumbnail: undefined}],
+	});
+
+	div.querySelector("video")!.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector("video")).toBeNull();
+	const link = div.querySelector("a");
+	expect(link).not.toBeNull();
+	expect(link?.textContent).toBe(LINK);
+	expect(link?.rel).toBe("noopener noreferrer");
+});
+
+it("a GIF embed without a video whose still fails at the network restores the hidden link text", () => {
+	const {div} = renderMessage({
+		content: LINK,
+		embeds: [{...gifv, video: undefined}],
+	});
+
+	const img = div.querySelector("img")!;
+	expect(img).not.toBeNull();
+	expect(div.querySelector("a")).toBeNull();
+
+	img.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector("img")).toBeNull();
+	expect(div.textContent).toContain(LINK);
+});
+
+it("a forward snapshot with undefined embeds renders without throwing", () => {
+	const {msg} = renderMessage({
+		content: "",
+		message_reference: {message_id: "1000000000000001", channel_id: "dm-1", type: 1},
+		message_snapshots: [
+			{
+				message: {
+					content: "forwarded text",
+					type: 0,
+					timestamp: "2026-12-06T12:00:00+00:00",
+					attachments: [],
+					embeds: [],
+				},
+			},
+		],
+	});
+	// Simulate an externally shaped snapshot with embeds omitted.
+	(msg.forwardSnapshot as any).embeds = undefined;
+	const div = document.createElement("div");
+	msg.div = div;
+	expect(() => msg.generateMessage(undefined, false, div)).not.toThrow();
+	expect(div.querySelector(".forwardBody")?.textContent).toContain("forwarded text");
+});
+
+it("DEFAULT_ANIMATE_GIFS matches UserPreferences' default", () => {
+	expect(DEFAULT_ANIMATE_GIFS).toBe(new UserPreferences().animateGifs);
 });

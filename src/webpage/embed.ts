@@ -10,7 +10,7 @@ import {File} from "./file.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {acceptInvite} from "./utils/acceptInvite.js";
 import {apiFetch} from "./utils/apiFetch.js";
-import {getPreferences} from "./utils/storage/userPreferences.js";
+import {DEFAULT_ANIMATE_GIFS, getPreferences} from "./utils/storage/userPreferences.js";
 
 /** The hosts that serve YouTube's embeddable player. */
 const YOUTUBE_PLAYER_HOSTS = new Set([
@@ -81,8 +81,9 @@ export function applyGifPlayback(video: HTMLVideoElement, mode: string) {
 }
 
 /** Each stored account's wellknown, read straight from the store: no fold and no Specialuser
- * per account, since a link embed only needs these strings. Entries without a string
- * `serverurls.wellknown` contribute nothing. */
+ * per account, since a link embed only needs these strings. An account moved by a re-key ledger
+ * therefore still matches its old host's invite links until another caller (such as boot) folds
+ * the store. Entries without a string `serverurls.wellknown` contribute nothing. */
 function storedWellknowns(): string[] {
 	const info = readStoredAccounts();
 	if (!info) return [];
@@ -112,45 +113,32 @@ class Embed {
 				?.map((_) => _.url)
 				.filter((_) => undefined !== _)
 				.concat(storedWellknowns());
+			if (!instances?.length) return json.type || "rich";
 			const Url = new URL(json.url);
-			if (instances) {
-				for (const instance of instances) {
-					if (instance && URL.canParse(instance)) {
-						const IUrl = new URL(instance);
-						const params = new URLSearchParams(Url.search);
-						let host: string;
-						if (params.has("instance")) {
-							const url = params.get("instance") as string;
-							if (URL.canParse(url)) {
-								host = new URL(url).host;
-							} else {
-								host = Url.host;
-							}
-						} else {
-							host = Url.host;
-						}
-						if (IUrl.host === host) {
-							const code = Url.pathname.split("/")[Url.pathname.split("/").length - 1];
-							json.invite = {
-								url: instance,
-								code,
-							};
-							return "invite";
-						}
-					}
+			const paramInstance = new URLSearchParams(Url.search).get("instance");
+			const host =
+				paramInstance && URL.canParse(paramInstance) ? new URL(paramInstance).host : Url.host;
+			for (const instance of instances) {
+				if (instance && URL.canParse(instance) && new URL(instance).host === host) {
+					const code = Url.pathname.split("/").at(-1) ?? "";
+					json.invite = {
+						url: instance,
+						code,
+					};
+					return "invite";
 				}
 			}
 		}
 		return json.type || "rich";
 	}
-	generateHTML() {
+	generateHTML(onMediaFailed?: () => boolean) {
 		switch (this.type) {
 			case "rich":
 				return this.generateRich();
 			case "image":
 				return this.generateImage();
 			case "gifv":
-				return this.generateGifv();
+				return this.generateGifv(onMediaFailed);
 			case "invite":
 				return this.generateInvite();
 			case "link":
@@ -361,8 +349,12 @@ class Embed {
 	generateImage() {
 		const div = document.createElement("div");
 		div.classList.add("messageimgdiv");
+		this.fillImage(div);
+		return div;
+	}
+	private fillImage(div: HTMLDivElement, onBroken?: () => void) {
 		const pic = this.picture;
-		if (!pic) return div;
+		if (!pic) return;
 		const src = pic.src;
 		const img = createImg(src);
 		img.classList.add("messageimg");
@@ -385,10 +377,17 @@ class Embed {
 		// An `image` may come without its size: then the picture keeps its own.
 		const width = fittedWidth(pic);
 		if (width) img.style.width = width + "px";
+		if (onBroken) {
+			onImgBroken(img, () => {
+				div.replaceChildren();
+				onBroken();
+			});
+		}
 		img.isAnimated().then((animated) => {
 			// A favourite GIF is kept with its size: without one there's no star to offer.
 			const {width: picWidth, height: picHeight} = pic;
 			if (!animated || !this.owner || !width || !picWidth || !picHeight) return;
+			if (img.parentNode !== div) return;
 			// Keyed by the original's address; a proxy-only picture has only its proxy's.
 			const original = new URL(httpSrc(pic.url) ?? src);
 			const url = original.origin + original.pathname;
@@ -417,7 +416,6 @@ class Embed {
 			};
 		});
 		div.append(img);
-		return div;
 	}
 	generateLink() {
 		const table = document.createElement("table");
@@ -620,12 +618,28 @@ class Embed {
 		);
 	}
 	/** A GIF (Tenor, Giphy): Discord sends it as a short video, drawn muted and looping in place of
-	 * the link. Without an http(s) video, its still is drawn instead. */
-	generateGifv() {
-		const src = this.gifvVideoSrc;
-		if (!src) return this.generateImage();
+	 * the link. Without an http(s) video — or if the video fails at the network — its still is
+	 * drawn instead, falling back to the link text when no usable media remains. */
+	generateGifv(onMediaFailed?: () => boolean) {
 		const div = document.createElement("div");
 		div.classList.add("messageimgdiv");
+		const fallbackToLink = () => {
+			if (onMediaFailed?.()) return;
+			const url = httpSrc(this.json.url);
+			if (url) {
+				const a = document.createElement("a");
+				MarkDown.safeLink(a, url);
+				a.textContent = url;
+				div.replaceChildren(a);
+			} else {
+				div.replaceChildren();
+			}
+		};
+		const src = this.gifvVideoSrc;
+		if (!src) {
+			this.fillImage(div, fallbackToLink);
+			return div;
+		}
 		const video = document.createElement("video");
 		video.classList.add("gifvEmbed");
 		video.src = src;
@@ -639,11 +653,25 @@ class Embed {
 		video.preload = pic ? "none" : "metadata";
 		const width = fittedWidth(this.json.video) ?? fittedWidth(pic);
 		if (width) video.style.width = width + "px";
-		// A settings read that fails plays as the setting's default ("hover",
-		// AnimateTristateValue.OnlyOnHover), rather than never wiring playback at all.
+		video.addEventListener(
+			"error",
+			() => {
+				if (this.picture) {
+					div.replaceChildren();
+					this.fillImage(div, fallbackToLink);
+				} else {
+					fallbackToLink();
+				}
+			},
+			{once: true},
+		);
+		// A settings read that fails plays as the setting's default, rather than never wiring
+		// playback at all. Guarded on video still sitting in div in case it already failed.
 		Embed.gifPlaybackMode()
-			.catch(() => "hover")
-			.then((mode) => applyGifPlayback(video, mode));
+			.catch(() => DEFAULT_ANIMATE_GIFS)
+			.then((mode) => {
+				if (video.parentNode === div) applyGifPlayback(video, mode);
+			});
 		div.append(video);
 		return div;
 	}

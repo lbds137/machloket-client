@@ -108,3 +108,16 @@ it("building a link embed without a parseable url never reads the account store"
 
 	expect(getItem).not.toHaveBeenCalledWith("userinfos");
 });
+
+it("a link embed with an ?instance= query param matches a stored account by the param's host", () => {
+	adduser(account("param@example.test"));
+	const json = {
+		type: "link",
+		url: `https://other.example/invite/code99?instance=${encodeURIComponent(HOST)}`,
+	} as never;
+
+	const embed = new Embed(json, {} as never);
+
+	expect(embed.type).toBe("invite");
+	expect(json).toMatchObject({invite: {url: HOST, code: "code99"}});
+});
