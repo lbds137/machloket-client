@@ -949,7 +949,7 @@ it("step 3 writes the caller's picked Specialuser instead of an impostor occupyi
 	expect(stored.currentuser).toBe(pickedUid);
 });
 
-it("step 3 for a live refused-window pick lands the caller's picked Specialuser and clears removals[pickedUid], never the slot impostor (D8)", async () => {
+it("step 3 on a readable store for a live refused-window pick lands the caller's picked Specialuser and clears removals[pickedUid], never the slot impostor (D8)", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	const email = "winover@example.test";
@@ -987,4 +987,68 @@ it("step 3 for a live refused-window pick lands the caller's picked Specialuser 
 	const stored = JSON.parse(localStorage.getItem("userinfos")!);
 	expect(stored.users[pickedUid].token).toBe("picked-token");
 	expect(stored.removals?.[pickedUid]).toBeUndefined();
+});
+
+it("uses opts.picked.uid throughout when the picked Specialuser re-keyed before the seam resumed (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "rekeymid@example.test";
+	const oldUid = uid(email, "old.rekeymid.test");
+	const newUid = uid(email, "new.rekeymid.test");
+	// Store holds neither key (e.g. refused-window move before the import resolved): D4 step 3
+	// must land opts.picked and point currentuser/sessionStorage at opts.picked.uid (newUid),
+	// never leave a dangling currentuser pointing at the stale oldUid with no stored record.
+	seed({});
+	const picked = new Specialuser({
+		serverurls: urls("new.rekeymid.test"),
+		email,
+		token: "picked-token",
+	});
+
+	const result = await persistAccountSwitch(oldUid, {picked});
+
+	expect(result).toBe(newUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(stored.users[newUid]?.token).toBe("picked-token");
+	expect(stored.users[oldUid]).toBeUndefined();
+	expect(stored.currentuser).toBe(newUid);
+	expect(sessionStorage.getItem("currentuser")).toBe(newUid);
+});
+
+it("refuses a switch for an already-ended picked Specialuser even after another tab re-logged in at the same uid (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "endedrelogin@example.test";
+	const pickedUid = uid(email, "endedrelogin.test");
+	seed({
+		[pickedUid]: {serverurls: urls("endedrelogin.test"), email, token: "ended-token"},
+	});
+	const picked = new Specialuser({
+		serverurls: urls("endedrelogin.test"),
+		email,
+		token: "ended-token",
+	});
+	// End the picked instance in this tab (registers it in endedInstances).
+	picked.remove();
+	// Another tab then re-logs in at the same uid: a live record stands in the store with no
+	// tombstone, yet the caller still holds the dead `picked` instance.
+	const reloginBlob = JSON.stringify({
+		currentuser: null,
+		users: {
+			[pickedUid]: {
+				serverurls: urls("endedrelogin.test"),
+				email,
+				token: "fresh-relogin-token",
+				loggedin: true,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", reloginBlob);
+	sessionStorage.removeItem("currentuser");
+
+	const result = await persistAccountSwitch(pickedUid, {picked});
+
+	expect(result).toEqual({refused: "ended-elsewhere"});
+	expect(localStorage.getItem("userinfos")).toBe(reloginBlob);
+	expect(sessionStorage.getItem("currentuser")).toBeNull();
 });
