@@ -1,0 +1,67 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=fca6d006
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.1 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+ ❯ |chromium| inviteAcceptEndedRace.test.ts (1 test | 1 failed) 244ms
+   × a logout elsewhere during the join refuses the switch: the notice, no landing, nothing written 244ms
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| inviteAcceptEndedRace.test.ts > a logout elsewhere during the join refuses the switch: the notice, no landing, nothing written
+AssertionError: expected 'ann@landinginvite.testhttp://landingi…' to be null
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/inviteAcceptEndedRace.test.ts/a-logout-elsewhere-during-the-join-refuses-the-switch--the-notice--no-landing--nothing-written.png
+
+[32m- Expected:[39m
+null
+
+[31m+ Received:[39m
+"ann@landinginvite.testhttp://landinginvite.test"
+
+ ❯ inviteAcceptEndedRace.test.ts:94:48
+     92|  expect(go).not.toHaveBeenCalled();
+     93|  expect(JSON.parse(localStorage.getItem("userinfos")!).users).toEqual(…
+     94|  expect(sessionStorage.getItem("currentuser")).toBeNull();
+       |                                                ^
+     95| });
+     96|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 296 passed (297)
+      Tests  1 failed | 2924 passed (2925)
+   Start at  15:36:27
+   Duration  58.28s (tests 81%, worker 9%, import 9%, setup 1%)
+
