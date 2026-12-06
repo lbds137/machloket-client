@@ -3692,6 +3692,17 @@ span.instanceStatus {
 	transform: scale(0.95);
 }
 
+/* A GIF embed's looping video: no click action, so no pointer. Its box clips (overflow), so
+   the focus ring is drawn inside it. */
+.gifvEmbed {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+.gifvEmbed:focus-visible {
+	outline-offset: -2px;
+}
+
 .attachments .messageimg {
 	border-radius: 4px;
 }
