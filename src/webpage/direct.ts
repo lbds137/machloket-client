@@ -573,7 +573,7 @@ class Group extends Channel {
 			this.owner_id = json.owner_id;
 		}
 		this.icon = json.icon;
-		this.makeIcon();
+		this.refreshGroupIcons();
 		// Ownership moves with this same event (an owner's leave crowns the lowest remaining
 		// recipient), so the owner-only UI redraws like addRec/removeRec do.
 		if (this.localuser.channelfocus === this) {
@@ -658,7 +658,11 @@ class Group extends Channel {
 		myhtml.textContent = this.type === 1 && this.users[0] ? this.users[0].name : this.name;
 		this.nameSpan = new WeakRef(myhtml);
 
-		div.appendChild(this.makeIcon());
+		const icon = this.makeIcon();
+		if (this.type !== 1) {
+			this.groupDmDiv = new WeakRef(icon);
+		}
+		div.appendChild(icon);
 
 		div.appendChild(myhtml);
 		(div as any).myinfo = this;
@@ -697,36 +701,50 @@ class Group extends Channel {
 		if (all) {
 			all.remove();
 		}
+		this.badgeGroupDmDiv = undefined;
 		if (this.myhtml) {
 			this.myhtml.remove();
 		}
 	}
-	groupDmDiv = new WeakRef(document.createElement("div"));
+	groupDmDiv?: WeakRef<HTMLElement>;
+	badgeGroupDmDiv?: WeakRef<HTMLElement>;
+	private populateGroupIcon(div: HTMLElement): HTMLElement {
+		div.replaceChildren();
+		div.classList.add("groupDmDiv");
+		if (this.icon) {
+			const img = createImg(
+				this.info.cdn +
+					"/channel-icons/" +
+					this.id +
+					"/" +
+					this.icon +
+					".png" +
+					new CDNParams({expectedSize: 32}),
+			);
+			img.classList.add("pfp");
+			div.append(img);
+		} else {
+			for (const user of this.users.slice(0, 5)) {
+				div.append(user.buildpfp(undefined));
+			}
+		}
+		return div;
+	}
 	makeIcon(): HTMLElement {
 		if (this.type === 1) {
 			return this.users[0].buildstatuspfp(this);
-		} else {
-			const div = this.groupDmDiv.deref() || document.createElement("div");
-			div.innerHTML = "";
-			div.classList.add("groupDmDiv");
-			if (this.icon) {
-				const img = createImg(
-					this.info.cdn +
-						"/channel-icons/" +
-						this.id +
-						"/" +
-						this.icon +
-						".png" +
-						new CDNParams({expectedSize: 32}),
-				);
-				img.classList.add("pfp");
-				div.append(img);
-			} else {
-				for (const user of this.users.slice(0, 5)) {
-					div.append(user.buildpfp(undefined));
-				}
-			}
-			return div;
+		}
+		return this.populateGroupIcon(document.createElement("div"));
+	}
+	private refreshGroupIcons(): void {
+		if (this.type === 1) return;
+		const rowIcon = this.groupDmDiv?.deref();
+		if (rowIcon) {
+			this.populateGroupIcon(rowIcon);
+		}
+		const badgeIcon = this.badgeGroupDmDiv?.deref();
+		if (badgeIcon?.isConnected) {
+			this.populateGroupIcon(badgeIcon);
 		}
 	}
 	unreads() {
@@ -749,6 +767,9 @@ class Group extends Channel {
 			noti.textContent = "" + this.mentions;
 			this.noti = new WeakRef(noti);
 			const buildpfp = this.makeIcon();
+			if (this.type !== 1) {
+				this.badgeGroupDmDiv = new WeakRef(buildpfp);
+			}
 			this.all = new WeakRef(div);
 			buildpfp.classList.add("mentioned");
 			div.append(buildpfp, noti);
@@ -759,9 +780,9 @@ class Group extends Channel {
 				const toggle = document.getElementById("maintoggle") as HTMLInputElement;
 				toggle.checked = true;
 			};
-		} else if (current) {
-			current.remove();
 		} else {
+			current?.remove();
+			this.badgeGroupDmDiv = undefined;
 		}
 	}
 
