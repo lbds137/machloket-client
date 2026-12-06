@@ -293,6 +293,7 @@ class Localuser {
 	guildids: Map<string, Guild> = new Map();
 	user!: User;
 	gifProviders: string[] = [];
+	private gifProvidersReq = 0;
 	idToPrev: Map<string, string | undefined> = new Map();
 	idToNext: Map<string, string | undefined> = new Map();
 	messages: Map<string, Message> = new Map();
@@ -329,6 +330,13 @@ class Localuser {
 	ws: WebSocket | undefined;
 	connectionSucceed = 0;
 	errorBackoff = 0;
+	/** Whether the socket replaced by a fast-retry had already earned a good-connection verdict
+	 * (carried into that single fast-retry attempt so a failed fast-retry after a healthy session
+	 * still starts backoff at 0.2 s, while flapping sockets never add up to 20 s; TASK-185). */
+	private fastRetryAfterGood = false;
+	/** Monotonic counter for backoff-path reconnects so a late bad-domain lookup cannot adopt
+	 * URLs under a newer reconnect attempt (TASK-67). */
+	private reconnectGen = 0;
 	channelids: Map<string, Channel> = new Map();
 	readonly userMap: Map<string, User> = new Map();
 	voiceFactory?: VoiceFactory;
@@ -611,6 +619,7 @@ class Localuser {
 	async gottenReady(ready: readyjson): Promise<void> {
 		await I18n.done;
 		this.errorBackoff = 0;
+		this.fastRetryAfterGood = false;
 		// Not every rebuild unloads first (a retried close identifies straight away).
 		this.keepWaitingFiles();
 		this.channelids.clear();
@@ -707,18 +716,36 @@ class Localuser {
 		}
 
 		this.pingEndpoint();
+		this.refreshGifProviders();
+	}
+	/** Refreshes available GIF providers off the serialized gateway frame pipeline so a slow or
+	 * hanging request never blocks READY or later frames (TASK-10). */
+	private refreshGifProviders() {
+		let integrationsUrl: string;
 		try {
-			const integrationsUrl = new URL("/_spacebar/api/v1/integrations/gif", this.info.api).href;
-			const res = await apiFetch(integrationsUrl);
-			if (res.ok) {
-				const data = (await res.json()) as {providers: Record<string, {available: boolean}>};
-				this.gifProviders = Object.keys(data.providers || {}).filter(
-					(p) => data.providers[p].available,
-				);
-			}
+			integrationsUrl = new URL("/_spacebar/api/v1/integrations/gif", this.info.api).href;
 		} catch (e) {
 			console.warn("Failed to fetch GIF providers", e);
+			return;
 		}
+		const req = (this.gifProvidersReq ?? 0) + 1;
+		this.gifProvidersReq = req;
+		void apiFetch(integrationsUrl)
+			.then(async (res) => {
+				if (!res.ok) return;
+				const data = (await res.json()) as {
+					providers?: Record<string, {available?: boolean}>;
+				};
+				if (req !== this.gifProvidersReq || this.swapped) return;
+				const providers = data && typeof data === "object" ? data.providers : undefined;
+				this.gifProviders =
+					providers && typeof providers === "object"
+						? Object.keys(providers).filter((p) => providers[p]?.available)
+						: [];
+			})
+			.catch((e) => {
+				console.warn("Failed to fetch GIF providers", e);
+			});
 	}
 	inrelation = new Set<User>();
 	outoffocus(): void {
@@ -810,6 +837,7 @@ class Localuser {
 	 * engaged to check at all) retries IDENTIFY once on its own; after that, the loading screen
 	 * offers a Retry, whose line says whether the session checked out (TASK-157, TASK-172). */
 	gatewayAuthFailed() {
+		this.fastRetryAfterGood = false;
 		this.endConnectionMeasure();
 		if (this.token !== this.identifiedToken) {
 			this.reconnectAfterAuth();
@@ -1107,6 +1135,25 @@ class Localuser {
 			this.serverurls = prev;
 		}
 	}
+	/** Attempts bad-domain well-known discovery on backoff steps 3–5; callers wrap with a catch
+	 * and schedule the reconnect timer independently so lookup errors or hangs never strand the
+	 * splash (TASK-67). */
+	private async recoverBadDomain(backoff: number): Promise<Specialuser["serverurls"] | null> {
+		switch (backoff) {
+			case 3:
+				return await getapiurls(this.info.wellknown);
+			case 4:
+				return await getapiurls(new URL(this.info.wellknown).origin);
+			case 5: {
+				const breakappart = new URL(this.info.wellknown).host.split(".");
+				if (breakappart.length < 2) return null;
+				const url = "https://" + breakappart.at(-2) + "." + breakappart.at(-1);
+				return await getapiurls(url);
+			}
+			default:
+				return null;
+		}
+	}
 	/** Everything a closing socket tears down and reconnects from. The close listener reaches
 	 * it only for the live socket (the identity guard above); the watchdog calls it directly
 	 * so the reconnect doesn't wait for the browser's close handshake on a half-open socket. */
@@ -1136,6 +1183,10 @@ class Localuser {
 			(code >= 1000 && code < 1016 && this.errorBackoff === 0) ||
 			(wsCodesRetry.has(code) && this.errorBackoff === 0)
 		) {
+			// Measure each socket from its own ACK; carry a good verdict across this single
+			// fast-retry so a failed fast-retry after a healthy session keeps the 0.2 s backoff,
+			// while flapping short sockets can never add up to GOOD_CONNECTION_MS (TASK-185).
+			this.fastRetryAfterGood = this.endConnectionMeasure();
 			this.errorBackoff++;
 			// Without a session the retry identifies, and READY replaces every guild, so
 			// the app is built (again, if one existed), as the backoff path below does. On the
@@ -1155,7 +1206,12 @@ class Localuser {
 		(document.getElementById("loading") as HTMLElement).classList.add("loading");
 		const loaddesc = document.getElementById("load-desc") as HTMLElement;
 		if ((code >= 1000 && code < 1016) || wsCodesRetry.has(code) || code == 4041) {
-			if (!this.endConnectionMeasure()) {
+			const carriedGood = Boolean(this.fastRetryAfterGood);
+			this.fastRetryAfterGood = false;
+			const ownGood = this.endConnectionMeasure();
+			if (carriedGood || ownGood) {
+				this.errorBackoff = 0;
+			} else {
 				// Capped: a long outage must stretch the delay, never quietly stop
 				// retrying while the app is in use.
 				this.errorBackoff = Math.min(this.errorBackoff + 1, 20);
@@ -1167,30 +1223,16 @@ class Localuser {
 					I18n.errorReconnect(Math.round(0.2 + this.errorBackoff * 2.8) + ""),
 				).makeHTML(),
 			);
-			switch (
-				this.errorBackoff //try to recover from bad domain
-			) {
-				case 3: {
-					const newurls = await getapiurls(this.info.wellknown);
-					if (newurls) this.adoptMovedUrls(newurls);
-					break;
-				}
-
-				case 4: {
-					const newurls = await getapiurls(new URL(this.info.wellknown).origin);
-					if (newurls) this.adoptMovedUrls(newurls);
-					break;
-				}
-				case 5: {
-					const breakappart = new URL(this.info.wellknown).host.split(".");
-					const url = "https://" + breakappart.at(-2) + "." + breakappart.at(-1);
-					const newurls = await getapiurls(url);
-					if (newurls) this.adoptMovedUrls(newurls);
-					break;
-				}
-			}
-			setTimeout(
-				() => {
+			const delayMs = Math.round((0.2 + this.errorBackoff * 2.8) * 1000);
+			const gen = (this.reconnectGen ?? 0) + 1;
+			this.reconnectGen = gen;
+			let retryFired = false;
+			// Schedule the retry BEFORE any bad-domain lookup so a hanging or throwing getapiurls
+			// never strands the splash on "Reconnecting" with no timer armed (TASK-67).
+			const retryDue = new Promise<void>((resolve) => {
+				setTimeout(() => {
+					retryFired = true;
+					resolve();
 					if (this.swapped) return;
 					loaddesc.textContent = I18n.retrying();
 					this.initwebsocket()
@@ -1201,16 +1243,29 @@ class Localuser {
 							await this.init();
 						})
 						.catch((e) => console.error(e));
-				},
-				Math.round((0.2 + this.errorBackoff * 2.8) * 1000),
-			);
+				}, delayMs);
+			});
+			if (this.errorBackoff >= 3 && this.errorBackoff <= 5) {
+				const lookup = this.recoverBadDomain(this.errorBackoff)
+					.then((newurls) => {
+						if (newurls && !this.swapped && !retryFired && this.reconnectGen === gen) {
+							this.adoptMovedUrls(newurls);
+						}
+					})
+					.catch((e) => {
+						console.warn("Failed to recover instance URLs", e);
+					});
+				await Promise.race([lookup, retryDue]);
+			}
 		} else {
+			this.fastRetryAfterGood = false;
 			loaddesc.textContent = I18n.unableToConnect();
 			// 4004 is the gateway's "authentication failed": it rejected the credential (a token
 			// that died while the app was closed, typically). It takes the REST 401's verified
 			// path - probe the account's own API; only a confirmed dead session is logged out and
 			// routed to /login.
 			if (code === 4004) this.gatewayAuthFailed();
+			else this.connectionSucceed = 0;
 		}
 	}
 	interNonceMap = new Map<string, Message>();
@@ -1475,9 +1530,11 @@ class Localuser {
 					await this.gottenReady(temp as readyjson);
 					break;
 				case "RESUMED":
+					if (stale) break;
 					// A good connection again, so the next drop may resume too; member lookups the
 					// dropped socket abandoned go out on this one.
 					this.errorBackoff = 0;
+					this.fastRetryAfterGood = false;
 					this.getmembers();
 					// A status picked while the socket was down goes out now.
 					if (this.userinfo.status) this.announceStatus(this.userinfo.status);

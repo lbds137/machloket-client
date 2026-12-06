@@ -194,6 +194,136 @@ describe("gateway resume", () => {
 			expect(user.errorBackoff).toBe(0);
 			expect(user.connectionSucceed).toBe(0);
 		});
+
+		it("flapping fast-retry sockets do not accumulate into a good connection or re-arm 4004 retry (TASK-185)", async () => {
+			const {user, ws: wsA} = await resumedUser();
+			vi.spyOn(user, "gottenReady").mockImplementation(async () => {
+				user.errorBackoff = 0;
+			});
+			user.gatewayAuthRetried = true;
+
+			// Socket A gets a heartbeat ACK, stays up 8 s (< GOOD_CONNECTION_MS), then drops.
+			wsA.emit("message", {data: JSON.stringify({op: 11, d: null})});
+			await vi.advanceTimersByTimeAsync(8_000);
+			wsA.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+			// Fast-retry clears the previous socket's uptime measure so the next socket starts fresh.
+			expect(user.connectionSucceed).toBe(0);
+			expect(user.gatewayAuthRetried).toBe(true);
+
+			// Socket B receives READY (resetting errorBackoff), stays up 8 s with its own ACK, drops.
+			const wsB = FakeWebSocket.sockets[1];
+			wsB.emit("open", {});
+			wsB.emit("message", {data: JSON.stringify({op: 0, t: "READY", s: 1, d: {}})});
+			wsB.emit("message", {data: JSON.stringify({op: 11, d: null})});
+			await vi.advanceTimersByTimeAsync(8_000);
+			wsB.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			// Socket C receives READY (no ACK), stays up 8 s (24 s total since A's ACK > 20 s), drops.
+			const wsC = FakeWebSocket.sockets[2];
+			wsC.emit("open", {});
+			wsC.emit("message", {data: JSON.stringify({op: 0, t: "READY", s: 2, d: {}})});
+			await vi.advanceTimersByTimeAsync(8_000);
+			wsC.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			// Socket D (fast-retry) immediately drops on the backoff path: none of A/B/C lasted 20 s.
+			const wsD = FakeWebSocket.sockets[3];
+			wsD.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(user.unload).toHaveBeenCalled();
+			expect(user.errorBackoff).toBe(2);
+			expect(user.gatewayAuthRetried).toBe(true);
+		});
+
+		it("a socket flapping with READY for > 20 s then closing 4004 does not re-arm 4004 retry (TASK-185)", async () => {
+			const {user, ws: wsA} = await resumedUser();
+			vi.spyOn(user, "gottenReady").mockImplementation(async () => {
+				user.errorBackoff = 0;
+			});
+			const authFailed = vi.spyOn(user, "gatewayAuthFailed");
+			user.gatewayAuthRetried = true;
+			user.identifiedToken = "t";
+			user.info = {api: "https://flap.test/api/v9"};
+			user.headers = {};
+
+			// Socket A gets op 11 ACK, stays up 8 s (< 20 s), drops on fast-retry.
+			wsA.emit("message", {data: JSON.stringify({op: 11, d: null})});
+			await vi.advanceTimersByTimeAsync(8_000);
+			wsA.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			// Socket B gets READY (no op 11 ACK) and sits 15 s (23 s since A's ACK > 20 s), then 4004.
+			const wsB = FakeWebSocket.sockets[1];
+			wsB.emit("open", {});
+			wsB.emit("message", {data: JSON.stringify({op: 0, t: "READY", s: 1, d: {}})});
+			await vi.advanceTimersByTimeAsync(15_000);
+			wsB.emit("close", {code: 4004});
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(authFailed).toHaveBeenCalledTimes(1);
+			expect(user.gatewayAuthRetried).toBe(true);
+		});
+
+		it("a failed fast-retry after a long healthy session keeps the 0.2 s backoff and re-arms 4004 retry once (TASK-185)", async () => {
+			const {user, ws: wsA} = await resumedUser();
+			user.gatewayAuthRetried = true;
+
+			// Socket A stayed up past GOOD_CONNECTION_MS, then drops on fast-retry.
+			wsA.emit("message", {data: JSON.stringify({op: 11, d: null})});
+			await vi.advanceTimersByTimeAsync(GOOD_CONNECTION_MS + 5_000);
+			wsA.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(user.connectionSucceed).toBe(0);
+			expect(user.gatewayAuthRetried).toBe(false);
+			expect(user.errorBackoff).toBe(1);
+
+			// Socket B (the fast-retry) fails immediately: carries A's good verdict -> 0.2 s backoff (0).
+			const wsB = FakeWebSocket.sockets[1];
+			wsB.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(user.unload).toHaveBeenCalledTimes(1);
+			expect(user.errorBackoff).toBe(0);
+
+			// The carried verdict was spent: the scheduled retry (C) failing its fast-retry (D) backs off.
+			await vi.advanceTimersByTimeAsync(200);
+			const wsC = FakeWebSocket.sockets[2];
+			wsC.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+			const wsD = FakeWebSocket.sockets[3];
+			wsD.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(user.errorBackoff).toBe(2);
+		});
+
+		it("a fast-retry that settles on RESUMED drops the previous socket's carried good verdict (TASK-185)", async () => {
+			const {user, ws: wsA} = await resumedUser();
+
+			// Socket A earned a good connection, then drops on fast-retry.
+			wsA.emit("message", {data: JSON.stringify({op: 11, d: null})});
+			await vi.advanceTimersByTimeAsync(GOOD_CONNECTION_MS + 5_000);
+			wsA.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			// Socket B resumes (settling the fast-retry), then dies after only 1 s without its own 20 s.
+			const wsB = FakeWebSocket.sockets[1];
+			await resumeOn(wsB);
+			await vi.advanceTimersByTimeAsync(1_000);
+			wsB.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			// Socket C (B's fast-retry) fails immediately: A's old verdict must NOT survive past B's RESUMED.
+			const wsC = FakeWebSocket.sockets[2];
+			wsC.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(user.errorBackoff).toBe(2);
+		});
 	});
 
 	it("READY alone leaves a spent 4004 auto-retry spent (TASK-173)", async () => {

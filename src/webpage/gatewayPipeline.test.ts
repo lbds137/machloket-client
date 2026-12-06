@@ -1,0 +1,297 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+
+// The app's modules import each other in cycles that evaluate correctly only in the entry's
+// order (index.ts imports localuser first) — same bootstrap as the other suites.
+await import("./localuser");
+const {I18n} = await import("./i18n");
+const {FakeWebSocket, gatewayUser} = await import("./test/gateway");
+const {captureRequests} = await import("./test/setup");
+const {Specialuser} = await import("./utils/utils");
+
+/** Minimal READY payload that runs the real gottenReady end-to-end without DOM guilds. */
+function readyFrame(sessionId = "sess-ready") {
+	return {
+		op: 0,
+		t: "READY",
+		s: 1,
+		d: {
+			session_id: sessionId,
+			resume_gateway_url: "wss://resume.test",
+			user: {id: "u1", username: "alice", discriminator: "0001"},
+			user_settings: {guild_folders: [], status: "online"},
+			guilds: [],
+			private_channels: [],
+			relationships: [],
+		},
+	};
+}
+
+/** A Localuser rigged to run real gottenReady inside initwebsocket's frame pipeline. */
+function readyUser(origin: string) {
+	const urls = {
+		api: origin + "/api/v9",
+		cdn: origin + "/cdn",
+		gateway: origin.replace(/^http/, "ws") + "/gateway",
+		wellknown: origin,
+	};
+	const user = gatewayUser();
+	Object.assign(user, {
+		info: urls,
+		serverurls: urls,
+		headers: {},
+		inrelation: new Set(),
+		userMap: new Map(),
+		gifProviders: [],
+		userinfo: {
+			status: undefined,
+			username: "",
+			id: "",
+			pfpsrc: "",
+			localuserStore: {guilds: {}},
+		},
+		mdBox: () => {},
+		handleVoice: () => {},
+		applySavedStatus: () => {},
+		updateMic: () => {},
+		pingEndpoint: () => {},
+	});
+	return user;
+}
+
+const RealWebSocket = globalThis.WebSocket;
+
+describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
+	beforeEach(async () => {
+		await I18n.done;
+		FakeWebSocket.sockets = [];
+		globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+		for (const id of ["mic", "loading", "load-desc"]) {
+			const el = document.createElement("div");
+			el.id = id;
+			if (id === "loading") el.tabIndex = -1;
+			document.body.append(el);
+		}
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		globalThis.WebSocket = RealWebSocket;
+		vi.useRealTimers();
+		for (const id of ["mic", "loading", "load-desc", "gatewayRetry"]) {
+			document.getElementById(id)?.remove();
+		}
+	});
+
+	describe("TASK-10: GIF-providers fetch off the frame pipeline", () => {
+		it("a pending GIF-providers fetch does not block initwebsocket or later frames", async () => {
+			const origin = "https://gif-hang.test";
+			captureRequests(origin + "/api/v9/policies/instance", () =>
+				Response.json({limits: {message: {maxCharacters: 2000}}}),
+			);
+			let releaseGif!: (r: Response) => void;
+			const gifPending = new Promise<Response>((res) => (releaseGif = res));
+			const gifRequests = captureRequests(
+				origin + "/_spacebar/api/v1/integrations/gif",
+				() => gifPending,
+			);
+
+			const user = readyUser(origin);
+			let readyResolved = false;
+			const connected = user.initwebsocket().then(() => {
+				readyResolved = true;
+			});
+			const ws = FakeWebSocket.sockets[0];
+			ws.emit("open", {});
+			ws.emit("message", {data: JSON.stringify(readyFrame())});
+			// A frame queued right behind READY must run without waiting on the GIF fetch.
+			ws.emit("message", {data: JSON.stringify({op: 11, d: null})});
+
+			await vi.waitFor(() => expect(readyResolved).toBe(true));
+			await connected;
+			expect(user.connectionSucceed).not.toBe(0);
+			expect(gifRequests).toHaveLength(1);
+			expect(user.gifProviders).toEqual([]);
+
+			releaseGif(
+				Response.json({
+					providers: {
+						tenor: {available: true},
+						klipy: {available: false},
+						giphy: {available: true},
+					},
+				}),
+			);
+			await vi.waitFor(() => expect(user.gifProviders).toEqual(["tenor", "giphy"]));
+		});
+
+		it("a stale GIF-providers answer from an earlier READY does not overwrite a newer one", async () => {
+			const origin = "https://gif-stale.test";
+			captureRequests(origin + "/api/v9/policies/instance", () =>
+				Response.json({limits: {message: {maxCharacters: 2000}}}),
+			);
+			const releases: ((r: Response) => void)[] = [];
+			captureRequests(
+				origin + "/_spacebar/api/v1/integrations/gif",
+				() => new Promise<Response>((res) => releases.push(res)),
+			);
+
+			const user = readyUser(origin);
+			await user.gottenReady(readyFrame("sess-1") as never);
+			await user.gottenReady(readyFrame("sess-2") as never);
+			await vi.waitFor(() => expect(releases).toHaveLength(2));
+
+			// Newer READY's answer lands first, then the older READY's answer arrives late.
+			releases[1](Response.json({providers: {klipy: {available: true}}}));
+			await vi.waitFor(() => expect(user.gifProviders).toEqual(["klipy"]));
+			releases[0](Response.json({providers: {tenor: {available: true}}}));
+			await new Promise((r) => setTimeout(r, 20));
+
+			expect(user.gifProviders).toEqual(["klipy"]);
+		});
+
+		it("a swapped-out account ignores a late GIF-providers answer", async () => {
+			const origin = "https://gif-swap.test";
+			captureRequests(origin + "/api/v9/policies/instance", () =>
+				Response.json({limits: {message: {maxCharacters: 2000}}}),
+			);
+			let releaseGif!: (r: Response) => void;
+			captureRequests(
+				origin + "/_spacebar/api/v1/integrations/gif",
+				() => new Promise<Response>((res) => (releaseGif = res)),
+			);
+
+			const user = readyUser(origin);
+			await user.gottenReady(readyFrame() as never);
+			await vi.waitFor(() => expect(releaseGif).toBeDefined());
+
+			user.swapped = true;
+			releaseGif(Response.json({providers: {tenor: {available: true}}}));
+			await new Promise((r) => setTimeout(r, 20));
+
+			expect(user.gifProviders).toEqual([]);
+		});
+	});
+
+	describe("TASK-67: stuck-reconnect bad-domain lookup", () => {
+		function backoffUser(wellknown: string, errorBackoff: number) {
+			const urls = {
+				api: "https://stuck.test/api/v9",
+				cdn: "https://stuck.test/cdn",
+				gateway: "wss://stuck.test/gateway",
+				wellknown,
+			};
+			const suser = new Specialuser({
+				serverurls: {
+					api: "https://stuck.test/api/v9",
+					cdn: "https://stuck.test/cdn",
+					gateway: "wss://stuck.test/gateway",
+					wellknown: URL.canParse(wellknown) ? wellknown : "https://stuck.test",
+				},
+				email: "stuck@example.test",
+				token: "tok-stuck",
+			});
+			const user = gatewayUser();
+			Object.assign(user, {
+				errorBackoff,
+				info: urls,
+				serverurls: urls,
+				userinfo: suser,
+				unload: vi.fn(),
+				loaduser: vi.fn(),
+				init: vi.fn(async () => {}),
+			});
+			return user;
+		}
+
+		it("a hanging bad-domain lookup still schedules and runs the reconnect retry on time", async () => {
+			vi.useFakeTimers();
+			const origin = "https://stuck-hang.test";
+			let releaseLookup!: (r: Response) => void;
+			captureRequests(
+				origin + "/.well-known/spacebar/client",
+				() => new Promise<Response>((res) => (releaseLookup = res)),
+			);
+
+			// Backoff 2 -> increments to 3 (case 3: getapiurls(wellknown)); delay = 0.2 + 3*2.8 = 8.6 s.
+			const user = backoffUser(origin, 2);
+			const adoptSpy = vi.spyOn(user.userinfo, "adoptMovedInstanceUrls");
+			let settled = false;
+			const closePromise = user.socketClosed(undefined, 4000).then(() => {
+				settled = true;
+			});
+
+			await vi.advanceTimersByTimeAsync(8_500);
+			expect(FakeWebSocket.sockets).toHaveLength(0);
+
+			// At 8.6 s the retry timer fires even though discovery never answered.
+			await vi.advanceTimersByTimeAsync(200);
+			expect(FakeWebSocket.sockets).toHaveLength(1);
+			await closePromise;
+			expect(settled).toBe(true);
+			expect(document.getElementById("load-desc")!.textContent).toBe(I18n.retrying());
+
+			// A late discovery answer after the retry already launched must not mutate URLs under it.
+			releaseLookup(
+				Response.json({
+					api: {baseUrl: "https://moved-late.test"},
+					gateway: {baseUrl: "wss://moved-late.test"},
+					cdn: {baseUrl: "https://moved-late.test"},
+				}),
+			);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(adoptSpy).not.toHaveBeenCalled();
+		});
+
+		it("a malformed wellknown in case 4 or 5 warns and still schedules the retry without rejecting", async () => {
+			vi.useFakeTimers();
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+			for (const [startBackoff, delayMs] of [
+				[3, Math.round((0.2 + 4 * 2.8) * 1000)],
+				[4, Math.round((0.2 + 5 * 2.8) * 1000)],
+			] as const) {
+				FakeWebSocket.sockets = [];
+				const user = backoffUser("not-a-valid-url", startBackoff);
+
+				await expect(user.socketClosed(undefined, 4000)).resolves.toBeUndefined();
+				await vi.advanceTimersByTimeAsync(delayMs);
+
+				expect(FakeWebSocket.sockets).toHaveLength(1);
+			}
+			expect(warn).toHaveBeenCalled();
+		});
+
+		it("case 5 skips parent-domain lookup for a single-label host and still schedules the retry", async () => {
+			vi.useFakeTimers();
+			const badRequests = captureRequests(
+				"https://undefined.localhost/.well-known/spacebar/client",
+			);
+			const user = backoffUser("https://localhost", 4);
+
+			await expect(user.socketClosed(undefined, 4000)).resolves.toBeUndefined();
+			await vi.advanceTimersByTimeAsync(Math.round((0.2 + 5 * 2.8) * 1000));
+
+			expect(badRequests).toHaveLength(0);
+			expect(FakeWebSocket.sockets).toHaveLength(1);
+		});
+	});
+
+	describe("#234 low: real-WebSocket coverage for hideGatewayRetry in initwebsocket", () => {
+		it("initwebsocket hides a visible focused Retry button and moves focus to #loading", () => {
+			const loading = document.getElementById("loading")!;
+			const retry = document.createElement("button");
+			retry.id = "gatewayRetry";
+			retry.textContent = "Retry";
+			retry.hidden = false;
+			loading.append(retry);
+			retry.focus();
+			expect(document.activeElement).toBe(retry);
+
+			const user = gatewayUser();
+			void user.initwebsocket();
+
+			expect(retry.hidden).toBe(true);
+			expect(document.activeElement).toBe(loading);
+			expect(FakeWebSocket.sockets).toHaveLength(1);
+		});
+	});
+});
