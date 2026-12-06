@@ -21,6 +21,7 @@ import {
 	type RekeyEntry,
 	type Rekeys,
 } from "./rekeyLedger";
+import {addTombstones} from "./removalLedger";
 import {MarkDown} from "../markdown.js";
 import {API_TIMEOUT_MS, apiFetch, guardCredential, moveActiveAccount} from "./apiFetch.js";
 import {
@@ -158,6 +159,9 @@ function parseStoredAccounts(raw: string | null): {
 	/** The re-key ledger (TASK-195 design D1); tolerated like any unknown top-level field and
 	 * validated lazily by `readRekeys`. */
 	rekeys?: unknown;
+	/** The removal ledger (design doc D8): tombstones by uid, validated lazily by
+	 * `readRemovals`. */
+	removals?: unknown;
 } | null {
 	if (!raw) return null;
 	let info: unknown;
@@ -894,14 +898,35 @@ export class Specialuser {
 			}
 			return;
 		}
-		delete info.users[key];
+		const entries = readRekeys(info);
 		// The refusal overlay holds the same record re-keyed: the account leaves both keys,
 		// whichever the map in hand carries.
-		if (key !== this.uid) delete info.users[this.uid];
+		const removedKeys = key !== this.uid ? [key, this.uid] : [key];
+		// D8 forward resolution (a logout ends the account in every tab): a stale-keyed
+		// remover whose key moved also removes the record it moved to — otherwise the logout
+		// ends the account only at the key this tab still holds, and every tab at the new key
+		// stays live. Read before any deletion.
+		const forward = this.forwardRemovalTarget(info, entries, key, removedKeys);
+		if (forward !== undefined) removedKeys.push(forward.to);
+		const removedRecords = new Map(removedKeys.map((k) => [k, info.users[k]] as const));
+		for (const removed of removedKeys) delete info.users[removed];
+		if (forward !== undefined) this.endForwardRecordSession(info, forward.record);
+		// D8 backward resolution: an absent old key that moved here gets the tombstone too, or
+		// a stale tab still at it reads users, rekeys and removals all absent there and re-adds
+		// the account this remove just ended. Not an occupied one: that is a live landing an
+		// older entry never pruned. Not one whose entry proves another account.
+		const tombstoned = [...removedKeys];
+		for (const [from, entry] of Object.entries(entries)) {
+			if (removedKeys.includes(from) || !removedKeys.includes(entry.to)) continue;
+			if (info.users[from] !== undefined) continue;
+			const at = removedRecords.get(entry.to);
+			if (rekeyPositiveIdMismatch(entry, isStoredRecord(at) ? at : this.json)) continue;
+			tombstoned.push(from);
+		}
+		addTombstones(info, tombstoned, Date.now());
 		// A deliberately logged-out account must not be laundered back onto its moved-to key by
 		// a later fold, and its token must not linger in the ledger (TASK-195 design D1).
-		const entries = readRekeys(info);
-		const pruned = pruneRekeysFor(entries, key !== this.uid ? [key, this.uid] : [key]);
+		const pruned = pruneRekeysFor(entries, removedKeys);
 		// A pruning remove writes the readRekeys-filtered map (raw invalid entries vanish
 		// with it — no loss, they were never readable to begin with). A nothing-pruned
 		// remove leaves the ledger as read, junk included — the write below exists for the
@@ -916,12 +941,15 @@ export class Specialuser {
 		// key. `move.to` is the load-bearing arm for the common logout-after-adoption (the
 		// map key is the old uid; `key`/this.uid is the new one).
 		for (const [armedKey, move] of inMemoryMoves) {
-			if (armedKey === key || armedKey === this.uid || move.to === key || move.to === this.uid) {
+			if (removedKeys.includes(armedKey) || removedKeys.includes(move.to)) {
 				inMemoryMoves.delete(armedKey);
 			}
 		}
+		if (forward !== undefined && sessionStorage.getItem("currentuser") === forward.to) {
+			sessionStorage.removeItem("currentuser");
+		}
 		if (orphanedCookieApi !== undefined) addPendingLogout(info, orphanedCookieApi);
-		if (info.currentuser === this.uid || info.currentuser === key) {
+		if (typeof info.currentuser === "string" && removedKeys.includes(info.currentuser)) {
 			// `users` is keyed by uid, not an array. The pointer re-derivation takes the first
 			// remaining record that CONSTRUCTS: a truthy object without a serverurls object is
 			// the junk shape, not an account to point at (TASK-212), and neither is a null —
@@ -942,6 +970,45 @@ export class Specialuser {
 			info.currentuser = derived;
 		}
 		saveAccounts(serialiseForStore(info));
+	}
+	/** D8 forward resolution's target: the record this remover's key moved to, when the ledger
+	 * entry at `key` anchors to this account and the record there is a stored record carrying
+	 * this account's email. `undefined` otherwise — an anchor mismatch is another account's
+	 * move, and a junk or absent record holds nothing to end. */
+	private forwardRemovalTarget(
+		info: {users: Record<string, unknown>},
+		entries: Rekeys,
+		key: string,
+		removedKeys: string[],
+	): {to: string; record: Record<string, any>} | undefined {
+		const entry = entries[key];
+		if (entry === undefined || removedKeys.includes(entry.to)) return undefined;
+		if (!rekeyAnchorMatches(entry, {id: this.json.id, token: this.token})) return undefined;
+		const record = info.users[entry.to];
+		if (!isStoredRecord(record) || record.email !== this.email) return undefined;
+		return {to: entry.to, record};
+	}
+	/** The forward-removed record's session, which this remover's own logout never reached: a
+	 * logged-in cookie account's cookie goes to `pendingLogouts` (unless this remover is a
+	 * cookie account in the same slot, whose own logout or orphan entry already owns it — the
+	 * slot holds one cookie); a header record holding another token gets one best-effort
+	 * logout of its own, or the server session it names outlives the removal. The
+	 * request is fire-and-forget: `remove()` is synchronous, and a failure leaves only the
+	 * token's natural expiry, the same as a failed logout today. */
+	private endForwardRecordSession(info: {pendingLogouts?: Record<string, string>}, record: any) {
+		const api = record?.serverurls?.api;
+		if (typeof api !== "string" || !URL.canParse(api)) return;
+		if (record.auth_mode === "cookie") {
+			const covered =
+				this.authMode === "cookie" && cookieSlot(this.serverurls.api) === cookieSlot(api);
+			if (!covered) recordDroppedCookieRecord(info, record);
+			return;
+		}
+		if (typeof record.token !== "string" || record.token === this.token) return;
+		apiFetch(api + "/auth/logout", {
+			method: "POST",
+			headers: {Authorization: record.token},
+		}).catch(() => {});
 	}
 	set pfpsrc(e) {
 		this.json.pfpsrc = e;
