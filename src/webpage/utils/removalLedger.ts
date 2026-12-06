@@ -26,6 +26,9 @@ export function readRemovals(info: {removals?: unknown}): Removals {
 	const raw = info.removals;
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return valid;
 	for (const [uid, entry] of Object.entries(raw as Record<string, unknown>)) {
+		// A parsed "__proto__" key would be a prototype write on assignment, not an entry; no
+		// uid (email + URL) is ever spelled that way.
+		if (uid === "__proto__") continue;
 		if (validTombstone(entry)) valid[uid] = {at: entry.at};
 	}
 	return valid;
@@ -36,10 +39,15 @@ export function readRemovals(info: {removals?: unknown}): Removals {
 export function addTombstones(info: {removals?: unknown}, uids: string[], at: number): void {
 	const removals = readRemovals(info);
 	for (const uid of uids) removals[uid] = {at};
-	const keys = Object.keys(removals);
-	if (keys.length > REMOVAL_CAP) {
-		keys.sort((a, b) => removals[a].at - removals[b].at);
-		for (const uid of keys.slice(0, keys.length - REMOVAL_CAP)) delete removals[uid];
+	// The cap evicts the oldest of the tombstones already kept, never the ones this removal
+	// writes: a kept entry stamped later than now (a clock that went back, or a corrupt value)
+	// must not push out the removal that just happened.
+	const adding = new Set(uids);
+	const kept = Object.keys(removals).filter((uid) => !adding.has(uid));
+	const over = kept.length + adding.size - REMOVAL_CAP;
+	if (over > 0) {
+		kept.sort((a, b) => removals[a].at - removals[b].at);
+		for (const uid of kept.slice(0, over)) delete removals[uid];
 	}
 	info.removals = removals;
 }
@@ -68,7 +76,9 @@ export function endedElsewhere(
 	if (own.length === 0) return false;
 	const users =
 		info.users && typeof info.users === "object" ? (info.users as Record<string, unknown>) : {};
-	if (own.some((k) => users[k] !== undefined)) return false;
+	// Own properties only: an inherited name (a prototype method) is neither a record nor a
+	// tombstone.
+	if (own.some((k) => Object.hasOwn(users, k) && users[k] !== undefined)) return false;
 	const removals = readRemovals(info);
-	return own.some((k) => removals[k] !== undefined);
+	return own.some((k) => Object.hasOwn(removals, k));
 }

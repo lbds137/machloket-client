@@ -153,7 +153,7 @@ it("forward: a moved-to header record holding another token gets its own logout 
 
 it("forward: a moved-to record holding the remover's own token sends no second logout", async () => {
 	const label = "fwdsame";
-	const {stale} = movedAccount(label, {
+	const {newUid, stale} = movedAccount(label, {
 		toRecord: {
 			serverurls: urls(`new.${label}.test`),
 			email: `${label}@forward.test`,
@@ -169,7 +169,116 @@ it("forward: a moved-to record holding the remover's own token sends no second l
 	stale.remove();
 	await new Promise((r) => setTimeout(r, 50));
 
+	// The forward removal ran (so the no-fetch below is the same-token skip, not a skipped
+	// resolution).
+	expect(storedUsers()[newUid]).toBeUndefined();
 	expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+/** A two-hop ledger A → B → C with the record at C: the transient chain the fold leaves when
+ * a batch re-key moved one account twice (B emptied, the head entry still naming it). */
+function chainedAccount(label: string) {
+	const email = `${label}@chain.test`;
+	const keyOf = (hop: string) => uid(email, `https://${hop}.${label}.test`);
+	const [a, b, c] = [keyOf("a"), keyOf("b"), keyOf("c")];
+	const entry = (to: string, hop: string) => ({
+		to,
+		serverurls: urls(`${hop}.${label}.test`),
+		id: "same-id",
+		token: null,
+		at: 1,
+	});
+	seed(
+		{
+			[c]: {
+				serverurls: urls(`c.${label}.test`),
+				email,
+				token: "c-token",
+				id: "same-id",
+				loggedin: true,
+			},
+		},
+		{[a]: entry(b, "b"), [b]: entry(c, "c")},
+	);
+	const at = (hop: string, token: string) =>
+		new Specialuser({serverurls: urls(`${hop}.${label}.test`), email, token, id: "same-id"});
+	return {a, b, c, at};
+}
+
+it("backward through a chain: the mover's logout tombstones every absent hop, so the head tab can't resurrect it", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const {a, b, at} = chainedAccount("bchain");
+	const mover = at("c", "c-token");
+	const stale = at("a", "a-token");
+
+	mover.remove();
+
+	expect(storedRemovals()[a]).toBeDefined();
+	expect(storedRekeys()[a]).toBeUndefined();
+	// The stale tab at A saves: without A's tombstone, D2 converges it through A → B and lands
+	// the logged-out account at B.
+	expect(stale.tryUpdateLocal()).toBe(false);
+	expect(storedUsers()[a]).toBeUndefined();
+	expect(storedUsers()[b]).toBeUndefined();
+});
+
+it("forward through a chain: the head tab's logout ends the record at the chain's end", () => {
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, {status: 204}));
+	const {a, b, c, at} = chainedAccount("fchain");
+	const stale = at("a", "a-token");
+
+	stale.remove();
+
+	expect(storedUsers()[c]).toBeUndefined();
+	expect(storedRemovals()[c]).toBeDefined();
+	expect(storedRemovals()[b]).toBeDefined();
+	expect(storedRemovals()[a]).toBeDefined();
+	expect(storedRekeys()).toEqual({});
+});
+
+it("a forward-removed record's logout goes to its api with the trailing slash trimmed", async () => {
+	const label = "fwdslash";
+	const {stale} = movedAccount(label, {
+		toRecord: {
+			serverurls: {...urls(`new.${label}.test`), api: `https://new.${label}.test/v9/`},
+			email: `${label}@forward.test`,
+			token: "mover-token",
+			id: "same-id",
+			loggedin: true,
+		},
+	});
+	const fetchSpy = vi
+		.spyOn(globalThis, "fetch")
+		.mockResolvedValue(new Response(null, {status: 204}));
+
+	stale.remove();
+
+	await vi.waitFor(() => {
+		const sent = fetchSpy.mock.calls.map(([input]) => String(input));
+		expect(sent).toContain(`https://new.${label}.test/v9/auth/logout`);
+	});
+});
+
+it("an ended-elsewhere refusal writes nothing, not even the fields fallback past an overlay-held removal", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const {saveAccounts} = await import("./storage/settingOverlay");
+	const email = "overlay@ended.test";
+	const user = new Specialuser({serverurls: urls("overlay.test"), email, token: "old"});
+	seed({[user.uid]: {serverurls: urls("overlay.test"), email, token: "old"}});
+	// The removal is refused by the browser store and lives only in this page's overlay; the
+	// raw store still holds the record.
+	const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+		throw new DOMException("full", "QuotaExceededError");
+	});
+	saveAccounts(JSON.stringify({currentuser: null, users: {}, removals: {[user.uid]: {at: 1}}}));
+	refuse.mockRestore();
+
+	user.json.token = "new";
+	expect(user.tryUpdateLocal()).toBe(false);
+
+	expect(storedUsers()[user.uid].token).toBe("old");
 });
 
 it("backward: a remover at the moved-to key tombstones the absent old key", () => {
