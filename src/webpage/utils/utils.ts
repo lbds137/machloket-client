@@ -775,6 +775,16 @@ export function accountEndedElsewhere(user: Specialuser): boolean {
 	const info = readStoredAccounts();
 	return info !== null && instanceEndedElsewhere(info, user.uid, user.storeKeyUid);
 }
+/** Runs the ended-elsewhere outcome immediately for `user` when a fresh store read confirms it
+ * ended elsewhere (D8): flips in-memory `loggedin = false`, marks it ended so later refused
+ * saves are no-ops, and sends its bounded header logout while leaving another active session
+ * untouched. */
+export function endAccountEndedElsewhereNow(user: Specialuser): void {
+	const info = readStoredAccounts();
+	if (info !== null && instanceEndedElsewhere(info, user.uid, user.storeKeyUid)) {
+		endAccountEndedElsewhere(user, info);
+	}
+}
 /** The D3 mover's own memory of a landed move (design doc D3), keyed by the old uid: it is
  * what authorizes the heal when a stale interleave erases both the re-keyed record and its
  * ledger entry. The anchor is the moved record's own at move time (D1 hygiene: a token only
@@ -1017,14 +1027,20 @@ export class Specialuser {
 		// reaches A only through B, and a head tab left at A untombstoned would converge
 		// through A → B and land the account again.
 		const tombstoned = [...removedKeys];
+		// Carry each removed key's stored record backward through absent intermediate hops so a
+		// chain A → B → C checks A → B against C's record anchor rather than falling back to a
+		// pre-READY remover's id-less `this.json`.
+		const anchorFor = new Map<string, any>(removedRecords);
 		for (let grew = true; grew;) {
 			grew = false;
 			for (const [from, entry] of Object.entries(entries)) {
 				if (tombstoned.includes(from) || !tombstoned.includes(entry.to)) continue;
 				if (info.users[from] !== undefined) continue;
-				const at = removedRecords.get(entry.to);
-				if (rekeyPositiveIdMismatch(entry, isStoredRecord(at) ? at : this.json)) continue;
+				const at = anchorFor.get(entry.to);
+				const anchor = isStoredRecord(at) ? at : this.json;
+				if (rekeyPositiveIdMismatch(entry, anchor)) continue;
 				tombstoned.push(from);
+				anchorFor.set(from, anchor);
 				grew = true;
 			}
 		}
@@ -1071,7 +1087,7 @@ export class Specialuser {
 		// key. `move.to` is the load-bearing arm for the common logout-after-adoption (the
 		// map key is the old uid; `key`/this.uid is the new one).
 		for (const [armedKey, move] of inMemoryMoves) {
-			if (removedKeys.includes(armedKey) || removedKeys.includes(move.to)) {
+			if (tombstoned.includes(armedKey) || tombstoned.includes(move.to)) {
 				inMemoryMoves.delete(armedKey);
 			}
 		}
@@ -1805,16 +1821,15 @@ export class Specialuser {
 		toUid: string,
 		anchor: {id?: string; token: string | null},
 		armedAt: number,
+		componentKeys?: readonly string[],
 	): boolean {
 		const info = readStoredAccounts();
 		if (!info) return false;
-		// The instance no longer lives at toUid — the heal pass composes chains and
-		// pre-checks `inst.uid === finalTo` before reaching here, so this bail is the
-		// fail-safe behind that pre-check (a chained move superseded this one, PR #255
-		// review; a refused later move shifts uid the same) — healing onto toUid is
-		// unproven: spend the memory, store untouched.
+		// Fail-safe behind runRekeyHealPass's `inst.uid === finalTo` check: if this instance no
+		// longer lives at `toUid`, healing onto `toUid` is unproven — spend the whole component
+		// and leave the store untouched.
 		if (this.uid !== toUid) {
-			inMemoryMoves.delete(oldUid);
+			for (const key of componentKeys ?? [oldUid]) inMemoryMoves.delete(key);
 			return false;
 		}
 		const oldRecord = info.users[oldUid];
@@ -1829,17 +1844,11 @@ export class Specialuser {
 		// refusal in place, a landed heal never finds a tombstone at toUid to clear.
 		if (endedElsewhere(info, [toUid])) return false;
 		if (peekRekey(info, oldUid) !== undefined) return false;
-		// The deliberate return (review 4, finding 1; the at scope is review 5, finding 2;
-		// the decline test is review 6's finding): an entry from this move's target back to
-		// this move's old key that POSTDATES the arm is the move-back's own insert — the
-		// record was carried back on purpose and the entry paths own the state; healing it
-		// forward again would undo that move. It keeps blocking unless it PROVABLY names a
-		// different account (rekeyPositiveIdMismatch, the fold-prune's own test): an
-		// anchor-MATCH conjunct would re-open the undo, because a token-anchored return
-		// stops matching when READY rotates the token and a cookie-converted entry matches
-		// nothing (review 6, finding — runtime-confirmed). A foreign id-bearing return
-		// entry blocks nothing, and a stale-restored old entry predates the arm (review 5,
-		// finding 2). (This bail stays armed: nothing landed.)
+		// Deliberate-return gate: a ledger entry from `toUid` back to `oldUid` whose `at`
+		// postdates `armedAt` is a deliberate move-back, so healing forward would undo it. Keep
+		// blocking unless `rekeyPositiveIdMismatch` proves a different account (an anchor-match
+		// conjunct would break when READY rotates a token-anchored return or after cookie
+		// conversion). Stale-restored return entries predate `armedAt`; stays armed while blocked.
 		const returnEntry = peekRekey(info, toUid);
 		if (
 			returnEntry !== undefined &&
@@ -1889,23 +1898,17 @@ export class Specialuser {
 		return true;
 	}
 }
-/** The D3 heal pass (design doc D3): one pass over the mover memory, firing a heal only on
- * the interleave signature (the moved-to key absent, the old key holding an anchor-matching
- * record, no ledger entry). One instance's armed moves form a connected COMPONENT through
- * shared keys — a tree as well as a line — and the component is ONE unit (TASK-204): it is
- * evaluated once, from its sink (the member whose target holds no member's key) to its
- * final target, and every disposition spends or keeps the WHOLE component. Arms are linked
- * by the deref-equal rule (one live instance's arms, or a wholly dead run retired
- * together); same-instance cycles cannot form (the arm site's self-loop mirror), so each
- * live component is an in-tree with exactly one sink, and map order is no input. After a
- * landed heal the pass re-reads the store: healInterleavedMove writes through its own fresh
- * read, which the pass's snapshot never sees, so later components would otherwise judge
- * stale state (review 2's F1 guard deferred that judgment to the next event; the re-read
- * removes the staleness input altogether — review 3). Returns whether any heal wrote, so
- * the caller re-reads the store before its entry pass. */
+/** The D3 heal pass (design doc D3 / D8 item 6): one pass over the mover memory, firing a heal
+ * only on the interleave signature (the moved-to key absent and untombstoned, an old key holding
+ * an anchor-matching record, no ledger entry). One instance's armed moves form a connected
+ * component through shared keys (a tree as well as a line) evaluated once as a unit from its
+ * unique sink to `finalTo`: every disposition spends or keeps the whole component. Arms link by
+ * deref equality (same live instance, or wholly dead runs retired together); same-instance cycles
+ * cannot form, so map order is never an input. After a landed heal the pass re-reads the store so
+ * later components never judge a pre-heal snapshot. Returns whether any heal wrote. */
 function runRekeyHealPass(
-	info: {users: Record<string, any>; rekeys?: unknown},
-	readFresh: () => {users: Record<string, any>; rekeys?: unknown} | undefined,
+	info: {users: Record<string, any>; rekeys?: unknown; removals?: unknown},
+	readFresh: () => {users: Record<string, any>; rekeys?: unknown; removals?: unknown} | undefined,
 ): boolean {
 	let wrote = false;
 	// Deref-equal links, both directions: succ maps a member to the same-instance arm at
@@ -1944,12 +1947,9 @@ function runRekeyHealPass(
 				}
 			}
 		}
-		// The wholly dead run retires before the sink belt: dead refs deref-equal and link
-		// regardless of owner, so a dead CROSS-owner cycle has no sink and would otherwise
-		// be skipped forever (review 4, nit 4 — two inert leaked arms). A live component
-		// needs a sink: unique for a connected out-degree-one component without cycles
-		// (the arm-site mirror is what keeps it acyclic); the belt declines a component
-		// with zero sinks (that means a cycle — two sinks cannot occur at out-degree one).
+		// Retire dead components before the sink check (dead WeakRefs deref-equal regardless of
+		// owner and can link into a sinkless cross-owner cycle). A live acyclic out-degree-one
+		// component has a unique sink; decline anything with no sink as defensive belt.
 		let inst: Specialuser | undefined;
 		let dead = false;
 		for (const key of component) {
@@ -1964,9 +1964,8 @@ function runRekeyHealPass(
 			for (const key of component) inMemoryMoves.delete(key);
 			continue;
 		}
-		// The component's latest arm time — the deliberate-return gate's discriminator
-		// (review 5, finding 2): a move-back's entry postdates every arm it reverses; a
-		// stale-restored old entry predates them all.
+		// Component's latest arm time: a deliberate move-back postdates every arm it reverses,
+		// whereas a stale-restored return entry predates them.
 		let armedAt = 0;
 		for (const key of component) {
 			armedAt = Math.max(armedAt, inMemoryMoves.get(key)!.armedAt);
@@ -1974,9 +1973,19 @@ function runRekeyHealPass(
 		const sink = component.find((key) => !succ.has(key));
 		if (sink === undefined) continue;
 		const finalTo = inMemoryMoves.get(sink)!.to;
-		// healFrom is the matching member CLOSEST TO THE SINK (the old chain walk took the
-		// deepest hop in line order; the BFS depth generalises it for trees; equal-depth
-		// ties break by key below, so collection order is never the decider).
+		// D8 item 6 (fail-closed chain rule; priority order is load-bearing):
+		// 6.1 Final target occupied: converged, stays armed (a present key outranks any
+		// tombstone or mismatching old key).
+		if (info.users[finalTo] !== undefined) continue;
+		// 6.2 Final target absent and tombstoned: removal shape, spends whole. Checked above the
+		// heal branch so a matching stale re-add at an old key never heals onto a removed target.
+		if (endedElsewhere(info, [finalTo])) {
+			for (const key of component) inMemoryMoves.delete(key);
+			continue;
+		}
+		// 6.3 Look for the matching member closest to the sink (BFS depth; equal-depth ties break
+		// lexicographically by key so collection order never decides). Positive move evidence at
+		// one hop outranks a mismatch or junk at another hop.
 		const depth = new Map<string, number>([[sink, 0]]);
 		const depthQueue = [sink];
 		while (depthQueue.length > 0) {
@@ -1996,8 +2005,6 @@ function runRekeyHealPass(
 			const record = info.users[key];
 			if (isStoredRecord(record) && rekeyAnchorFieldsMatch(move.anchor, record)) {
 				const d = depth.get(key)!;
-				// Equal-depth ties break by key (review 4, nit 5): the outcome is symmetric
-				// either way — one duplicate remains — but it is always the SAME one.
 				if (d < best || (d === best && key < healFrom!)) {
 					best = d;
 					healFrom = key;
@@ -2006,45 +2013,30 @@ function runRekeyHealPass(
 			}
 		}
 		if (healFrom === undefined) {
-			// No member's old key holds a matching record. A key still holding anything —
-			// a readable record that mismatches its own hop's anchor (D7's residual,
-			// unprovable) or the corrupt-store junk the anchor gate skips — is not a
-			// removal: stay armed whole.
+			// 6.4 No member matches, and an old key holds a readable mismatching record:
+			// without positive move evidence, fail closed and spend the component whole.
+			if (component.some((key) => isStoredRecord(info.users[key]))) {
+				for (const key of component) inMemoryMoves.delete(key);
+				continue;
+			}
+			// 6.5 No member matches, and an old key holds corrupt-store junk (null/non-object):
+			// junk is store corruption, not mismatch or removal evidence — stay armed whole.
 			if (component.some((key) => info.users[key] !== undefined)) continue;
-			// Converged (only the final target holds the record): stay armed — a later
-			// interleave may still need the heal.
-			if (info.users[finalTo] !== undefined) continue;
-			// The removal shape (R2-3) generalized: no old key and the final target too are
-			// gone is a logout, not a race — nothing is resurrected, and the whole
-			// component is spent. The snapshot here is never stale: a landed heal re-reads
-			// the store below, so an empty-store conclusion is about real state.
+			// 6.6 No member matches, and every key is absent and untombstoned: removal shape —
+			// resurrect nothing and spend the component whole.
 			for (const key of component) inMemoryMoves.delete(key);
 			continue;
 		}
-		// The signature is false while the final target holds anything: stay armed whole.
-		if (info.users[finalTo] !== undefined) continue;
 		// An entry at the healing key means the ordinary entry paths own the state (whether
 		// it names this move or a newer one from the same key): no heal, stay armed whole.
 		if (peekRekey(info, healFrom) !== undefined) continue;
-		// So does the deliberate return (review 4, finding 1; the at scope is review 5,
-		// finding 2; the decline test is review 6's finding): an entry from the final
-		// target back to the healing key is the move-back's own insert — the record was
-		// carried back to the old key on purpose, and healing forward would undo that
-		// move. A genuine interleave can leave the same byte-shape (a stale tab's
-		// whole-blob write restoring an OLD W→X entry from prior flap history), so
-		// presence alone is not the signal: a deliberate return POSTDATES the component's
-		// arms (the button ran after they armed); a stale-restored entry predates them.
-		// The postdating entry keeps blocking unless it PROVABLY names a different account
-		// (rekeyPositiveIdMismatch — the fold-prune's own test, mirroring D1's compression
-		// decline): an anchor-MATCH conjunct would re-open the undo once READY rotates the
-		// token of a token-anchored return, and a cookie-converted entry matches nothing
-		// (review 6, finding — runtime-confirmed); a foreign id-bearing return entry
-		// blocks nothing, as it did under the anchor conjunct. While the entry stands, the
-		// arm is held by this gate's own continue; the entry vanishing spends the component
-		// at the uid check below (a later entry converging the tab elsewhere re-lives the
-		// arm) — the removal shape's resurrect-nothing spend stays its own disposition. (The
-		// reverse hop this gate's older form read was deleted by TASK-200's supersession
-		// and review 3's batch scoping; this names the return entry instead.)
+		// Deliberate-return gate: a ledger entry from `finalTo` back to `healFrom` whose `at`
+		// postdates the component's arms is a deliberate move-back, so healing forward would undo
+		// it. Keep blocking unless `rekeyPositiveIdMismatch` proves a different account (an
+		// anchor-match conjunct would break when READY rotates a token-anchored return or after
+		// cookie conversion). Stale-restored old return entries predate `armedAt`; while the
+		// entry stands, stay armed here (once it vanishes, the uid check below spends the arm if
+		// this tab has moved away).
 		const returnEntry = peekRekey(info, finalTo);
 		if (
 			returnEntry !== undefined &&
@@ -2061,7 +2053,7 @@ function runRekeyHealPass(
 			for (const key of component) inMemoryMoves.delete(key);
 			continue;
 		}
-		if (inst!.healInterleavedMove(healFrom, finalTo, healAnchor!, armedAt)) {
+		if (inst!.healInterleavedMove(healFrom, finalTo, healAnchor!, armedAt, component)) {
 			// One heal per component, counted on heals that landed: the whole component is
 			// spent. And the re-read: healInterleavedMove judged and wrote against its own
 			// fresh parse, which this pass's snapshot never sees — every later component

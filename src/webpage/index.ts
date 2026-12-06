@@ -46,6 +46,7 @@ import {
 import {trySetItem} from "./utils/storage/trySetItem.js";
 import {isValidTemplateCode} from "./utils/templateCode.js";
 import {pageNav} from "./utils/netUtils.js";
+import {routeToLoginOnce} from "./utils/apiFetch.js";
 
 if (window.location.pathname === "/app") {
 	// The query and hash go along (a templateID is read from the query on /channels).
@@ -54,7 +55,7 @@ if (window.location.pathname === "/app") {
 export interface CustomHTMLDivElement extends HTMLDivElement {
 	markdown: MarkDown;
 }
-async function initChannelsPage() {
+export async function initChannelsPage() {
 	// The query string is anyone's to write: a value that isn't a template code goes no further.
 	const typedTemplateID = new URLSearchParams(window.location.search).get("templateID");
 	let templateID = isValidTemplateCode(typedTemplateID) ? typedTemplateID : null;
@@ -129,10 +130,11 @@ async function initChannelsPage() {
 			const booting = Localuser.users.users[current];
 			await startCookieMigration(booting).beforeStart;
 			// D8: another tab may log the booting account out during the await (before Localuser
-			// registers activeAccountUid, so the outcome's route claim returns undefined). Route
-			// to /login instead of constructing Localuser on an ended account.
+			// registers activeAccountUid, so the outcome's route claim returns undefined), or
+			// migration's own 401 invalidation may flip `loggedin` to false. Route to /login
+			// instead of constructing Localuser on an ended account.
 			if (booting.loggedin === false || accountEndedElsewhere(booting)) {
-				pageNav.go("/login");
+				routeToLoginOnce();
 				return;
 			}
 			thisUser = new Localuser(booting);

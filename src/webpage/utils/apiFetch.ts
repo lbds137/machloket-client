@@ -105,13 +105,21 @@ export function claimEndedAccountRoute(uid: string, owner?: object): number | un
 	return activeAccountGen;
 }
 
+/** Schedules this page's single `/login` navigation (shared across the 401 path, ended-account
+ * routing, `/channels` boot refusal, and the switcher's late refusal). Never cleared except by
+ * `resetUnauthorizedNavForTests`: `pageNav.go` leaves the page, so the mark dies with it. */
+export function routeToLoginOnce(): void {
+	if (loginNavScheduled) return;
+	loginNavScheduled = true;
+	pageNav.go("/login");
+}
+
 /** Routes to /login on a claimed ticket, unless the registration changed since the claim (a
  * switch, a fresh login of the same account, a move onto the key): that session did not end.
  * Shares the page's one /login navigation with the 401 path. */
 export function routeEndedAccountToLogin(ticket: number | undefined): void {
-	if (ticket === undefined || ticket !== activeAccountGen || loginNavScheduled) return;
-	loginNavScheduled = true;
-	pageNav.go("/login");
+	if (ticket === undefined || ticket !== activeAccountGen) return;
+	routeToLoginOnce();
 }
 
 /** Test-only read of the registered active account (pattern: resetCredentialWarnOnceForTests,
@@ -277,9 +285,7 @@ export function probeUnauthorized(
 					unauthorizedPending.delete(key);
 					return;
 				}
-				if (loginNavScheduled) return;
-				loginNavScheduled = true;
-				pageNav.go("/login");
+				routeToLoginOnce();
 			});
 			return "dead";
 		} catch (error) {

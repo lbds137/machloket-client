@@ -1318,6 +1318,92 @@ it("a cookie arrival dropped onto a same-host same-id null-email token incumbent
 	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toBeUndefined();
 });
 
+it("the self-race exemption rejects mixed email shapes: null vs undefined still records (PR #263 low)", () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const sharedApi = {
+		api: "https://api.drop-mix1.test/v9",
+		cdn: "https://old.drop-mix1.test/cdn",
+		gateway: "wss://api.drop-mix1.test/gateway",
+		wellknown: "https://old.drop-mix1.test",
+	};
+	const mover = new Specialuser({
+		serverurls: {...sharedApi},
+		token: "t-mover",
+		id: "acct-mix1",
+		loggedin: true,
+	});
+	const newUid = "undefined" + "https://new.drop-mix1.test";
+	seed({
+		[mover.uid]: {
+			serverurls: {...sharedApi},
+			token: "t-mover",
+			id: "acct-mix1",
+			loggedin: true,
+		},
+		[newUid]: {
+			serverurls: {...sharedApi, wellknown: "https://new.drop-mix1.test"},
+			email: null,
+			auth_mode: "cookie",
+			id: "acct-mix1",
+			loggedin: true,
+		},
+	});
+
+	// Adoption replaces the cookie record at newUid directly, invoking sameAccountProof on
+	// replaced (email: null) vs this.json (email: undefined): mixed email is NOT a proof.
+	expect(
+		mover.adoptMovedInstanceUrls({...sharedApi, wellknown: "https://new.drop-mix1.test"}),
+	).toBe(true);
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toEqual({
+		"api.drop-mix1.test": "https://api.drop-mix1.test/v9",
+	});
+});
+
+it("the self-race exemption rejects mixed email shapes: null vs string still records (PR #263 low)", () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const sharedApi = {
+		api: "https://api.drop-mix2.test/v9",
+		cdn: "https://old.drop-mix2.test/cdn",
+		gateway: "wss://api.drop-mix2.test/gateway",
+		wellknown: "https://old.drop-mix2.test",
+	};
+	const mover = new Specialuser({
+		serverurls: {...sharedApi},
+		email: "mix@example.test",
+		token: "t-mover",
+		id: "acct-mix2",
+		loggedin: true,
+	});
+	const newUid = "mix@example.test" + "https://new.drop-mix2.test";
+	seed({
+		[mover.uid]: {
+			serverurls: {...sharedApi},
+			email: "mix@example.test",
+			token: "t-mover",
+			id: "acct-mix2",
+			loggedin: true,
+		},
+		[newUid]: {
+			serverurls: {...sharedApi, wellknown: "https://new.drop-mix2.test"},
+			email: null,
+			auth_mode: "cookie",
+			id: "acct-mix2",
+			loggedin: true,
+		},
+	});
+
+	// Adoption replaces the cookie record at newUid directly, invoking sameAccountProof on
+	// replaced (email: null) vs this.json (email: "mix@example.test"): mixed email is NOT a proof.
+	expect(
+		mover.adoptMovedInstanceUrls({...sharedApi, wellknown: "https://new.drop-mix2.test"}),
+	).toBe(true);
+	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toEqual({
+		"api.drop-mix2.test": "https://api.drop-mix2.test/v9",
+	});
+});
+
 it("a twin pair linked by a multi-hop chain is a recorded move chain, not a duplicate (TASK-200 review 5)", () => {
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 	const wUid = uid("sweep@example.test", "w.twinchain.test");
