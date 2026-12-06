@@ -150,6 +150,45 @@ it("a drawn GIF plays as the Play GIFs setting says", async () => {
 	expect(hover?.autoplay).toBe(false);
 });
 
+it.each([
+	[
+		"the original's address",
+		{url: "https://media.example/abc/cat.gif?t=1", proxy_url: "https://cdn.example/p/cat.gif"},
+		"https://media.example/abc/cat.gif",
+	],
+	[
+		"its proxy's address when proxy-only",
+		{proxy_url: "https://cdn.example/p/cat.gif?x=1"},
+		"https://cdn.example/p/cat.gif",
+	],
+])("a favourite animated image is keyed by %s", async (_, image, key) => {
+	const favorites = {hasGif: vi.fn(() => false), favoriteGif: vi.fn(), unfavoriteGif: vi.fn()};
+	const refreshIfNeeded = vi.fn(async (url: string) => url);
+	const owner = {localuser: {favorites}, channel: {guild: {localuser: {refreshIfNeeded}}}};
+	const json = {type: "image", url: LINK, image: {...image, width: 200, height: 100}};
+	const div = new Embed(json as unknown as Args[0], owner as unknown as Args[1]).generateHTML();
+
+	const star = await vi.waitFor(() => {
+		const found = div.querySelector<HTMLElement>(".svg-gifstar");
+		if (!found) throw new Error("no favourite star yet");
+		return found;
+	});
+	star.click();
+
+	expect(favorites.favoriteGif).toHaveBeenCalledWith(key, {src: key, width: 200, height: 100});
+});
+
+it("a GIF whose Play GIFs setting can't be read plays on hover, the setting's default", async () => {
+	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	vi.spyOn(Embed, "gifPlaybackMode").mockRejectedValue(new Error("preferences unavailable"));
+	const video = embed(gifv).generateHTML().querySelector("video")!;
+	await vi.waitFor(() => {
+		video.dispatchEvent(new Event("mouseenter"));
+		expect(play).toHaveBeenCalled();
+	});
+	expect(video.autoplay).toBe(false);
+});
+
 it("a GIF with a poster loads nothing until it plays, and is labelled and inline", () => {
 	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
 	const video = embed(gifv).generateHTML().querySelector("video");
