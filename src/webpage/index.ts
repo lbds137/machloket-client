@@ -3,6 +3,7 @@ import "./utils/trustedTypes.js";
 import {Localuser} from "./localuser.js";
 import {Contextmenu} from "./contextmenu.js";
 import {
+	accountEndedElsewhere,
 	bootAccountId,
 	getViewportHeight,
 	mobile,
@@ -53,7 +54,7 @@ if (window.location.pathname === "/app") {
 export interface CustomHTMLDivElement extends HTMLDivElement {
 	markdown: MarkDown;
 }
-if (window.location.pathname.startsWith("/channels")) {
+async function initChannelsPage() {
 	// The query string is anyone's to write: a value that isn't a template code goes no further.
 	const typedTemplateID = new URLSearchParams(window.location.search).get("templateID");
 	let templateID = isValidTemplateCode(typedTemplateID) ? typedTemplateID : null;
@@ -125,11 +126,19 @@ if (window.location.pathname.startsWith("/channels")) {
 			// Before the gateway connects: the exchange ends the header session, and the server
 			// would drop a socket identified with it (SB_SESSION_REMOVE). A record whose instance
 			// offers no cookie sessions starts at once; its flag refreshes behind the start.
-			await startCookieMigration(Localuser.users.users[current]).beforeStart;
-			thisUser = new Localuser(Localuser.users.users[current]);
+			const booting = Localuser.users.users[current];
+			await startCookieMigration(booting).beforeStart;
+			// D8: another tab may log the booting account out during the await (before Localuser
+			// registers activeAccountUid, so the outcome's route claim returns undefined). Route
+			// to /login instead of constructing Localuser on an ended account.
+			if (booting.loggedin === false || accountEndedElsewhere(booting)) {
+				pageNav.go("/login");
+				return;
+			}
+			thisUser = new Localuser(booting);
 			// Only an account the store doesn't hold is "for this session only"; a hand-off can
 			// carry a stored one beside it.
-			if (handedOff && !isAccountStored(current)) notifyAccountKeptForSession();
+			if (handedOff && !isAccountStored(booting.uid)) notifyAccountKeptForSession();
 		}
 
 		regSwap(thisUser);
@@ -849,4 +858,7 @@ if (window.location.pathname.startsWith("/channels")) {
 			window.location.reload();
 		};
 	}
+}
+if (window.location.pathname.startsWith("/channels")) {
+	await initChannelsPage();
 }

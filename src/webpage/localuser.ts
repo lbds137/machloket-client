@@ -362,7 +362,9 @@ class Localuser {
 		// the current session is torn down. The notice names it, and it leaves this tab's
 		// account list (the switcher's rows) for the rest of the page.
 		if (accountEndedElsewhere(specialUser)) {
-			delete Localuser.users.users[specialUser.uid];
+			if (Localuser.users.users[specialUser.uid] === specialUser) {
+				delete Localuser.users.users[specialUser.uid];
+			}
 			new Dialog(I18n.accountEndedElsewhere(specialUser.username ?? specialUser.email)).show();
 			return;
 		}
@@ -386,7 +388,9 @@ class Localuser {
 		// write landed, so its storage event fires) or a reload reconciles.
 		// A removal that landed after the check above refuses here, with the old session already
 		// torn down: there is no account to run, so the page goes to /login.
-		const switched = await persistAccountSwitch(specialUser.uid);
+		const switched = await persistAccountSwitch(specialUser.uid, {
+			storeKeyUid: specialUser.storeKeyUid,
+		});
 		if (typeof switched !== "string") {
 			pageNav.go("/login");
 			return;
@@ -549,7 +553,7 @@ class Localuser {
 		if (this.perminfo.user.disableColors === undefined) this.perminfo.user.disableColors = true;
 		this.updateTranslations();
 		// Last: an account whose construction threw never runs the page (index.ts boots none).
-		noteActiveAccount(userinfo.uid);
+		noteActiveAccount(userinfo.uid, userinfo);
 	}
 	favorites!: Favorites;
 	inboxMenu?: HTMLDivElement;

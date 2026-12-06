@@ -13,6 +13,7 @@ const API = WELLKNOWN + "/api/v9";
 const CODE = "raced";
 const UID = "ann@racedinvite.test" + WELLKNOWN;
 history.replaceState(null, "", `/invite/${CODE}?instance=${encodeURIComponent(WELLKNOWN)}`);
+sessionStorage.removeItem("currentuser");
 localStorage.setItem(
 	"userinfos",
 	JSON.stringify({
@@ -35,22 +36,28 @@ localStorage.setItem(
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
-await import("./localuser");
+const {Localuser} = await import("./localuser");
+const {Specialuser} = await import("./utils/utils");
 const {I18n} = await import("./i18n");
 mountServedPage(pageHtml);
 
 const posts: string[] = [];
+let onPost: (() => void) | undefined;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	const url = String(input instanceof Request ? input.url : input);
 	if (url === `${API}/invites/${CODE}`) {
 		if ((init?.method ?? "GET") === "POST") {
 			posts.push(url);
-			// Another tab's logout lands while the join is in flight.
-			localStorage.setItem(
-				"userinfos",
-				JSON.stringify({users: {}, currentuser: null, removals: {[UID]: {at: 1}}}),
-			);
+			if (onPost) {
+				onPost();
+			} else {
+				// Another tab's logout lands while the join is in flight.
+				localStorage.setItem(
+					"userinfos",
+					JSON.stringify({users: {}, currentuser: null, removals: {[UID]: {at: 1}}}),
+				);
+			}
 			return new Response(JSON.stringify({guild: {id: "700"}}), {
 				headers: {"Content-Type": "application/json"},
 			});
@@ -92,4 +99,75 @@ it("a logout elsewhere during the join refuses the switch: the notice, no landin
 	expect(go).not.toHaveBeenCalled();
 	expect(JSON.parse(localStorage.getItem("userinfos")!).users).toEqual({});
 	expect(sessionStorage.getItem("currentuser")).toBeNull();
+});
+
+it("a logout elsewhere during the join still refuses when another live refused-window instance overwrote the snapshot slot (D8)", async () => {
+	sessionStorage.removeItem("currentuser");
+	const original = Localuser.users.users[UID];
+	const otherWellknown = "http://other-racedinvite.test";
+	const otherStoreKey = "ann@racedinvite.test" + otherWellknown;
+	const otherUrls = {
+		wellknown: otherWellknown,
+		api: otherWellknown + "/api/v9",
+		cdn: otherWellknown + "/cdn",
+		gateway: "ws://other-racedinvite.test/gateway",
+	};
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			users: {
+				[UID]: original.toJSON(),
+				[otherStoreKey]: {email: "ann@racedinvite.test", token: "other-tok", serverurls: otherUrls},
+			},
+			currentuser: null,
+		}),
+	);
+	const impostor = new Specialuser({
+		email: "ann@racedinvite.test",
+		token: "other-tok",
+		serverurls: original.serverurls,
+	});
+	impostor.storeKeyUid = otherStoreKey;
+	onPost = () => {
+		// Another tab logs UID out while another live instance's refused re-key overwrites the
+		// snapshot slot at UID with storeKeyUid pointing at live otherStoreKey.
+		localStorage.setItem(
+			"userinfos",
+			JSON.stringify({
+				users: {
+					[otherStoreKey]: {
+						email: "ann@racedinvite.test",
+						token: "other-tok",
+						serverurls: otherUrls,
+					},
+				},
+				currentuser: null,
+				removals: {[UID]: {at: 2}},
+			}),
+		);
+		Localuser.users.users[UID] = impostor;
+	};
+	const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const postsBefore = posts.length;
+
+	try {
+		document.getElementById("AcceptInvite")!.click();
+		await vi.waitFor(() =>
+			expect(document.querySelector(".accountSwitcher .switchtable")).not.toBeNull(),
+		);
+		(document.querySelector(".accountSwitcher .switchtable") as HTMLElement).click();
+		await vi.waitFor(() => expect(posts.length).toBe(postsBefore + 1));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		expect(alert).toHaveBeenCalledWith(I18n.accountEndedElsewhere("Ann"));
+		expect(go).not.toHaveBeenCalled();
+		expect(JSON.parse(localStorage.getItem("userinfos")!).users[UID]).toBeUndefined();
+		expect(sessionStorage.getItem("currentuser")).toBeNull();
+	} finally {
+		onPost = undefined;
+		Localuser.users.users[UID] = original;
+	}
 });

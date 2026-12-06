@@ -844,6 +844,10 @@ it("a pick in a refused re-key window is judged at its own keys: an old tombston
 	}
 
 	expect(result).not.toEqual({refused: "ended-elsewhere"});
+	// D4 step 3 landed a live record at pickedUid, so the old tombstone there must be cleared
+	// (D8 item 1 invariant).
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(stored.removals?.[pickedUid]).toBeUndefined();
 });
 
 it("a pick in a refused re-key window whose store key was logged out refuses and writes nothing (D8)", async () => {
@@ -867,4 +871,42 @@ it("a pick in a refused re-key window whose store key was logged out refuses and
 
 	expect(result).toEqual({refused: "ended-elsewhere"});
 	expect(localStorage.getItem("userinfos")).toBe(seedBlob);
+});
+
+it("uses the caller's own storeKeyUid (even undefined) instead of a snapshot slot overwritten by another live instance (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "snapover@example.test";
+	const liveStoreKey = uid(email, "a.snapover.test");
+	const pickedUid = uid(email, "b.snapover.test");
+	// Account B was logged out (absent + tombstoned); another live instance at A entered a
+	// refused re-key window A -> B and overwrote Localuser.users.users[B].
+	const seedBlob = JSON.stringify({
+		currentuser: null,
+		users: {
+			[liveStoreKey]: {serverurls: urls("a.snapover.test"), email, token: "live-a-token"},
+		},
+		removals: {[pickedUid]: {at: 1}},
+	});
+	localStorage.setItem("userinfos", seedBlob);
+	sessionStorage.removeItem("currentuser");
+	const impostor = new Specialuser({
+		serverurls: urls("b.snapover.test"),
+		email,
+		token: "live-a-token",
+	});
+	impostor.storeKeyUid = liveStoreKey;
+	Localuser.users.users[pickedUid] = impostor;
+
+	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
+	try {
+		// The caller picked the original B instance whose own storeKeyUid is undefined.
+		result = await persistAccountSwitch(pickedUid, {storeKeyUid: undefined});
+	} finally {
+		delete Localuser.users.users[pickedUid];
+	}
+
+	expect(result).toEqual({refused: "ended-elsewhere"});
+	expect(localStorage.getItem("userinfos")).toBe(seedBlob);
+	expect(sessionStorage.getItem("currentuser")).toBeNull();
 });
