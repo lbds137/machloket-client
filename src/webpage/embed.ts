@@ -1,7 +1,7 @@
 import {Message} from "./message.js";
 import {MarkDown} from "./markdown.js";
 import {embedjson, invitejson} from "./jsontypes.js";
-import {createImg, getapiurls, getBulkUsers, getInstances, Specialuser} from "./utils/utils.js";
+import {createImg, getapiurls, getInstances, readStoredAccounts} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
 import {Guild} from "./guild.js";
 import {I18n} from "./i18n.js";
@@ -80,6 +80,23 @@ export function applyGifPlayback(video: HTMLVideoElement, mode: string) {
 	}
 }
 
+/** Each stored account's wellknown, read straight from the store: no fold and no Specialuser
+ * per account, since a link embed only needs these strings. Entries without a string
+ * `serverurls.wellknown` contribute nothing. */
+function storedWellknowns(): string[] {
+	const info = readStoredAccounts();
+	if (!info) return [];
+	const wellknowns: string[] = [];
+	for (const value of Object.values(info.users)) {
+		if (!value || typeof value !== "object") continue;
+		const serverurls = (value as {serverurls?: unknown}).serverurls;
+		if (!serverurls || typeof serverurls !== "object") continue;
+		const wellknown = (serverurls as {wellknown?: unknown}).wellknown;
+		if (typeof wellknown === "string") wellknowns.push(wellknown);
+	}
+	return wellknowns;
+}
+
 class Embed {
 	type: string;
 	owner: Message;
@@ -90,35 +107,36 @@ class Embed {
 		this.json = json;
 	}
 	getType(json: embedjson) {
-		const users = Object.values(getBulkUsers().users) as Specialuser[];
-		const instances = getInstances()
-			?.map((_) => _.url)
-			.filter((_) => undefined !== _)
-			.concat(users.map((_) => _.serverurls.wellknown));
-		if (instances && json.type === "link" && json.url && URL.canParse(json.url)) {
+		if (json.type === "link" && json.url && URL.canParse(json.url)) {
+			const instances = getInstances()
+				?.map((_) => _.url)
+				.filter((_) => undefined !== _)
+				.concat(storedWellknowns());
 			const Url = new URL(json.url);
-			for (const instance of instances) {
-				if (instance && URL.canParse(instance)) {
-					const IUrl = new URL(instance);
-					const params = new URLSearchParams(Url.search);
-					let host: string;
-					if (params.has("instance")) {
-						const url = params.get("instance") as string;
-						if (URL.canParse(url)) {
-							host = new URL(url).host;
+			if (instances) {
+				for (const instance of instances) {
+					if (instance && URL.canParse(instance)) {
+						const IUrl = new URL(instance);
+						const params = new URLSearchParams(Url.search);
+						let host: string;
+						if (params.has("instance")) {
+							const url = params.get("instance") as string;
+							if (URL.canParse(url)) {
+								host = new URL(url).host;
+							} else {
+								host = Url.host;
+							}
 						} else {
 							host = Url.host;
 						}
-					} else {
-						host = Url.host;
-					}
-					if (IUrl.host === host) {
-						const code = Url.pathname.split("/")[Url.pathname.split("/").length - 1];
-						json.invite = {
-							url: instance,
-							code,
-						};
-						return "invite";
+						if (IUrl.host === host) {
+							const code = Url.pathname.split("/")[Url.pathname.split("/").length - 1];
+							json.invite = {
+								url: instance,
+								code,
+							};
+							return "invite";
+						}
 					}
 				}
 			}
