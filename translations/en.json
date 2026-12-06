@@ -770,6 +770,7 @@
 		"artist": "Artist: $1",
 		"composer": "Composer: $1",
 		"download": "Download media",
+		"gif": "GIF",
 		"length": "Length: $1 {{PLURAL:$1|minute|minutes}} and $2 {{PLURAL:$2|second|seconds}}",
 		"loading": "Loading",
 		"moreInfo": "More info",

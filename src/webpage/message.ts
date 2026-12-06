@@ -47,10 +47,7 @@ export interface ForwardSnapshot {
 /** Whether a message's text is a link that its own image or GIF embed stands in for: Discord
  * then shows the media alone. Any other card (video, article, link) keeps the link's text. */
 function embedReplacesText(embeds: Embed[], text: string) {
-	return embeds.some(
-		(embed) =>
-			(embed.json.type === "image" || embed.json.type === "gifv") && embed.json.url === text,
-	);
+	return embeds.some((embed) => embed.replacesLinkText(text));
 }
 
 /** What a preview of `message` shows: its own text, or for a forward (whose own body is

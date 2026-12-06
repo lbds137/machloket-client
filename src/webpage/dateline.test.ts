@@ -4,6 +4,7 @@ const {Message} = await import("./message");
 const {Member} = await import("./member");
 const {I18n} = await import("./i18n");
 const {messageIn} = await import("./test/interactionFixture");
+const {Embed} = await import("./embed");
 
 // generateMessage's dateline block is !dupe-gated, so these render with dupe=false and a
 // pre-set .div — unlike the thinking fixture, which re-renders into an existing div.
@@ -166,8 +167,12 @@ describe("message grouping", () => {
 		expect(div.querySelectorAll(".username")).toHaveLength(0);
 	});
 
-	/** A message whose whole text is `url`, with one embed of `type` for that url. */
-	function linkWithEmbed(type: string) {
+	/** A message whose whole text is `url`, with one embed of `type` for that url; `media` is
+	 * what the embed carries to draw. */
+	function linkWithEmbed(
+		type: string,
+		media: object = {thumbnail: {url: "https://i.example/t.png"}},
+	) {
 		vi.spyOn(Member, "resolveMember").mockResolvedValue(undefined);
 		const url = "https://www.youtube.com/watch?v=abc";
 		const channel = renderableChannel();
@@ -178,7 +183,14 @@ describe("message grouping", () => {
 				textContent: url,
 				onUpdate: () => {},
 			},
-			embeds: [{json: {type, url}, generateHTML: () => document.createElement("div")}],
+			// The real predicate decides; only the drawing is stubbed.
+			embeds: [
+				Object.assign(Object.create(Embed.prototype), {
+					type,
+					json: {type, url, ...media},
+					generateHTML: () => document.createElement("div"),
+				}),
+			],
 		});
 		return render(message, messageAt(channel, "599", new Date(2026, 9, 8, 9, 0)));
 	}
@@ -193,5 +205,54 @@ describe("message grouping", () => {
 	it("a link to an image or GIF shows the media alone", () => {
 		expect(linkWithEmbed("image").textContent).not.toContain("youtube.com/watch");
 		expect(linkWithEmbed("gifv").textContent).not.toContain("youtube.com/watch");
+	});
+
+	// TASK-214: an image or GIF embed with nothing to draw hid the text all the same, leaving
+	// an empty message.
+	it("a link whose image or GIF embed has nothing to draw keeps its text", () => {
+		expect(linkWithEmbed("gifv", {}).textContent).toContain("youtube.com/watch");
+		expect(linkWithEmbed("image", {}).textContent).toContain("youtube.com/watch");
+	});
+
+	/** A forward whose snapshot is the link `url` with one embed of `type` carrying `media`. */
+	function forwardedLink(type: string, media: object) {
+		vi.spyOn(Member, "resolveMember").mockResolvedValue(undefined);
+		const url = "https://www.youtube.com/watch?v=abc";
+		const channel = renderableChannel();
+		const empty = {
+			makeHTML: () => document.createElement("div"),
+			rawString: "",
+			textContent: "",
+			onUpdate: () => {},
+		};
+		const message = Object.assign(byAuthor(channel, "700", new Date(2026, 9, 8, 10, 0), author), {
+			content: empty,
+			embeds: [],
+			message_reference: {type: 1},
+			forwardSnapshot: {
+				content: {
+					makeHTML: () => Object.assign(document.createElement("div"), {textContent: url}),
+					rawString: url,
+					textContent: url,
+					onUpdate: () => {},
+				},
+				attachments: [],
+				embeds: [
+					Object.assign(Object.create(Embed.prototype), {
+						type,
+						json: {type, url, ...media},
+						generateHTML: () => document.createElement("div"),
+					}),
+				],
+			},
+		});
+		return render(message, messageAt(channel, "699", new Date(2026, 9, 8, 9, 0)));
+	}
+
+	it("a forwarded link keeps its text when its GIF embed has nothing to draw", () => {
+		expect(forwardedLink("gifv", {}).textContent).toContain("youtube.com/watch");
+		expect(
+			forwardedLink("gifv", {video: {url: "https://cdn.example/a.mp4"}}).textContent,
+		).not.toContain("youtube.com/watch");
 	});
 });

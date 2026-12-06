@@ -10,6 +10,7 @@ import {File} from "./file.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {acceptInvite} from "./utils/acceptInvite.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {getPreferences} from "./utils/storage/userPreferences.js";
 
 /** The hosts that serve YouTube's embeddable player. */
 const YOUTUBE_PLAYER_HOSTS = new Set([
@@ -28,6 +29,55 @@ export function youtubeEmbedSrc(videoUrl: string): string | null {
 	if (!url.pathname.startsWith("/embed/") || url.username || url.password) return null;
 	url.searchParams.set("autoplay", "1");
 	return url.href;
+}
+
+type Sized = {width?: number | null; height?: number | null};
+
+/** The width an embedded picture or GIF is drawn at: scaled down, never up, to fit a 288px box.
+ * Undefined unless both sides are positive numbers (an embed's sizes come from its sender). */
+function fittedWidth(media: Sized | undefined) {
+	const {width, height} = media ?? {};
+	if (!width || !height || !(width > 0) || !(height > 0)) return undefined;
+	if (!Number.isFinite(width) || !Number.isFinite(height)) return undefined;
+	const max = 96 * 3;
+	return width / Math.max(1, width / max, height / max);
+}
+
+/** `src` when it's an absolute http(s) url without credentials, else undefined: an embed's urls
+ * come from whoever sent it. */
+function httpSrc(src: unknown) {
+	if (typeof src !== "string" || !URL.canParse(src)) return undefined;
+	const url = new URL(src);
+	if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+	return url.username || url.password ? undefined : url.href;
+}
+
+/** Starts and stops a GIF's video as the "Play GIFs" setting says: always, on hover or keyboard
+ * focus (never hover alone), or never (the still stays). */
+export function applyGifPlayback(video: HTMLVideoElement, mode: string) {
+	const play = () => void video.play().catch(() => {});
+	if (mode === "always") {
+		video.autoplay = true;
+		play();
+	} else if (mode === "hover") {
+		video.tabIndex = 0;
+		// Either one keeps it playing: leaving with the pointer doesn't stop a focused GIF.
+		let hovered = false;
+		let focused = false;
+		const update = () => {
+			if (hovered || focused) play();
+			else video.pause();
+		};
+		const on = (type: string, set: () => void) =>
+			video.addEventListener(type, () => {
+				set();
+				update();
+			});
+		on("mouseenter", () => (hovered = true));
+		on("mouseleave", () => (hovered = false));
+		on("focus", () => (focused = true));
+		on("blur", () => (focused = false));
+	}
 }
 
 class Embed {
@@ -81,6 +131,8 @@ class Embed {
 				return this.generateRich();
 			case "image":
 				return this.generateImage();
+			case "gifv":
+				return this.generateGifv();
 			case "invite":
 				return this.generateInvite();
 			case "link":
@@ -92,6 +144,33 @@ class Embed {
 				console.warn(`unsupported embed type ${this.type}, please add support dev :3`, this.json);
 				return document.createElement("div"); //prevent errors by giving blank div
 		}
+	}
+	/** Whether this embed draws its own link's media, so the link's text is hidden as on Discord.
+	 * Only an image or GIF with something to draw stands in; any other card keeps the text. */
+	replacesLinkText(text: string) {
+		if (!text || this.json.url !== text) return false;
+		if (this.type === "image") return Boolean(this.picture);
+		if (this.type === "gifv") return Boolean(this.gifvVideoSrc || this.picture);
+		return false;
+	}
+	/** The still an image or GIF embed draws, with the url it loads (`src`): a link preview's
+	 * `thumbnail`, else the server's own image embeds' `image`; undefined when neither has an
+	 * http(s) url. */
+	get picture() {
+		for (const pic of [this.json.thumbnail, this.json.image]) {
+			const src = httpSrc(pic?.proxy_url) ?? httpSrc(pic?.url);
+			if (pic && src) return {...pic, src};
+		}
+		return undefined;
+	}
+	/** What a GIF embed's video plays by: the "Play GIFs" setting. */
+	static async gifPlaybackMode(): Promise<string> {
+		return (await getPreferences()).animateGifs;
+	}
+	/** A GIF embed's looping video, when it has an http(s) one. */
+	get gifvVideoSrc() {
+		const video = this.json.video;
+		return httpSrc(video?.proxy_url) ?? httpSrc(video?.url);
 	}
 	get message() {
 		return this.owner;
@@ -264,10 +343,9 @@ class Embed {
 	generateImage() {
 		const div = document.createElement("div");
 		div.classList.add("messageimgdiv");
-		// Link previews carry the picture as `thumbnail`; the server's own image embeds as `image`.
-		const pic = this.json.thumbnail ?? this.json.image;
+		const pic = this.picture;
 		if (!pic) return div;
-		const src = pic.proxy_url ?? pic.url;
+		const src = pic.src;
 		const img = createImg(src);
 		img.classList.add("messageimg");
 		img.style.height = "auto";
@@ -286,22 +364,16 @@ class Embed {
 			]);
 			full.show();
 		};
-		let thumbW = pic.width;
-		let thumbH = pic.height;
 		// An `image` may come without its size: then the picture keeps its own.
-		if (thumbW && thumbH) {
-			let scale = 1;
-			const max = 96 * 3;
-			scale = Math.max(scale, thumbW / max);
-			scale = Math.max(scale, thumbH / max);
-			thumbW /= scale;
-			thumbH /= scale;
-			img.style.width = thumbW + "px";
-		}
+		const width = fittedWidth(pic);
+		if (width) img.style.width = width + "px";
 		img.isAnimated().then((animated) => {
 			// A favourite GIF is kept with its size: without one there's no star to offer.
-			if (!animated || !this.owner || !pic.width || !pic.height) return;
-			const url = new URL(pic.url).origin + new URL(pic.url).pathname;
+			const {width: picWidth, height: picHeight} = pic;
+			if (!animated || !this.owner || !width || !picWidth || !picHeight) return;
+			// Keyed by the original's address; a proxy-only picture has only its proxy's.
+			const original = new URL(httpSrc(pic.url) ?? src);
+			const url = original.origin + original.pathname;
 			const span = document.createElement("span");
 			span.classList.add("svg-gifstar");
 			if (this.owner.localuser.favorites.hasGif(url)) {
@@ -320,8 +392,8 @@ class Embed {
 					span.classList.add("favorited");
 					fav.favoriteGif(url, {
 						src: url,
-						width: pic.width,
-						height: pic.height,
+						width: picWidth,
+						height: picHeight,
 					});
 				}
 			};
@@ -528,6 +600,30 @@ class Embed {
 		return (
 			URL.canParse(url) && !!own && URL.canParse(own) && new URL(url).origin === new URL(own).origin
 		);
+	}
+	/** A GIF (Tenor, Giphy): Discord sends it as a short video, drawn muted and looping in place of
+	 * the link. Without an http(s) video, its still is drawn instead. */
+	generateGifv() {
+		const src = this.gifvVideoSrc;
+		if (!src) return this.generateImage();
+		const div = document.createElement("div");
+		div.classList.add("messageimgdiv");
+		const video = document.createElement("video");
+		video.classList.add("gifvEmbed");
+		video.src = src;
+		video.muted = true;
+		video.loop = true;
+		video.playsInline = true;
+		video.setAttribute("aria-label", I18n.media.gif());
+		const pic = this.picture;
+		if (pic) video.poster = pic.src;
+		// With a poster to show, nothing loads until the GIF plays ("Play GIFs: never" fetches none).
+		video.preload = pic ? "none" : "metadata";
+		const width = fittedWidth(this.json.video) ?? fittedWidth(pic);
+		if (width) video.style.width = width + "px";
+		Embed.gifPlaybackMode().then((mode) => applyGifPlayback(video, mode));
+		div.append(video);
+		return div;
 	}
 	generateArticle() {
 		const colordiv = document.createElement("div");

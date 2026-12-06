@@ -4,6 +4,7 @@ title: A GIF link with a gifv embed renders as an empty message
 status: To Do
 assignee: []
 created_date: '2026-12-05T17:06:00Z'
+updated_date: '2026-12-06T12:39:00Z'
 labels:
   - embeds
   - regression
@@ -21,3 +22,9 @@ message.ts:49-53 embedReplacesText hides the link text when an image OR gifv emb
 
 Fix: render gifv in Embed (looping video from video.url/proxy_url, image fallback), or hide the text only for types Embed actually renders. Red-first with the REAL Embed.generateHTML.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Premise corrected 2026-12-06: this server's Tenor/Giphy handling (genericImageHandler) emits type image, not gifv; gifv appears in the server source only as an enum value. Reachable anyway: postHandleMessage keeps a client/bot-supplied embed type (falsy -> rich only), so any API client could blank a message; Discord-imported data also carries gifv. Local dev DB A: 0 gifv embeds in 465 messages. Fix on branch fix/gifv-embed: Embed.replacesLinkText is the single predicate; gifv renders as a muted looping video honouring Play GIFs; a11y follow-up TASK-221.
+<!-- SECTION:NOTES:END -->
