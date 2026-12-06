@@ -286,6 +286,29 @@ describe("setXhrAccountHeaders", () => {
 		expect(xhr.withCredentials).toBe(true);
 	});
 
+	it("a reused XHR: a permitted send doesn't leave withCredentials armed on a later stripped one", () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const user = makeCookieUser();
+		const xhr = makeFakeXhr();
+		// First send, on the account's own API origin: arms withCredentials and CSRF header.
+		setXhrAccountHeaders(
+			xhr as unknown as XMLHttpRequest,
+			buildAccountHeaders(user),
+			"https://account-headers.test/api/v9/channels/1/messages",
+		);
+		expect(xhr.calls).toEqual([[CSRF_HEADER, "1"]]);
+		expect(xhr.withCredentials).toBe(true);
+		// Second send on the same XHR, cross-origin: strips credential AND drops withCredentials.
+		xhr.calls.length = 0;
+		setXhrAccountHeaders(
+			xhr as unknown as XMLHttpRequest,
+			buildAccountHeaders(user),
+			"http://elsewhere.test/x",
+		);
+		expect(xhr.calls).toEqual([]);
+		expect(xhr.withCredentials).toBe(false);
+	});
+
 	it("sets no CSRF header and leaves withCredentials false for a cookie account on another origin", () => {
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 		const user = makeCookieUser();
@@ -338,5 +361,19 @@ describe("readHeader and credentialsFor", () => {
 
 		// (e) else -> undefined
 		expect(credentialsFor(unknownUrl, undefined, apiHosts, cookieHosts)).toBeUndefined();
+	});
+
+	it("keys cookieModeHosts by hostname so a cookie slot on one port withholds credentials on another port (TASK-160)", () => {
+		const apiHosts = new Set(["shared.test:3001", "shared.test:3002"]);
+		const cookieHosts = new Set(["shared.test"]);
+		const otherPortUrl = new URL("http://shared.test:3002/api/v9/users/@me");
+		const marked = {headers: {[CSRF_HEADER]: "1"}};
+		const unmarked = {headers: {Authorization: "header-tok"}};
+
+		// Cookies ignore port: an unmarked request to :3002 must not carry :3001's shared cookie.
+		expect(credentialsFor(otherPortUrl, unmarked, apiHosts, cookieHosts)).toBeUndefined();
+		expect(credentialsFor(otherPortUrl, undefined, apiHosts, cookieHosts)).toBeUndefined();
+		// Explicit CSRF marker still opts into credentials.
+		expect(credentialsFor(otherPortUrl, marked, apiHosts, cookieHosts)).toBe("include");
 	});
 });

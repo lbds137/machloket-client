@@ -977,6 +977,37 @@ it("the stored pass of invalidateAccount lands its flip at the old key, never ov
 	expect(storedUsers()[newUid].loggedin).toBe(true);
 });
 
+it("invalidateAccount flips the live instance and leaves a corrupt or non-object userinfos store untouched (TASK-168)", () => {
+	const email = "corrupt-inv@example.test";
+	const u = new Specialuser({
+		serverurls: urls("corrupt-inv.test"),
+		email,
+		token: "dead-token",
+		id: "corrupt-id",
+		loggedin: true,
+	});
+	localStorage.setItem("userinfos", "{corrupt");
+
+	expect(invalidateAccount({uid: u.uid, token: "dead-token"})).toBe(true);
+	expect(u.json.loggedin).toBe(false);
+	expect(localStorage.getItem("userinfos")).toBe("{corrupt");
+
+	// Parseable store whose users[uid] entry is a non-object: live instance still flips,
+	// return value stays true, and the corrupt non-object slot is left untouched.
+	const u2 = new Specialuser({
+		serverurls: urls("nonobj-inv.test"),
+		email: "nonobj-inv@example.test",
+		token: "dead-token-2",
+		id: "nonobj-id",
+		loggedin: true,
+	});
+	seed({[u2.uid]: "junk"});
+
+	expect(invalidateAccount({uid: u2.uid, token: "dead-token-2"})).toBe(true);
+	expect(u2.json.loggedin).toBe(false);
+	expect(storedUsers()[u2.uid]).toBe("junk");
+});
+
 it("a caller's fresh authCookie answer wins over the stored flag on a same-host move", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});

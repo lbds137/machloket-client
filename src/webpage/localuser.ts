@@ -217,7 +217,7 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 			const key = storedRecordKey(firstRecord);
 			if (key === undefined) return;
 			const old = firstRecord.serverurls;
-			const fresh = await getapiurls(key);
+			const fresh = await getapiurls(key, {discoverAuthCookie: true});
 			// An instance that didn't answer keeps its URLs instead of losing them.
 			if (!fresh) return;
 			freshByKey.set(user, keepAuthCookie(fresh, old));
@@ -1143,14 +1143,14 @@ class Localuser {
 	private async recoverBadDomain(backoff: number): Promise<Specialuser["serverurls"] | null> {
 		switch (backoff) {
 			case 3:
-				return await getapiurls(this.info.wellknown);
+				return await getapiurls(this.info.wellknown, {discoverAuthCookie: true});
 			case 4:
-				return await getapiurls(new URL(this.info.wellknown).origin);
+				return await getapiurls(new URL(this.info.wellknown).origin, {discoverAuthCookie: true});
 			case 5: {
 				const breakappart = new URL(this.info.wellknown).host.split(".");
 				if (breakappart.length < 2) return null;
 				const url = "https://" + breakappart.at(-2) + "." + breakappart.at(-1);
-				return await getapiurls(url);
+				return await getapiurls(url, {discoverAuthCookie: true});
 			}
 			default:
 				return null;

@@ -23,8 +23,9 @@ export type AccountHeaders = {
  * refreshes that one), never another live copy of the same uid that holds an older token. */
 const builtFor = new WeakMap<object, AccountAuth>();
 
-/** API hosts whose unmarked requests get no credentials: discovery offered cookie sessions
- * there, a cookie account is stored there, or a pending logout's cookie is (utils.ts fills it). */
+/** API hostnames (matching the cookie slot, port-independent) whose unmarked requests get no
+ * credentials: discovery offered cookie sessions there, a cookie account is stored there, or a
+ * pending logout's cookie is (utils.ts fills it). */
 export const cookieModeHosts = new Set<string>();
 
 export function applyAccountHeaders(target: AccountHeaders, account: AccountAuth): void {
@@ -183,7 +184,7 @@ export function credentialsFor(
 ): RequestCredentials | undefined {
 	if (init?.credentials !== undefined) return init.credentials;
 	if (readHeader(init?.headers, CSRF_HEADER) === "1") return "include";
-	if (cookieModeHosts.has(url.host)) return undefined;
+	if (cookieModeHosts.has(url.hostname)) return undefined;
 	if (apiHosts.has(url.host)) return "include";
 	return undefined;
 }
