@@ -2,12 +2,28 @@ import {afterEach, expect, it} from "vitest";
 
 await import("./localuser");
 const {MarkDown} = await import("./markdown");
+const {UserPreferences} = await import("./utils/storage/userPreferences");
 
 // @ts-expect-error Vite's ?inline import returns the stylesheet text.
 const {default: style} = await import("./public/style.css?inline");
 // @ts-expect-error Vite's ?inline import returns the stylesheet text.
 const {default: themes} = await import("./themes.css?inline");
 document.head.insertAdjacentHTML("beforeend", `<style>${style}</style><style>${themes}</style>`);
+
+const DEFAULT_ACCENT = "#5865F2";
+const DARK_ACCENT_TEST_ACCENTS = [
+	DEFAULT_ACCENT,
+	"#5800f2",
+	"#000000",
+	"#ffff00",
+	"#00ffff",
+	"#00ff00",
+	"#ffffff",
+];
+
+function label(theme: string, accent: string) {
+	return `${theme}${accent === DEFAULT_ACCENT ? "" : ` at ${accent}`}`;
+}
 
 afterEach(() => {
 	document.body.className = "";
@@ -81,8 +97,8 @@ function contrast(a: string, b: string) {
 /** Every built-in theme at the default accent, plus Dark-Accent at bright accents that must
  *  hold the same floors (its default accent stays in the list for the look pin). */
 const cases: {theme: string; accent: string}[] = [
-	...["Dark", "WHITE", "Light", "Onyx", "Fuzzy"].map((theme) => ({theme, accent: "#5865F2"})),
-	...["#5865F2", "#ffff00", "#00ff00", "#00ffff", "#ffffff"].map((accent) => ({
+	...["Dark", "WHITE", "Light", "Onyx", "Fuzzy"].map((theme) => ({theme, accent: DEFAULT_ACCENT})),
+	...[DEFAULT_ACCENT, "#ffff00", "#00ff00", "#00ffff", "#ffffff"].map((accent) => ({
 		theme: "Dark-Accent",
 		accent,
 	})),
@@ -92,8 +108,7 @@ const cases: {theme: string; accent: string}[] = [
 // meaningful structure, so WCAG 1.4.11 wants 3:1 against whatever the message
 // row is painted with: the page, the hover row, a mention, a reply to you.
 for (const {theme, accent} of cases) {
-	const at = `${theme}${accent === "#5865F2" ? "" : ` at ${accent}`}`;
-	it(`the reply spine stands out at 3:1 on every message backdrop on ${at}`, () => {
+	it(`the reply spine stands out at 3:1 on every message backdrop on ${label(theme, accent)}`, () => {
 		document.documentElement.style.setProperty("--accent-color", accent);
 		document.body.className = theme + "-theme";
 		const row = (cls: string) => {
@@ -134,8 +149,7 @@ for (const {theme, accent} of cases) {
 // Carried low #244(1): the thread connectors share --reply-line but sit on the channel
 // sidebar, so they are measured against --channels-bg, not the message backdrops.
 for (const {theme, accent} of cases) {
-	const at = `${theme}${accent === "#5865F2" ? "" : ` at ${accent}`}`;
-	it(`the thread connectors stand out at 3:1 on the channel sidebar on ${at}`, () => {
+	it(`the thread connectors stand out at 3:1 on the channel sidebar on ${label(theme, accent)}`, () => {
 		document.documentElement.style.setProperty("--accent-color", accent);
 		document.body.className = theme + "-theme";
 		const threads = document.createElement("div");
@@ -162,8 +176,7 @@ for (const {theme, accent} of cases) {
 // Carried low #244(2): a forward block's border sits on the card it outlines, so WCAG
 // 1.4.11 measures it against --embed-bg (the adjacent fill), not the message behind.
 for (const {theme, accent} of cases) {
-	const at = `${theme}${accent === "#5865F2" ? "" : ` at ${accent}`}`;
-	it(`the forward block's border stands out at 3:1 on its card on ${at}`, () => {
+	it(`the forward block's border stands out at 3:1 on its card on ${label(theme, accent)}`, () => {
 		document.documentElement.style.setProperty("--accent-color", accent);
 		document.body.className = theme + "-theme";
 		const card = document.createElement("div");
@@ -183,64 +196,220 @@ for (const {theme, accent} of cases) {
 	});
 }
 
-// TASK-193: a bright accent used to wash Dark-Accent's accent-derived surfaces light while
-// the text stayed light. The surfaces now derive from a channel-capped copy of the accent, so
-// a bright accent never paints a surface lighter than the default accent does: each ratio
-// below is pinned against BOTH the 4.5 floor and the default accent's own ratio, the second
-// being the real invariant (the default's composited soft text is itself 4.383 < 4.5 —
-// TASK-197 owns that; #ffffff clamps to the default, so "every accent ≥ default" is what
-// the clamp can actually promise).
-it("Dark-Accent text keeps its floor under a bright accent, never below the default's", () => {
+// TASK-193 + TASK-197: Dark-Accent surfaces derive from a channel-capped copy of the accent
+// so bright accents never paint a surface lighter than the default accent does, and soft text
+// alpha is raised so every accent — including the default and #ffffff — clears 4.5:1 AA while
+// staying visibly softer than primary text.
+it("Dark-Accent text meets 4.5:1 AA at every accent and never drops below the default's", () => {
 	const defaultRatios = (() => {
-		document.documentElement.style.setProperty("--accent-color", "#5865F2");
+		document.documentElement.style.setProperty("--accent-color", DEFAULT_ACCENT);
 		document.body.className = "Dark-Accent-theme";
 		const page = themeColor("--primary-bg");
 		const secondary = themeColor("--secondary-bg");
+		const soft = over(themeColor("--primary-text-soft"), page);
+		const primary = themeColor("--primary-text");
+		expect(luminance(soft), "soft text remains quieter than primary").toBeLessThan(
+			luminance(primary),
+		);
 		return {
-			soft: contrast(over(themeColor("--primary-text-soft"), page), page),
-			primary: contrast(themeColor("--primary-text"), page),
+			soft: contrast(soft, page),
+			primary: contrast(primary, page),
 			secondaryText: contrast(themeColor("--secondary-text"), secondary),
 		};
 	})();
-	for (const accent of ["#ffff00", "#00ffff", "#00ff00", "#ffffff"]) {
+	for (const accent of DARK_ACCENT_TEST_ACCENTS) {
 		document.documentElement.style.setProperty("--accent-color", accent);
 		document.body.className = "Dark-Accent-theme";
 		const page = themeColor("--primary-bg");
 		const soft = over(themeColor("--primary-text-soft"), page);
-		expect(contrast(soft, page), `soft text at ${accent}`).toBeGreaterThanOrEqual(
+		expect(contrast(soft, page), `soft text AA at ${accent}`).toBeGreaterThanOrEqual(4.5);
+		expect(contrast(soft, page), `soft text >= default at ${accent}`).toBeGreaterThanOrEqual(
 			defaultRatios.soft,
 		);
 		expect(
 			contrast(themeColor("--primary-text"), page),
-			`primary text at ${accent}`,
+			`primary text AA at ${accent}`,
+		).toBeGreaterThanOrEqual(4.5);
+		expect(
+			contrast(themeColor("--primary-text"), page),
+			`primary text >= default at ${accent}`,
 		).toBeGreaterThanOrEqual(defaultRatios.primary);
 		const secondary = themeColor("--secondary-bg");
 		expect(
 			contrast(themeColor("--secondary-text"), secondary),
-			`secondary text at ${accent}`,
+			`secondary text AA at ${accent}`,
+		).toBeGreaterThanOrEqual(4.5);
+		expect(
+			contrast(themeColor("--secondary-text"), secondary),
+			`secondary text >= default at ${accent}`,
 		).toBeGreaterThanOrEqual(defaultRatios.secondaryText);
 	}
-	// The accents the picker paints brightest still clear AA outright.
-	for (const accent of ["#ffff00", "#00ffff"]) {
+});
+
+// TASK-197: Dark-Accent links must meet 4.5:1 AA at the default accent and across dark,
+// saturated and bright accents (previously 3.767:1 at #5865F2 and 4.244:1 at #5800f2).
+it("Dark-Accent links meet 4.5:1 AA at every accent", () => {
+	for (const accent of DARK_ACCENT_TEST_ACCENTS) {
 		document.documentElement.style.setProperty("--accent-color", accent);
 		document.body.className = "Dark-Accent-theme";
 		const page = themeColor("--primary-bg");
+		const link = themeColor("--link");
+		expect(contrast(link, page), `link on page at ${accent}`).toBeGreaterThanOrEqual(4.5);
+		const replying = over(colorMixReply(themeColor("--reply-highlight")), page);
+		expect(contrast(link, replying), `link on replying row at ${accent}`).toBeGreaterThanOrEqual(
+			4.5,
+		);
+	}
+});
+
+function colorMixReply(replyHighlight: string) {
+	const [r, g, b] = channels(replyHighlight);
+	return `rgba(${r}, ${g}, ${b}, 0.1)`;
+}
+
+// TASK-197 + carried low: the message-jump flash tints with the clamped accent so soft text
+// and links stay at 4.5:1 AA at the default accent and under bright accents alike.
+it("Dark-Accent jumped-message flash keeps soft text and links at 4.5:1 AA at every accent", () => {
+	for (const accent of DARK_ACCENT_TEST_ACCENTS) {
+		document.documentElement.style.setProperty("--accent-color", accent);
+		document.body.className = "Dark-Accent-theme";
+		const page = themeColor("--primary-bg");
+		const jumpOverlay = themeColor("--message-jump-bg");
+		expect(channels(jumpOverlay)[3], `jump flash paints at ${accent}`).toBeGreaterThan(0);
+		const jumpBackdrop = over(jumpOverlay, page);
+		const soft = over(themeColor("--primary-text-soft"), jumpBackdrop);
 		expect(
-			contrast(over(themeColor("--primary-text-soft"), page), page),
-			`soft text AA at ${accent}`,
+			contrast(soft, jumpBackdrop),
+			`soft text on jump row at ${accent}`,
+		).toBeGreaterThanOrEqual(4.5);
+		expect(
+			contrast(themeColor("--link"), jumpBackdrop),
+			`link on jump row at ${accent}`,
 		).toBeGreaterThanOrEqual(4.5);
 	}
 });
 
-// TASK-193 look pin: the clamp's ceiling is the default accent's own channel values, so
-// The default accent passes through the clamp unclamped; these are its pre-clamp
-// values, pinned: color-mix(in srgb, #3f3f3f 65%, <the default accent>) above.
+// TASK-197: focus rings (--focus, plus focused inputs and .SettingsButton:focus-visible) meet
+// WCAG 1.4.11's 3:1 component contrast floor across interactive surfaces at every accent.
+it("Dark-Accent focus rings meet 3:1 component contrast at every accent", () => {
+	for (const accent of DARK_ACCENT_TEST_ACCENTS) {
+		document.documentElement.style.setProperty("--accent-color", accent);
+		document.body.className = "Dark-Accent-theme";
+		const focus = themeColor("--focus");
+		for (const surface of [
+			"--primary-bg",
+			"--secondary-bg",
+			"--channels-bg",
+			"--channel-selected",
+			"--typebox-bg",
+		]) {
+			const bg = themeColor(surface);
+			expect(
+				contrast(focus, bg),
+				`focus on ${surface} at ${accent} (${focus} on ${bg})`,
+			).toBeGreaterThanOrEqual(3);
+		}
+		// Input :focus borders (plain and inside .settingsCard) share --focus rather than
+		// bypassing it with raw --accent-color (disable the 0.15s transition to read settled).
+		const input = document.createElement("input");
+		input.type = "text";
+		input.style.transition = "none";
+		document.body.append(input);
+		input.focus();
+		expect(getComputedStyle(input).borderTopColor, `input:focus border at ${accent}`).toBe(focus);
+		input.remove();
+
+		const card = document.createElement("div");
+		card.className = "settingsCard";
+		const cardInput = document.createElement("input");
+		cardInput.type = "text";
+		cardInput.style.transition = "none";
+		card.append(cardInput);
+		document.body.append(card);
+		cardInput.focus();
+		expect(
+			getComputedStyle(cardInput).borderTopColor,
+			`.settingsCard input:focus border at ${accent}`,
+		).toBe(focus);
+		card.remove();
+	}
+	// .SettingsButton:focus-visible must also route through --focus, never raw --accent-color.
+	const settingsBtnFocus = style.match(/\.SettingsButton:focus-visible\s*\{[^}]*\}/)?.[0] ?? "";
+	expect(settingsBtnFocus).toContain("var(--focus");
+	expect(settingsBtnFocus).not.toContain("var(--accent-color");
+});
+
+// TASK-198: mention chips are text backdrops — clamping --mention through --accent-mix keeps
+// primary text at 4.5:1 AA in both resting and hovered states on every message backdrop.
+it("Dark-Accent mention chips keep primary text at 4.5:1 AA resting and hovered at every accent", () => {
+	for (const accent of DARK_ACCENT_TEST_ACCENTS) {
+		document.documentElement.style.setProperty("--accent-color", accent);
+		document.body.className = "Dark-Accent-theme";
+		const row = (cls: string) => {
+			const div = document.createElement("div");
+			div.className = "messagediv " + cls;
+			document.body.append(div);
+			return div;
+		};
+		const page = themeColor("--primary-bg");
+		const hover = themeColor("--primary-hover");
+		const backdrops: Record<string, string> = {
+			page,
+			hover,
+			mentioned: over(getComputedStyle(row("mentioned")).backgroundColor, page),
+			replying: over(getComputedStyle(row("replying")).backgroundColor, page),
+		};
+		const chip = document.createElement("span");
+		chip.className = "mentionMD";
+		chip.textContent = "@user";
+		document.body.append(chip);
+		const restOverlay = getComputedStyle(chip, "::before").backgroundColor;
+		const hoverOverlay = themeColor("--mention");
+		// Both states must paint, with hover distinctly stronger than resting.
+		expect(channels(restOverlay)[3], `resting chip alpha at ${accent}`).toBeGreaterThan(0);
+		expect(channels(hoverOverlay)[3], `hover chip alpha at ${accent}`).toBeGreaterThan(
+			channels(restOverlay)[3],
+		);
+		const text = themeColor("--primary-text");
+		for (const [name, backdrop] of Object.entries(backdrops)) {
+			const restBg = over(restOverlay, backdrop);
+			const hoverBg = over(hoverOverlay, backdrop);
+			expect(contrast(text, restBg), `mention rest on ${name} at ${accent}`).toBeGreaterThanOrEqual(
+				4.5,
+			);
+			expect(
+				contrast(text, hoverBg),
+				`mention hover on ${name} at ${accent}`,
+			).toBeGreaterThanOrEqual(4.5);
+		}
+		document.body.replaceChildren();
+	}
+});
+
+// Carried low (TASK-193 r1): the clamp ceilings in themes.css encode the default accent from
+// UserPreferences; keep them locked together so a default change cannot silently drift.
+it("Dark-Accent's clamp ceiling matches the UserPreferences default accent", () => {
+	const prefDefault = new UserPreferences().accentColor.toLowerCase();
+	expect(prefDefault).toBe(DEFAULT_ACCENT.toLowerCase());
+	const matches = [
+		...themes.matchAll(
+			/clamp\(0,\s*r,\s*(\d+)\)\s+clamp\(0,\s*g,\s*(\d+)\)\s+clamp\(0,\s*b,\s*(\d+)\)/g,
+		),
+	];
+	// Both the @supports guard and the --accent-mix declaration carry the same clamp values.
+	expect(matches.length).toBe(2);
+	for (const [, r, g, b] of matches) {
+		const encoded = "#" + [r, g, b].map((v) => Number(v).toString(16).padStart(2, "0")).join("");
+		expect(encoded).toBe(prefDefault);
+	}
+});
+
+// TASK-193 look pin: the clamp ceiling matches the default accent's own channels, so the
+// default accent passes through unclamped and its three core surface mixes stay unchanged.
 it("the default accent's Dark-Accent page colour is unchanged by the clamp", () => {
-	document.documentElement.style.setProperty("--accent-color", "#5865F2");
+	document.documentElement.style.setProperty("--accent-color", DEFAULT_ACCENT);
 	document.body.className = "Dark-Accent-theme";
-	// The page plus the two next-most-used surfaces (reviewer's 74-variable sweep matched
-	// origin/main on every variable; these three pin the property where it shows). Captured
-	// from the pre-clamp behavior at the default accent, where clamped == raw bit-exact:
+	// Captured from the pre-clamp behavior at the default accent, where clamped == raw bit-exact:
 	// secondary color(srgb 0.192627 0.206902 0.361726), channels color(srgb 0.219765 0.236078 0.41302).
 	expect(channels(themeColor("--primary-bg")).slice(0, 3).map(Math.round)).toEqual([72, 76, 126]);
 	expect(channels(themeColor("--secondary-bg")).slice(0, 3).map(Math.round)).toEqual([49, 53, 92]);
