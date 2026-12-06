@@ -65,8 +65,8 @@ let unauthorizedNavGen = 0;
  * Localuser threw). */
 let activeAccountUid: string | undefined;
 /** The live Specialuser behind `activeAccountUid` when the caller registered one (Localuser's
- * boot and switch). WeakRef so test fixtures and swapped-out sessions still collect. */
-let activeAccountOwner: WeakRef<object> | undefined;
+ * boot and switch). Replaced on every noteActiveAccount and cleared on test reset. */
+let activeAccountOwner: object | undefined;
 /** Changes whenever the registration does: a new session (even of the same account), a move to
  * another key, the test reset. A route claimed under one registration never fires under the
  * next. */
@@ -78,7 +78,7 @@ let activeAccountGen = 0;
  * or move its registration. */
 export function noteActiveAccount(uid: string, owner?: object): void {
 	activeAccountUid = uid;
-	activeAccountOwner = owner !== undefined ? new WeakRef(owner) : undefined;
+	activeAccountOwner = owner;
 	activeAccountGen++;
 }
 
@@ -86,11 +86,7 @@ export function noteActiveAccount(uid: string, owner?: object): void {
  * swapped-out account must not steal the new account's registration. */
 export function moveActiveAccount(oldUid: string, newUid: string, owner?: object): void {
 	if (activeAccountUid !== oldUid || oldUid === newUid) return;
-	if (
-		activeAccountOwner !== undefined &&
-		owner !== undefined &&
-		activeAccountOwner.deref() !== owner
-	) {
+	if (activeAccountOwner !== undefined && owner !== undefined && activeAccountOwner !== owner) {
 		return;
 	}
 	activeAccountUid = newUid;
@@ -103,11 +99,7 @@ export function moveActiveAccount(oldUid: string, newUid: string, owner?: object
  * before any await; the ticket names the session that ended. */
 export function claimEndedAccountRoute(uid: string, owner?: object): number | undefined {
 	if (activeAccountUid !== uid) return undefined;
-	if (
-		activeAccountOwner !== undefined &&
-		owner !== undefined &&
-		activeAccountOwner.deref() !== owner
-	) {
+	if (activeAccountOwner !== undefined && owner !== undefined && activeAccountOwner !== owner) {
 		return undefined;
 	}
 	return activeAccountGen;

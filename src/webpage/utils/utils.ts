@@ -2386,7 +2386,7 @@ export function rekeyStoredUsers(info: {
  * `{refused: "ended-elsewhere"}` with nothing written (design doc D8 item 4). */
 export async function persistAccountSwitch(
 	pickedUid: string,
-	opts?: {storeKeyUid?: string},
+	opts?: {picked?: Specialuser},
 ): Promise<string | {refused: "ended-elsewhere"}> {
 	// The Localuser import sits above the first store read: from the read to the write the
 	// seam is synchronous, so a storage event (or any foreign writer) can never slip into a
@@ -2419,8 +2419,13 @@ export async function persistAccountSwitch(
 	// first; this is the check for a removal that lands after theirs. The picked key is judged
 	// as the pick's own (its snapshot instance's refused re-key window included, the same rule
 	// as accountEndedElsewhere); the key the walk moved to, at itself.
+	if (opts?.picked !== undefined && endedInstances.has(opts.picked)) {
+		return {refused: "ended-elsewhere"};
+	}
 	const pickedStoreKey =
-		opts !== undefined ? opts.storeKeyUid : Localuser.users.users[pickedUid]?.storeKeyUid;
+		opts?.picked !== undefined
+			? opts.picked.storeKeyUid
+			: Localuser.users.users[pickedUid]?.storeKeyUid;
 	if (
 		info &&
 		!isStoredRecord(info.users[resolved]) &&
@@ -2494,7 +2499,12 @@ export async function persistAccountSwitch(
 		// picked account, at its own key — bounded to the deliberately picked account, as the
 		// design's step 3 says (R2: no wholesale revert of other tabs' logins, removals or
 		// rekeys; the whole boot snapshot never rides along).
-		const pickedRecord = Localuser.users.users[pickedUid];
+		const pickedRecord =
+			opts?.picked !== undefined
+				? opts.picked.uid === pickedUid
+					? opts.picked
+					: undefined
+				: Localuser.users.users[pickedUid];
 		if (pickedRecord !== undefined) {
 			fresh.users[pickedUid] = pickedRecord;
 			// A live landing at pickedUid ends any removal recorded there (the D8 invariant):

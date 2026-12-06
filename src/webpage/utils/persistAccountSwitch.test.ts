@@ -890,6 +890,11 @@ it("uses the caller's own storeKeyUid (even undefined) instead of a snapshot slo
 	});
 	localStorage.setItem("userinfos", seedBlob);
 	sessionStorage.removeItem("currentuser");
+	const picked = new Specialuser({
+		serverurls: urls("b.snapover.test"),
+		email,
+		token: "ended-b-token",
+	});
 	const impostor = new Specialuser({
 		serverurls: urls("b.snapover.test"),
 		email,
@@ -901,7 +906,7 @@ it("uses the caller's own storeKeyUid (even undefined) instead of a snapshot slo
 	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
 	try {
 		// The caller picked the original B instance whose own storeKeyUid is undefined.
-		result = await persistAccountSwitch(pickedUid, {storeKeyUid: undefined});
+		result = await persistAccountSwitch(pickedUid, {picked});
 	} finally {
 		delete Localuser.users.users[pickedUid];
 	}
@@ -909,4 +914,77 @@ it("uses the caller's own storeKeyUid (even undefined) instead of a snapshot slo
 	expect(result).toEqual({refused: "ended-elsewhere"});
 	expect(localStorage.getItem("userinfos")).toBe(seedBlob);
 	expect(sessionStorage.getItem("currentuser")).toBeNull();
+});
+
+it("step 3 writes the caller's picked Specialuser instead of an impostor occupying Localuser.users.users[pickedUid] (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "step3over@example.test";
+	const pickedUid = uid(email, "b.step3over.test");
+	// Store holds no record at pickedUid (and no tombstone): D4 step 3 lands the picked
+	// account. Another live instance overwrote Localuser.users.users[pickedUid].
+	seed({});
+	const picked = new Specialuser({
+		serverurls: urls("b.step3over.test"),
+		email,
+		token: "picked-token",
+	});
+	const impostor = new Specialuser({
+		serverurls: urls("b.step3over.test"),
+		email,
+		token: "impostor-token",
+	});
+	Localuser.users.users[pickedUid] = impostor;
+
+	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
+	try {
+		result = await persistAccountSwitch(pickedUid, {picked});
+	} finally {
+		delete Localuser.users.users[pickedUid];
+	}
+
+	expect(result).toBe(pickedUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(stored.users[pickedUid].token).toBe("picked-token");
+	expect(stored.currentuser).toBe(pickedUid);
+});
+
+it("step 3 for a live refused-window pick lands the caller's picked Specialuser and clears removals[pickedUid], never the slot impostor (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "winover@example.test";
+	const liveStoreKey = uid(email, "a.winover.test");
+	const pickedUid = uid(email, "b.winover.test");
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[liveStoreKey]: {serverurls: urls("a.winover.test"), email, token: "picked-token"}},
+			removals: {[pickedUid]: {at: 1}},
+		}),
+	);
+	const picked = new Specialuser({
+		serverurls: urls("b.winover.test"),
+		email,
+		token: "picked-token",
+	});
+	picked.storeKeyUid = liveStoreKey;
+	const impostor = new Specialuser({
+		serverurls: urls("b.winover.test"),
+		email,
+		token: "impostor-token",
+	});
+	Localuser.users.users[pickedUid] = impostor;
+
+	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
+	try {
+		result = await persistAccountSwitch(pickedUid, {picked});
+	} finally {
+		delete Localuser.users.users[pickedUid];
+	}
+
+	expect(result).toBe(pickedUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(stored.users[pickedUid].token).toBe("picked-token");
+	expect(stored.removals?.[pickedUid]).toBeUndefined();
 });
