@@ -5,7 +5,7 @@ import {afterEach, expect, it, vi} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("../localuser");
-const {Specialuser} = await import("./utils.js");
+const {Specialuser, adduser, getBulkUsers, rekeyStoredUsers} = await import("./utils.js");
 const {resetSettingOverlayForTests} = await import("./storage/settingOverlay");
 
 /** Normalised instance URLs (idempotent under the app's normalisation) for `host`. */
@@ -258,4 +258,179 @@ it("backward: an entry proving another account (id mismatch) tombstones nothing 
 	mover.remove();
 
 	expect(storedRemovals()[oldUid]).toBeUndefined();
+});
+
+function seedWithRemovals(users: Record<string, unknown>, removals: Record<string, unknown>) {
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users, removals}));
+}
+
+it("a stale tab's save after a logout elsewhere refuses instead of resurrecting the account", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const email = "resurrect@save.test";
+	const user = new Specialuser({serverurls: urls("resurrect.save.test"), email, token: "dead"});
+	seedWithRemovals({}, {[user.uid]: {at: 1}});
+
+	expect(user.tryUpdateLocal()).toBe(false);
+
+	expect(storedUsers()[user.uid]).toBeUndefined();
+	expect(storedRemovals()[user.uid]).toEqual({at: 1});
+});
+
+it("in a refused re-key window, a removal at the window key alone is the removal", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const email = "window@save.test";
+	const oldUid = uid(email, "https://old.window.test");
+	const user = new Specialuser({serverurls: urls("new.window.test"), email, token: "dead"});
+	user.storeKeyUid = oldUid;
+	seedWithRemovals({}, {[oldUid]: {at: 1}});
+
+	expect(user.tryUpdateLocal()).toBe(false);
+
+	expect(storedUsers()[user.uid]).toBeUndefined();
+	expect(storedUsers()[oldUid]).toBeUndefined();
+});
+
+it("a present window key keeps the window's live save, and its landing clears the stale tombstone", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const email = "livewindow@save.test";
+	const oldUid = uid(email, "https://old.livewindow.test");
+	const user = new Specialuser({serverurls: urls("new.livewindow.test"), email, token: "live"});
+	user.storeKeyUid = oldUid;
+	seedWithRemovals(
+		{[oldUid]: {serverurls: urls("old.livewindow.test"), email, token: "live"}},
+		// An old logout at the new key, before this account moved there.
+		{[user.uid]: {at: 1}},
+	);
+
+	expect(user.tryUpdateLocal()).toBe(true);
+
+	expect(storedUsers()[user.uid]).toMatchObject({token: "live"});
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	// The invariant: a live landing at a key ends its removal, or a later erasure there would
+	// read the stale tombstone and end this live account.
+	expect(storedRemovals()[user.uid]).toBeUndefined();
+});
+
+it("an absent key with no tombstone keeps today's re-add (the control)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const email = "readd@save.test";
+	const user = new Specialuser({serverurls: urls("readd.save.test"), email, token: "t"});
+	seedWithRemovals({}, {"someone-else@x.testhttps://x.test": {at: 1}});
+
+	expect(user.tryUpdateLocal()).toBe(true);
+
+	expect(storedUsers()[user.uid]).toMatchObject({token: "t"});
+});
+
+it("an adoption on a logged-out-elsewhere account refuses before moving any identity", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "adopt@ended.test";
+	const user = new Specialuser({serverurls: urls("old.adopt.test"), email, token: "dead"});
+	const oldUid = user.uid;
+	seedWithRemovals({}, {[oldUid]: {at: 1}});
+
+	expect(user.adoptMovedInstanceUrls(urls("new.adopt.test"))).toBe(false);
+
+	// Nothing moved: not the store, not the instance's identity or URLs.
+	expect(user.uid).toBe(oldUid);
+	expect(user.serverurls.wellknown).toBe("https://old.adopt.test");
+	expect(storedUsers()[uid(email, "https://new.adopt.test")]).toBeUndefined();
+	expect(storedRekeys()[oldUid]).toBeUndefined();
+});
+
+it("a landed adoption clears a stale tombstone at the key it lands on", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "adoptland@ended.test";
+	const user = new Specialuser({serverurls: urls("old.adoptland.test"), email, token: "live"});
+	const newUid = uid(email, "https://new.adoptland.test");
+	seedWithRemovals(
+		{[user.uid]: {serverurls: urls("old.adoptland.test"), email, token: "live"}},
+		{[newUid]: {at: 1}},
+	);
+
+	expect(user.adoptMovedInstanceUrls(urls("new.adoptland.test"))).toBe(true);
+
+	expect(storedUsers()[newUid]).toMatchObject({token: "live"});
+	expect(storedRemovals()[newUid]).toBeUndefined();
+});
+
+it("a fresh login (adduser) clears the tombstone at its key: the only way back for a removed account", () => {
+	const email = "relogin@ended.test";
+	const key = uid(email, "https://relogin.test");
+	seedWithRemovals({}, {[key]: {at: 1}});
+
+	adduser({serverurls: urls("relogin.test"), email, token: "fresh"});
+
+	expect(storedUsers()[key]).toMatchObject({token: "fresh"});
+	expect(storedRemovals()[key]).toBeUndefined();
+});
+
+it("a fold landing at a ledger entry's target clears the tombstone there", () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "fold@ended.test";
+	const oldUid = uid(email, "https://old.fold.test");
+	const newUid = uid(email, "https://new.fold.test");
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[oldUid]: {serverurls: urls("old.fold.test"), email, token: "t", id: "same-id"}},
+			rekeys: {
+				[oldUid]: {
+					to: newUid,
+					serverurls: urls("new.fold.test"),
+					id: "same-id",
+					token: null,
+					at: 1,
+				},
+			},
+			removals: {[newUid]: {at: 1}},
+		}),
+	);
+
+	getBulkUsers();
+
+	expect(storedUsers()[newUid]).toMatchObject({token: "t"});
+	expect(storedRemovals()[newUid]).toBeUndefined();
+});
+
+it("rekeyStoredUsers clears the tombstone at each key it moves a record to", () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "batch@ended.test";
+	const staleKey = uid(email, "https://stale.batch.test");
+	const freshUid = uid(email, "https://fresh.batch.test");
+	const info: {users: Record<string, unknown>; removals?: unknown} = {
+		users: {[staleKey]: {serverurls: urls("fresh.batch.test"), email, token: "t"}},
+		removals: {[freshUid]: {at: 1}, [staleKey]: {at: 1}},
+	};
+
+	rekeyStoredUsers(info);
+
+	expect(info.users[freshUid]).toBeDefined();
+	expect((info.removals as Record<string, unknown>)[freshUid]).toBeUndefined();
+});
+
+it("the heal refuses onto a tombstoned target: a stale re-add after the move's record was logged out", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "heal@ended.test";
+	const oldUid = uid(email, "https://old.heal.test");
+	const mover = new Specialuser({
+		serverurls: urls("new.heal.test"),
+		email,
+		token: "t",
+		id: "same-id",
+	});
+	const toUid = mover.uid;
+	seedWithRemovals(
+		{[oldUid]: {serverurls: urls("old.heal.test"), email, token: "t", id: "same-id"}},
+		{[toUid]: {at: 1}},
+	);
+
+	expect(mover.healInterleavedMove(oldUid, toUid, {id: "same-id", token: null}, 0)).toBe(false);
+
+	expect(storedUsers()[toUid]).toBeUndefined();
+	expect(storedRemovals()[toUid]).toEqual({at: 1});
 });
