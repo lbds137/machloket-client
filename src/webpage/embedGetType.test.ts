@@ -56,6 +56,51 @@ it("building a non-link embed never reads the account store", () => {
 	expect(getItem).not.toHaveBeenCalledWith("userinfos");
 });
 
+it("a link embed reads stored instances without folding or writing the account store", () => {
+	// A foldable ledger entry (anchor matches the record at its from-key): getBulkUsers would
+	// fold it and write the store. The embed path must only read.
+	const oldUid = "fold@example.testhttps://old.gettype.test";
+	const newUid = "fold@example.testhttps://new.gettype.test";
+	const urls = (host: string) => ({
+		api: `https://${host}/v9`,
+		cdn: `https://${host}/cdn`,
+		gateway: `wss://${host}/gateway`,
+		wellknown: `https://${host}`,
+	});
+	const seeded = JSON.stringify({
+		currentuser: oldUid,
+		users: {
+			[oldUid]: {
+				serverurls: urls("old.gettype.test"),
+				email: "fold@example.test",
+				token: "t1",
+				id: "fold-1",
+				loggedin: true,
+			},
+		},
+		rekeys: {
+			[oldUid]: {
+				to: newUid,
+				serverurls: urls("new.gettype.test"),
+				id: "fold-1",
+				token: null,
+				at: 1,
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seeded);
+	const setItem = vi.spyOn(Storage.prototype, "setItem");
+	const json = {type: "link", url: "https://old.gettype.test/invite/abc"} as never;
+
+	const embed = new Embed(json, {} as never);
+
+	// Nothing was written: the record stays unfolded at its old key...
+	expect(setItem).not.toHaveBeenCalled();
+	expect(localStorage.getItem("userinfos")).toBe(seeded);
+	// ...and the stored wellknown was still read (the link became an invite).
+	expect(embed.type).toBe("invite");
+});
+
 it("building a link embed without a parseable url never reads the account store", () => {
 	const getItem = vi.spyOn(Storage.prototype, "getItem");
 
