@@ -21,7 +21,7 @@ import {
 	type RekeyEntry,
 	type Rekeys,
 } from "./rekeyLedger";
-import {addTombstones} from "./removalLedger";
+import {addTombstones, clearTombstones, endedElsewhere} from "./removalLedger";
 import {MarkDown} from "../markdown.js";
 import {API_TIMEOUT_MS, apiFetch, guardCredential, moveActiveAccount} from "./apiFetch.js";
 import {
@@ -322,6 +322,7 @@ function foldRekeyedRecords(info: {
 	currentuser?: string | null;
 	users: Record<string, any>;
 	rekeys?: unknown;
+	removals?: unknown;
 	pendingLogouts?: Record<string, string>;
 }): void {
 	let entries = readRekeys(info);
@@ -520,6 +521,9 @@ function foldRekeyedRecords(info: {
 		}
 		record.serverurls = movedUrls;
 		info.users[toUid] = record;
+		// A live landing at toUid ends any removal recorded there (the D8 invariant); it rides
+		// the sweep's single write below.
+		clearTombstones(info, [toUid]);
 		followFoldedMove(info, fromUid, toUid);
 		changed = true;
 	}
@@ -1243,6 +1247,13 @@ export class Specialuser {
 		const info = readStoredAccounts();
 		// Another tab cleared or corrupted site data mid-session: the store's state, not a bug.
 		if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
+		// D8: this account was logged out in another tab — every key this instance owns is gone
+		// and one is tombstoned. A save now would resurrect it; it writes nothing. Thrown as a
+		// DOMException so tryUpdateLocal reports "not saved" through its one refusal path (its
+		// fields fallback finds no record at any own key and writes nothing either).
+		if (endedElsewhere(info, [this.uid, this.storeKeyUid])) {
+			throw new DOMException("this account was logged out in another tab", "InvalidStateError");
+		}
 		// The write-path convergence guard (TASK-195 design D2): a save whose key a recorded
 		// re-key moved converges through the full adoption instead of re-adding the stale key.
 		if (this.convergeByRekeyLedger(info)) return;
@@ -1275,6 +1286,9 @@ export class Specialuser {
 			// then fires the follower) rather than failing the save.
 		}
 		info.users[this.uid] = written;
+		// A live landing at this.uid ends any removal recorded there (the D8 invariant) — the
+		// window-closing move above included.
+		clearTombstones(info, [this.uid]);
 		writeAccounts(serialiseForStore(info));
 		// A landed store write ends any refused re-key window: the record lives at this.uid.
 		this.storeKeyUid = undefined;
@@ -1405,6 +1419,12 @@ export class Specialuser {
 			return false;
 		}
 		const newUid = this.email + moved.wellknown;
+		// D8: an account logged out in another tab adopts nothing. Checked before any identity or
+		// URL moves, at the keys this instance owns now (never at newUid: a tombstone there is
+		// another session's old removal, which this landing clears below). An unreadable store
+		// falls through to the paths below, which already handle it.
+		const before = readStoredAccounts();
+		if (before && endedElsewhere(before, [oldUid, this.storeKeyUid])) return false;
 		const previousUrls = this.json.serverurls;
 		this.json.serverurls = moved;
 		// The authCookie flag describes a host: the carry fills a vacuum (a same-api-host
@@ -1504,6 +1524,8 @@ export class Specialuser {
 				!selfRace;
 			if (orphans) addPendingLogout(info, replacedApi as string);
 			info.users[newUid] = this.toJSON();
+			// A live landing at newUid ends any removal recorded there (the D8 invariant).
+			clearTombstones(info, [newUid]);
 			if (
 				info.currentuser === oldUid ||
 				(typeof info.currentuser === "string" && windowKeys.includes(info.currentuser))
@@ -1647,6 +1669,12 @@ export class Specialuser {
 			return false;
 		}
 		if (info.users[toUid] !== undefined) return false;
+		// D8: the move's record at toUid was logged out (absent above, tombstoned here). The
+		// matching record at the old key is then a stale re-add — a resurrection, not an
+		// interleave — and healing it onto the removed key would undo the logout. Write nothing
+		// and stay armed; the pass's spend-whole for this shape is the chain rule's. With this
+		// refusal in place, a landed heal never finds a tombstone at toUid to clear.
+		if (endedElsewhere(info, [toUid])) return false;
 		if (peekRekey(info, oldUid) !== undefined) return false;
 		// The deliberate return (review 4, finding 1; the at scope is review 5, finding 2;
 		// the decline test is review 6's finding): an entry from this move's target back to
@@ -2083,6 +2111,7 @@ export function rekeyStoredUsers(info: {
 	/** Written when a collision drops a logged-in cookie record (the D6 recording, TASK-206);
 	 * rides `info` into the caller's save. */
 	pendingLogouts?: Record<string, string>;
+	removals?: unknown;
 }): Map<string, string> {
 	const users: Record<string, any> = {};
 	const moved = new Map<string, string>();
@@ -2123,6 +2152,9 @@ export function rekeyStoredUsers(info: {
 		}
 	}
 	info.users = users;
+	// Each move is a live landing at its new key: any removal recorded there ends (the D8
+	// invariant), in the caller's same write.
+	clearTombstones(info, [...moved.values()]);
 	if (typeof info.currentuser === "string" && moved.has(info.currentuser)) {
 		info.currentuser = moved.get(info.currentuser)!;
 	}
@@ -2333,6 +2365,9 @@ export function adduser(user: typeof Specialuser.prototype.json): Specialuser {
 	}
 	if (orphans) addPendingLogout(info, replacedApi as string);
 	info.users[suser.uid] = suser;
+	// A deliberate login is the only way back for a removed account: it ends the removal
+	// recorded at its key (the D8 invariant), in this same write.
+	clearTombstones(info, [suser.uid]);
 	info.currentuser = suser.uid;
 	sessionStorage.setItem("currentuser", suser.uid);
 	saveAccounts(JSON.stringify(info), {signIn: true});

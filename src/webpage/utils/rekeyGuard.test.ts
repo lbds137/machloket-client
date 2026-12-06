@@ -223,6 +223,42 @@ it("no ledger entry + anchor match elsewhere: no adoption, surviving record unto
 	expect(warn).toHaveBeenCalledTimes(1);
 });
 
+it("no ledger entry + anchor match elsewhere, own key tombstoned: the save refuses (D8)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "dualgone@example.test";
+	const oldUid = uid(email, "https://old.dualgone.test");
+	const newUid = uid(email, "https://new.dualgone.test");
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				[newUid]: {
+					serverurls: urls("new.dualgone.test"),
+					email,
+					token: "mover-token",
+					id: "same-id",
+					loggedin: true,
+				},
+			},
+			removals: {[oldUid]: {at: 1}},
+		}),
+	);
+	const stale = new Specialuser({
+		serverurls: urls("old.dualgone.test"),
+		email,
+		token: "stale-token",
+		id: "same-id",
+	});
+
+	expect(stale.tryUpdateLocal()).toBe(false);
+
+	// The logout at the old key stands: nothing re-adds it, and the other record is untouched.
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedUsers()[newUid].token).toBe("mover-token");
+});
+
 it("a plain absent key with no anchor match anywhere re-adds silently (removal shape)", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
