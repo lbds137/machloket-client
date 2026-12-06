@@ -2,7 +2,12 @@ import {I18n} from "./i18n.js";
 import {AccountSwitcher} from "./utils/switcher.js";
 import {createImg, getapiurls, getDefaultInstanceUrl, instancefetch} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
-import {getBulkUsers, persistAccountSwitch, Specialuser} from "./utils/utils.js";
+import {
+	accountEndedElsewhere,
+	getBulkUsers,
+	persistAccountSwitch,
+	Specialuser,
+} from "./utils/utils.js";
 import {sameApi, sameInstance} from "./utils/instanceMatch.js";
 import {acceptInvite} from "./utils/acceptInvite.js";
 import {instanceUnreachableText} from "./utils/instanceUnreachable.js";
@@ -174,6 +179,9 @@ if (window.location.pathname.startsWith("/invite"))
 						]),
 				},
 			).show();
+			// D8 item 4: an account another tab logged out since this page loaded joins nothing.
+			const endedNotice = () => alert(I18n.accountEndedElsewhere(user.username ?? user.email));
+			if (accountEndedElsewhere(user)) return endedNotice();
 			acceptInvite(urls!.api, code, buildAccountHeaders(user, {json: false}))
 				.then(
 					async (result) => {
@@ -189,7 +197,11 @@ if (window.location.pathname.startsWith("/invite"))
 						// email at the target) — a gate decline, like everything else this page-load
 						// snapshot holds stale, reverts nothing: the write stays pointer-only
 						// (TASK-195 slice 4, M2; R1).
-						await persistAccountSwitch(user.uid);
+						// A logout elsewhere that landed during the join refuses the switch: the
+						// join went through, but the page does not land in the ended account.
+						if (typeof (await persistAccountSwitch(user.uid)) !== "string") {
+							return endedNotice();
+						}
 						// The details may still be loading (or have failed): wait a while for them rather than
 						// read an unset guild or stall. With no guild to name, the home page is where the join lands.
 						const guildinfo = await guildWithin(guildLoaded, GUILD_WAIT_MS);

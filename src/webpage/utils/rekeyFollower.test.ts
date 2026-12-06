@@ -5,6 +5,7 @@ import {afterEach, expect, it, vi} from "vitest";
 await import("../localuser");
 const {
 	Specialuser,
+	accountEndedElsewhere,
 	handleRekeyStorageEvent,
 	moveChannelDraftKeys,
 	moveLiveSpecialusersInMemory,
@@ -16,6 +17,9 @@ const {
 } = await import("./utils.js");
 const {cookieModeHosts} = await import("./accountHeaders.js");
 const {resetSettingOverlayForTests} = await import("./storage/settingOverlay");
+const {noteActiveAccount, resetUnauthorizedNavForTests} = await import("./apiFetch.js");
+const {pageNav} = await import("./netUtils.js");
+const {recordRequests} = await import("../test/setup");
 
 /** Normalised instance URLs (idempotent under the app's normalisation) for `host`. */
 function urls(host: string) {
@@ -253,6 +257,131 @@ it("no ledger entry → no action: the instance stays put and the pass warns", (
 		"machloket: live account's stored key is absent with no ledger entry; not converging",
 		oldUid,
 	);
+});
+
+/** A live instance of an account another tab logged out: its key absent and tombstoned. */
+function endedFixture(host: string, extra: Record<string, unknown> = {}) {
+	const email = `${host.split(".")[0]}@example.test`;
+	const key = uid(email, host);
+	const seedBlob = JSON.stringify({currentuser: null, users: {}, removals: {[key]: {at: 1}}});
+	localStorage.setItem("userinfos", seedBlob);
+	const live = new Specialuser({
+		serverurls: urls(host),
+		email,
+		token: `${host}-token`,
+		id: "ended-id",
+		loggedin: true,
+		...extra,
+	});
+	return {key, live, seedBlob};
+}
+
+it("no ledger entry, own key tombstoned: the live instance ends — logged out in memory, one logout, the route (D8)", async () => {
+	// The owner's ruling ("end it everywhere"): a logout in another tab ends this tab's session.
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const {key, live, seedBlob} = endedFixture("ended.follow.test");
+	const logouts = recordRequests("https://ended.follow.test/v9/auth/logout");
+	noteActiveAccount(key);
+
+	drive();
+
+	expect(live.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/login"));
+	expect(logouts).toHaveLength(1);
+	expect(logouts[0].headers.get("Authorization")).toBe("ended.follow.test-token");
+	// The tombstone path, not the ambiguous one: no warn for this account (instances earlier
+	// tests left alive still warn for theirs), and nothing written.
+	const noEntryWarns = () =>
+		warn.mock.calls.filter((call) => String(call[0]).includes("absent with no ledger entry"));
+	expect(noEntryWarns().filter((call) => call[1] === key)).toEqual([]);
+	expect(localStorage.getItem("userinfos")).toBe(seedBlob);
+
+	// Idempotent per live instance: a second event sends nothing and routes nowhere new.
+	drive();
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(logouts).toHaveLength(1);
+	expect(go).toHaveBeenCalledTimes(1);
+	resetUnauthorizedNavForTests();
+});
+
+it("an ended account that is not the page's active one is logged out but never routes (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const {live} = endedFixture("ended.inactive.test");
+	const logouts = recordRequests("https://ended.inactive.test/v9/auth/logout");
+	// The invite/template/oauth2 pages run no account: the route must not yank them.
+
+	drive();
+
+	expect(live.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(go).not.toHaveBeenCalled();
+	resetUnauthorizedNavForTests();
+});
+
+it("an ended cookie account sends no logout: the cookie may belong to a newer login (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const {key, live} = endedFixture("ended.cookie.test", {auth_mode: "cookie", token: undefined});
+	const logouts = recordRequests("https://ended.cookie.test/v9/auth/logout");
+	noteActiveAccount(key);
+
+	drive();
+
+	expect(live.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/login"));
+	expect(logouts).toHaveLength(0);
+	resetUnauthorizedNavForTests();
+});
+
+it("two live instances holding one token send one logout (D8: deduplicated by token)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const {live} = endedFixture("ended.twice.test");
+	const twin = new Specialuser({...live.json, serverurls: urls("ended.twice.test")});
+	const logouts = recordRequests("https://ended.twice.test/v9/auth/logout");
+
+	drive();
+
+	expect(live.json.loggedin).toBe(false);
+	expect(twin.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(logouts).toHaveLength(1);
+	resetUnauthorizedNavForTests();
+});
+
+it("a switch away while the logout is out suppresses the route (D8: the active check runs after the await)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const {key} = endedFixture("ended.switch.test");
+	let answer!: (response: Response) => void;
+	const logouts = recordRequests(
+		"https://ended.switch.test/v9/auth/logout",
+		() => new Promise<Response>((resolve) => (answer = resolve)),
+	);
+	noteActiveAccount(key);
+
+	drive();
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+	noteActiveAccount(uid("other@example.test", "ended.switch.test"));
+	answer(new Response(null, {status: 401}));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+
+	expect(go).not.toHaveBeenCalled();
+	resetUnauthorizedNavForTests();
 });
 
 it("the mover heal fires on the interleave signature only, and a second drive is a no-op", () => {
@@ -2195,4 +2324,179 @@ it("equal-depth ties pick the lexicographically first matching member, not colle
 	expect(storedUsers()[pUid]).toBeDefined();
 	expect(storedRekeys()[oUid]).toMatchObject({to: mUid, id: "same-id"});
 	expect(storedRekeys()[pUid]).toBeUndefined();
+});
+
+it("the outcome's logout answered 401 (the other tab already ended that token) probes nothing and routes once (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const {key} = endedFixture("ended.unauth.test");
+	const logouts = recordRequests(
+		"https://ended.unauth.test/v9/auth/logout",
+		() => new Response(null, {status: 401}),
+	);
+	const probes = recordRequests("https://ended.unauth.test/v9/users/@me");
+	noteActiveAccount(key);
+
+	drive();
+
+	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/login"));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(logouts).toHaveLength(1);
+	expect(probes).toEqual([]);
+	expect(go).toHaveBeenCalledTimes(1);
+	resetUnauthorizedNavForTests();
+});
+
+it("a fresh login of the same account while the logout is out suppresses the route (D8: the route belongs to the session that ended)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const {key} = endedFixture("ended.relogin.test");
+	let answer!: (response: Response) => void;
+	const logouts = recordRequests(
+		"https://ended.relogin.test/v9/auth/logout",
+		() => new Promise<Response>((resolve) => (answer = resolve)),
+	);
+	noteActiveAccount(key);
+
+	drive();
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+	// The user signs the same account in again on this page: a new session registers at the uid.
+	noteActiveAccount(key);
+	answer(new Response(null, {status: 401}));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+
+	expect(go).not.toHaveBeenCalled();
+	resetUnauthorizedNavForTests();
+});
+
+it("an own key tombstoned behind a stale ledger entry still ends the instance (D8: checked before the entry lookup)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const host = "ended.staleentry.test";
+	const {key, live} = endedFixture(host);
+	const target = uid("staleentry@example.test", "elsewhere.staleentry.test");
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {},
+			removals: {[key]: {at: 1}},
+			rekeys: {
+				[key]: {
+					to: target,
+					serverurls: urls("elsewhere.staleentry.test"),
+					id: "ended-id",
+					token: null,
+					at: 1,
+				},
+			},
+		}),
+	);
+	const logouts = recordRequests(`https://${host}/v9/auth/logout`);
+
+	drive();
+
+	expect(live.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(logouts).toHaveLength(1));
+});
+
+it("a refused re-key window reads tombstones at its store key only: an old tombstone at the unlanded key leaves the account live (D8)", () => {
+	const email = "rwin@example.test";
+	const oldKey = uid(email, "a.rwin.test");
+	const unlanded = uid(email, "b.rwin.test");
+	const movedTo = uid(email, "c.rwin.test");
+	const inst = new Specialuser({
+		serverurls: urls("b.rwin.test"),
+		email,
+		token: "rwin-token",
+		id: "rwin-id",
+		loggedin: true,
+	});
+	inst.storeKeyUid = oldKey;
+	const store = (removals: Record<string, unknown>) =>
+		localStorage.setItem(
+			"userinfos",
+			JSON.stringify({
+				currentuser: null,
+				users: {
+					[movedTo]: {serverurls: urls("c.rwin.test"), email, token: "rwin-token", id: "rwin-id"},
+				},
+				removals,
+				rekeys: {
+					[oldKey]: {
+						to: movedTo,
+						serverurls: urls("c.rwin.test"),
+						id: "rwin-id",
+						token: null,
+						at: 2,
+					},
+				},
+			}),
+		);
+
+	// The tombstone at the unlanded key predates this window: another tab moved the record on.
+	store({[unlanded]: {at: 1}});
+	expect(accountEndedElsewhere(inst)).toBe(false);
+	// A removal at the window's store key is this account's removal.
+	store({[oldKey]: {at: 3}});
+	expect(accountEndedElsewhere(inst)).toBe(true);
+});
+
+it("the outcome ends every live instance sharing an own key, across a refused window: one logout, the route at the window's uid (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const email = "grp@example.test";
+	const oldKey = uid(email, "a.grp.test");
+	const record = {email, token: "grp-token", id: "grp-id", loggedin: true};
+	const windowed = new Specialuser({serverurls: urls("b.grp.test"), ...record});
+	windowed.storeKeyUid = oldKey;
+	const atOld = new Specialuser({serverurls: urls("a.grp.test"), ...record});
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: null, users: {}, removals: {[oldKey]: {at: 1}}}),
+	);
+	const logouts = [
+		recordRequests("https://a.grp.test/v9/auth/logout"),
+		recordRequests("https://b.grp.test/v9/auth/logout"),
+	];
+	noteActiveAccount(windowed.uid);
+
+	expect(atOld.tryUpdateLocal()).toBe(false);
+	drive();
+
+	expect(windowed.json.loggedin).toBe(false);
+	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/login"));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(logouts[0].length + logouts[1].length).toBe(1);
+	resetUnauthorizedNavForTests();
+});
+
+it("this tab's own logout of a cookie account ends its same-tab twins too: no route from the outcome (D8)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(console, "info").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	resetUnauthorizedNavForTests();
+	const email = "ckmark@example.test";
+	const record = {serverurls: urls("ckmark.test"), email, auth_mode: "cookie", id: "ck-id"};
+	const key = uid(email, "ckmark.test");
+	seed({[key]: record});
+	const remover = new Specialuser({...record, loggedin: true});
+	const twin = new Specialuser({...record, loggedin: true});
+	noteActiveAccount(key);
+
+	remover.remove();
+	expect(twin.tryUpdateLocal()).toBe(false);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+
+	expect(go).not.toHaveBeenCalled();
+	resetUnauthorizedNavForTests();
 });

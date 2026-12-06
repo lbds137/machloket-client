@@ -21,14 +21,21 @@ import {
 	type RekeyEntry,
 	type Rekeys,
 } from "./rekeyLedger";
-import {addTombstones, clearTombstones, endedElsewhere} from "./removalLedger";
-
-/** The DOMException name of updateLocal's ended-elsewhere refusal (D8): a refusal through the
- * store-refusal path its callers already handle, which tryUpdateLocal tells apart from a full
- * store so that no fallback write follows it. */
-const ENDED_ELSEWHERE = "EndedElsewhereError";
+import {
+	addTombstones,
+	clearTombstones,
+	endedElsewhere,
+	instanceEndedElsewhere,
+} from "./removalLedger";
 import {MarkDown} from "../markdown.js";
-import {API_TIMEOUT_MS, apiFetch, guardCredential, moveActiveAccount} from "./apiFetch.js";
+import {
+	API_TIMEOUT_MS,
+	apiFetch,
+	claimEndedAccountRoute,
+	guardCredential,
+	moveActiveAccount,
+	routeEndedAccountToLogin,
+} from "./apiFetch.js";
 import {
 	type AccountAuth,
 	AUTH_OPT_IN_HEADER,
@@ -37,6 +44,11 @@ import {
 	credentialsFor,
 	CSRF_HEADER,
 } from "./accountHeaders.js";
+
+/** The DOMException name of updateLocal's ended-elsewhere refusal (D8): a refusal through the
+ * store-refusal path its callers already handle, which tryUpdateLocal tells apart from a full
+ * store so that no fallback write follows it. */
+const ENDED_ELSEWHERE = "EndedElsewhereError";
 
 fix();
 const apiDoms = new Set<string>();
@@ -691,6 +703,65 @@ function* liveInstances(): Generator<Specialuser> {
 		yield inst;
 	}
 }
+/** Live instances whose account has already ended (design doc D8 item 5): by the outcome below,
+ * or by this tab's own remove(), whose logout already ran. Per instance, so the outcome runs once
+ * per instance however many triggers (a storage event, a refused save) reach it. */
+const endedInstances = new WeakSet<Specialuser>();
+/** The ended-elsewhere outcome (design doc D8 item 5, the owner's "end it everywhere"): another
+ * tab logged `inst`'s account out. Every live instance sharing an own key with it, not yet ended, is logged out in
+ * memory (a raw write: the store holds nothing to save it to), each header token among them gets
+ * one best-effort logout (the server session the token names would otherwise outlive the removal;
+ * a cookie account sends none, since the browser's cookie may already belong to a newer login),
+ * and the page routes to /login when it runs that account. Everything the requests need is read
+ * before the first await, the route's claim included: a switch, a fresh login or a move onto the
+ * key mid-flight changes nothing about what ends, and cancels the route (that session did not
+ * end). */
+function endAccountEndedElsewhere(inst: Specialuser): void {
+	// Its triggers sit inside save and storage-event paths that must not throw for it: a fault
+	// here is logged, never surfaced as an unhandled rejection.
+	runEndedOutcome(inst).catch((error: unknown) => {
+		console.error("machloket: ending a logged-out account failed:", error);
+	});
+}
+async function runEndedOutcome(inst: Specialuser): Promise<void> {
+	if (endedInstances.has(inst)) return;
+	// One account across a refused re-key window lives at two keys: an instance in the window
+	// (uid at the new key, storeKeyUid at the old) and a twin still at the old key are the same
+	// account, so the group is every not-yet-ended instance sharing an own key with `inst`.
+	const ownKeys = (user: Specialuser) =>
+		user.storeKeyUid === undefined ? [user.uid] : [user.uid, user.storeKeyUid];
+	const keys = new Set(ownKeys(inst));
+	const group = [inst];
+	for (const other of liveInstances()) {
+		if (other === inst || endedInstances.has(other)) continue;
+		if (ownKeys(other).some((key) => keys.has(key))) group.push(other);
+	}
+	const logouts = new Map<string, string>();
+	for (const member of group) {
+		endedInstances.add(member);
+		member.json.loggedin = false;
+		const token = member.json.token;
+		if (member.authMode === "cookie" || typeof token !== "string" || logouts.has(token)) continue;
+		logouts.set(token, trimTrailingSlashes(member.serverurls.api) + "/auth/logout");
+	}
+	// Claimed before the await, at every member's uid: whichever one this page runs.
+	const tickets = [...new Set(group.map((member) => member.uid))].map(claimEndedAccountRoute);
+	await Promise.all(
+		[...logouts].map(([token, url]) =>
+			apiFetch(url, {method: "POST", headers: {Authorization: token}, timeoutMs: 3000}).catch(
+				() => {},
+			),
+		),
+	);
+	for (const ticket of tickets) routeEndedAccountToLogin(ticket);
+}
+/** Whether `user`'s account was logged out in another tab since this page read it (D8): its
+ * record is gone from the store at every key it holds, and a tombstone marks one of them. The
+ * account switcher and the invite page check it before acting as the account. */
+export function accountEndedElsewhere(user: Specialuser): boolean {
+	const info = readStoredAccounts();
+	return info !== null && instanceEndedElsewhere(info, user.uid, user.storeKeyUid);
+}
 /** The D3 mover's own memory of a landed move (design doc D3), keyed by the old uid: it is
  * what authorizes the heal when a stale interleave erases both the re-keyed record and its
  * ledger entry. The anchor is the moved record's own at move time (D1 hygiene: a token only
@@ -945,6 +1016,27 @@ export class Specialuser {
 			}
 		}
 		addTombstones(info, tombstoned, Date.now());
+		// This tab ended these sessions itself: the remover's own (its logout ran), and any live
+		// instance at an ended key holding a token this removal already logged out (its own, or
+		// the forward record's). A later refused save of theirs must not send a second logout
+		// (D8 item 5). An instance at an ended key holding another token is left to the outcome:
+		// its session may still be live, and the outcome's logout is what ends it.
+		// A cookie session has no token to match: when this removal ended a cookie session, a
+		// cookie instance at an ended key is that session too (the outcome sends a cookie account
+		// no logout, so only its route would run, and this tab's own logout owns the navigation).
+		const endedTokens = new Set<unknown>([this.json.token, forward?.record.token]);
+		endedTokens.delete(undefined);
+		const endedCookie = this.authMode === "cookie" || forward?.record.auth_mode === "cookie";
+		for (const inst of liveInstances()) {
+			const atEndedKey =
+				tombstoned.includes(inst.uid) ||
+				(inst.storeKeyUid !== undefined && tombstoned.includes(inst.storeKeyUid));
+			const sameSession =
+				endedTokens.has(inst.json.token) || (endedCookie && inst.authMode === "cookie");
+			if (inst === this || (atEndedKey && sameSession)) {
+				endedInstances.add(inst);
+			}
+		}
 		// A deliberately logged-out account must not be laundered back onto its moved-to key by
 		// a later fold, and its token must not linger in the ledger (TASK-195 design D1) — at
 		// every key it was ended at, the tombstoned chain hops included.
@@ -1276,12 +1368,14 @@ export class Specialuser {
 		const info = readStoredAccounts();
 		// Another tab cleared or corrupted site data mid-session: the store's state, not a bug.
 		if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
-		// D8: this account was logged out in another tab — every key this instance owns is gone
-		// and one is tombstoned. A save now would resurrect it; it writes nothing. Thrown as a
-		// DOMException so tryUpdateLocal reports "not saved" through its one refusal path, which
-		// skips the fields fallback for this name.
-		if (endedElsewhere(info, [this.uid, this.storeKeyUid])) {
-			throw new DOMException("this account was logged out in another tab", ENDED_ELSEWHERE);
+		// D8: this account was logged out — every key this instance owns is gone and one is
+		// tombstoned. A save now would resurrect it; it writes nothing. Thrown as a DOMException
+		// so tryUpdateLocal reports "not saved" through its one refusal path, which skips the
+		// fields fallback for this name. A logout in another tab ends the instance here too (the
+		// outcome is a no-op when this tab's own remove() ran it).
+		if (instanceEndedElsewhere(info, this.uid, this.storeKeyUid)) {
+			endAccountEndedElsewhere(this);
+			throw new DOMException("this account was logged out; its save is refused", ENDED_ELSEWHERE);
 		}
 		// The write-path convergence guard (TASK-195 design D2): a save whose key a recorded
 		// re-key moved converges through the full adoption instead of re-adding the stale key.
@@ -1351,11 +1445,16 @@ export class Specialuser {
 			return true;
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
+			// An ended-account refusal is the expected state of a logged-out account, not a
+			// fault, and it writes nothing at all: the fields fallback reads the RAW store, which
+			// can still hold the record when the removal itself was refused and lives only in
+			// this page's overlay.
+			if (error.name === ENDED_ELSEWHERE) {
+				console.info("machloket:", error.message);
+				return false;
+			}
 			console.error(error);
-			// An ended-elsewhere refusal writes nothing at all: the fields fallback reads the RAW
-			// store, which can still hold the record when the removal itself was refused and
-			// lives only in this page's overlay.
-			if (error.name !== ENDED_ELSEWHERE) this.saveFieldsQuietly();
+			this.saveFieldsQuietly();
 			return false;
 		}
 	}
@@ -1454,9 +1553,12 @@ export class Specialuser {
 		// D8: an account logged out in another tab adopts nothing. Checked before any identity or
 		// URL moves, at the keys this instance owns now (never at newUid: a tombstone there is
 		// another session's old removal, which this landing clears below). An unreadable store
-		// falls through to the paths below, which already handle it.
+		// falls through to the paths below, which already handle it. The instance ends (D8 item 5).
 		const before = readStoredAccounts();
-		if (before && endedElsewhere(before, [oldUid, this.storeKeyUid])) return false;
+		if (before && instanceEndedElsewhere(before, oldUid, this.storeKeyUid)) {
+			endAccountEndedElsewhere(this);
+			return false;
+		}
 		const previousUrls = this.json.serverurls;
 		this.json.serverurls = moved;
 		// The authCookie flag describes a host: the carry fills a vacuum (a same-api-host
@@ -1996,12 +2098,19 @@ function convergeOnForeignMove(): void {
 		) {
 			continue;
 		}
+		// A tombstone at a key this instance owns settles it before any ledger entry is read:
+		// another tab logged the account out (D8 item 5), and an entry left behind (an unpruned
+		// or unrelated one) cannot keep it live or converge it elsewhere. The store is untouched.
+		if (instanceEndedElsewhere(info, oldUid, inst.storeKeyUid)) {
+			endAccountEndedElsewhere(inst);
+			continue;
+		}
 		const entry =
 			entries[oldUid] ?? (inst.storeKeyUid !== undefined ? entries[inst.storeKeyUid] : undefined);
 		if (entry === undefined) {
-			// The "warn at most, touch nothing" rule: no entry means ambiguous-or-removed
-			// (removals prune the entry; the ledger lands atomically with the re-key), which
-			// covers removals and the pre-ledger installed base alike.
+			// The "warn at most, touch nothing" rule: no entry and no tombstone means
+			// ambiguous (the pre-ledger installed base, a removal from before the removal
+			// ledger).
 			foldWarn(
 				"machloket: live account's stored key is absent with no ledger entry; not converging",
 				oldUid,
@@ -2250,8 +2359,12 @@ export function rekeyStoredUsers(info: {
  * Step 3 returns the picked uid — what was written, and what the store now holds after the
  * bounded write (the walked-to key the degenerate chain landed on may name nothing). A refused
  * adoption write (`isStoreRefusal`) is caught at the adoption call and falls through to the
- * pointer-only / step-3 path below. */
-export async function persistAccountSwitch(pickedUid: string): Promise<string> {
+ * pointer-only / step-3 path below. A pick the store holds no record for, whose picked or
+ * resolved key is tombstoned (an account logged out since this tab read it), returns
+ * `{refused: "ended-elsewhere"}` with nothing written (design doc D8 item 4). */
+export async function persistAccountSwitch(
+	pickedUid: string,
+): Promise<string | {refused: "ended-elsewhere"}> {
 	// The Localuser import sits above the first store read: from the read to the write the
 	// seam is synchronous, so a storage event (or any foreign writer) can never slip into a
 	// microtask window between them and be reverted (R3).
@@ -2275,6 +2388,22 @@ export async function persistAccountSwitch(pickedUid: string): Promise<string> {
 			resolved = entry.to;
 			hops++;
 		}
+	}
+	// D8 item 4, step 3's tombstoned twin: no usable record, and the picked key or the key the
+	// walk landed on was logged out (by another tab, or by this one before its snapshot caught
+	// up). Step 3 would write this tab's snapshot record back and resurrect the account: refuse
+	// instead, writing nothing and moving no pointer. The callers check accountEndedElsewhere
+	// first; this is the check for a removal that lands after theirs. The picked key is judged
+	// as the pick's own (its snapshot instance's refused re-key window included, the same rule
+	// as accountEndedElsewhere); the key the walk moved to, at itself.
+	const pickedStoreKey = Localuser.users.users[pickedUid]?.storeKeyUid;
+	if (
+		info &&
+		!isStoredRecord(info.users[resolved]) &&
+		(instanceEndedElsewhere(info, pickedUid, pickedStoreKey) ||
+			(resolved !== pickedUid && endedElsewhere(info, [resolved])))
+	) {
+		return {refused: "ended-elsewhere"};
 	}
 	// D4 step 2's adoption sub-case, guarded (R1): only a single-hop walk (with two or more
 	// hops the first hop's entry would land the instance at hop 1 while the pointer goes to

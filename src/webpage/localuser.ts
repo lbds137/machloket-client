@@ -15,6 +15,7 @@ import {Direct, Group} from "./direct.js";
 import {User} from "./user.js";
 import {APP_NAME} from "./brand.js";
 import {
+	accountEndedElsewhere,
 	createImg,
 	getapiurls,
 	getBulkUsers,
@@ -357,6 +358,14 @@ class Localuser {
 	static users = getBulkUsers();
 	static async showAccountSwitcher(thisUser?: Localuser) {
 		const specialUser = await new AccountSwitcher().show();
+		// D8 item 4: an account another tab logged out since this tab read it is refused before
+		// the current session is torn down. The notice names it, and it leaves this tab's
+		// account list (the switcher's rows) for the rest of the page.
+		if (accountEndedElsewhere(specialUser)) {
+			delete Localuser.users.users[specialUser.uid];
+			new Dialog(I18n.accountEndedElsewhere(specialUser.username ?? specialUser.email)).show();
+			return;
+		}
 
 		const onswap = thisUser?.onswap;
 		thisUser?.unload();
@@ -375,7 +384,13 @@ class Localuser {
 		// Localuser.users.currentuser name the moved-to uid while specialUser still sits at
 		// the old key, so this session runs the old key until the D3 follower (the mover's
 		// write landed, so its storage event fires) or a reload reconciles.
-		await persistAccountSwitch(specialUser.uid);
+		// A removal that landed after the check above refuses here, with the old session already
+		// torn down: there is no account to run, so the page goes to /login.
+		const switched = await persistAccountSwitch(specialUser.uid);
+		if (typeof switched !== "string") {
+			pageNav.go("/login");
+			return;
+		}
 		thisUser = new Localuser(specialUser);
 
 		thisUser

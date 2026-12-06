@@ -64,17 +64,41 @@ let unauthorizedNavGen = 0;
  * and every switch); undefined on pages that run none (the bot-authorize page, a boot whose
  * Localuser threw). */
 let activeAccountUid: string | undefined;
+/** Changes whenever the registration does: a new session (even of the same account), a move to
+ * another key, the test reset. A route claimed under one registration never fires under the
+ * next. */
+let activeAccountGen = 0;
 
 /** Registers the account the page now runs: a dead session routes to /login only while its
  * account is the active one. */
 export function noteActiveAccount(uid: string): void {
 	activeAccountUid = uid;
+	activeAccountGen++;
 }
 
 /** Moves the registration when it names the account that moved: a recovery on a
  * swapped-out account must not steal the new account's registration. */
 export function moveActiveAccount(oldUid: string, newUid: string): void {
-	if (activeAccountUid === oldUid) activeAccountUid = newUid;
+	if (activeAccountUid !== oldUid || oldUid === newUid) return;
+	activeAccountUid = newUid;
+	activeAccountGen++;
+}
+
+/** Claims the /login route for an account another tab logged out (design doc D8 item 5): a
+ * ticket only while that account is the one this page runs, strictly — a page that runs none
+ * (the bot-authorize page) or another one has nothing of the ended account's to leave. Claim
+ * before any await; the ticket names the session that ended. */
+export function claimEndedAccountRoute(uid: string): number | undefined {
+	return activeAccountUid === uid ? activeAccountGen : undefined;
+}
+
+/** Routes to /login on a claimed ticket, unless the registration changed since the claim (a
+ * switch, a fresh login of the same account, a move onto the key): that session did not end.
+ * Shares the page's one /login navigation with the 401 path. */
+export function routeEndedAccountToLogin(ticket: number | undefined): void {
+	if (ticket === undefined || ticket !== activeAccountGen || loginNavScheduled) return;
+	loginNavScheduled = true;
+	pageNav.go("/login");
 }
 
 /** Test-only read of the registered active account (pattern: resetCredentialWarnOnceForTests,
@@ -91,6 +115,7 @@ export function resetUnauthorizedNavForTests(): void {
 	unauthorizedPending.clear();
 	loginNavScheduled = false;
 	activeAccountUid = undefined;
+	activeAccountGen++;
 	unauthorizedNavGen++;
 }
 
