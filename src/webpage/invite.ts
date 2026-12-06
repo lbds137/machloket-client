@@ -199,10 +199,7 @@ if (window.location.pathname.startsWith("/invite"))
 						// (TASK-195 slice 4, M2; R1).
 						// A logout elsewhere that landed during the join refuses the switch: the
 						// join went through, but the page does not land in the ended account.
-						if (
-							typeof (await persistAccountSwitch(user.uid, {storeKeyUid: user.storeKeyUid})) !==
-							"string"
-						) {
+						if (typeof (await persistAccountSwitch(user.uid, {picked: user})) !== "string") {
 							return endedNotice();
 						}
 						// The details may still be loading (or have failed): wait a while for them rather than

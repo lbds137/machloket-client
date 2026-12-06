@@ -389,7 +389,7 @@ class Localuser {
 		// A removal that landed after the check above refuses here, with the old session already
 		// torn down: there is no account to run, so the page goes to /login.
 		const switched = await persistAccountSwitch(specialUser.uid, {
-			storeKeyUid: specialUser.storeKeyUid,
+			picked: specialUser,
 		});
 		if (typeof switched !== "string") {
 			pageNav.go("/login");

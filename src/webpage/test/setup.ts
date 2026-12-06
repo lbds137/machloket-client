@@ -4,6 +4,12 @@ import {resetRateLimitsForTests} from "../utils/rateLimitWindows.js";
 // Every test starts with no 429 window armed (the registry is module-global).
 beforeEach(() => resetRateLimitsForTests());
 
+// Browser workers reuse one Playwright Page across sequential test files, so sessionStorage
+// (which is Page-scoped) would otherwise leak from one file into the next. Clear at file load
+// (before top-level test seeding) rather than in beforeEach, so files that seed sessionStorage
+// at module scope (e.g. inviteAcceptSessionOnly.test.ts) keep their seed.
+sessionStorage.clear();
+
 // The app fetches its instance list and runs instance discovery at module load, so tests
 // answer those requests in memory. Everything else (translations, assets) goes to the
 // Vitest dev server.

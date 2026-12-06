@@ -13,7 +13,6 @@ const API = WELLKNOWN + "/api/v9";
 const CODE = "raced";
 const UID = "ann@racedinvite.test" + WELLKNOWN;
 history.replaceState(null, "", `/invite/${CODE}?instance=${encodeURIComponent(WELLKNOWN)}`);
-sessionStorage.removeItem("currentuser");
 localStorage.setItem(
 	"userinfos",
 	JSON.stringify({

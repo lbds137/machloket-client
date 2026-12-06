@@ -12,7 +12,6 @@ const API = WELLKNOWN + "/api/v9";
 const CODE = "ended";
 const UID = "ann@endedinvite.test" + WELLKNOWN;
 history.replaceState(null, "", `/invite/${CODE}?instance=${encodeURIComponent(WELLKNOWN)}`);
-sessionStorage.removeItem("currentuser");
 localStorage.setItem(
 	"userinfos",
 	JSON.stringify({
