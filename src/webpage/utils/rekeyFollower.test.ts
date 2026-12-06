@@ -959,7 +959,7 @@ it("a null record at an armed move's old key stays armed instead of throwing", (
 	expect(() => drive()).not.toThrow();
 
 	// No heal fired: the null is not the mover's record, and the store is untouched —
-	// silently, as an anchor mismatch stays armed (D7's residual).
+	// silently, as corrupt-store junk stays armed (D8 item 6.5).
 	expect(storedUsers()[newUid]).toBeUndefined();
 	expect(storedUsers()[oldUid]).toBeNull();
 
@@ -978,6 +978,47 @@ it("a null record at an armed move's old key stays armed instead of throwing", (
 	drive();
 	expect(storedUsers()[newUid].token).toBe("mover-token");
 	expect(storedUsers()[oldUid]).toBeUndefined();
+});
+
+it("a null record at an armed move's old key spends whole when the final target is tombstoned (D8 item 6.2)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "nulltomb@example.test";
+	const mover = new Specialuser({
+		serverurls: urls("old.nulltomb.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+	});
+	const oldUid = mover.uid;
+	const newUid = uid(email, "new.nulltomb.test");
+	const record = {
+		serverurls: urls("old.nulltomb.test"),
+		email,
+		token: "mover-token",
+		id: "same-id",
+		loggedin: true,
+	};
+	seed({[oldUid]: record});
+
+	expect(mover.adoptMovedInstanceUrls({...urls("new.nulltomb.test")})).toBe(true);
+
+	// Corrupt-store null at old key, absent final target carrying a tombstone: 6.2 outranks 6.5
+	// and spends the component whole.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: null, users: {[oldUid]: null}, removals: {[newUid]: {at: 1}}}),
+	);
+	expect(() => drive()).not.toThrow();
+	expect(storedUsers()[newUid]).toBeUndefined();
+
+	// Prove the arm was spent: even if a later stale write drops the tombstone and restores a
+	// matching record at oldUid, nothing heals onto newUid.
+	staleBulkWrite({[oldUid]: record});
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+	expect(storedUsers()[newUid]).toBeUndefined();
 });
 
 it("an entry whose target key holds no record warns as hostile state and touches nothing", () => {
@@ -1812,27 +1853,28 @@ it("a twin's ledger adoption does not splice into the mover's chain: arms link s
 	expect(storedRekeys()[nUid]).toMatchObject({to: mUid, id: "same-id"});
 });
 
-it("a chain whose old key holds a mismatching record stays armed whole and heals composed once the mismatch clears (TASK-204 review 5)", () => {
+it("a chain whose old key holds a mismatching record spends whole and never heals even if the mismatch clears (D8 item 6.4, Lila 2026-12-04 ruling)", () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	const email = "mismatch@example.test";
 	const {oldUid, mUid} = armChainFixture(email);
-	// The stale bulk write left a DIFFERENT account's record at O (anchor-mismatching),
-	// N and M absent, ledger erased: unprovable, D7's residual — the chain stays armed
-	// whole (the old per-arm code spent the N→M arm as a removal here).
+	// D8 item 6.4 (Lila 2026-12-04 ruling, narrowing TASK-204's chain rule fail-closed):
+	// no member matches and O holds a readable record mismatching its anchor — the whole
+	// component spends instead of staying armed.
 	staleBulkWrite({
 		[oldUid]: {...chainRecord("old.mismatch.test", email), id: "stranger-id"},
 	});
 	const bytes = localStorage.getItem("userinfos");
 	drive();
 	expect(localStorage.getItem("userinfos")).toBe(bytes);
-	// The mismatch clears (the stale write's next edition leaves O anchor-matching): the
-	// still-armed chain heals composed, O→M in one write.
+	// Even if a later write leaves O anchor-matching again, the spent chain does not heal.
 	staleBulkWrite({[oldUid]: chainRecord("old.mismatch.test", email)});
+	const restoredBytes = localStorage.getItem("userinfos");
 	drive();
-	expect(storedUsers()[mUid].token).toBe("mover-token");
-	expect(storedUsers()[oldUid]).toBeUndefined();
-	expect(storedRekeys()[oldUid]).toMatchObject({to: mUid, id: "same-id"});
+	expect(localStorage.getItem("userinfos")).toBe(restoredBytes);
+	expect(storedUsers()[mUid]).toBeUndefined();
+	expect(storedUsers()[oldUid]).toBeDefined();
+	expect(storedRekeys()).toEqual({});
 });
 
 it("a landed heal never leaves the next chain on a stale snapshot: it heals in the same pass (TASK-204 review 2, F1; review 3 re-read)", () => {
@@ -2821,4 +2863,100 @@ it("an already-ended instance refuses adoptMovedInstanceUrls even after another 
 	expect(storedUsers()[keyB]).toBeUndefined();
 	expect(storedUsers()[keyA].token).toBe("fresh-token");
 	resetUnauthorizedNavForTests();
+});
+
+it("a converged chain with final target occupied stays armed despite a mismatching old key and stale target tombstone (D8 item 6.1)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "d861@example.test";
+	const {oldUid, mUid} = armChainFixture(email);
+	// Final target M is occupied alongside a mismatching record at O and a stale tombstone at M:
+	// 6.1 runs first, so the occupied target outranks both the tombstone (6.2) and the mismatch (6.4).
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: mUid,
+			users: {
+				[mUid]: chainRecord("m.d861.test", email),
+				[oldUid]: {...chainRecord("old.d861.test", email), id: "stranger-id"},
+			},
+			removals: {[mUid]: {at: 1}},
+		}),
+	);
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+
+	// Still armed: a subsequent genuine interleave heals composed O → M.
+	staleBulkWrite({[oldUid]: chainRecord("old.d861.test", email)});
+	drive();
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[oldUid]).toBeUndefined();
+	expect(storedRekeys()[oldUid]).toMatchObject({to: mUid, id: "same-id"});
+});
+
+it("a matching stale re-add at an old key does not heal onto a tombstoned final target and spends whole (D8 item 6.2)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "d862@example.test";
+	const {oldUid, mUid} = armChainFixture(email);
+	// Matching stale re-add at O while final target M is absent and tombstoned: 6.2 outranks
+	// the heal branch (6.3), refuses to resurrect, and spends the whole component.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[oldUid]: chainRecord("old.d862.test", email)},
+			removals: {[mUid]: {at: 1}},
+		}),
+	);
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+	expect(storedUsers()[mUid]).toBeUndefined();
+
+	// Prove the chain was spent whole: even if a later stale write drops the tombstone and
+	// keeps the matching O record, nothing heals onto M.
+	staleBulkWrite({[oldUid]: chainRecord("old.d862.test", email)});
+	const afterClear = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(afterClear);
+	expect(storedUsers()[mUid]).toBeUndefined();
+});
+
+it("positive move evidence at one hop outranks a mismatching record at another hop and heals composed (D8 item 6.3)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "d863@example.test";
+	const {oldUid, nUid, mUid} = armChainFixture(email);
+	// O holds a mismatching record while N holds the mover's matching record: 6.3 runs before
+	// 6.4, so positive evidence at N heals composed N → M and leaves stranger O untouched.
+	staleBulkWrite({
+		[oldUid]: {...chainRecord("old.d863.test", email), id: "stranger-id"},
+		[nUid]: chainRecord("n.d863.test", email),
+	});
+	drive();
+	expect(storedUsers()[mUid].token).toBe("mover-token");
+	expect(storedUsers()[nUid]).toBeUndefined();
+	expect(storedUsers()[oldUid].id).toBe("stranger-id");
+	expect(storedRekeys()[nUid]).toMatchObject({to: mUid, id: "same-id"});
+});
+
+it("healInterleavedMove's uid bail spends every key in the component, not just oldUid (PR #263 low)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "uidbail@example.test";
+	const {mover, oldUid, nUid, mUid} = armChainFixture(email);
+	// mover.uid is mUid, so calling healInterleavedMove aimed at nUid triggers the uid bail
+	// with the full component [oldUid, nUid]. Every arm in the component must be spent.
+	expect(
+		mover.healInterleavedMove(oldUid, nUid, {id: "same-id", token: null}, 0, [oldUid, nUid]),
+	).toBe(false);
+
+	// If only oldUid had been spent, nUid → mUid would remain armed and heal here.
+	staleBulkWrite({[nUid]: chainRecord("n.uidbail.test", email)});
+	const bytes = localStorage.getItem("userinfos");
+	drive();
+	expect(localStorage.getItem("userinfos")).toBe(bytes);
+	expect(storedUsers()[mUid]).toBeUndefined();
 });

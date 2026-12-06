@@ -705,3 +705,95 @@ it("this tab's own logout ends only the sessions it logged out: a same-tab insta
 	await vi.waitFor(() => expect(staleLogouts).toHaveLength(1));
 	expect(staleLogouts[0].headers.get("Authorization")).toBe("a-token");
 });
+
+it("remove() eagerly disarms chained in-memory moves whose target was tombstoned backward (D8 slice-1 low 1)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "disarmchain@example.test";
+	const a = uid(email, "https://a.disarmchain.test");
+	const b = uid(email, "https://b.disarmchain.test");
+	const c = uid(email, "https://c.disarmchain.test");
+	const record = (host: string) => ({
+		serverurls: urls(host),
+		email,
+		token: "m-token",
+		id: "same-id",
+		loggedin: true,
+	});
+	seed({[a]: record("a.disarmchain.test")});
+	// moverAB adopts A → B and stays at B (inMemoryMoves arms A → B for moverAB).
+	const moverAB = new Specialuser(record("a.disarmchain.test"));
+	expect(moverAB.adoptMovedInstanceUrls({...urls("b.disarmchain.test")})).toBe(true);
+	// A twin at B adopts B → C (ledger compresses to A → C, B → C; inMemoryMoves arms B → C).
+	const moverBC = new Specialuser(record("b.disarmchain.test"));
+	expect(moverBC.adoptMovedInstanceUrls({...urls("c.disarmchain.test")})).toBe(true);
+
+	// Logout at C tombstones C, A, and B backward; A → B must be disarmed alongside B → C.
+	moverBC.remove();
+	expect(storedUsers()[c]).toBeUndefined();
+	expect(stored().removals?.[a]).toBeDefined();
+	expect(stored().removals?.[b]).toBeDefined();
+
+	// Even if a stale bulk write erases tombstones and re-adds A, moverAB's A → B arm is
+	// already disarmed and cannot resurrect the logged-out account onto B.
+	const reAdd = {currentuser: null, users: {[a]: record("a.disarmchain.test")}};
+	localStorage.setItem("userinfos", JSON.stringify(reAdd));
+	handleRekeyStorageEvent(new StorageEvent("storage", {key: "userinfos", newValue: "{}"}));
+
+	expect(storedUsers()[b]).toBeUndefined();
+	expect(storedUsers()).toEqual(reAdd.users);
+});
+
+it("backward fixed-point loop carries the chain-end record's anchor through absent intermediate hops (D8 slice-1 low 2)", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "banchor@example.test";
+	const a = uid(email, "https://a.banchor.test");
+	const b = uid(email, "https://b.banchor.test");
+	const c = uid(email, "https://c.banchor.test");
+	// Stored record at C already carries id "real-id", while the remover instance in memory is
+	// pre-READY (no id on this.json). Uncompressed ledger has A → B (unrelated stranger-id)
+	// and B → C (real-id), with A and B absent.
+	seed(
+		{
+			[c]: {
+				serverurls: urls("c.banchor.test"),
+				email,
+				token: "c-token",
+				id: "real-id",
+				loggedin: true,
+			},
+		},
+		{
+			[a]: {
+				to: b,
+				serverurls: urls("b.banchor.test"),
+				id: "stranger-id",
+				token: null,
+				at: 1,
+			},
+			[b]: {
+				to: c,
+				serverurls: urls("c.banchor.test"),
+				id: "real-id",
+				token: null,
+				at: 2,
+			},
+		},
+	);
+	const preReadyMover = new Specialuser({
+		serverurls: urls("c.banchor.test"),
+		email,
+		token: "c-token",
+		loggedin: true,
+	});
+
+	preReadyMover.remove();
+
+	// B matched C's real-id record and is tombstoned; A's entry proves stranger-id against C's
+	// propagated anchor and must NOT be tombstoned (falling back to pre-READY this.json would
+	// have skipped the id mismatch and poisoned A).
+	expect(stored().removals?.[c]).toBeDefined();
+	expect(stored().removals?.[b]).toBeDefined();
+	expect(stored().removals?.[a]).toBeUndefined();
+});

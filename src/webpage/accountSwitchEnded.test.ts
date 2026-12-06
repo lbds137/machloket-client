@@ -10,6 +10,9 @@ const {I18n} = await import("./i18n");
 const {adduser, Specialuser, SW} = await import("./utils/utils");
 const {AccountSwitcher} = await import("./utils/switcher");
 const {pageNav} = await import("./utils/netUtils");
+const {claimEndedAccountRoute, resetUnauthorizedNavForTests, routeEndedAccountToLogin} =
+	await import("./utils/apiFetch");
+const {recordRequests} = await import("./test/setup");
 const {resetSettingOverlayForTests} = await import("./utils/storage/settingOverlay");
 await I18n.done;
 
@@ -51,6 +54,7 @@ afterEach(() => {
 	sessionStorage.removeItem("currentuser");
 	Localuser.users.currentuser = savedSnapshotPick;
 	resetSettingOverlayForTests();
+	resetUnauthorizedNavForTests();
 });
 
 function accounts() {
@@ -213,6 +217,68 @@ it("post-pre-check race still refuses when another live refused-window instance 
 		expect(go).toHaveBeenCalledWith("/login");
 		expect(onswap).not.toHaveBeenCalled();
 		expect(JSON.parse(localStorage.getItem("userinfos")!).users[b.uid]).toBeUndefined();
+	} finally {
+		delete Localuser.users.users[b.uid];
+	}
+});
+
+it("pre-check refusal runs the ended-elsewhere outcome on the pick immediately while keeping the active session up (PR #268 low 3)", async () => {
+	vi.spyOn(SW, "postMessage").mockResolvedValue();
+	vi.spyOn(Localuser.prototype, "initwebsocket").mockReturnValue(new Promise(() => {}));
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const logouts = recordRequests(`${serverurls.api}/auth/logout`);
+	const {a, b} = accounts();
+	const first = new Localuser(a);
+	constructed.push(first);
+	Localuser.users.users[b.uid] = b;
+	logOutElsewhere(b.uid);
+	vi.spyOn(AccountSwitcher.prototype, "show").mockResolvedValue(b);
+
+	try {
+		await Localuser.showAccountSwitcher(first);
+
+		// Pick is ended immediately in memory and gets its bounded header logout, while the active
+		// session stays up with no /login route.
+		expect(b.json.loggedin).toBe(false);
+		await vi.waitFor(() => expect(logouts).toHaveLength(1));
+		expect(logouts[0].headers.get("Authorization")).toBe("tok-b");
+		expect(go).not.toHaveBeenCalled();
+		// Already marked ended: a later refused save does not send a second logout.
+		expect(b.tryUpdateLocal()).toBe(false);
+		await new Promise((r) => setTimeout(r, 20));
+		expect(logouts).toHaveLength(1);
+	} finally {
+		delete Localuser.users.users[b.uid];
+	}
+});
+
+it("late refusal shares the page's single /login navigation mark (PR #268 low 1)", async () => {
+	vi.spyOn(SW, "postMessage").mockResolvedValue();
+	vi.spyOn(Localuser.prototype, "initwebsocket").mockReturnValue(new Promise(() => {}));
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const {a, b} = accounts();
+	const first = new Localuser(a);
+	constructed.push(first);
+	// Another path (401 or ended-account route) has already scheduled /login for this page.
+	routeEndedAccountToLogin(claimEndedAccountRoute(a.uid, a));
+	expect(go).toHaveBeenCalledTimes(1);
+
+	const realUnload = first.unload.bind(first);
+	vi.spyOn(first, "unload").mockImplementation(() => {
+		realUnload();
+		logOutElsewhere(b.uid);
+	});
+	vi.spyOn(AccountSwitcher.prototype, "show").mockResolvedValue(b);
+	Localuser.users.users[b.uid] = b;
+
+	try {
+		await Localuser.showAccountSwitcher(first);
+
+		expect(go).toHaveBeenCalledTimes(1);
 	} finally {
 		delete Localuser.users.users[b.uid];
 	}

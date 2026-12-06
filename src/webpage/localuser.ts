@@ -17,6 +17,7 @@ import {APP_NAME} from "./brand.js";
 import {
 	accountEndedElsewhere,
 	createImg,
+	endAccountEndedElsewhereNow,
 	getapiurls,
 	getBulkUsers,
 	getViewportHeight,
@@ -125,7 +126,12 @@ import {
 } from "./utils/pollValidation.js";
 import {fetchMessageLimit} from "./utils/messageLimit.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
-import {apiFetch, noteActiveAccount, probeUnauthorized} from "./utils/apiFetch.js";
+import {
+	apiFetch,
+	noteActiveAccount,
+	probeUnauthorized,
+	routeToLoginOnce,
+} from "./utils/apiFetch.js";
 import {
 	type AccountHeaders,
 	applyAccountHeaders,
@@ -362,6 +368,7 @@ class Localuser {
 		// the current session is torn down. The notice names it, and it leaves this tab's
 		// account list (the switcher's rows) for the rest of the page.
 		if (accountEndedElsewhere(specialUser)) {
+			endAccountEndedElsewhereNow(specialUser);
 			if (Localuser.users.users[specialUser.uid] === specialUser) {
 				delete Localuser.users.users[specialUser.uid];
 			}
@@ -392,7 +399,7 @@ class Localuser {
 			picked: specialUser,
 		});
 		if (typeof switched !== "string") {
-			pageNav.go("/login");
+			routeToLoginOnce();
 			return;
 		}
 		thisUser = new Localuser(specialUser);
