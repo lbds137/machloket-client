@@ -13,6 +13,7 @@ export const AnimateTristateValues = [
 	AnimateTristateValue.OnlyOnHover,
 	AnimateTristateValue.Never,
 ];
+export const DEFAULT_ANIMATE_GIFS: AnimateTristateValue = AnimateTristateValue.OnlyOnHover;
 
 export const enum ThemeOption {
 	Dark = "Dark",
@@ -44,7 +45,7 @@ export class UserPreferences {
 
 	// render settings
 	animateIcons: AnimateTristateValue = AnimateTristateValue.OnlyOnHover;
-	animateGifs: AnimateTristateValue = AnimateTristateValue.OnlyOnHover;
+	animateGifs: AnimateTristateValue = DEFAULT_ANIMATE_GIFS;
 	renderJoinAvatars: boolean = true;
 	theme: ThemeOption = ThemeOption.Onyx;
 	accentColor: string = "#5865F2";
