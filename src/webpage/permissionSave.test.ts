@@ -1,5 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
-import {captureRequests} from "./test/setup";
+import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -9,12 +9,14 @@ const {Channel} = await import("./channel");
 const {Permissions} = await import("./permissions");
 const {Dialog} = await import("./settings");
 const {PermissionToggle, RoleList} = await import("./role");
+const {Contextmenu} = await import("./contextmenu");
 
 const API = "http://perms.test/api/v9";
 
 afterEach(() => {
 	vi.restoreAllMocks();
-	document.querySelectorAll("dialog, .PopUp").forEach((e) => e.remove());
+	Contextmenu.declareMenu();
+	document.querySelectorAll("dialog, .PopUp, .fixedsearch").forEach((e) => e.remove());
 });
 
 /** A guild holding role r1 (permissions 1, an icon) as the role editor saves it. */
@@ -338,4 +340,94 @@ it("a channel with no overwrites: a refused second save keeps the first save's b
 
 	// The server holds VIEW_CHANNEL; the editor should still show it after the refusal.
 	expect(editing.getPermission("VIEW_CHANNEL")).toBe(1);
+});
+
+it("saving a new role overwrite records its type so a follow-up save after role deletion still sends type 0", async () => {
+	const sent = captureRequests(API + "/channels/c1/permissions/r1");
+	const roleids = new Map([["r1", {}]]);
+	const channel = Object.assign(Object.create(Channel.prototype), {
+		id: "c1",
+		headers: {},
+		permission_overwrites: new Map(),
+		overwriteTypes: new Map(),
+		owner: {info: {api: API}, roleids},
+	}) as InstanceType<typeof Channel>;
+
+	expect(await channel.updateRolePermissions("r1", new Permissions("1024", "0"))).toBe(true);
+	// Role deleted before CHANNEL_UPDATE arrives; the recorded type must still win over the fallback.
+	roleids.delete("r1");
+	expect(await channel.updateRolePermissions("r1", new Permissions("2048", "0"))).toBe(true);
+
+	expect(sent).toMatchObject([{type: 0}, {type: 0}]);
+});
+
+it("creating a role from the role list shows a refusal dialog on error and none on success", async () => {
+	const shown = vi.spyOn(Dialog.prototype, "show");
+	const list = Object.assign(Object.create(RoleList.prototype), {
+		guild: {
+			id: "g1",
+			info: {api: API},
+			headers: {},
+			roles: [],
+			roleids: new Map(),
+			localuser: {userMap: new Map()},
+		},
+		channel: false,
+		buttons: [],
+		permissions: [],
+		buttonMap: new Map(),
+	}) as InstanceType<typeof RoleList>;
+
+	const triggerCreate = (name: string) => {
+		const table = list.buttonListGen(document.createElement("div"));
+		table.querySelector<HTMLElement>(".addrole")!.click();
+		const input = document.body.querySelector<HTMLInputElement>(".fixedsearch input")!;
+		input.value = name;
+		input.dispatchEvent(new Event("change"));
+	};
+
+	captureRequests(API + "/guilds/g1/roles", () => new Response(null, {status: 403}));
+	triggerCreate("Mods");
+	await vi.waitFor(() => expect(shown).toHaveBeenCalledOnce());
+
+	shown.mockClear();
+	const sent = captureRequests(API + "/guilds/g1/roles", () =>
+		Response.json({id: "r2", name: "Mods"}),
+	);
+	triggerCreate("Mods");
+	await vi.waitFor(() => expect(sent).toHaveLength(1));
+	await drain();
+	expect(shown).not.toHaveBeenCalled();
+});
+
+it("getOverwrites keeps valid role and user overwrites when one user lookup rejects", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const role = {id: "r1", name: "Mods"};
+	const alice = {id: "u1", name: "Alice"};
+	const pRole = new Permissions("1", "0");
+	const pGood = new Permissions("2", "0");
+	const pBad = new Permissions("4", "0");
+	const channel = Object.assign(Object.create(Channel.prototype), {
+		permission_overwritesar: [
+			["r1", pRole],
+			["u1", pGood],
+			["u-bad", pBad],
+		],
+		owner: {
+			roleids: new Map([["r1", role]]),
+			localuser: {
+				getUser: vi.fn(async (id: string) => {
+					if (id === "u1") return alice;
+					throw new Error("500");
+				}),
+			},
+		},
+	}) as InstanceType<typeof Channel>;
+
+	const result = await channel.getOverwrites();
+
+	expect(result).toEqual([
+		[role, pRole],
+		[alice, pGood],
+	]);
 });

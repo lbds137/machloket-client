@@ -611,6 +611,8 @@ export interface tagjson {
 	emoji_id?: string;
 	emoji_name?: string;
 }
+/** Whose channel permission overwrite this is: 0 a role's, 1 a member's, 2 a group's (the fork's openapi). */
+export type OverwriteType = 0 | 1 | 2;
 type channeljson = {
 	member_count?: number;
 	message_count?: number;
@@ -633,8 +635,7 @@ type channeljson = {
 	thread_metadata?: threadMetadata;
 	permission_overwrites: {
 		id: string;
-		/** Whose overwrite this is: 0 a role's, 1 a member's, 2 a group's (the fork's openapi). */
-		type: number;
+		type: OverwriteType;
 		allow: string;
 		deny: string;
 	}[];

@@ -1,5 +1,5 @@
 import {afterEach, expect, it, onTestFinished, vi} from "vitest";
-import {captureRequests} from "./test/setup";
+import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -274,7 +274,7 @@ it("an enabled welcome screen with no welcome_channels renders its Disable butto
 
 it("a welcome screen answer that isn't an object still offers Enable, with no unhandled rejection", async () => {
 	await I18n.done;
-	const unhandled = vi.fn();
+	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
 	window.addEventListener("unhandledrejection", unhandled);
 	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
 	openOnboard(5);
@@ -396,9 +396,11 @@ it("a restore redraws the channel list when its guild is on screen", () => {
 function adminGuild() {
 	const role = (id: string, grants: boolean) => ({
 		id,
-		permissions: {hasPermission: () => grants},
+		permissions: {hasPermission: () => grants, getPermission: () => (grants ? 1 : 0)},
 	});
-	const resolvemember = vi.fn(async () => undefined);
+	const resolvemember = vi.fn<(_id: string, _gid: string) => Promise<unknown>>(
+		async () => undefined,
+	);
 	const guild = makeGuild({
 		roleids: new Map([["g1", role("g1", false)]]),
 		roles: [role("r1", true), role("r2", true)],
@@ -535,4 +537,139 @@ it("accepted member-ids answers resolve each listed admin (the control)", async 
 		"u1",
 		"u2",
 	]);
+});
+
+it("one member Member.new refuses does not drop the remaining admins or leave Finding up", async () => {
+	await I18n.done;
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
+	window.addEventListener("unhandledrejection", unhandled);
+	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
+
+	captureRequests(API + "/guilds/g1/roles/member-counts/", () => Response.json({}));
+	captureRequests(API + "/guilds/g1/roles/r1/member-ids", () => Response.json(["u1"]));
+	captureRequests(API + "/guilds/g1/roles/r2/member-ids", () => Response.json(["u2"]));
+
+	const {guild, resolvemember} = adminGuild();
+	const userMap = new Map<string, unknown>();
+	const localuser = Object.assign(guild.owner, {
+		user: {id: "me"},
+		userMap,
+		memberListUpdate: () => {},
+	});
+	guild.members = new Set();
+	userMap.set("u1", {
+		id: "u1",
+		name: "Alice",
+		members: new WeakMap(),
+		localuser,
+		buildpfp: () => document.createElement("div"),
+		bind: () => {},
+	});
+	resolvemember.mockImplementation(async (id: string) => {
+		if (id === "u1") return {id: "u1", roles: ["r1"]} as never;
+		// Neither a user object nor a known user: real Member.new throws.
+		if (id === "u2") return {id: "u2", roles: ["r2"]} as never;
+		return undefined;
+	});
+
+	await guild.findAdmin();
+
+	await vi.waitFor(() => expect(adminsText()).toContain("Alice"));
+	expect(adminsText()).not.toContain(I18n.guild.adminMenu.finding());
+	await drain();
+	expect(unhandled).not.toHaveBeenCalled();
+});
+
+it("searchMembers still resolves valid members when one entry in a chunk fails Member.new or getUser", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
+	window.addEventListener("unhandledrejection", unhandled);
+	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
+
+	const searchMap = new Map<string, (e: unknown) => Promise<unknown>>();
+	const sentNonces: string[] = [];
+	const userMap = new Map<string, unknown>();
+	const getUser = vi.fn(async (id: string) => {
+		if (id === "u1") {
+			userMap.set("u1", alice);
+			return alice;
+		}
+		throw new Error("user lookup failed");
+	});
+	const localuser = {
+		info: {api: API},
+		user: {id: "me"},
+		lookingguild: null,
+		ws: {
+			send: (raw: string) => {
+				sentNonces.push(JSON.parse(raw).d.nonce);
+			},
+		},
+		searchMap,
+		userMap,
+		getUser,
+		memberListUpdate: () => {},
+		presences: new Map(),
+	};
+	const alice = {
+		id: "u1",
+		name: "Alice",
+		members: new WeakMap(),
+		localuser,
+		userupdate: () => {},
+	};
+	const guild = makeGuild({
+		owner: localuser,
+		members: new Set(),
+		roles: [],
+	});
+
+	// Case 1: neither entry carries .user and neither is cached — getUser succeeds for u1 and rejects for u2.
+	const p1 = guild.searchMembers(5, "a");
+	const cb1 = searchMap.get(sentNonces[0])!;
+	void cb1({
+		chunk_index: 0,
+		chunk_count: 1,
+		nonce: sentNonces[0],
+		members: [
+			{id: "u1", roles: [], user: undefined},
+			{id: "u2", roles: []},
+		],
+		presences: [],
+	});
+	const r1 = await Promise.race([
+		p1,
+		new Promise((res) => setTimeout(() => res("timed out"), 200)),
+	]);
+	expect(Array.isArray(r1)).toBe(true);
+	expect((r1 as {id: string}[]).map((m) => m.id)).toEqual(["u1"]);
+	expect(getUser).toHaveBeenCalledWith("u1");
+	expect(getUser).toHaveBeenCalledWith("u2");
+
+	// Case 2: mixed chunk carrying a valid member with .user, an unbuildable member without .user,
+	// and a nullish entry.
+	userMap.clear();
+	userMap.set("u1", alice);
+	const p2 = guild.searchMembers(5, "b");
+	const cb2 = searchMap.get(sentNonces[1])!;
+	void cb2({
+		chunk_index: 0,
+		chunk_count: 1,
+		nonce: sentNonces[1],
+		members: [
+			{id: "u1", roles: [], user: {id: "u1", username: "Alice", discriminator: "0001"}},
+			{id: "u2", roles: []},
+			null,
+		],
+		presences: [],
+	});
+	const r2 = await Promise.race([
+		p2,
+		new Promise((res) => setTimeout(() => res("timed out"), 200)),
+	]);
+	expect(Array.isArray(r2)).toBe(true);
+	expect((r2 as {id: string}[]).map((m) => m.id)).toEqual(["u1"]);
+	await drain();
+	expect(unhandled).not.toHaveBeenCalled();
 });

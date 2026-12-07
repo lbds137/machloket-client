@@ -19,6 +19,7 @@ import {
 	messageCreateJson,
 	messagejson,
 	mute_config,
+	OverwriteType,
 	readyjson,
 	startTypingjson,
 	tagjson,
@@ -128,7 +129,7 @@ class Channel extends SnowFlake {
 	permission_overwrites!: Map<string, Permissions>;
 	permission_overwritesar: [string, Permissions][] = [];
 	/** Each overwrite's type as the server sent it, so a save sends it back unchanged. */
-	overwriteTypes = new Map<string, number>();
+	overwriteTypes = new Map<string, OverwriteType>();
 	topic!: string;
 	nsfw!: boolean;
 	position: number = 0;
@@ -137,13 +138,22 @@ class Channel extends SnowFlake {
 		return this.lastreadmessageidint;
 	}
 	async getOverwrites(): Promise<[User | Role, Permissions][]> {
-		return await Promise.all(
-			this.permission_overwritesar.map(async ([id, p]) => {
-				const role = this.guild.roleids.get(id);
-				if (role) return [role, p] as const;
-				return [await this.localuser.getUser(id), p] as const;
-			}),
-		);
+		return (
+			await Promise.all(
+				this.permission_overwritesar.map(
+					async ([id, p]): Promise<[User | Role, Permissions] | undefined> => {
+						const role = this.guild.roleids.get(id);
+						if (role) return [role, p];
+						try {
+							return [await this.localuser.getUser(id), p];
+						} catch (e) {
+							console.error("[getOverwrites]", e);
+							return undefined;
+						}
+					},
+				),
+			)
+		).filter((entry): entry is [User | Role, Permissions] => entry !== undefined);
 	}
 	set lastreadmessageid(id: string | undefined) {
 		const cur = this.lastreadmessageidint;
@@ -2534,7 +2544,7 @@ class Channel extends SnowFlake {
 	/** Gives this category's channels (not threads) its permission overwrites, then says it did,
 	 * or why a channel didn't take them. */
 	async syncPermsToChildren() {
-		const overwrites: {id: string; type: number; allow: string; deny: string}[] = [];
+		const overwrites: {id: string; type: OverwriteType; allow: string; deny: string}[] = [];
 		for (const [id, perms] of this.permission_overwrites) {
 			overwrites.push({
 				id,
@@ -5041,12 +5051,13 @@ class Channel extends SnowFlake {
 	/** The type to send for `id`'s overwrite: the one the server gave it, or for a new overwrite,
 	 * a role's (0) when the guild has that role and a member's (1) otherwise. Guessing from the
 	 * cached users or the current roles alone mislabels an uncached member or a deleted role. */
-	private overwriteType(id: string): number {
+	private overwriteType(id: string): OverwriteType {
 		return this.overwriteTypes.get(id) ?? (this.guild.roleids.has(id) ? 0 : 1);
 	}
 	async updateRolePermissions(id: string, perms: Permissions): Promise<boolean> {
 		// The editor keeps mutating `perms` (another role opened mid-save); keep what was sent.
 		const {allow, deny} = perms;
+		const type = this.overwriteType(id);
 		const res = await apiFetch(this.info.api + "/channels/" + this.id + "/permissions/" + id, {
 			method: "PUT",
 			headers: this.headers,
@@ -5054,7 +5065,7 @@ class Channel extends SnowFlake {
 				allow: allow.toString(),
 				deny: deny.toString(),
 				id,
-				type: this.overwriteType(id),
+				type,
 			}),
 		}).catch(() => undefined);
 		// Refused, e.g. bits one doesn't hold (403 50013): the overwrite stays as it was.
@@ -5062,6 +5073,7 @@ class Channel extends SnowFlake {
 			await showRefusal(res);
 			return false;
 		}
+		this.overwriteTypes.set(id, type);
 		const permission = this.permission_overwrites.get(id);
 		if (permission) {
 			permission.allow = allow;

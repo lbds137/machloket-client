@@ -32,10 +32,11 @@ describe("reading whether a member can message", () => {
 	it("walks roles and overwrites without writing to the server", async () => {
 		const {Permissions} = await import("./permissions");
 		const bits = (...names: string[]) =>
-			names.reduce(
-				(total, name) => total | (1n << BigInt(Permissions.permisions.indexOf(name as never))),
-				0n,
-			) + "";
+			names.reduce((total, name) => {
+				const index = Permissions.permisions.indexOf(name as never);
+				if (index === -1) throw new Error(`unknown permission: ${name}`);
+				return total | (1n << BigInt(index));
+			}, 0n) + "";
 		const overwrite = (allow: string[], deny: string[]) =>
 			new Permissions(bits(...allow), bits(...deny));
 		const member = {
@@ -48,9 +49,9 @@ describe("reading whether a member can message", () => {
 				{id: "g1", permissions: new Permissions(bits("SEND_MESSAGES"))},
 			],
 		};
-		// Every step of the walk decides something: @everyone denies sending, Mod denies it too,
-		// Helper allows it (an allow on any role wins), and only the member's own overwrite lets
-		// them view the channel at all.
+		// Exercises every tier of the walk: base @everyone grants SEND_MESSAGES, the @everyone and
+		// Mod overwrites deny it, Helper re-allows it (role allows override role denies), and only
+		// the member's own overwrite grants VIEW_CHANNEL.
 		const text = Object.assign(Object.create(Channel.prototype), {
 			id: "c1",
 			type: 0,
