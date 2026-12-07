@@ -724,8 +724,13 @@ class Guild extends SnowFlake {
 			const members = (
 				await Promise.all(
 					[...results].map(async (_) => {
-						const json = await this.localuser.resolvemember(_, this.id);
-						return json ? Member.new(json, this) : undefined;
+						try {
+							const json = await this.localuser.resolvemember(_, this.id);
+							return json ? await Member.new(json, this) : undefined;
+						} catch (e) {
+							console.error("[findAdmin]", e);
+							return undefined;
+						}
 					}),
 				)
 			).filter((_) => _ !== undefined);
@@ -806,24 +811,28 @@ class Guild extends SnowFlake {
 						presences: presencejson[];
 					}) => {
 						if (e.members && e.members[0]) {
-							if (e.members[0].user) {
-								res(
-									(await Promise.all(e.members.map(async (_) => await Member.new(_, this)))).filter(
-										(_) => _ !== undefined,
-									),
-								);
-							} else {
-								const prom1: Promise<User>[] = [];
-								for (const thing of e.members) {
-									prom1.push(this.localuser.getUser(thing.id));
-								}
-								await Promise.all(prom1);
-								res(
-									(await Promise.all(e.members.map(async (_) => await Member.new(_, this)))).filter(
-										(_) => _ !== undefined,
-									),
+							const missingUsers = e.members.filter(
+								(m) => m && !m.user && m.id && !this.localuser.userMap?.has(m.id),
+							);
+							if (missingUsers.length) {
+								await Promise.allSettled(
+									missingUsers.map((thing) => this.localuser.getUser(thing.id)),
 								);
 							}
+							res(
+								(
+									await Promise.all(
+										e.members.map(async (_) => {
+											try {
+												return await Member.new(_, this);
+											} catch (err) {
+												console.error("[searchMembers]", err);
+												return undefined;
+											}
+										}),
+									)
+								).filter((_) => _ !== undefined),
+							);
 						} else {
 							// No match answers with an empty chunk: the search is over.
 							res([]);
