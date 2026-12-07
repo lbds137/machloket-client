@@ -1,10 +1,10 @@
 ---
 id: TASK-60
 title: MFA handle2fa dedup pack
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-20T02:38:00Z'
+updated_date: '2026-12-07T00:38:00Z'
 labels:
   - deferred
 dependencies: []
@@ -20,3 +20,9 @@ ordinal: 830
 (c) The webauthn assertion ceremony is duplicated (handle2fa's arm + handleMfa's) — dedup candidate.
 Trigger: next touch of handle2fa or the login 2FA flow.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed in PR #277 (c03fa3c0): deduplicated WebAuthn assertion ceremony between handle2fa and handleMfa into shared runWebauthnAssertion() with globalThis-safe API checks, early cancel bails, and uniform challenge shape validation (parts a/b were already on main).
+<!-- SECTION:FINAL_SUMMARY:END -->

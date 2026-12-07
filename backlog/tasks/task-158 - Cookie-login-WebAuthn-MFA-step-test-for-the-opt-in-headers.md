@@ -1,10 +1,10 @@
 ---
 id: TASK-158
 title: 'Cookie login: WebAuthn MFA step test for the opt-in headers'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-25T20:24:00Z'
-updated_date: '2026-11-25T21:41:00Z'
+updated_date: '2026-12-07T00:38:00Z'
 labels:
   - testing
   - auth
@@ -30,3 +30,9 @@ PR #216 review: also add an MFA case to the mock e2e (e2e/cookie-login.spec.ts),
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed in PR #277 (c03fa3c0): added unit pin for cookie-login WebAuthn MFA opt-in/CSRF headers in src/webpage/cookieLogin.test.ts and mock-e2e TOTP + WebAuthn MFA cookie-login specs in e2e/cookie-login.spec.ts.
+<!-- SECTION:FINAL_SUMMARY:END -->
