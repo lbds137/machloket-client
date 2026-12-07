@@ -27,7 +27,7 @@
 		"@types/audioworklet": "^0.0.102",
 		"@types/node": "^26.6.6",
 		"@types/node-fetch": "^2.6.13",
-		"@vitest/browser-playwright": "^5.1.1",
+		"@vitest/browser-playwright": "^5.1.2",
 		"backlog.md": "1.57.4",
 		"playwright": "^1.64.1",
 		"prettier": "^3.10.1",
