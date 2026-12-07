@@ -301,6 +301,45 @@ describe("login's cookie opt-in", () => {
 		expect(user.authMode).toBe("cookie");
 	});
 
+	it("sends the opt-in on the WebAuthn step of a login that asked for a security key", async () => {
+		addInstance("http://mfa-key.test", 0, {authCookie: true});
+		const challenge = JSON.stringify({
+			publicKey: {challenge: "abc=", allowCredentials: [{id: "id=", type: "public-key"}]},
+		});
+		recordRequests("http://mfa-key.test/api/v9/auth/login", () =>
+			json({ticket: "tk-key", mfa: true, webauthn: challenge}),
+		);
+		const steps = recordRequests("http://mfa-key.test/api/v9/auth/mfa/webauthn", () =>
+			json({auth_mode: "cookie"}),
+		);
+		const realKey = globalThis.PublicKeyCredential;
+		Object.assign(globalThis, {
+			PublicKeyCredential: {parseRequestOptionsFromJSON: (options: unknown) => options},
+		});
+		const buffer = () => new Uint8Array([1, 2]).buffer;
+		const getKey = vi.spyOn(navigator.credentials, "get").mockResolvedValue({
+			rawId: buffer(),
+			response: {authenticatorData: buffer(), clientDataJSON: buffer(), signature: buffer()},
+		} as never);
+
+		try {
+			const loggedIn = new Promise<SpecialuserT>((res) => makeLogin(false, "", res));
+			await pickInstance("http://mfa-key.test");
+			newest<HTMLButtonElement>("button.createAccount").click();
+			const user = await loggedIn;
+
+			expect(steps).toHaveLength(1);
+			expect(steps[0].headers.get("X-Machloket-Auth")).toBe("cookie");
+			expect(steps[0].headers.get("X-Machloket-CSRF")).toBe("1");
+			expect(steps[0].credentials).toBe("include");
+			expect(user.authMode).toBe("cookie");
+			expect(user.token).toBeUndefined();
+		} finally {
+			Object.assign(globalThis, {PublicKeyCredential: realKey});
+			getKey.mockRestore();
+		}
+	});
+
 	it("waits for the host's pending logout before it asks for a cookie", async () => {
 		addInstance("http://waits.test", 0, {authCookie: true});
 		const info = stored();
@@ -570,6 +609,65 @@ describe("login's cookie opt-in", () => {
 		const user = await loggedIn;
 		expect(user.authMode).toBe("cookie");
 		await expect.poll(() => loginHeld("code-wire.test"), {timeout: 3000}).toBe(false);
+	});
+
+	it("a re-submit while a security-key prompt is pending aborts it, skips fallback prompts, and releases its hold", async () => {
+		addInstance("http://key-abort.test", 0, {authCookie: true});
+		const challenge = JSON.stringify({
+			publicKey: {challenge: "abc=", allowCredentials: [{id: "id=", type: "public-key"}]},
+		});
+		const logins = recordRequests("http://key-abort.test/api/v9/auth/login", () =>
+			logins.length === 1
+				? json({ticket: "tk-key", mfa: true, webauthn: challenge, totp: true, backup: true})
+				: json({message: "nope"}, 400),
+		);
+		const webauthnSteps = recordRequests("http://key-abort.test/api/v9/auth/mfa/webauthn");
+		const totpSteps = recordRequests("http://key-abort.test/api/v9/auth/mfa/totp");
+		const realKey = globalThis.PublicKeyCredential;
+		Object.assign(globalThis, {
+			PublicKeyCredential: {parseRequestOptionsFromJSON: (options: unknown) => options},
+		});
+		let observedSignal: AbortSignal | undefined;
+		const getKey = vi.spyOn(navigator.credentials, "get").mockImplementation(((
+			opts?: CredentialRequestOptions,
+		) => {
+			observedSignal = opts?.signal;
+			return new Promise((_, reject) => {
+				opts?.signal?.addEventListener(
+					"abort",
+					() => reject(new DOMException("aborted", "AbortError")),
+					{once: true},
+				);
+			});
+		}) as typeof navigator.credentials.get);
+
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		try {
+			makeLogin(false, "", () => {});
+			await pickInstance("http://key-abort.test");
+			const loginButton = newest<HTMLButtonElement>("button.createAccount");
+			loginButton.click();
+			await vi.waitUntil(() => observedSignal !== undefined, {timeout: 3000});
+			expect(observedSignal!.aborted).toBe(false);
+			expect(await loginHeld("key-abort.test")).toBe(true);
+
+			loginButton.click();
+			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
+
+			expect(observedSignal!.aborted).toBe(true);
+			await expect.poll(() => loginHeld("key-abort.test"), {timeout: 3000}).toBe(false);
+			expect(
+				addForm.mock.calls.some((c) =>
+					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+				),
+			).toBe(false);
+			expect(webauthnSteps).toHaveLength(0);
+			expect(totpSteps).toHaveLength(0);
+		} finally {
+			addForm.mockRestore();
+			Object.assign(globalThis, {PublicKeyCredential: realKey});
+			getKey.mockRestore();
+		}
 	});
 });
 

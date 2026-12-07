@@ -2274,6 +2274,8 @@ class Captcha implements OptionsElement<string> {
 			(Captcha.hcaptcha !== undefined && !div.contains(Captcha.hcaptcha));
 		// Checked before adopting the widget: a form already gone must not take it from a live one.
 		if (cancelled?.aborted === true || leaving()) return undefined;
+		// `gone` already checks `cancelled?.aborted`; passing `cancelled` as `wake` only
+		// interrupts waitForCaptcha's 100 ms poll sleep early.
 		switch (captcha_service) {
 			case "hcaptcha":
 				if (Captcha.hcaptcha) {
@@ -2314,11 +2316,15 @@ class Captcha implements OptionsElement<string> {
 		const dismissed = new AbortController();
 		float.onhide = () => dismissed.abort();
 		if (cancelled?.aborted) return undefined;
-		cancelled?.addEventListener("abort", () => dismissed.abort(), {once: true});
+		const onCancel = () => dismissed.abort();
+		cancelled?.addEventListener("abort", onCancel, {once: true});
 		float.show().parentElement!.style.zIndex = "200";
-		const token = await cap.makeCaptcha(json, dismissed.signal);
-		float.hide();
-		return token;
+		try {
+			return await cap.makeCaptcha(json, dismissed.signal);
+		} finally {
+			cancelled?.removeEventListener("abort", onCancel);
+			float.hide();
+		}
 	}
 }
 class FormError extends Error {
@@ -2333,20 +2339,25 @@ class FormError extends Error {
 /** Closes a second-factor prompt once `cancelled` fires (its form was submitted again), the
  * same as a dismissal: its onhide answers "no second factor". A code already sent from it
  * (`codeForm`'s submit still out) answers first: its answer may have started a session (a
- * cookie one included), which must be stored rather than orphaned. */
+ * cookie one included), which must be stored rather than orphaned. Returns a cleanup that
+ * detaches the abort listener once the prompt settles normally or is dismissed. */
 function closeWhenCancelled(
 	prompt: Dialog,
 	codeForm: Form,
 	cancelled: AbortSignal | undefined,
-): void {
-	if (!cancelled) return;
+): () => void {
+	if (!cancelled) return () => {};
 	const close = async () => {
 		prompt.hide();
 		await codeForm.idle();
 		prompt.onhide();
 	};
-	if (cancelled.aborted) close();
-	else cancelled.addEventListener("abort", close, {once: true});
+	if (cancelled.aborted) {
+		close();
+		return () => {};
+	}
+	cancelled.addEventListener("abort", close, {once: true});
+	return () => cancelled.removeEventListener("abort", close);
 }
 function promptLoginCode(
 	json: any,
@@ -2357,11 +2368,16 @@ function promptLoginCode(
 	cancelled?: AbortSignal,
 ): Promise<false | any> {
 	return new Promise<false | any>((resolution) => {
+		let detach = () => {};
+		const settle = (value: false | any) => {
+			detach();
+			resolution(value);
+		};
 		const better = new Dialog("");
 		const form = better.options.addForm(
 			"",
 			(res: any) => {
-				resolution(res);
+				settle(res);
 				better.hide();
 			},
 			{
@@ -2389,9 +2405,9 @@ function promptLoginCode(
 			if (typeof res.message === "string") throw new FormError(ti, res.message);
 		};
 		// Dismissed (outside tap, Escape): no second factor.
-		better.onhide = () => resolution(false);
+		better.onhide = () => settle(false);
 		better.show().parentElement!.style.zIndex = "200";
-		closeWhenCancelled(better, form, cancelled);
+		detach = closeWhenCancelled(better, form, cancelled);
 	});
 }
 /** What can finish a login whose key prompt didn't, by what the login's answer says; null is
@@ -2422,6 +2438,94 @@ function keyFallback(json: {totp?: unknown; backup?: unknown}) {
 	}
 	return null;
 }
+type WebauthnAssertion = {
+	rawId: ArrayBuffer;
+	response: {
+		[key: string]: ArrayBuffer;
+	};
+};
+type WebauthnAssertionPayload = {
+	rawId: string;
+	response: Record<string, string>;
+};
+type WebauthnCeremonyResult =
+	| {kind: "ok"; assertion: WebauthnAssertionPayload}
+	| {kind: "cancelled"}
+	| {kind: "bad_challenge"; error: unknown}
+	| {kind: "unavailable"; error: unknown};
+
+function toBase64(buf: ArrayBuffer): string {
+	return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+
+/** Shared WebAuthn assertion ceremony for login 2FA (`handle2fa`) and step-up MFA (`handleMfa`):
+ * parses and base64url-normalizes the server challenge, prompts the authenticator with `cancelled`
+ * wired to abort, and encodes the signed assertion for POSTing back. */
+async function runWebauthnAssertion(
+	rawChallenge: unknown,
+	cancelled?: AbortSignal,
+): Promise<WebauthnCeremonyResult> {
+	if (cancelled?.aborted) return {kind: "cancelled"};
+	let options: PublicKeyCredentialRequestOptions;
+	try {
+		if (typeof rawChallenge !== "string") {
+			throw new TypeError("WebAuthn challenge is not a string");
+		}
+		const parsed = JSON.parse(rawChallenge);
+		const challenge = parsed?.publicKey as PublicKeyCredentialRequestOptionsJSON | undefined;
+		if (!challenge || typeof challenge !== "object" || typeof challenge.challenge !== "string") {
+			throw new TypeError("WebAuthn challenge missing publicKey.challenge");
+		}
+		challenge.challenge = challenge.challenge
+			.split("=")[0]
+			.replaceAll("+", "-")
+			.replaceAll("/", "_");
+		if (challenge.allowCredentials !== undefined) {
+			if (!Array.isArray(challenge.allowCredentials)) {
+				throw new TypeError("WebAuthn challenge allowCredentials is not an array");
+			}
+			for (const cred of challenge.allowCredentials) {
+				if (!cred || typeof cred.id !== "string") {
+					throw new TypeError("WebAuthn challenge allowCredentials entry missing string id");
+				}
+				cred.id = cred.id.split("=")[0].replaceAll("+", "-").replaceAll("/", "_");
+			}
+		}
+		if (typeof globalThis.PublicKeyCredential?.parseRequestOptionsFromJSON !== "function") {
+			return {kind: "unavailable", error: new TypeError("WebAuthn API unavailable")};
+		}
+		options = globalThis.PublicKeyCredential.parseRequestOptionsFromJSON(challenge);
+	} catch (error) {
+		return {kind: "bad_challenge", error};
+	}
+	if (cancelled?.aborted) return {kind: "cancelled"};
+	let credential: WebauthnAssertion | null;
+	try {
+		if (typeof globalThis.navigator?.credentials?.get !== "function") {
+			return {kind: "unavailable", error: new TypeError("WebAuthn API unavailable")};
+		}
+		// A cancelled or timed-out key prompt rejects (NotAllowedError): no second factor.
+		credential = (await globalThis.navigator.credentials
+			.get({publicKey: options, signal: cancelled})
+			.catch(() => null)) as unknown as WebauthnAssertion | null;
+	} catch (error) {
+		return {kind: "unavailable", error};
+	}
+	if (cancelled?.aborted || !credential) return {kind: "cancelled"};
+	const keys = ["authenticatorData", "clientDataJSON", "signature"];
+	const response: Record<string, string> = {};
+	for (const key of keys) {
+		response[key] = toBase64(credential.response[key] as ArrayBuffer);
+	}
+	return {
+		kind: "ok",
+		assertion: {
+			rawId: toBase64(credential.rawId),
+			response,
+		},
+	};
+}
+
 /** The second login step's answer, or false when it was cancelled or refused (a refusal's
  * reason goes to `onRefused`). `extraHeaders` ride both second-factor requests: the first step
  * of a login answering `mfa` sets no cookie, so its cookie opt-in must reach the second.
@@ -2437,39 +2541,16 @@ async function handle2fa(
 ): Promise<false | any> {
 	if (json.ticket) {
 		if (json.webauthn) {
-			type WebauthnAssertion = {
-				rawId: ArrayBuffer;
-				response: {
-					[key: string]: ArrayBuffer;
-				};
-			};
 			const fallback = keyFallback(json);
-			let credential: WebauthnAssertion | null = null;
-			let keyUnavailable = false;
-			try {
-				const challenge = JSON.parse(json.webauthn)
-					.publicKey as PublicKeyCredentialRequestOptionsJSON;
-				challenge.challenge = challenge.challenge
-					.split("=")[0]
-					.replaceAll("+", "-")
-					.replaceAll("/", "_");
-				challenge.allowCredentials?.forEach(
-					(_) => (_.id = _.id.split("=")[0].replaceAll("+", "-").replaceAll("/", "_")),
-				);
-				const options = PublicKeyCredential.parseRequestOptionsFromJSON(challenge);
-				// A cancelled or timed-out key prompt rejects (NotAllowedError): no second factor.
-				credential = (await navigator.credentials
-					.get({publicKey: options, signal: cancelled})
-					.catch(() => null)) as unknown as WebauthnAssertion | null;
-			} catch (e) {
-				// No key API on this origin, or a malformed challenge: same as a cancel, but say why.
-				console.error(e);
-				credential = null;
-				keyUnavailable = true;
-			}
+			const result = await runWebauthnAssertion(json.webauthn, cancelled);
 			// Superseded by a re-submit of the form: no fallback prompt, nothing sent.
 			if (cancelled?.aborted) return false;
-			if (!credential) {
+			if (result.kind !== "ok") {
+				const keyUnavailable = result.kind === "bad_challenge" || result.kind === "unavailable";
+				if (keyUnavailable) {
+					// No key API on this origin, or a malformed challenge: same as a cancel, but say why.
+					console.error(result.error);
+				}
 				const why = keyUnavailable ? I18n.backupCodes.keyUnavailable() : undefined;
 				if (fallback) {
 					const hint = why ? `${why} ${fallback.hint}` : fallback.hint;
@@ -2478,25 +2559,13 @@ async function handle2fa(
 				if (why) onRefused(why);
 				return false;
 			}
-			function toBase64(buf: ArrayBuffer) {
-				return btoa(String.fromCharCode(...new Uint8Array(buf)));
-			}
-			const keys = ["authenticatorData", "clientDataJSON", "signature"];
-			const response = {} as any;
-			for (const key of keys) {
-				response[key] = toBase64(credential.response[key] as ArrayBuffer);
-			}
-			const res = {
-				rawId: toBase64(credential.rawId),
-				response,
-			};
 			const resObj = await fetchRetryOnce(api + "/auth/mfa/webauthn", {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
 					...extraHeaders,
 				},
-				body: JSON.stringify({code: JSON.stringify(res), ticket: json.ticket}),
+				body: JSON.stringify({code: JSON.stringify(result.assertion), ticket: json.ticket}),
 			}).catch(() => undefined);
 			if (!resObj?.ok) {
 				const body = await resObj?.json().catch(() => null);
@@ -2579,6 +2648,7 @@ async function handleMfa(
 	onRefused: (message: string) => void,
 	cancelled?: AbortSignal,
 ): Promise<string | null> {
+	if (cancelled?.aborted) return null;
 	const headers = mfaRequestHeaders(auth);
 	if (factor === "webauthn") {
 		const url = api + "/users/@me/mfa/webauthn";
@@ -2587,7 +2657,9 @@ async function handleMfa(
 			headers,
 			body: JSON.stringify({}),
 		}).catch(() => undefined);
+		if (cancelled?.aborted) return null;
 		const step1Body = await step1Res?.json().catch(() => null);
+		if (cancelled?.aborted) return null;
 		if (
 			!step1Res?.ok ||
 			typeof step1Body?.ticket !== "string" ||
@@ -2600,50 +2672,23 @@ async function handleMfa(
 			);
 			return null;
 		}
-		let options: PublicKeyCredentialRequestOptions;
-		try {
-			const challenge = JSON.parse(step1Body.challenge)
-				.publicKey as PublicKeyCredentialRequestOptionsJSON;
-			challenge.challenge = challenge.challenge
-				.split("=")[0]
-				.replaceAll("+", "-")
-				.replaceAll("/", "_");
-			challenge.allowCredentials?.forEach(
-				(_) => (_.id = _.id.split("=")[0].replaceAll("+", "-").replaceAll("/", "_")),
-			);
-			options = PublicKeyCredential.parseRequestOptionsFromJSON(challenge);
-		} catch {
+		const result = await runWebauthnAssertion(step1Body.challenge, cancelled);
+		if (result.kind === "bad_challenge") {
 			// A challenge that isn't the promised shape must refuse, not dead-end the submit
 			// with an unhandled rejection.
 			onRefused(I18n.requestFailed("bad challenge"));
 			return null;
 		}
-		// A cancelled or timed-out key prompt rejects (NotAllowedError): no second factor.
-		const credential = (await navigator.credentials
-			.get({publicKey: options, signal: cancelled})
-			.catch(() => null)) as unknown as {
-			rawId: ArrayBuffer;
-			response: {
-				[key: string]: ArrayBuffer;
-			};
-		} | null;
-		if (!credential || cancelled?.aborted) return null;
-		function toBase64(buf: ArrayBuffer) {
-			return btoa(String.fromCharCode(...new Uint8Array(buf)));
+		if (result.kind === "unavailable") {
+			console.error(result.error);
+			onRefused(I18n.backupCodes.keyUnavailable());
+			return null;
 		}
-		const keys = ["authenticatorData", "clientDataJSON", "signature"];
-		const response = {} as Record<string, string>;
-		for (const key of keys) {
-			response[key] = toBase64(credential.response[key] as ArrayBuffer);
-		}
-		const res = {
-			rawId: toBase64(credential.rawId),
-			response,
-		};
+		if (result.kind !== "ok") return null;
 		const step2Res = await fetchRetryOnce(url, {
 			method: "POST",
 			headers,
-			body: JSON.stringify({ticket: step1Body.ticket, code: JSON.stringify(res)}),
+			body: JSON.stringify({ticket: step1Body.ticket, code: JSON.stringify(result.assertion)}),
 		}).catch(() => undefined);
 		const step2Body = await step2Res?.json().catch(() => null);
 		if (!step2Res?.ok || typeof step2Body?.token !== "string" || step2Body.token === "") {
@@ -2657,18 +2702,23 @@ async function handleMfa(
 		return step2Body.token;
 	}
 	return new Promise<string | null>((resolution) => {
+		let detach = () => {};
+		const settle = (value: string | null) => {
+			detach();
+			resolution(value);
+		};
 		const better = new Dialog("");
 		const form = better.options.addForm(
 			"",
 			(res: any) => {
 				better.hide();
 				if (typeof res?.token === "string" && res.token !== "") {
-					resolution(res.token);
+					settle(res.token);
 				} else {
 					onRefused(
 						typeof res?.message === "string" ? res.message : I18n.requestFailed("bad body"),
 					);
-					resolution(null);
+					settle(null);
 				}
 			},
 			{
@@ -2684,9 +2734,9 @@ async function handleMfa(
 			if (typeof res.message === "string") throw new FormError(ti, res.message);
 		};
 		// Dismissed (outside tap, Escape): no second factor.
-		better.onhide = () => resolution(null);
+		better.onhide = () => settle(null);
 		better.show().parentElement!.style.zIndex = "200";
-		closeWhenCancelled(better, form, cancelled);
+		detach = closeWhenCancelled(better, form, cancelled);
 	});
 }
 async function promptMfa(
