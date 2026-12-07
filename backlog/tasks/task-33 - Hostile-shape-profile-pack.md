@@ -1,10 +1,10 @@
 ---
 id: TASK-33
 title: Hostile-shape profile pack
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-20T02:38:00Z'
+updated_date: '2026-12-07T00:11:00Z'
 labels:
   - deferred
 dependencies: []
@@ -23,3 +23,9 @@ ordinal: 540
 - instanceName non-string -> "undefined" title (localuser.ts:5141 — skip, don't refuse); instance-info non-string truthy tosPage/publicUrl/frontPage/correspondenceEmail draw "[object Object]" (~5142-5152).
 Trigger: hostile-instance hardening pass / profile-shape sweep / next userupdate touch.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed in PR #276 (7f5af3aa): hardened User.userupdate (USER_INTERNAL_KEYS + known-field type validation while keeping wire-only @me forwarding), buildpfp (avatar_decoration_data.asset), fullProfile/buildprofile (accent_color, badges, member pronouns/bio/joined_at, mutual_guilds nick, connected_accounts, User.getLink), netUtils (externalUrl/attachmentUrl), and localuser.ts (instance-info/instanceStats/connections) against wrong-typed values and hostile {toString: 0} objects, with unit regression pins.
+<!-- SECTION:FINAL_SUMMARY:END -->
