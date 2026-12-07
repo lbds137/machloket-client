@@ -104,12 +104,20 @@ function groupDMWithRealIcon(icon?: string) {
 		},
 		nameSpan: new WeakRef(document.createElement("span")),
 		all: new WeakRef(document.createElement("div")),
-		groupDmDiv: new WeakRef(document.createElement("div")),
 		permission_overwrites: new Map(),
 		renderIcon: () => {},
 		slowmode: () => {},
 		fireEvents: () => {},
 	}) as InstanceType<typeof Group>;
+}
+
+/** Vitest's toEqual compares DOM nodes via isEqualNode; assert strict node identity instead. */
+function expectSameNodes(actual: Iterable<Node>, expected: readonly Node[]) {
+	const list = [...actual];
+	expect(list).toHaveLength(expected.length);
+	for (let i = 0; i < expected.length; i++) {
+		expect(list[i]).toBe(expected[i]);
+	}
 }
 
 describe("a group DM's icon stays independent from its rail mention badge (TASK-216)", () => {
@@ -208,6 +216,204 @@ describe("a group DM's icon stays independent from its rail mention badge (TASK-
 		} finally {
 			list.remove();
 			rail.remove();
+		}
+	});
+
+	it("a detached DM-list row icon is not repopulated by CHANNEL_UPDATE while a live badge still updates", async () => {
+		const list = document.createElement("div");
+		const rail = document.createElement("div");
+		rail.id = "sentdms";
+		document.body.append(list, rail);
+		const group = groupDMWithRealIcon();
+		try {
+			const row = group.createguildHTML();
+			list.append(row);
+			group.mentions = 1;
+			group.unreads();
+
+			const rowIcon = row.querySelector<HTMLElement>(".groupDmDiv");
+			const badgeIcon = rail.querySelector<HTMLElement>(".servernoti .groupDmDiv");
+			expect(rowIcon?.querySelectorAll("img[data-member]").length).toBe(2);
+
+			// Switching away from @me detaches the DM-list row while the rail badge stays live.
+			row.remove();
+			const staleImgs = [...(rowIcon?.querySelectorAll("img") ?? [])];
+
+			group.updateChannel(update);
+
+			await vi.waitFor(() => {
+				expect(badgeIcon?.querySelector("img")?.src).toContain("/channel-icons/dm1/newicon.png");
+			});
+			expectSameNodes(rowIcon?.querySelectorAll("img") ?? [], staleImgs);
+		} finally {
+			list.remove();
+			rail.remove();
+		}
+	});
+
+	it("clearing the mention badge via mentions = 0 prevents a later CHANNEL_UPDATE from repopulating or remounting it", async () => {
+		const list = document.createElement("div");
+		const rail = document.createElement("div");
+		rail.id = "sentdms";
+		document.body.append(list, rail);
+		const group = groupDMWithRealIcon();
+		try {
+			const row = group.createguildHTML();
+			list.append(row);
+			group.mentions = 1;
+			group.unreads();
+
+			const rowIcon = row.querySelector<HTMLElement>(".groupDmDiv");
+			const badgeIcon = rail.querySelector<HTMLElement>(".servernoti .groupDmDiv");
+			const badgeChildrenBefore = [...(badgeIcon?.children ?? [])];
+
+			group.mentions = 0;
+			group.unreads();
+			expect(rail.querySelector(".servernoti")).toBeNull();
+			expect(group.badgeGroupDmDiv).toBeUndefined();
+
+			group.updateChannel(update);
+
+			await vi.waitFor(() => {
+				expect(rowIcon?.querySelector("img")?.src).toContain("/channel-icons/dm1/newicon.png");
+			});
+			expect(rail.querySelector(".servernoti")).toBeNull();
+			expect(badgeIcon?.isConnected).toBe(false);
+			expectSameNodes(badgeIcon?.children ?? [], badgeChildrenBefore);
+		} finally {
+			list.remove();
+			rail.remove();
+		}
+	});
+
+	it("del() removes the mention badge and clears badgeGroupDmDiv so later updates do not repopulate it", () => {
+		const rail = document.createElement("div");
+		rail.id = "sentdms";
+		document.body.append(rail);
+		const group = groupDMWithRealIcon();
+		try {
+			group.mentions = 1;
+			group.unreads();
+
+			const badgeIcon = rail.querySelector<HTMLElement>(".servernoti .groupDmDiv");
+			expect(badgeIcon).not.toBeNull();
+			const badgeChildrenBefore = [...(badgeIcon?.children ?? [])];
+
+			group.del();
+
+			expect(rail.querySelector(".servernoti")).toBeNull();
+			expect(group.badgeGroupDmDiv).toBeUndefined();
+			expect(badgeIcon?.isConnected).toBe(false);
+
+			group.updateChannel(update);
+
+			expect(rail.querySelector(".servernoti")).toBeNull();
+			expectSameNodes(badgeIcon?.children ?? [], badgeChildrenBefore);
+		} finally {
+			rail.remove();
+		}
+	});
+});
+
+describe("group DM recipient changes refresh member-avatar icons (TASK-228)", () => {
+	const memberLabels = (el: HTMLElement | null) =>
+		[...(el?.querySelectorAll<HTMLImageElement>("img[data-member]") ?? [])].map(
+			(img) => img.dataset.member,
+		);
+
+	const makeUser = (name: string, label: string) => {
+		const buildpfp = vi.fn(() => {
+			const img = document.createElement("img");
+			img.dataset.member = label;
+			return img;
+		});
+		return {name, buildpfp};
+	};
+
+	it("addRec and removeRec refresh both the DM-list row and the live mention badge when no custom icon is set", () => {
+		const list = document.createElement("div");
+		const rail = document.createElement("div");
+		rail.id = "sentdms";
+		document.body.append(list, rail);
+		const group = groupDMWithRealIcon();
+		const carol = makeUser("Carol", "carol");
+		const bob = group.users[1];
+		try {
+			const row = group.createguildHTML();
+			list.append(row);
+			group.mentions = 1;
+			group.unreads();
+
+			const rowIcon = row.querySelector<HTMLElement>(".groupDmDiv");
+			const badgeIcon = rail.querySelector<HTMLElement>(".servernoti .groupDmDiv");
+			expect(memberLabels(rowIcon)).toEqual(["alice", "bob"]);
+			expect(memberLabels(badgeIcon)).toEqual(["alice", "bob"]);
+
+			group.addRec(carol as never);
+
+			expect(memberLabels(rowIcon)).toEqual(["alice", "bob", "carol"]);
+			expect(memberLabels(badgeIcon)).toEqual(["alice", "bob", "carol"]);
+
+			group.removeRec(bob);
+
+			expect(memberLabels(rowIcon)).toEqual(["alice", "carol"]);
+			expect(memberLabels(badgeIcon)).toEqual(["alice", "carol"]);
+		} finally {
+			list.remove();
+			rail.remove();
+		}
+	});
+
+	it("addRec and removeRec do not rebuild custom group icons", () => {
+		const list = document.createElement("div");
+		const rail = document.createElement("div");
+		rail.id = "sentdms";
+		document.body.append(list, rail);
+		const group = groupDMWithRealIcon("customicon");
+		const carol = makeUser("Carol", "carol");
+		try {
+			const row = group.createguildHTML();
+			list.append(row);
+			group.mentions = 1;
+			group.unreads();
+
+			const rowIcon = row.querySelector<HTMLElement>(".groupDmDiv");
+			const badgeIcon = rail.querySelector<HTMLElement>(".servernoti .groupDmDiv");
+			const rowImgBefore = rowIcon?.querySelector("img");
+			const badgeImgBefore = badgeIcon?.querySelector("img");
+			expect(rowImgBefore).not.toBeNull();
+			expect(badgeImgBefore).not.toBeNull();
+
+			group.addRec(carol as never);
+			group.removeRec(carol as never);
+
+			expect(rowIcon?.querySelector("img")).toBe(rowImgBefore);
+			expect(badgeIcon?.querySelector("img")).toBe(badgeImgBefore);
+			expect(carol.buildpfp).not.toHaveBeenCalled();
+		} finally {
+			list.remove();
+			rail.remove();
+		}
+	});
+
+	it("no-op addRec (duplicate) and removeRec (absent user) do not rebuild the icon DOM", () => {
+		const list = document.createElement("div");
+		document.body.append(list);
+		const group = groupDMWithRealIcon();
+		const outsider = makeUser("Dana", "dana");
+		try {
+			const row = group.createguildHTML();
+			list.append(row);
+			const rowIcon = row.querySelector<HTMLElement>(".groupDmDiv");
+			const imgsBefore = [...(rowIcon?.querySelectorAll("img") ?? [])];
+			expect(imgsBefore).toHaveLength(2);
+
+			group.addRec(group.users[0]);
+			group.removeRec(outsider as never);
+
+			expectSameNodes(rowIcon?.querySelectorAll("img") ?? [], imgsBefore);
+		} finally {
+			list.remove();
 		}
 	});
 });

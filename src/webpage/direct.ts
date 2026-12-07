@@ -549,14 +549,22 @@ class Group extends Channel {
 		dio.show();
 	}
 	addRec(user: User) {
-		this.users.push(user);
-		this.users = [...new Set(this.users)];
+		if (!this.users.includes(user)) {
+			this.users.push(user);
+			if (!this.icon) {
+				this.refreshGroupIcons();
+			}
+		}
 		if (this.localuser.channelfocus === this) {
 			this.localuser.memberListQue();
 		}
 	}
 	removeRec(user: User) {
+		const prevLen = this.users.length;
 		this.users = this.users.filter((u) => u !== user);
+		if (!this.icon && this.users.length !== prevLen) {
+			this.refreshGroupIcons();
+		}
 		if (this.localuser.channelfocus === this) {
 			this.localuser.memberListQue();
 		}
@@ -739,7 +747,7 @@ class Group extends Channel {
 	private refreshGroupIcons(): void {
 		if (this.type === 1) return;
 		const rowIcon = this.groupDmDiv?.deref();
-		if (rowIcon) {
+		if (rowIcon?.isConnected) {
 			this.populateGroupIcon(rowIcon);
 		}
 		const badgeIcon = this.badgeGroupDmDiv?.deref();
