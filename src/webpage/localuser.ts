@@ -34,7 +34,7 @@ import {
 	setTheme,
 	Specialuser,
 	debounce,
-	mobile,
+	isMobile,
 	pingResponse,
 	rekeyStoredUsers,
 	serialiseForStore,
@@ -150,7 +150,17 @@ type inboxEntry = {
 	message?: Message;
 	isDm: boolean;
 };
-const wsCodesRetry = new Set([4000, 4001, 4002, 4003, 4005, 4007, 4008, 4009]);
+/** Gateway close codes where reconnecting cannot recover (Discord / Spacebar protocol):
+ * 4004 auth failed (handled via gatewayAuthFailed), 4010–4014 sharding/version/intent errors,
+ * and 4040 (this client's own unload() close). Every other standard 1000–1015 or 4xxx code
+ * (including Spacebar's 4006 SB_SESSION_REMOVE and our 4041 op-9 close) retries instead of
+ * stranding the splash (TASK-67 G7). */
+const wsCodesTerminal = new Set([4004, 4010, 4011, 4012, 4013, 4014, 4040]);
+/** Retriable gateway close codes whose session can no longer be resumed: forget the session
+ * before reconnecting so the retry sends IDENTIFY (op 2) instead of looping RESUME (op 6).
+ * Spacebar sends 4006 (SB_SESSION_REMOVE); Discord also uses 4007 (invalid seq) and 4009
+ * (session timed out). */
+const wsCodesDropSession = new Set([4006, 4007, 4009]);
 /** How long a new socket may go without HELLO (op 10) before it is closed and replaced. */
 const HELLO_TIMEOUT_MS = 30_000;
 // How long a join waits for its GUILD_CREATE before a late one no longer opens the guild: the
@@ -293,6 +303,9 @@ class Localuser {
 	guildids: Map<string, Guild> = new Map();
 	user!: User;
 	gifProviders: string[] = [];
+	// Defensive `?? 0` / `Boolean()` reads on this and the reconnect flags below are intentional:
+	// unit test harnesses build lightweight instances with `Object.create(Localuser.prototype)`,
+	// which skips class field initializers (#274 low).
 	private gifProvidersReq = 0;
 	idToPrev: Map<string, string | undefined> = new Map();
 	idToNext: Map<string, string | undefined> = new Map();
@@ -337,6 +350,14 @@ class Localuser {
 	/** Monotonic counter for backoff-path reconnects so a late bad-domain lookup cannot adopt
 	 * URLs under a newer reconnect attempt (TASK-67). */
 	private reconnectGen = 0;
+	/** Set by op 9 (INVALID_SESSION) so the socket's close takes the backoff + re-identify path
+	 * even when the server closes with its own code (e.g. 4006 SB_SESSION_REMOVE) before our
+	 * 4041 close completes (TASK-67 G7). */
+	private invalidSessionClose = false;
+	/** One-shot boot work (changelog popup, `?templateID=` handoff) wired by index.ts and
+	 * consumed in init() so a first-connect drop before READY or mid-gottenReady does not lose
+	 * it when the startup initwebsocket() promise never settles (TASK-67 G11a). */
+	onFirstReady?: () => void;
 	channelids: Map<string, Channel> = new Map();
 	readonly userMap: Map<string, User> = new Map();
 	voiceFactory?: VoiceFactory;
@@ -620,7 +641,7 @@ class Localuser {
 		await I18n.done;
 		this.errorBackoff = 0;
 		this.fastRetryAfterGood = false;
-		this.pendingUrlGuild = undefined;
+		this.clearPendingUrlGuild();
 		// Not every rebuild unloads first (a retried close identifies straight away).
 		this.keepWaitingFiles();
 		this.channelids.clear();
@@ -788,7 +809,7 @@ class Localuser {
 	unload(): void {
 		this.keepWaitingFiles();
 		this.initialized = false;
-		this.pendingUrlGuild = undefined;
+		this.clearPendingUrlGuild();
 		this.recoveryBannerState?.stop();
 		this.voiceFactory?.teardown();
 		this.disconnectComposer();
@@ -941,6 +962,7 @@ class Localuser {
 	private deflateWriters = new WeakMap<WebSocket, WritableStreamDefaultWriter>();
 	async initwebsocket(resume = false): Promise<void> {
 		let returny: () => void;
+		this.invalidSessionClose = false;
 		// A Retry offered after an earlier 4004 (offerGatewayRetry) belongs to no attempt now.
 		this.hideGatewayRetry();
 		if (!this.resume_gateway_url || !this.session_id) {
@@ -1180,11 +1202,16 @@ class Localuser {
 		}
 		// An account switched away from: the screen belongs to the new account now.
 		if (this.swapped) return;
+		const wasInvalidSession = Boolean(this.invalidSessionClose) || code === 4041;
+		this.invalidSessionClose = false;
+		if (wsCodesDropSession.has(code)) {
+			this.resume_gateway_url = undefined;
+			this.session_id = undefined;
+		}
 		// 1000 comes from the server only (this client closes with 40xx): it follows op 7.
-		if (
-			(code >= 1000 && code < 1016 && this.errorBackoff === 0) ||
-			(wsCodesRetry.has(code) && this.errorBackoff === 0)
-		) {
+		const retriable =
+			(code >= 1000 && code < 1016) || (code >= 4000 && code < 5000 && !wsCodesTerminal.has(code));
+		if (retriable && !wasInvalidSession && this.errorBackoff === 0) {
 			// Measure each socket from its own ACK; carry a good verdict across this single
 			// fast-retry so a failed fast-retry after a healthy session keeps the 0.2 s backoff,
 			// while flapping short sockets can never add up to GOOD_CONNECTION_MS (TASK-185).
@@ -1192,13 +1219,17 @@ class Localuser {
 			this.errorBackoff++;
 			// Without a session the retry identifies, and READY replaces every guild, so
 			// the app is built (again, if one existed), as the backoff path below does. On the
-			// first connect this is the only build: the startup chain waits on the dropped
-			// socket forever.
+			// first connect (including a drop mid-gottenReady after session_id was recorded,
+			// where firstUrlResolve is still true) this is the only build: the startup chain
+			// waits on the dropped socket forever (TASK-67 G11a).
 			const identifies = !this.resume_gateway_url || !this.session_id;
 			this.initwebsocket(true)
 				.then(async () => {
+					if (this.swapped) return;
 					this.loaduser();
-					if (identifies) await this.init();
+					if (identifies || (Boolean(this.firstUrlResolve) && !this.initInFlight)) {
+						await this.init();
+					}
 				})
 				.catch((e) => console.error(e));
 			return;
@@ -1207,7 +1238,7 @@ class Localuser {
 		(document.getElementById("loading") as HTMLElement).classList.remove("doneloading");
 		(document.getElementById("loading") as HTMLElement).classList.add("loading");
 		const loaddesc = document.getElementById("load-desc") as HTMLElement;
-		if ((code >= 1000 && code < 1016) || wsCodesRetry.has(code) || code == 4041) {
+		if (retriable) {
 			const carriedGood = Boolean(this.fastRetryAfterGood);
 			this.fastRetryAfterGood = false;
 			const ownGood = this.endConnectionMeasure();
@@ -1239,6 +1270,7 @@ class Localuser {
 					loaddesc.textContent = I18n.retrying();
 					this.initwebsocket()
 						.then(async () => {
+							if (this.swapped) return;
 							// "Loaded" before init(), as in reconnectAfterAuth (TASK-172).
 							loaddesc.textContent = I18n.loaded();
 							this.loaduser();
@@ -1266,6 +1298,9 @@ class Localuser {
 			// that died while the app was closed, typically). It takes the REST 401's verified
 			// path - probe the account's own API; only a confirmed dead session is logged out and
 			// routed to /login.
+			// 4004 lets gatewayAuthFailed() read and zero connectionSucceed via
+			// endConnectionMeasure() (re-arming its auto-retry after a long healthy session);
+			// other terminal closes never reconnect, so clear the uptime measure directly here.
 			if (code === 4004) this.gatewayAuthFailed();
 			else this.connectionSucceed = 0;
 		}
@@ -1363,10 +1398,15 @@ class Localuser {
 		if (getDeveloperSettings().gatewayLogging) console.debug(temp);
 		if (temp.s) this.lastSequence = temp.s;
 		if (temp.op === 9 && !stale && this.ws) {
-			// The session can't be resumed: the reconnect identifies afresh.
+			// The session can't be resumed: the reconnect identifies afresh. Reset backoff only
+			// when a RESUME was refused so repeated op 9 on IDENTIFY backs off instead of
+			// spinning at 3 s; mark the close so server-initiated 4006 takes the same backoff path
+			// as our own 4041 close (TASK-67 G7).
+			const hadSession = Boolean(this.session_id && this.resume_gateway_url);
 			this.resume_gateway_url = undefined;
 			this.session_id = undefined;
-			this.errorBackoff = 0;
+			if (hadSession) this.errorBackoff = 0;
+			this.invalidSessionClose = true;
 			this.ws.close(4041);
 		}
 		if (temp.op == 0) {
@@ -2494,7 +2534,7 @@ class Localuser {
 		}
 	}
 	async goToState(state: [string, string | undefined, string | undefined]) {
-		this.pendingUrlGuild = undefined;
+		this.clearPendingUrlGuild();
 		const [guildid, channelid, messageid] = state;
 		if (!channelid) {
 			if (guildid === "@me") {
@@ -2509,7 +2549,7 @@ class Localuser {
 	gotoid: string | undefined;
 	gotoRes = () => {};
 	async goToChannel(channelid: string, addstate = true, messageid: undefined | string = undefined) {
-		this.pendingUrlGuild = undefined;
+		this.clearPendingUrlGuild();
 		const channel = this.channelids.get(channelid);
 		if (channel) {
 			const guild = channel.guild;
@@ -2537,16 +2577,29 @@ class Localuser {
 	 * Localuser - both keep the intended behavior. Spent when a pass finishes or throws; a
 	 * first pass that hangs leaves the landing to the next one. */
 	private firstUrlResolve = true;
+	private initInFlight = false;
 	async init() {
-		const landing = this.firstUrlResolve;
+		const landing = Boolean(this.firstUrlResolve);
+		const firstReady = this.onFirstReady;
+		this.onFirstReady = undefined;
+		if (this.swapped) return;
+		if (firstReady) {
+			try {
+				firstReady();
+			} catch (e) {
+				console.error(e);
+			}
+		}
+		this.initInFlight = true;
 		try {
 			await this.resolveUrl(landing);
 		} finally {
+			this.initInFlight = false;
 			this.firstUrlResolve = false;
 		}
 	}
 	private async resolveUrl(landing: boolean) {
-		this.pendingUrlGuild = undefined;
+		this.clearPendingUrlGuild();
 		const parts = window.location.pathname.split("/");
 		this.buildservers();
 		this.generateFavicon();
@@ -2569,7 +2622,7 @@ class Localuser {
 					await this.openResolvedGuild(guildId, channelId, messageId, landing);
 					return;
 				}
-				this.pendingUrlGuild = {
+				const pending: NonNullable<Localuser["pendingUrlGuild"]> = {
 					id: guildId,
 					channelId,
 					messageId,
@@ -2578,6 +2631,23 @@ class Localuser {
 					focus: this.channelfocus,
 					looking: this.lookingguild,
 				};
+				pending.timer = setTimeout(() => {
+					if (this.pendingUrlGuild !== pending) return;
+					this.clearPendingUrlGuild();
+					if (
+						!this.swapped &&
+						this.lookingguild === pending.looking &&
+						this.channelfocus === pending.focus
+					) {
+						window.history.replaceState(
+							["@me", undefined],
+							"",
+							"/channels/@me" + window.location.hash,
+						);
+					}
+				}, JOIN_ARRIVAL_WINDOW_MS);
+				this.clearPendingUrlGuild();
+				this.pendingUrlGuild = pending;
 				return;
 			}
 			await this.openResolvedGuild(guildId, channelId, messageId, landing);
@@ -2614,7 +2684,7 @@ class Localuser {
 		// wiring lives in index.ts's mobile block). Only the first resolve may open:
 		// reconnect retries re-run init() on this instance with the URL unchanged, and
 		// must not yank the chat open over a drawer the user has closed since.
-		if (mobile && landing && this.channelfocus) {
+		if (isMobile() && landing && this.channelfocus) {
 			const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
 			// checked only when the chat is not already open - a redundant dispatch.
 			if (toggle && !toggle.checked) {
@@ -2652,11 +2722,18 @@ class Localuser {
 		until: number;
 		focus: Channel | undefined;
 		looking: Guild | undefined;
+		timer?: ReturnType<typeof setTimeout>;
 	};
+	private clearPendingUrlGuild() {
+		if (this.pendingUrlGuild?.timer !== undefined) {
+			clearTimeout(this.pendingUrlGuild.timer);
+		}
+		this.pendingUrlGuild = undefined;
+	}
 	/** Opens a guild the user just joined. The join's HTTP answer can beat the gateway's
 	 * GUILD_CREATE, and loadGuild falls back to the DMs for an unknown id: wait for it instead. */
 	openJoinedGuild(id: string) {
-		this.pendingUrlGuild = undefined;
+		this.clearPendingUrlGuild();
 		if (this.guildids.has(id)) {
 			this.joinedGuild = undefined;
 			this.loadGuildAndOpenChannel(id);
@@ -2682,19 +2759,22 @@ class Localuser {
 		}
 		const urlWaiting = this.pendingUrlGuild;
 		if (urlWaiting?.id !== id) return;
-		this.pendingUrlGuild = undefined;
+		this.clearPendingUrlGuild();
 		if (
 			!this.swapped &&
-			Date.now() <= urlWaiting.until &&
 			this.lookingguild === urlWaiting.looking &&
 			this.channelfocus === urlWaiting.focus
 		) {
-			void this.openResolvedGuild(
-				id,
-				urlWaiting.channelId,
-				urlWaiting.messageId,
-				urlWaiting.landing,
-			).catch(console.error);
+			if (Date.now() <= urlWaiting.until) {
+				void this.openResolvedGuild(
+					id,
+					urlWaiting.channelId,
+					urlWaiting.messageId,
+					urlWaiting.landing,
+				).catch(console.error);
+			} else {
+				window.history.replaceState(["@me", undefined], "", "/channels/@me" + window.location.hash);
+			}
 		}
 	}
 	/** The join flows' landing: loadGuild, and when it switched guilds, open the guild's
@@ -2709,7 +2789,7 @@ class Localuser {
 	loadGuild(id: string, forceReload = false): Guild | undefined {
 		// The user went somewhere else: a joined or pending deep-link guild arriving later mustn't pull them back.
 		if (id !== this.joinedGuild?.id) this.joinedGuild = undefined;
-		if (id !== this.pendingUrlGuild?.id) this.pendingUrlGuild = undefined;
+		if (id !== this.pendingUrlGuild?.id) this.clearPendingUrlGuild();
 		this.searching = false;
 		let guild = this.guildids.get(id);
 		if (!guild) {
@@ -3359,7 +3439,7 @@ class Localuser {
 		return true;
 	}
 	async guildDiscovery() {
-		this.pendingUrlGuild = undefined;
+		this.clearPendingUrlGuild();
 		this.guildids.get("@me")?.loadChannel("discover");
 	}
 	messageCreate(messagep: messageCreateJson): void {

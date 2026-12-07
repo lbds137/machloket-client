@@ -273,6 +273,34 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			expect(badRequests).toHaveLength(0);
 			expect(FakeWebSocket.sockets).toHaveLength(1);
 		});
+
+		it("a late recoverBadDomain resolution after the retry timer fired does not adopt serverurls (#274 low)", async () => {
+			vi.useFakeTimers();
+			const user = backoffUser("https://stuck-late.test", 2);
+			let releaseRecovery!: (urls: typeof user.serverurls | null) => void;
+			vi.spyOn(
+				user as unknown as {recoverBadDomain: () => Promise<typeof user.serverurls | null>},
+				"recoverBadDomain",
+			).mockImplementation(() => new Promise((res) => (releaseRecovery = res)));
+			const adoptSpy = vi.spyOn(user.userinfo, "adoptMovedInstanceUrls");
+
+			const closePromise = user.socketClosed(undefined, 4000);
+			await vi.advanceTimersByTimeAsync(8_700);
+			await closePromise;
+			expect(FakeWebSocket.sockets).toHaveLength(1);
+
+			releaseRecovery({
+				api: "https://moved-late.test/api/v9",
+				cdn: "https://moved-late.test/cdn",
+				gateway: "wss://moved-late.test/gateway",
+				wellknown: "https://moved-late.test",
+			});
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(adoptSpy).not.toHaveBeenCalled();
+			expect(user.serverurls.api).toBe("https://stuck.test/api/v9");
+			expect(user.info.api).toBe("https://stuck.test/api/v9");
+		});
 	});
 
 	describe("#234 low: real-WebSocket coverage for hideGatewayRetry in initwebsocket", () => {
@@ -297,6 +325,8 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 
 	describe("TASK-10: deep-link URL waits for GUILD_CREATE after READY", () => {
 		function urlSession(path: string, initialGuilds: Record<string, unknown> = {}) {
+			const prevUrl = window.location.pathname + window.location.search + window.location.hash;
+			const prevState = window.history.state;
 			window.history.replaceState(null, "", path);
 			const dm = {
 				id: "@me",
@@ -309,6 +339,7 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			const user = gatewayUser();
 			Object.assign(user, {
 				guildids: new Map<string, unknown>([["@me", dm], ...Object.entries(initialGuilds)]),
+				channelids: new Map(),
 				buildservers: vi.fn(),
 				generateFavicon: vi.fn(),
 				lookingguild: undefined,
@@ -320,7 +351,18 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			const channels = document.createElement("div");
 			channels.id = "channels";
 			document.body.append(serverName, channels);
-			return {user, dm, cleanup: () => (serverName.remove(), channels.remove())};
+			return {
+				user,
+				dm,
+				cleanup: () => {
+					user.swapped = true;
+					user.channelfocus = undefined;
+					user.loadGuild("@me");
+					serverName.remove();
+					channels.remove();
+					window.history.replaceState(prevState, "", prevUrl);
+				},
+			};
 		}
 
 		it("defers a deep-link guild not in READY and resolves it when GUILD_CREATE arrives", async () => {
@@ -407,6 +449,7 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 
 				expect(user.lookingguild).toBe(dm);
 				expect(target.loadChannel).not.toHaveBeenCalled();
+				expect(window.location.pathname).toBe("/channels/@me");
 			} finally {
 				cleanup();
 			}
@@ -432,6 +475,7 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 
 				expect(user.lookingguild).toBe(dm);
 				expect(target.loadChannel).not.toHaveBeenCalled();
+				expect(window.location.pathname).toBe("/channels/g1/c1");
 			} finally {
 				cleanup();
 			}
@@ -457,6 +501,141 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 					expect(target.loadChannel).toHaveBeenCalledWith("c1", true, undefined),
 				);
 			} finally {
+				cleanup();
+			}
+		});
+
+		it("rewrites the URL to /channels/@me (preserving hash) when the arrival window lapses (#274 low)", async () => {
+			vi.useFakeTimers();
+			const {user, cleanup} = urlSession("/channels/g1/c1#settings/application");
+			try {
+				await user.init();
+				expect(window.location.pathname).toBe("/channels/g1/c1");
+
+				await vi.advanceTimersByTimeAsync(15_000);
+
+				expect(window.location.pathname).toBe("/channels/@me");
+				expect(window.location.hash).toBe("#settings/application");
+				expect(window.history.state).toEqual(["@me", undefined]);
+			} finally {
+				cleanup();
+			}
+		});
+
+		it("goToChannel and goToState cancel a pending deep link and its lapse URL rewrite (#274 low)", async () => {
+			vi.useFakeTimers();
+			for (const cancel of ["goToChannel", "goToState"] as const) {
+				const {user, cleanup} = urlSession("/channels/g1/c1");
+				try {
+					await user.init();
+					const replaceSpy = vi.spyOn(window.history, "replaceState");
+
+					if (cancel === "goToChannel") {
+						void user.goToChannel("c2");
+					} else {
+						await user.goToState(["@me", undefined, undefined]);
+					}
+
+					const target = {
+						id: "g1",
+						properties: {name: "Guild One"},
+						memberReady: Promise.resolve(),
+						html: document.createElement("div"),
+						getHTML: () => document.createElement("div"),
+						loadChannel: vi.fn(async () => {}),
+					};
+					user.guildids.set("g1", target as never);
+					user.guildArrived("g1");
+					await vi.advanceTimersByTimeAsync(15_000);
+
+					expect(target.loadChannel).not.toHaveBeenCalled();
+					expect(replaceSpy).not.toHaveBeenCalled();
+					replaceSpy.mockRestore();
+				} finally {
+					cleanup();
+				}
+			}
+		});
+
+		it("resolves immediately if the target guild arrives while fallback @me.loadChannel awaits (#274 low)", async () => {
+			let releaseFallback!: () => void;
+			const fallbackGate = new Promise<void>((res) => (releaseFallback = res));
+			const {user, dm, cleanup} = urlSession("/channels/g1/c1/m1");
+			dm.loadChannel.mockImplementation(() => fallbackGate);
+			try {
+				const initPromise = user.init();
+				const target = {
+					id: "g1",
+					properties: {name: "Guild One"},
+					memberReady: Promise.resolve(),
+					html: document.createElement("div"),
+					getHTML: () => document.createElement("div"),
+					loadChannel: vi.fn(async () => {}),
+				};
+				user.guildids.set("g1", target as never);
+				releaseFallback();
+				await initPromise;
+
+				expect(user.lookingguild).toBe(target);
+				expect(target.loadChannel).toHaveBeenCalledWith("c1", true, "m1");
+			} finally {
+				cleanup();
+			}
+		});
+
+		it("deferred mobile landing opens #maintoggle and dispatches change on arrival, but non-landing reconnect does not (#274 low)", async () => {
+			vi.spyOn(window, "matchMedia").mockReturnValue({matches: true} as MediaQueryList);
+			const toggle = document.createElement("input");
+			toggle.type = "checkbox";
+			toggle.id = "maintoggle";
+			document.body.append(toggle);
+			const changes = vi.fn();
+			toggle.addEventListener("change", changes);
+
+			const {user, cleanup} = urlSession("/channels/g1/c1");
+			Object.assign(user, {firstUrlResolve: true});
+			try {
+				await user.init();
+				const target1 = {
+					id: "g1",
+					properties: {name: "Guild One"},
+					memberReady: Promise.resolve(),
+					html: document.createElement("div"),
+					getHTML: () => document.createElement("div"),
+					loadChannel: vi.fn(async () => {
+						user.channelfocus = {id: "c1"} as never;
+					}),
+				};
+				user.guildids.set("g1", target1 as never);
+				user.guildArrived("g1");
+
+				await vi.waitFor(() => expect(toggle.checked).toBe(true));
+				expect(changes).toHaveBeenCalledTimes(1);
+
+				// Second init() is a reconnect (firstUrlResolve is now false): must not re-open drawer.
+				toggle.checked = false;
+				user.channelfocus = undefined;
+				user.lookingguild = undefined;
+				window.history.replaceState(null, "", "/channels/g2/c2");
+				await user.init();
+				const target2 = {
+					id: "g2",
+					properties: {name: "Guild Two"},
+					memberReady: Promise.resolve(),
+					html: document.createElement("div"),
+					getHTML: () => document.createElement("div"),
+					loadChannel: vi.fn(async () => {
+						user.channelfocus = {id: "c2"} as never;
+					}),
+				};
+				user.guildids.set("g2", target2 as never);
+				user.guildArrived("g2");
+
+				await vi.waitFor(() => expect(target2.loadChannel).toHaveBeenCalled());
+				expect(toggle.checked).toBe(false);
+				expect(changes).toHaveBeenCalledTimes(1);
+			} finally {
+				toggle.remove();
 				cleanup();
 			}
 		});

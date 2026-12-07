@@ -55,6 +55,7 @@ if (window.location.pathname === "/app") {
 export interface CustomHTMLDivElement extends HTMLDivElement {
 	markdown: MarkDown;
 }
+/** Exported for tests; called automatically on the `/channels` entry page. */
 export async function initChannelsPage() {
 	// The query string is anyone's to write: a value that isn't a template code goes no further.
 	const typedTemplateID = new URLSearchParams(window.location.search).get("templateID");
@@ -144,6 +145,16 @@ export async function initChannelsPage() {
 		}
 
 		regSwap(thisUser);
+		// Run once in Localuser.init() so a first-connect drop before READY or mid-gottenReady
+		// (where the initial initwebsocket() promise never settles) still shows the changelog
+		// and handles `?templateID=` once the retry brings the session up (TASK-67 G11a).
+		const bootingUser = thisUser;
+		bootingUser.onFirstReady = () => {
+			showChangelogPopup();
+			if (templateID) {
+				bootingUser.passTemplateID(templateID);
+			}
+		};
 		thisUser
 			.initwebsocket()
 			.then(async () => {
@@ -153,10 +164,6 @@ export async function initChannelsPage() {
 					loaddesc.textContent = I18n.loaded();
 					loading.classList.add("doneloading");
 					loading.classList.remove("loading");
-					showChangelogPopup();
-					if (templateID) {
-						thisUser.passTemplateID(templateID);
-					}
 					await thisUser.init();
 				} catch (e) {
 					console.error(e);
