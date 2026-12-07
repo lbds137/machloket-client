@@ -4,7 +4,7 @@ import {captureRequests} from "./test/setup";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first) — same bootstrap as guildCommands.test.ts.
 await import("./localuser");
-const {Favorites} = await import("./favorites.js");
+const {Favorites, MAX_FRECENCY_ENTRIES} = await import("./favorites.js");
 const {Emoji} = await import("./emoji.js");
 const {I18n} = await import("./i18n.js");
 await I18n.done;
@@ -203,7 +203,8 @@ describe("favorites decay", () => {
 		const favorites = favoritesWithStore();
 		Object.assign(favorites, {
 			lastDecay: Date.now() - 48 * 3600 * 1000,
-			emojiFrecency: {"🦊": {totalUses: 1, recentUses: [], frecency: 1}},
+			// Fresh recentUses keeps the entry live while its missing score normalizes to 0.
+			emojiFrecency: {"🦊": {totalUses: 1, recentUses: [String(Date.now())], frecency: 1}},
 		});
 
 		await favorites.decayScore(false);
@@ -583,5 +584,483 @@ describe("favorites merge with a server's __proto__ key", () => {
 		expect(Object.getPrototypeOf(favorites.gifs)).toBe(Object.prototype);
 		expect(favorites.gifs.evil).toBeUndefined();
 		expect(favorites.gifs.a).toBeDefined();
+	});
+});
+
+describe("favorites growth bounds (TASK-15)", () => {
+	const DAY = 86_400_000;
+	const CAP = MAX_FRECENCY_ENTRIES;
+
+	it("saveLocal omits the duplicate old snapshot and omits pending when clean", async () => {
+		const favorites = favoritesWithStore();
+		captureRequests(SYNC_URL, () =>
+			Response.json({
+				settings: {
+					favorite_emojis: {emojis: ["🦊"]},
+					emojiFrecency: {
+						emojis: {
+							"🔥": {totalUses: 2, recentUses: [String(Date.now())], frecency: -1, score: 200},
+						},
+					},
+				},
+			}),
+		);
+
+		await favorites.startSync();
+
+		const persisted = (
+			favorites as unknown as {owner: {perminfo: {favoriteStore: Record<string, unknown>}}}
+		).owner.perminfo.favoriteStore;
+		expect("old" in persisted).toBe(false);
+		expect("pending" in persisted).toBe(false);
+	});
+
+	it("migrates a legacy store.old on reload without losing an offline edit, and drops store.old", async () => {
+		const now = String(Date.now());
+		const legacyStore = {
+			current: {
+				gifs: {},
+				emojiFrecency: {},
+				emojiReactionFrecency: {},
+				guildAndChannelFrecency: {},
+				favorite_stickers: [],
+				sticker_frecency: {},
+				favorite_emojis: ["a", "offline-fav"],
+			},
+			old: {
+				favoriteGifs: {gifs: {}, hideTooltip: false},
+				emojiFrecency: {emojis: {}},
+				emojiReactionFrecency: {emojis: {}},
+				guildAndChannelFrecency: {guildAndChannels: {}},
+				favorite_stickers: {sticker_ids: []},
+				sticker_frecency: {stickers: {}},
+				favorite_emojis: {emojis: ["a"]},
+			},
+			needsSave: 4,
+			lastSave: Number(now),
+			lastDecay: Number(now),
+		};
+		const favorites = Object.assign(Object.create(Favorites.prototype), {
+			owner: {info: {api: API_ROOT}, headers: {}, perminfo: {favoriteStore: legacyStore}},
+		}) as InstanceType<typeof Favorites>;
+
+		favorites.loadFromLocal();
+
+		const afterLoad = (
+			favorites as unknown as {owner: {perminfo: {favoriteStore: Record<string, unknown>}}}
+		).owner.perminfo.favoriteStore;
+		expect("old" in afterLoad).toBe(false);
+		expect(afterLoad.pending).toEqual({favorite_emojis: {added: ["offline-fav"]}});
+
+		captureRequests(SYNC_URL, () =>
+			Response.json({settings: {favorite_emojis: {emojis: ["a", "b"]}}}),
+		);
+		await favorites.startSync();
+		expect(favorites.favoriteEmojis()).toEqual(["a", "b", "offline-fav"]);
+	});
+
+	it("offline favorite and frecency edits survive a reload via compact pending diff without persisting old", async () => {
+		const now = Date.now();
+		const favorites = favoritesWithStore();
+		Object.assign(favorites, {lastSave: now});
+		captureRequests(SYNC_URL, () =>
+			Response.json({
+				settings: {
+					favorite_emojis: {emojis: ["keep", "drop-me"]},
+					favoriteGifs: {
+						gifs: {
+							"https://gif.test/1": {
+								src: "https://gif.test/1",
+								width: 100,
+								height: 100,
+								format: "GIF_TYPE_IMAGE",
+								order: 1,
+							},
+							"https://gif.test/remove-me": {
+								src: "https://gif.test/remove-me",
+								width: 50,
+								height: 50,
+								format: "GIF_TYPE_IMAGE",
+								order: 2,
+							},
+						},
+						hideTooltip: false,
+					},
+					emojiFrecency: {
+						emojis: {
+							"🔥": {totalUses: 5, recentUses: [String(now - 3600_000)], frecency: -1, score: 500},
+						},
+					},
+				},
+			}),
+		);
+		await favorites.startSync();
+
+		// Now offline (502) while editing favorites and using emojis.
+		captureRequests(SYNC_URL, () => new Response("bad gateway", {status: 502}));
+		await favorites.favoriteEmoji("added-offline");
+		await favorites.unfavoriteEmoji("drop-me");
+		await favorites.favoriteGif("https://gif.test/2", {
+			src: "https://gif.test/2",
+			width: 200,
+			height: 200,
+		});
+		await favorites.removeFavoriteGif("https://gif.test/remove-me");
+		await favorites.addEmoji("🔥");
+		await favorites.addEmoji("🆕");
+
+		const perminfo = (
+			favorites as unknown as {owner: {perminfo: {favoriteStore: Record<string, unknown>}}}
+		).owner.perminfo;
+		expect("old" in perminfo.favoriteStore).toBe(false);
+		expect(perminfo.favoriteStore.pending).toBeDefined();
+
+		// Simulate a full page reload from the persisted JSON blob.
+		const reloadedStore = JSON.parse(JSON.stringify(perminfo.favoriteStore));
+		const reloaded = Object.assign(Object.create(Favorites.prototype), {
+			owner: {info: {api: API_ROOT}, headers: {}, perminfo: {favoriteStore: reloadedStore}},
+		}) as InstanceType<typeof Favorites>;
+		reloaded.loadFromLocal();
+
+		// Back online: server gained a remote favorite and a remote emoji use in the meantime.
+		captureRequests(SYNC_URL, () =>
+			Response.json({
+				settings: {
+					favorite_emojis: {emojis: ["keep", "drop-me", "remote-add"]},
+					favoriteGifs: {
+						gifs: {
+							"https://gif.test/1": {
+								src: "https://gif.test/1",
+								width: 100,
+								height: 100,
+								format: "GIF_TYPE_IMAGE",
+								order: 1,
+							},
+							"https://gif.test/remove-me": {
+								src: "https://gif.test/remove-me",
+								width: 50,
+								height: 50,
+								format: "GIF_TYPE_IMAGE",
+								order: 2,
+							},
+						},
+						hideTooltip: false,
+					},
+					emojiFrecency: {
+						emojis: {
+							"🔥": {totalUses: 7, recentUses: [String(now - 1800_000)], frecency: -1, score: 700},
+						},
+					},
+				},
+			}),
+		);
+		await reloaded.startSync();
+
+		expect(reloaded.favoriteEmojis()).toEqual(["keep", "remote-add", "added-offline"]);
+		expect(reloaded.hasGif("https://gif.test/1")).toBe(true);
+		expect(reloaded.hasGif("https://gif.test/2")).toBe(true);
+		expect(reloaded.hasGif("https://gif.test/remove-me")).toBe(false);
+		const emojis = (
+			reloaded as unknown as {emojiFrecency: Record<string, {totalUses: number; score: number}>}
+		).emojiFrecency;
+		// Server had 7 (+2 remote) + local delta (+1) = 8; score 700 + 100 = 800.
+		expect(emojis["🔥"].totalUses).toBe(8);
+		expect(emojis["🔥"].score).toBe(800);
+		expect(emojis["🆕"].totalUses).toBe(1);
+	});
+
+	it("saveNetwork clears needsSave and pending on disk even when server GET returns empty settings", async () => {
+		const favorites = favoritesWithStore();
+		captureRequests(SYNC_URL, () => Response.json({settings: {}}));
+
+		await favorites.favoriteEmoji("🦊");
+
+		const persisted = (
+			favorites as unknown as {owner: {perminfo: {favoriteStore: Record<string, unknown>}}}
+		).owner.perminfo.favoriteStore;
+		expect(persisted.needsSave).toBe(0);
+		expect("old" in persisted).toBe(false);
+		expect("pending" in persisted).toBe(false);
+	});
+
+	it("decayScore prunes zero-weight expired entries across all four frecency maps and trims expired timestamps", async () => {
+		const now = Date.now();
+		const oldTs = String(now - 100 * DAY);
+		const freshTs = String(now - 2 * DAY);
+		const favorites = favoritesWithStore();
+		Object.assign(favorites, {
+			lastDecay: now - 48 * 3600 * 1000,
+			emojiFrecency: {
+				expired: {totalUses: 5, recentUses: [oldTs], frecency: -1, score: 500},
+				mixed: {totalUses: 2, recentUses: [freshTs, oldTs], frecency: -1, score: 200},
+				deadScoreOnly: {totalUses: 1, recentUses: [], frecency: -1, score: 0},
+				liveScoreOnly: {totalUses: 1, recentUses: [], frecency: -1, score: 1000},
+			},
+			emojiReactionFrecency: {
+				oldReact: {totalUses: 3, recentUses: [oldTs], frecency: -1, score: 300},
+				freshReact: {totalUses: 1, recentUses: [freshTs], frecency: -1, score: 100},
+			},
+			guildAndChannelFrecency: {
+				oldChan: {totalUses: 2, recentUses: [oldTs], frecency: -1, score: 200},
+				freshChan: {totalUses: 1, recentUses: [freshTs], frecency: -1, score: 100},
+			},
+			sticker_frecency: {
+				oldSticker: {totalUses: 4, recentUses: [oldTs], frecency: -1, score: 400},
+				freshSticker: {totalUses: 1, recentUses: [freshTs], frecency: -1, score: 100},
+			},
+		});
+
+		await favorites.decayScore(false);
+
+		const state = favorites as unknown as {
+			emojiFrecency: Record<string, {recentUses: string[]; score: number}>;
+			emojiReactionFrecency: Record<string, unknown>;
+			guildAndChannelFrecency: Record<string, unknown>;
+			sticker_frecency: Record<string, unknown>;
+		};
+		expect(Object.keys(state.emojiFrecency).sort()).toEqual(["liveScoreOnly", "mixed"]);
+		expect(state.emojiFrecency.mixed.recentUses).toEqual([freshTs]);
+		expect(Object.keys(state.emojiReactionFrecency)).toEqual(["freshReact"]);
+		expect(Object.keys(state.guildAndChannelFrecency)).toEqual(["freshChan"]);
+		expect(Object.keys(state.sticker_frecency)).toEqual(["freshSticker"]);
+	});
+
+	it("pruned zero-weight entries do not resurrect from the server after a reload", async () => {
+		const now = Date.now();
+		const oldTs = String(now - 100 * DAY);
+		const freshTs = String(now - DAY);
+		const favorites = favoritesWithStore();
+		Object.assign(favorites, {lastSave: now, lastDecay: now});
+		const serverPayload = {
+			emojiFrecency: {
+				emojis: {
+					expired: {totalUses: 2, recentUses: [oldTs], frecency: -1, score: 200},
+					alive: {totalUses: 1, recentUses: [freshTs], frecency: -1, score: 100},
+				},
+			},
+		};
+		captureRequests(SYNC_URL, () => Response.json({settings: serverPayload}));
+		await favorites.startSync();
+
+		// Trigger decay (>12h later, within the 24h network save window so it stays local).
+		Object.assign(favorites, {lastDecay: now - 48 * 3600 * 1000});
+		await favorites.decayScore(true);
+
+		const perminfo = (
+			favorites as unknown as {owner: {perminfo: {favoriteStore: Record<string, unknown>}}}
+		).owner.perminfo;
+		const reloaded = Object.assign(Object.create(Favorites.prototype), {
+			owner: {
+				info: {api: API_ROOT},
+				headers: {},
+				perminfo: {favoriteStore: JSON.parse(JSON.stringify(perminfo.favoriteStore))},
+			},
+		}) as InstanceType<typeof Favorites>;
+		reloaded.loadFromLocal();
+
+		// Server still holds the expired key until the client's next PATCH; sync must keep it pruned.
+		captureRequests(SYNC_URL, () =>
+			Response.json({settings: JSON.parse(JSON.stringify(serverPayload))}),
+		);
+		await reloaded.startSync();
+		const emojis = (reloaded as unknown as {emojiFrecency: Record<string, unknown>}).emojiFrecency;
+		expect(Object.keys(emojis)).toEqual(["alive"]);
+	});
+
+	it("evicts lowest-weight entries at cap on add across all four frecency maps while keeping the newly added entry", async () => {
+		const now = Date.now();
+		const favorites = favoritesWithStore();
+		Object.assign(favorites, {lastSave: now});
+
+		const makeFullMap = (prefix: string) => {
+			const map: Record<
+				string,
+				{totalUses: number; recentUses: string[]; frecency: number; score: number}
+			> = {};
+			for (let i = 0; i < CAP; i++) {
+				// Every existing entry weighs > 1.0 (stronger than a brand-new single use), with
+				// entry 0 the weakest (~1.92) and entries 1..99 higher (~2.5+). That proves
+				// protectedKey is what keeps the new entry alive while entry 0 is evicted.
+				const ts = String(now - (CAP - i) * 60_000);
+				const uses =
+					i === 0 ? [String(now - 10 * 3600_000), String(now - 10 * 3600_000)] : [ts, ts, ts];
+				map[`${prefix}-${i}`] = {
+					totalUses: uses.length,
+					recentUses: uses,
+					frecency: -1,
+					score: uses.length * 100,
+				};
+			}
+			return map;
+		};
+
+		Object.assign(favorites, {
+			emojiFrecency: makeFullMap("e"),
+			emojiReactionFrecency: makeFullMap("r"),
+			guildAndChannelFrecency: makeFullMap("c"),
+			sticker_frecency: makeFullMap("s"),
+		});
+
+		await favorites.addEmoji("e-brand-new");
+		await favorites.addReactEmoji("r-brand-new");
+		await favorites.addChannelGuild("c-brand-new");
+		await favorites.addStickerFreq("s-brand-new");
+
+		const state = favorites as unknown as {
+			emojiFrecency: Record<string, unknown>;
+			emojiReactionFrecency: Record<string, unknown>;
+			guildAndChannelFrecency: Record<string, unknown>;
+			sticker_frecency: Record<string, unknown>;
+		};
+		for (const [map, prefix] of [
+			[state.emojiFrecency, "e"],
+			[state.emojiReactionFrecency, "r"],
+			[state.guildAndChannelFrecency, "c"],
+			[state.sticker_frecency, "s"],
+		] as const) {
+			expect(Object.keys(map)).toHaveLength(CAP);
+			expect(`${prefix}-brand-new` in map).toBe(true);
+			expect(`${prefix}-0` in map).toBe(false);
+		}
+	});
+
+	it("saveDifs caps oversized server frecency payloads and keeps the highest-weight entries", async () => {
+		const now = Date.now();
+		const favorites = favoritesWithStore();
+		const serverEmojis: Record<
+			string,
+			{totalUses: number; recentUses: string[]; frecency: number; score: number}
+		> = {};
+		for (let i = 0; i < CAP + 25; i++) {
+			// Higher index = more recent = higher weight.
+			serverEmojis[`k-${i}`] = {
+				totalUses: 1,
+				recentUses: [String(now - (CAP + 25 - i) * 60_000)],
+				frecency: -1,
+				score: 100,
+			};
+		}
+		captureRequests(SYNC_URL, () =>
+			Response.json({settings: {emojiFrecency: {emojis: serverEmojis}}}),
+		);
+
+		await favorites.startSync();
+
+		const emojis = (favorites as unknown as {emojiFrecency: Record<string, unknown>}).emojiFrecency;
+		expect(Object.keys(emojis)).toHaveLength(CAP);
+		expect("k-0" in emojis).toBe(false);
+		expect("k-24" in emojis).toBe(false);
+		expect("k-25" in emojis).toBe(true);
+		expect(`k-${CAP + 24}` in emojis).toBe(true);
+		const persisted = (
+			favorites as unknown as {owner: {perminfo: {favoriteStore: Record<string, unknown>}}}
+		).owner.perminfo.favoriteStore;
+		expect("old" in persisted).toBe(false);
+		expect("pending" in persisted).toBe(false);
+	});
+
+	it("keeps needsSave and pending when a concurrent edit lands during an in-flight PATCH", async () => {
+		const favorites = favoritesWithStore();
+		Object.assign(favorites, {lastSave: Date.now()});
+		let calls = 0;
+		let releasePatch!: () => void;
+		const patchStarted = new Promise<void>((r) => {
+			captureRequests(SYNC_URL, () => {
+				const n = calls++;
+				if (n === 0) return Response.json({settings: {}});
+				if (n === 1) {
+					r();
+					return new Promise<Response>((resolve) => {
+						releasePatch = () => resolve(Response.json({settings: {}}));
+					});
+				}
+				// While PATCH #1 is in flight, any overlapping sync attempt fails cleanly so
+				// the concurrent edit remains purely local when PATCH #1 finishes.
+				return new Response("busy", {status: 503});
+			});
+		});
+
+		const firstSave = favorites.favoriteEmoji("first");
+		await patchStarted;
+		// Concurrent local edit after PATCH body was already serialized.
+		await favorites.addEmoji("concurrent");
+		releasePatch();
+		await firstSave;
+
+		const persisted = (
+			favorites as unknown as {owner: {perminfo: {favoriteStore: Record<string, unknown>}}}
+		).owner.perminfo.favoriteStore;
+		expect(persisted.needsSave).toBeGreaterThan(0);
+		expect(persisted.pending).toEqual({emojiFrecency: {added: ["concurrent"]}});
+	});
+
+	it("survives malformed legacy store.old, malformed pending, non-object frecency entries, and Proxy-backed perminfo", async () => {
+		const now = Date.now();
+		// Recursive Proxy mimicking Specialuser.proxySave (structuredClone throws DataCloneError on Proxies).
+		const wrapProxy = <T extends object>(obj: T): T =>
+			new Proxy(obj, {
+				get(target, prop, receiver) {
+					const val = Reflect.get(target, prop, receiver);
+					return val && typeof val === "object" ? wrapProxy(val) : val;
+				},
+			});
+		const backing = {
+			favoriteStore: {
+				current: {
+					gifs: {
+						"https://gif.test/a": {
+							src: "https://gif.test/a",
+							width: 10,
+							height: 10,
+							format: "GIF_TYPE_IMAGE",
+							order: 1,
+						},
+					},
+					emojiFrecency: {
+						corrupt: "not-an-object",
+						fresh: {totalUses: 1, recentUses: [String(now)], frecency: -1, score: 100},
+					},
+					favorite_emojis: ["a"],
+				},
+				old: {
+					favoriteGifs: "bad",
+					favorite_emojis: {emojis: 123},
+					emojiFrecency: {emojis: []},
+				},
+				lastDecay: now - 48 * 3600 * 1000,
+				lastSave: now,
+				needsSave: 0,
+			} as Record<string, unknown>,
+		};
+		const favorites = Object.assign(Object.create(Favorites.prototype), {
+			owner: {info: {api: API_ROOT}, headers: {}, perminfo: wrapProxy(backing)},
+		}) as InstanceType<typeof Favorites>;
+
+		expect(() => favorites.loadFromLocal()).not.toThrow();
+		expect("old" in backing.favoriteStore).toBe(false);
+
+		// Malformed pending shapes (array changed, Infinity values) also load cleanly through Proxy.
+		backing.favoriteStore.pending = {
+			emojiFrecency: {changed: [["Infinity", "bad"]]},
+			favorite_emojis: "not-an-object",
+		};
+		expect(() => favorites.loadFromLocal()).not.toThrow();
+
+		// decayScore drops the non-object truthy entry without throwing.
+		await expect(favorites.decayScore(false)).resolves.toBeUndefined();
+		const emojis = (favorites as unknown as {emojiFrecency: Record<string, unknown>}).emojiFrecency;
+		expect(Object.keys(emojis)).toEqual(["fresh"]);
+
+		// Malformed server JSON section types do not throw in startSync/saveDifs.
+		captureRequests(SYNC_URL, () =>
+			Response.json({
+				settings: {
+					favorite_emojis: {emojis: {}},
+					emojiFrecency: {emojis: "bad"},
+					emojiReactionFrecency: {emojis: []},
+				},
+			}),
+		);
+		await expect(favorites.startSync()).resolves.toBe(true);
 	});
 });
