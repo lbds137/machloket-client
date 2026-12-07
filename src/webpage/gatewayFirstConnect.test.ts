@@ -40,3 +40,158 @@ it("a first socket that drops before READY still builds the app once the retry i
 	expect(loaduser).toHaveBeenCalledTimes(1);
 	expect(init).toHaveBeenCalledTimes(1);
 });
+
+it("onFirstReady runs once after a first-socket pre-READY drop and not again on later reconnects (TASK-67 G11a)", async () => {
+	const user = gatewayUser();
+	const loaduser = vi.fn();
+	const resolveUrl = vi.fn(async () => {});
+	const onFirstReady = vi.fn();
+	Object.assign(user, {
+		firstUrlResolve: true,
+		onFirstReady,
+		loaduser,
+		resolveUrl,
+		unload: vi.fn(),
+		handleEvent: async () => {},
+		abandonMemberRequests: () => {},
+	});
+
+	void user.initwebsocket();
+	FakeWebSocket.sockets[0].emit("close", {code: 1006});
+	await vi.advanceTimersByTimeAsync(0);
+
+	const retry = FakeWebSocket.sockets[1];
+	retry.emit("open", {});
+	retry.emit("message", {data: JSON.stringify({op: 0, t: "READY", s: 1, d: {}})});
+	await vi.advanceTimersByTimeAsync(0);
+
+	expect(loaduser).toHaveBeenCalledTimes(1);
+	expect(resolveUrl).toHaveBeenCalledWith(true);
+	expect(onFirstReady).toHaveBeenCalledTimes(1);
+
+	// A later reconnect re-runs init() but must not fire onFirstReady a second time.
+	await user.init();
+	expect(resolveUrl).toHaveBeenCalledWith(false);
+	expect(onFirstReady).toHaveBeenCalledTimes(1);
+});
+
+it("a first socket that drops mid-gottenReady still runs init and onFirstReady when the retry resumes (TASK-67 G11a)", async () => {
+	const user = gatewayUser();
+	const loaduser = vi.fn();
+	const resolveUrl = vi.fn(async () => {});
+	const onFirstReady = vi.fn();
+	let releaseReady!: () => void;
+	const readyGate = new Promise<void>((res) => (releaseReady = res));
+	Object.assign(user, {
+		firstUrlResolve: true,
+		onFirstReady,
+		loaduser,
+		resolveUrl,
+		abandonMemberRequests: () => {},
+		gottenReady: vi.fn(async () => {
+			user.session_id = "sess-mid";
+			user.resume_gateway_url = "wss://resume.test";
+			await readyGate;
+		}),
+	});
+
+	void user.initwebsocket();
+	const ws0 = FakeWebSocket.sockets[0];
+	ws0.emit("open", {});
+	ws0.emit("message", {data: JSON.stringify({op: 0, t: "READY", s: 1, d: {}})});
+	await vi.advanceTimersByTimeAsync(0);
+
+	// Socket 0 drops while gottenReady is still suspended (after session_id was recorded).
+	ws0.emit("close", {code: 1006});
+	await vi.advanceTimersByTimeAsync(0);
+	// Now socket 0's gottenReady finishes, but its returny() is guarded by ws === this.ws.
+	releaseReady();
+	await vi.advanceTimersByTimeAsync(0);
+
+	const ws1 = FakeWebSocket.sockets[1];
+	expect(ws1).toBeDefined();
+	ws1.emit("open", {});
+	expect(ws1.sent.find((m) => m.op === 6)).toBeDefined();
+	ws1.emit("message", {data: JSON.stringify({op: 0, t: "RESUMED", s: 2, d: {}})});
+	await vi.advanceTimersByTimeAsync(0);
+
+	expect(loaduser).toHaveBeenCalledTimes(1);
+	expect(resolveUrl).toHaveBeenCalledTimes(1);
+	expect(resolveUrl).toHaveBeenCalledWith(true);
+	expect(onFirstReady).toHaveBeenCalledTimes(1);
+});
+
+it("a fast-retry RESUMED while initial init() is still awaiting resolveUrl does not run init() concurrently", async () => {
+	const user = gatewayUser();
+	const loaduser = vi.fn();
+	let releaseResolve!: () => void;
+	const resolveGate = new Promise<void>((res) => (releaseResolve = res));
+	const resolveUrl = vi.fn(() => resolveGate);
+	const onFirstReady = vi.fn();
+	Object.assign(user, {
+		firstUrlResolve: true,
+		onFirstReady,
+		loaduser,
+		resolveUrl,
+		session_id: "sess-live",
+		resume_gateway_url: "wss://resume.test",
+		abandonMemberRequests: () => {},
+	});
+
+	void user.initwebsocket(true);
+	const ws0 = FakeWebSocket.sockets[0];
+	ws0.emit("open", {});
+	ws0.emit("message", {data: JSON.stringify({op: 0, t: "RESUMED", s: 1, d: {}})});
+	await vi.advanceTimersByTimeAsync(0);
+
+	// Initial boot has entered init() and is still awaiting resolveUrl().
+	const initialInit = user.init();
+	expect(resolveUrl).toHaveBeenCalledTimes(1);
+
+	// Socket 0 drops and fast-retry socket 1 resumes before resolveUrl() finishes.
+	ws0.emit("close", {code: 1006});
+	await vi.advanceTimersByTimeAsync(0);
+	const ws1 = FakeWebSocket.sockets[1];
+	ws1.emit("open", {});
+	ws1.emit("message", {data: JSON.stringify({op: 0, t: "RESUMED", s: 2, d: {}})});
+	await vi.advanceTimersByTimeAsync(0);
+
+	expect(resolveUrl).toHaveBeenCalledTimes(1);
+	releaseResolve();
+	await initialInit;
+	expect(onFirstReady).toHaveBeenCalledTimes(1);
+});
+
+it("a swapped-out account skips loaduser and resolveUrl when a fast-retry settles or init() is entered", async () => {
+	const user = gatewayUser();
+	const loaduser = vi.fn();
+	const resolveUrl = vi.fn(async () => {});
+	const onFirstReady = vi.fn();
+	Object.assign(user, {
+		firstUrlResolve: true,
+		onFirstReady,
+		loaduser,
+		resolveUrl,
+		handleEvent: async () => {},
+		abandonMemberRequests: () => {},
+	});
+
+	void user.initwebsocket();
+	FakeWebSocket.sockets[0].emit("close", {code: 1006});
+	await vi.advanceTimersByTimeAsync(0);
+
+	const retry = FakeWebSocket.sockets[1];
+	retry.emit("open", {});
+	// Account swaps out before the retry's READY settles its .then() callback.
+	user.swapped = true;
+	retry.emit("message", {data: JSON.stringify({op: 0, t: "READY", s: 1, d: {}})});
+	await vi.advanceTimersByTimeAsync(0);
+
+	expect(loaduser).not.toHaveBeenCalled();
+	expect(resolveUrl).not.toHaveBeenCalled();
+	expect(onFirstReady).not.toHaveBeenCalled();
+
+	// Direct init() on a swapped account also bails before touching the DOM.
+	await user.init();
+	expect(resolveUrl).not.toHaveBeenCalled();
+});

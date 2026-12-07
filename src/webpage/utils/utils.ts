@@ -3461,13 +3461,17 @@ class Directory {
 
 export {Directory};
 
-const mobile =
-	/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
-	(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+function isMobile(): boolean {
+	return Boolean(
+		/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+		(window.matchMedia && window.matchMedia("(pointer: coarse)").matches),
+	);
+}
+const mobile = isMobile();
 const iOS =
 	/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
 	(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-export {mobile, iOS};
+export {isMobile, mobile, iOS};
 
 export function getViewportHeight() {
 	return (

@@ -4,6 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first) — same bootstrap as the other suites.
 await import("./localuser");
 const {GOOD_CONNECTION_MS} = await import("./localuser");
+const {I18n} = await import("./i18n");
 const {FakeWebSocket, gatewayUser} = await import("./test/gateway");
 
 /** A user mid-session: READY gave it a session to resume. */
@@ -106,7 +107,8 @@ describe("gateway resume", () => {
 
 	describe("a server-requested reconnect", () => {
 		// The give-up path draws into the loading overlay.
-		beforeEach(() => {
+		beforeEach(async () => {
+			await I18n.done;
 			for (const id of ["loading", "load-desc"]) {
 				const div = document.createElement("div");
 				div.id = id;
@@ -323,6 +325,119 @@ describe("gateway resume", () => {
 			await vi.advanceTimersByTimeAsync(0);
 
 			expect(user.errorBackoff).toBe(2);
+		});
+
+		it("op 9 followed by server close 4006 (SB_SESSION_REMOVE) backs off and re-identifies (TASK-67 G7)", async () => {
+			const {user, ws} = await resumedUser();
+
+			ws.emit("message", {data: JSON.stringify({op: 9, d: false})});
+			await vi.advanceTimersByTimeAsync(0);
+			expect(ws.closed).toBe(4041);
+
+			ws.emit("close", {code: 4006});
+			await vi.advanceTimersByTimeAsync(0);
+			expect(user.unload).toHaveBeenCalledTimes(1);
+			expect(document.getElementById("load-desc")!.textContent).not.toBe(I18n.unableToConnect());
+			// Backoff path (errorBackoff 0 -> 1 = 3.0 s), not 0 ms fast-retry.
+			expect(FakeWebSocket.sockets).toHaveLength(1);
+
+			await vi.advanceTimersByTimeAsync(3_000);
+			expect(FakeWebSocket.sockets).toHaveLength(2);
+			const retry = FakeWebSocket.sockets[1];
+			retry.emit("open", {});
+			expect(retry.sent.find((m) => m.op === 2)).toBeDefined();
+			expect(retry.sent.find((m) => m.op === 6)).toBeUndefined();
+		});
+
+		it("op 9 followed by client close 4041 backs off and sends IDENTIFY (TASK-67 G7)", async () => {
+			const {user, ws} = await resumedUser();
+
+			ws.emit("message", {data: JSON.stringify({op: 9, d: false})});
+			await vi.advanceTimersByTimeAsync(0);
+			ws.emit("close", {code: 4041});
+			await vi.advanceTimersByTimeAsync(3_000);
+
+			expect(user.unload).toHaveBeenCalledTimes(1);
+			expect(FakeWebSocket.sockets).toHaveLength(2);
+			const retry = FakeWebSocket.sockets[1];
+			retry.emit("open", {});
+			expect(retry.sent.find((m) => m.op === 2)).toBeDefined();
+			expect(retry.sent.find((m) => m.op === 6)).toBeUndefined();
+		});
+
+		it("standalone close 4006 (SB_SESSION_REMOVE) forgets the session and re-identifies (TASK-67 G7)", async () => {
+			const {user, ws} = await resumedUser();
+
+			ws.emit("close", {code: 4006});
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(user.session_id).toBeUndefined();
+			expect(user.resume_gateway_url).toBeUndefined();
+			expect(FakeWebSocket.sockets).toHaveLength(2);
+			const retry = FakeWebSocket.sockets[1];
+			retry.emit("open", {});
+			expect(retry.sent.find((m) => m.op === 2)).toBeDefined();
+			expect(retry.sent.find((m) => m.op === 6)).toBeUndefined();
+		});
+
+		it("close 4007 and 4009 forget the session so the retry sends IDENTIFY instead of looping RESUME (TASK-67 G7)", async () => {
+			for (const code of [4007, 4009]) {
+				FakeWebSocket.sockets = [];
+				const {user, ws} = await resumedUser();
+
+				ws.emit("close", {code});
+				await vi.advanceTimersByTimeAsync(0);
+
+				expect(user.session_id).toBeUndefined();
+				expect(user.resume_gateway_url).toBeUndefined();
+				expect(FakeWebSocket.sockets).toHaveLength(2);
+				const retry = FakeWebSocket.sockets[1];
+				retry.emit("open", {});
+				expect(retry.sent.find((m) => m.op === 2)).toBeDefined();
+				expect(retry.sent.find((m) => m.op === 6)).toBeUndefined();
+			}
+		});
+
+		it("repeated op 9 on IDENTIFY backs off progressively instead of resetting errorBackoff (TASK-67 G7)", async () => {
+			const user = gatewayUser();
+			Object.assign(user, {
+				loaduser: () => {},
+				unload: vi.fn(),
+			});
+			void user.initwebsocket();
+			const ws0 = FakeWebSocket.sockets[0];
+			ws0.emit("open", {});
+			ws0.emit("message", {data: JSON.stringify({op: 9, d: false})});
+			await vi.advanceTimersByTimeAsync(0);
+			ws0.emit("close", {code: 4041});
+			await vi.advanceTimersByTimeAsync(0);
+			expect(user.errorBackoff).toBe(1);
+
+			await vi.advanceTimersByTimeAsync(3_000);
+			const ws1 = FakeWebSocket.sockets[1];
+			expect(ws1).toBeDefined();
+			ws1.emit("open", {});
+			ws1.emit("message", {data: JSON.stringify({op: 9, d: false})});
+			await vi.advanceTimersByTimeAsync(0);
+			ws1.emit("close", {code: 4041});
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(user.errorBackoff).toBe(2);
+		});
+
+		it("terminal close codes (4010-4014, 4040) stop reconnecting and zero connectionSucceed (TASK-67 G7)", async () => {
+			for (const code of [4010, 4011, 4012, 4013, 4014, 4040]) {
+				FakeWebSocket.sockets = [];
+				const {user, ws} = await resumedUser();
+				user.connectionSucceed = Date.now();
+
+				ws.emit("close", {code});
+				await vi.advanceTimersByTimeAsync(60_000);
+
+				expect(FakeWebSocket.sockets).toHaveLength(1);
+				expect(document.getElementById("load-desc")!.textContent).toBe(I18n.unableToConnect());
+				expect(user.connectionSucceed).toBe(0);
+			}
 		});
 	});
 

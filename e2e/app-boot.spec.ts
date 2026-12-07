@@ -276,8 +276,8 @@ test("a reconnect re-init leaves a closed chat closed", async ({page, mockInstan
 	await expect(page.locator("#maintoggle")).not.toBeChecked();
 });
 
-// op 9 clears the session and closes 4041, which unloads first. If the connection drops during
-// that close, another code comes back and the quick retry identifies with the pillar still up.
+// A server-initiated session-dropping close (4006 SB_SESSION_REMOVE) clears the session and
+// takes the 0 ms fast-retry without unload(), so the fresh IDENTIFY/READY rebuilds over a live pillar.
 test("a session-less retry over a live pillar leaves one pillar, the open guild marked", async ({
 	page,
 	mockInstance,
@@ -291,16 +291,14 @@ test("a session-less retry over a live pillar leaves one pillar, the open guild 
 	const home = page.locator("#servers .svg-home");
 	await home.evaluate((el) => el.setAttribute("data-before-retry", ""));
 
-	// 1001 stands in for the 1006 of a real drop: a server-side close can't report 1006.
-	mockInstance.closeCompletesWith = 1001;
-	mockInstance.sendGatewayEvent({op: 9, d: false});
+	mockInstance.closeGateway(4006);
 
 	// The rebuild has run once a Home the stamp didn't reach exists.
 	await expect(page.locator("#servers .svg-home:not([data-before-retry])")).toHaveCount(1, {
 		timeout: 15_000,
 	});
-	expect(closes, "the quick retry's close, not the 4041 that unloads").toEqual([
-		"WebSocket closed with code 1001",
+	expect(closes, "the quick retry's session-dropping close, not the 4041 that unloads").toEqual([
+		"WebSocket closed with code 4006",
 	]);
 	// First: the guild's own frame sits behind READY, and a count before it lands would miss a late icon.
 	await expect(page.locator("#servers .serveropen img.servericon")).toHaveCount(1);
