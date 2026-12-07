@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	window.removeEventListener("unhandledrejection", onUnhandled);
-	document.querySelectorAll("dialog, .PopUp").forEach((e) => e.remove());
+	document.querySelectorAll("dialog, .PopUp, .background").forEach((e) => e.remove());
 });
 
 describe("form submit", () => {
@@ -578,5 +578,295 @@ describe("a form the server rate-limits", () => {
 			Object.assign(globalThis, {PublicKeyCredential: realKey});
 			getKey.mockRestore();
 		}
+	});
+});
+
+describe("WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanup", () => {
+	const api = "https://mfa-dedup.test/api/v9";
+	const challenge = JSON.stringify({
+		publicKey: {challenge: "abc+1/2=", allowCredentials: [{id: "id+3/4=", type: "public-key"}]},
+	});
+
+	it("handleMfa refuses visibly instead of rejecting when navigator.credentials.get throws synchronously", async () => {
+		const targetURL = api + "/users/@me/action";
+		captureRequests(targetURL, () => json({code: 60003, message: "Two factor required"}, 400));
+		captureRequests(api + "/users/@me/mfa/webauthn", () => json({ticket: "mt", challenge}));
+		const realKey = globalThis.PublicKeyCredential;
+		Object.assign(globalThis, {
+			PublicKeyCredential: {parseRequestOptionsFromJSON: (options: unknown) => options},
+		});
+		const getKey = vi.spyOn(navigator.credentials, "get").mockImplementation(() => {
+			throw new TypeError("WebAuthn unavailable");
+		});
+		const calls: unknown[] = [];
+		const form = new Dialog("").options.addForm("", (res: object) => void calls.push(res), {
+			fetchURL: targetURL,
+			api,
+			method: "POST",
+			mfaRetry: {factor: "webauthn"},
+		});
+
+		try {
+			await expect(form.submit()).resolves.toBeUndefined();
+			expect(unhandled).toEqual([]);
+			expect(calls).toEqual([]);
+			expect(document.body.textContent).toContain(I18n.backupCodes.keyUnavailable());
+		} finally {
+			Object.assign(globalThis, {PublicKeyCredential: realKey});
+			getKey.mockRestore();
+		}
+	});
+
+	it("handleMfa reports keyUnavailable when PublicKeyCredential is undeclared (non-secure origin)", async () => {
+		const targetURL = api + "/users/@me/no-pkc";
+		captureRequests(targetURL, () => json({code: 60003, message: "Two factor required"}, 400));
+		captureRequests(api + "/users/@me/mfa/webauthn", () => json({ticket: "mt", challenge}));
+		const descriptor = Object.getOwnPropertyDescriptor(globalThis, "PublicKeyCredential");
+		delete (globalThis as Record<string, unknown>).PublicKeyCredential;
+		const calls: unknown[] = [];
+		const form = new Dialog("").options.addForm("", (res: object) => void calls.push(res), {
+			fetchURL: targetURL,
+			api,
+			method: "POST",
+			mfaRetry: {factor: "webauthn"},
+		});
+
+		try {
+			await expect(form.submit()).resolves.toBeUndefined();
+			expect(unhandled).toEqual([]);
+			expect(calls).toEqual([]);
+			expect(document.body.textContent).toContain(I18n.backupCodes.keyUnavailable());
+		} finally {
+			if (descriptor) {
+				Object.defineProperty(globalThis, "PublicKeyCredential", descriptor);
+			}
+		}
+	});
+
+	it("handleMfa skips navigator.credentials.get when superseded while step 1 is in flight", async () => {
+		const targetURL = api + "/users/@me/supersede-step1";
+		let targetCount = 0;
+		captureRequests(targetURL, () => {
+			targetCount++;
+			return targetCount === 1
+				? json({code: 60003, message: "Two factor required"}, 400)
+				: json({ok: "second"});
+		});
+		let answerStep1!: () => void;
+		const step1Held = new Promise<void>((r) => (answerStep1 = r));
+		const step1Sent = captureRequests(api + "/users/@me/mfa/webauthn", async () => {
+			await step1Held;
+			return json({ticket: "mt", challenge});
+		});
+		const realKey = globalThis.PublicKeyCredential;
+		Object.assign(globalThis, {
+			PublicKeyCredential: {parseRequestOptionsFromJSON: (options: unknown) => options},
+		});
+		const getKey = vi.spyOn(navigator.credentials, "get").mockResolvedValue(null);
+		const calls: unknown[] = [];
+		const form = new Dialog("").options.addForm("", (res: object) => void calls.push(res), {
+			fetchURL: targetURL,
+			api,
+			method: "POST",
+			mfaRetry: {factor: "webauthn"},
+		});
+
+		try {
+			const first = form.submit();
+			await expect.poll(() => step1Sent.length).toBe(1);
+			const second = form.submit();
+			await second;
+			answerStep1();
+			await first;
+
+			expect(getKey).not.toHaveBeenCalled();
+			expect(calls).toEqual([{ok: "second"}]);
+			expect(unhandled).toEqual([]);
+		} finally {
+			Object.assign(globalThis, {PublicKeyCredential: realKey});
+			getKey.mockRestore();
+		}
+	});
+
+	it("closeWhenCancelled detaches its abort listener once a TOTP prompt is dismissed", async () => {
+		const loginURL = api + "/auth/login-detach";
+		captureRequests(loginURL, () => json({ticket: "tk", mfa: true, totp: true}));
+		const addSpy = vi.spyOn(AbortSignal.prototype, "addEventListener");
+		const removeSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
+		const form = new Dialog("").options.addForm("", () => {}, {
+			fetchURL: loginURL,
+			api,
+			method: "POST",
+		});
+
+		try {
+			const submitting = form.submit();
+			await expect.poll(() => document.querySelectorAll(".background").length).toBe(1);
+			const prompt = document.querySelector<HTMLElement>(".background")!;
+			prompt.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"}));
+			await submitting;
+
+			const abortAdds = addSpy.mock.calls.filter(([type]) => type === "abort");
+			expect(abortAdds).toHaveLength(1);
+			expect(removeSpy).toHaveBeenCalledWith("abort", abortAdds[0][1]);
+		} finally {
+			addSpy.mockRestore();
+			removeSpy.mockRestore();
+		}
+	});
+
+	it("closeWhenCancelled detaches its abort listener once an mfaRetry TOTP prompt succeeds via submit", async () => {
+		const targetURL = api + "/users/@me/mfa-detach";
+		let targetCount = 0;
+		captureRequests(targetURL, () => {
+			targetCount++;
+			return targetCount === 1
+				? json({code: 60003, message: "Two factor required"}, 400)
+				: json({ok: true});
+		});
+		captureRequests(api + "/users/@me/mfa/totp", () => json({token: "mfa-ok"}));
+		const addSpy = vi.spyOn(AbortSignal.prototype, "addEventListener");
+		const removeSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
+		const calls: unknown[] = [];
+		const form = new Dialog("").options.addForm("", (res: object) => void calls.push(res), {
+			fetchURL: targetURL,
+			api,
+			method: "POST",
+			mfaRetry: {factor: "totp"},
+		});
+
+		try {
+			const submitting = form.submit();
+			await expect.poll(() => document.querySelectorAll(".background").length).toBe(1);
+			const prompt = document.querySelector<HTMLElement>(".background")!;
+			const input = prompt.querySelector<HTMLInputElement>("input")!;
+			input.value = "123456";
+			input.dispatchEvent(new Event("input"));
+			const submitBtn = [...prompt.querySelectorAll<HTMLButtonElement>("button")].find(
+				(b) => b.textContent?.trim().length,
+			)!;
+			submitBtn.click();
+			await submitting;
+
+			const abortAdds = addSpy.mock.calls.filter(([type]) => type === "abort");
+			expect(abortAdds).toHaveLength(1);
+			expect(removeSpy).toHaveBeenCalledWith("abort", abortAdds[0][1]);
+			expect(calls).toEqual([{ok: true}]);
+		} finally {
+			addSpy.mockRestore();
+			removeSpy.mockRestore();
+		}
+	});
+
+	it("mfaRetry supersede closes an open TOTP prompt and lets the second submit answer", async () => {
+		const targetURL = api + "/users/@me/mfa-supersede-open";
+		let targetCount = 0;
+		const sent = captureRequests(targetURL, () => {
+			targetCount++;
+			return targetCount === 1
+				? json({code: 60003, message: "Two factor required"}, 400)
+				: json({ok: "second"});
+		});
+		const calls: unknown[] = [];
+		const form = new Dialog("").options.addForm("", (res: object) => void calls.push(res), {
+			fetchURL: targetURL,
+			api,
+			method: "POST",
+			mfaRetry: {factor: "totp"},
+		});
+
+		const first = form.submit();
+		await expect.poll(() => document.querySelectorAll(".background").length).toBe(1);
+		const prompt = document.querySelector<HTMLElement>(".background")!;
+
+		await form.submit();
+		await first;
+
+		await expect.poll(() => prompt.isConnected).toBe(false);
+		expect(sent).toHaveLength(2);
+		expect(calls).toEqual([{ok: "second"}]);
+		expect(unhandled).toEqual([]);
+	});
+
+	it("mfaRetry supersede while TOTP is on the wire stores the minted token without re-sending the stale submit", async () => {
+		const targetURL = api + "/users/@me/mfa-supersede-wire";
+		let targetCount = 0;
+		const sent = captureRequests(targetURL, () => {
+			targetCount++;
+			return targetCount === 1
+				? json({code: 60003, message: "Two factor required"}, 400)
+				: json({ok: "second"});
+		});
+		let answerTotp!: () => void;
+		const totpHeld = new Promise<void>((r) => (answerTotp = r));
+		const totpSent = captureRequests(api + "/users/@me/mfa/totp", async () => {
+			await totpHeld;
+			return json({token: "minted-late"});
+		});
+		const storedTokens: Array<string | null> = [];
+		const calls: unknown[] = [];
+		const form = new Dialog("").options.addForm("", (res: object) => void calls.push(res), {
+			fetchURL: targetURL,
+			api,
+			method: "POST",
+			mfaRetry: {
+				factor: "totp",
+				store: (t) => storedTokens.push(t),
+			},
+		});
+
+		const first = form.submit();
+		await expect.poll(() => document.querySelectorAll(".background").length).toBe(1);
+		const prompt = document.querySelector<HTMLElement>(".background")!;
+		const input = prompt.querySelector<HTMLInputElement>("input")!;
+		input.value = "123456";
+		input.dispatchEvent(new Event("input"));
+		const submitBtn = [...prompt.querySelectorAll<HTMLButtonElement>("button")].find(
+			(b) => b.textContent?.trim().length,
+		)!;
+		submitBtn.click();
+		await expect.poll(() => totpSent.length).toBe(1);
+
+		await form.submit();
+		await expect.poll(() => prompt.isConnected).toBe(false);
+
+		answerTotp();
+		await first;
+
+		expect(storedTokens).toEqual(["minted-late"]);
+		expect(sent).toHaveLength(2);
+		expect(calls).toEqual([{ok: "second"}]);
+		expect(unhandled).toEqual([]);
+	});
+
+	it("malformed WebAuthn challenge refuses visibly in both handle2fa and handleMfa", async () => {
+		const loginURL = api + "/auth/login-bad-challenge";
+		captureRequests(loginURL, () => json({ticket: "tk", mfa: true, webauthn: "{not-json"}));
+		const loginCalls: unknown[] = [];
+		const loginForm = new Dialog("").options.addForm(
+			"",
+			(res: object) => void loginCalls.push(res),
+			{fetchURL: loginURL, api, method: "POST"},
+		);
+		await expect(loginForm.submit()).resolves.toBeUndefined();
+		expect(loginCalls).toEqual([]);
+		expect(document.body.textContent).toContain(I18n.backupCodes.keyUnavailable());
+
+		const mfaURL = api + "/users/@me/bad-challenge";
+		captureRequests(mfaURL, () => json({code: 60003, message: "Two factor required"}, 400));
+		captureRequests(api + "/users/@me/mfa/webauthn", () =>
+			json({ticket: "mt", challenge: JSON.stringify({publicKey: {challenge: 42}})}),
+		);
+		const mfaCalls: unknown[] = [];
+		const mfaForm = new Dialog("").options.addForm("", (res: object) => void mfaCalls.push(res), {
+			fetchURL: mfaURL,
+			api,
+			method: "POST",
+			mfaRetry: {factor: "webauthn"},
+		});
+		await expect(mfaForm.submit()).resolves.toBeUndefined();
+		expect(mfaCalls).toEqual([]);
+		expect(document.body.textContent).toContain(I18n.requestFailed("bad challenge"));
+		expect(unhandled).toEqual([]);
 	});
 });
