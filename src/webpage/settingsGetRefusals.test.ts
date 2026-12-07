@@ -1,4 +1,4 @@
-import {afterEach, expect, it, vi} from "vitest";
+import {afterEach, expect, it, onTestFinished, vi} from "vitest";
 import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -513,6 +513,40 @@ it("an instance-policy 200 without a string instanceName draws no undefined titl
 	).not.toContain("undefined");
 });
 
+it("an instance-policy 200 with non-string truthy link/email fields skips them without throwing or drawing [object Object] (TASK-33)", async () => {
+	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
+	window.addEventListener("unhandledrejection", unhandled);
+	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
+	stubUserSettings();
+	captureRequests(API + "/policies/instance/", () =>
+		Response.json({
+			instanceName: "ValidName",
+			correspondenceEmail: {toString: 0},
+			tosPage: {nested: true},
+			publicUrl: {toString: 0},
+			frontPage: {nested: true},
+		}),
+	);
+	const u = settingsUser();
+
+	await u.showusersettings().catch(() => {});
+	[...document.querySelectorAll<HTMLButtonElement>(".SettingsButton")]
+		.find((b) => b.textContent === I18n.instanceInfo.name())!
+		.click();
+
+	await vi.waitFor(() => {
+		const b = [...document.querySelectorAll<HTMLButtonElement>(".settingsHTMLArea button")].find(
+			(el) => el.textContent === I18n.instInfo(),
+		);
+		expect(b).not.toBeUndefined();
+	});
+	const areaText = document.querySelector(".settingsHTMLArea")?.textContent ?? "";
+	expect(areaText).toContain("ValidName");
+	expect(areaText).not.toContain("[object Object]");
+	expect(document.querySelector('.settingsHTMLArea a[href^="mailto:"]')).toBeNull();
+	expect(unhandled).not.toHaveBeenCalled();
+});
+
 it("an instance-connection-types GET that never arrived says why and still mounts the pane", async () => {
 	const shown = vi.spyOn(Dialog.prototype, "show");
 	stubUserSettings();
@@ -543,6 +577,27 @@ it("an instance-connection-types 200 that's a list says why", async () => {
 	await vi.waitFor(() =>
 		expect(document.body.textContent).toContain(I18n.requestFailed("HTTP 200")),
 	);
+});
+
+it("an account connection with a non-string {toString: 0} name still mounts the connections list without throwing (TASK-33)", async () => {
+	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
+	window.addEventListener("unhandledrejection", unhandled);
+	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
+	stubUserSettings();
+	captureRequests(API + "/connections", () =>
+		Response.json({github: {enabled: true}, steam: {enabled: true}}),
+	);
+	captureRequests(API + "/users/@me/connections", () =>
+		Response.json([
+			{type: "steam", id: "1", name: {toString: 0}, visibility: 1},
+			{type: "github", id: "2", name: "octocat", visibility: 1},
+		]),
+	);
+	await openConnections();
+
+	await vi.waitFor(() => expect(document.querySelectorAll(".actConnectionDiv").length).toBe(2));
+	expect(document.body.textContent).toContain("octocat");
+	expect(unhandled).not.toHaveBeenCalled();
 });
 
 it("a registration-token answer that isn't JSON says why and leaves the output empty", async () => {

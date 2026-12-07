@@ -501,6 +501,15 @@ it("a mutual friend that throws while drawing leaves no new userMap entry, while
 	);
 	let localuser!: InstanceType<typeof Localuser>;
 	let cached!: InstanceType<typeof User>;
+	const origCreateWidget = User.prototype.createWidget;
+	const createWidgetSpy = vi.spyOn(User.prototype, "createWidget").mockImplementation(function (
+		this: InstanceType<typeof User>,
+		...args
+	) {
+		if (this === cached) throw new Error("widget boom");
+		return origCreateWidget.apply(this, args);
+	});
+	onTestFinished(() => createWidgetSpy.mockRestore());
 	const profile = await openMutualGuilds(
 		() =>
 			Response.json({
@@ -511,10 +520,6 @@ it("a mutual friend that throws while drawing leaves no new userMap entry, while
 						...bob,
 						id: cached.id,
 						username: "carol",
-						// Throws in buildpfp (asset.startsWith) after checkuser updates the
-						// already-cached user in place. Needs the fixture's decorations on:
-						// buildpfp reads the asset only then.
-						avatar_decoration_data: {asset: 1 as unknown as string, sku_id: "s"},
 					},
 					bob,
 				],
@@ -598,5 +603,179 @@ it("a null mutual-guilds entry is skipped so the known guild and connection row 
 	await vi.waitFor(() => expect(profile.querySelectorAll(".conProfDiv").length).toBeGreaterThan(0));
 	const rows = [...profile.querySelectorAll(".conProfDiv span")].map((s) => s.textContent);
 	expect({guilds, rows}).toEqual({guilds: ["Wonderland"], rows: ["octocat"]});
+	expect(unhandled).not.toHaveBeenCalled();
+});
+
+it("buildpfp skips a non-string avatar_decoration_data.asset instead of throwing (TASK-33)", () => {
+	const lu = Object.assign(Object.create(Localuser.prototype), {
+		info: {api: "http://profile.test/api/v9", cdn: "http://cdn.test"},
+		headers: {},
+		userMap: new Map(),
+		guilds: [],
+		userinfo: {localuserStore: {user: {decorations: true}}},
+	}) as InstanceType<typeof Localuser>;
+	const user = new User({...bob, avatar_decoration_data: null} as never, lu);
+	// Direct field corruption (e.g. Object.create fixture or stale object) must still be safe in buildpfp.
+	user.avatar_decoration_data = {asset: 1 as unknown as string, sku_id: "s"};
+
+	const pfp = user.buildpfp(undefined, undefined);
+	expect(pfp.querySelector(".pfp")).not.toBeNull();
+	expect(pfp.querySelector(".avDec")).toBeNull();
+});
+
+it("userupdate ignores wrong-typed fields and internal keys so cached users stay drawable (TASK-33)", () => {
+	const lu = Object.assign(Object.create(Localuser.prototype), {
+		info: {api: "http://profile.test/api/v9", cdn: "http://cdn.test"},
+		headers: {},
+		userMap: new Map(),
+		guilds: [],
+		guildids: new Map([["@me", {id: "@me"}]]),
+		userinfo: {localuserStore: {user: {decorations: true}}},
+		memberLookupFailed: () => true,
+	}) as InstanceType<typeof Localuser>;
+	const cached = new User(
+		{
+			...bob,
+			avatar: "goodhash",
+			bio: "hello",
+			accent_color: 0x112233,
+			badge_ids: ["staff"],
+			avatar_decoration_data: {asset: "a_sparkle", sku_id: "s1"},
+		} as never,
+		lu,
+	);
+	const badToString = {toString: 0};
+
+	expect(() =>
+		cached.userupdate({
+			id: cached.id,
+			uid: "hijacked",
+			owner: null,
+			members: null,
+			_botAvatar: "https://evil.test/a.png",
+			username: badToString,
+			discriminator: badToString,
+			avatar: badToString,
+			bio: badToString,
+			accent_color: badToString,
+			badge_ids: "not-an-array",
+			avatar_decoration_data: {asset: badToString, sku_id: "s2"},
+		} as never),
+	).not.toThrow();
+
+	expect(cached.owner).toBe(lu);
+	expect(cached.uid).toBe(cached.id);
+	expect((cached as any)._botAvatar).toBeUndefined();
+	expect(cached.username).toBe("bob");
+	expect(cached.discriminator).toBe("0002");
+	expect(cached.avatar).toBe("goodhash");
+	expect(cached.bio.rawString).toBe("hello");
+	expect(cached.accent_color).toBe(0x112233);
+	expect(cached.badge_ids).toEqual(["staff"]);
+	expect(cached.avatar_decoration_data).toEqual({asset: "a_sparkle", sku_id: "s1"});
+	expect(() => cached.createWidget()).not.toThrow();
+});
+
+it("hostile {toString: 0} fields in mutual_guilds nick and connected_accounts do not break profile drawing (TASK-33)", async () => {
+	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
+	window.addEventListener("unhandledrejection", unhandled);
+	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
+	onTestFinished(() =>
+		document.querySelectorAll("dialog, .PopUp, .background").forEach((e) => e.remove()),
+	);
+	captureRequests("http://profile.test/api/v9/connections", () =>
+		Response.json({steam: {enabled: true}, github: {enabled: true}}),
+	);
+	const badToString = {toString: 0};
+	const profile = await openMutualGuilds(
+		() =>
+			Response.json({
+				mutual_guilds: [{id: "g1", nick: badToString}],
+				connected_accounts: [
+					{
+						type: "steam",
+						name: badToString,
+						external_id: badToString,
+						metadata: {created_at: badToString},
+					},
+					{type: "github", name: "octocat", external_id: "2"},
+				],
+			}),
+		friendGuildIds,
+	);
+
+	await vi.waitFor(() => expect(profile.querySelector(".mutGuildBox")).not.toBeNull());
+	const guildText = profile.querySelector(".mutGuildBox")?.textContent;
+	clickTab(profile, I18n.profile.userInfo());
+	await vi.waitFor(() => expect(profile.querySelectorAll(".conProfDiv").length).toBe(2));
+	const rows = [...profile.querySelectorAll(".conProfDiv span")].map((s) => s.textContent);
+	expect(rows).toContain("octocat");
+	expect(guildText).toBe("Wonderland");
+	expect(unhandled).not.toHaveBeenCalled();
+});
+
+it("hostile badge entries and member {toString: 0} fields do not break fullProfile rendering (TASK-33)", async () => {
+	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
+	window.addEventListener("unhandledrejection", unhandled);
+	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
+	onTestFinished(() =>
+		document.querySelectorAll("dialog, .PopUp, .background").forEach((e) => e.remove()),
+	);
+	const badToString = {toString: 0};
+	captureRequests("http://profile.test/api/v9/users/1553128655016763451/profile", () =>
+		Response.json({
+			mutual_guilds: [],
+			connected_accounts: [],
+			badges: [
+				null,
+				{id: "bad-icon", icon: badToString, description: "ignored"},
+				{
+					id: "bad-meta",
+					icon: "spark",
+					description: badToString,
+					translate: true,
+					link: badToString,
+				},
+				{id: "good", icon: "star", description: "Good badge", link: "https://example.test"},
+			],
+		}),
+	);
+	const lu = Object.assign(Object.create(Localuser.prototype), {
+		info: {
+			api: "http://profile.test/api/v9",
+			cdn: "http://cdn.test",
+			wellknown: "http://profile.test",
+		},
+		headers: {},
+		userMap: new Map(),
+		guilds: [],
+		guildids: new Map(),
+		badges: new Map(),
+		userinfo: {localuserStore: {user: {decorations: false}}},
+		user: {id: "me"},
+		getConnections: async () => ({}),
+		memberLookupFailed: () => true,
+	}) as InstanceType<typeof Localuser>;
+	const user = new User({...bob, badge_ids: ["bad-icon", "bad-meta", "good"]} as never, lu);
+	const hostileMember = Object.assign(Object.create(Member.prototype), {
+		id: user.id,
+		user,
+		owner: {id: "g1", roles: [], properties: {name: "Wonderland"}, localuser: lu},
+		roleIds: new Set<string>(),
+		nick: "BobNick",
+		accent_color: 0,
+		pronouns: badToString,
+		bio: badToString,
+		joined_at: badToString,
+		subName: () => {},
+		hasPermission: () => false,
+	});
+
+	const bg = await user.fullProfile(hostileMember as never);
+	await vi.waitFor(() => expect(bg.querySelectorAll(".badges .badge").length).toBe(2));
+	expect(bg.querySelector("h2")?.textContent).toBe("BobNick");
+	expect(bg.querySelector<HTMLAnchorElement>(".badges a.badge")?.href).toBe(
+		"https://example.test/",
+	);
 	expect(unhandled).not.toHaveBeenCalled();
 });
