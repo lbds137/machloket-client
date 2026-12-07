@@ -4,6 +4,9 @@ import {dmMessage} from "../test/interactionFixture";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first); the fixture loads localuser first.
 const {Components} = await import("./compontents");
+const {MessageComponentType} = await import("../jsontypes");
+const {I18n} = await import("../i18n");
+await I18n.done;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -51,5 +54,89 @@ describe("a button or select the instance refuses", () => {
 
 		expect(failures()).toHaveLength(0);
 		expect(localuser.interNonceMap.size).toBe(1);
+	});
+});
+
+describe("malformed and unimplemented components", () => {
+	it("tolerates missing nested arrays, malformed items, and bad colors without throwing or logging errors", () => {
+		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+		const {channel, message} = dmMessage();
+		(channel.info as {cdn?: string}).cdn = "http://dm.test/cdn";
+		const comps = new Components(
+			[
+				{type: MessageComponentType.MediaGallery} as never,
+				{
+					type: MessageComponentType.MediaGallery,
+					items: [
+						{media: {}},
+						{
+							media: {
+								id: "ok-1",
+								url: "https://cdn.example/ok.png",
+								content_type: 123,
+							},
+						},
+					],
+				} as never,
+				{type: MessageComponentType.Thumbnail} as never,
+				{type: MessageComponentType.Section} as never,
+				{type: MessageComponentType.Container, accent_color: null} as never,
+				{type: MessageComponentType.ActionRow} as never,
+				{type: MessageComponentType.Button, style: 99, label: "Weird"} as never,
+				{
+					type: MessageComponentType.StringSelect,
+					custom_id: "s",
+					options: [{label: 123, value: "v"}],
+				} as never,
+				{type: MessageComponentType.TextDisplay, content: "ok"} as never,
+			],
+			message,
+		);
+
+		const html = comps.getHTML();
+		expect(html.textContent).toContain("ok");
+		expect(html.textContent).toContain("Weird");
+		expect(errSpy).not.toHaveBeenCalled();
+	});
+
+	it("reports unimplemented valid integer component types (1..20) as notImpl and others as nonsence", () => {
+		const {message} = dmMessage();
+		const comps = new Components(
+			[
+				{type: 5} as never,
+				{type: 13} as never,
+				{type: 1.5} as never,
+				{type: 0} as never,
+				{type: 99} as never,
+			],
+			message,
+		);
+		const spans = Array.from(comps.getHTML().querySelectorAll("span")).map((s) => s.textContent);
+
+		expect(spans).toEqual([
+			I18n.interactions.notImpl("5"),
+			I18n.interactions.notImpl("13"),
+			I18n.interactions.nonsence("1.5"),
+			I18n.interactions.nonsence("0"),
+			I18n.interactions.nonsence("99"),
+		]);
+	});
+
+	it("isolates a throwing child component so sibling components still render", () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const {message} = dmMessage();
+		const comps = new Components(
+			[
+				{type: MessageComponentType.TextDisplay, content: "broken"} as never,
+				{type: MessageComponentType.TextDisplay, content: "surviving"} as never,
+			],
+			message,
+		);
+		vi.spyOn(comps.components[0], "getHTML").mockImplementation(() => {
+			throw new Error("render boom");
+		});
+
+		const html = comps.getHTML();
+		expect(html.textContent).toContain("surviving");
 	});
 });

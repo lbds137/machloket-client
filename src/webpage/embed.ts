@@ -108,6 +108,7 @@ class Embed {
 		this.json = json;
 	}
 	getType(json: embedjson) {
+		if (!json || typeof json !== "object") return "rich";
 		if (json.type === "link" && json.url && URL.canParse(json.url)) {
 			const instances = getInstances()
 				?.map((_) => _.url)
@@ -190,10 +191,39 @@ class Embed {
 	get localuser() {
 		return this.guild.localuser;
 	}
+	private loadImageUrl(
+		img: HTMLImageElement,
+		target: Record<string, unknown>,
+		proxyKey: string,
+		urlKey: string,
+	) {
+		const proxySrc = httpSrc(target[proxyKey]);
+		const src = proxySrc ?? httpSrc(target[urlKey]);
+		if (!src) return false;
+		const key = proxySrc ? proxyKey : urlKey;
+		const refresh = this.localuser?.refreshIfNeeded?.(src);
+		if (refresh) {
+			refresh
+				.then((url) => {
+					const resolved = httpSrc(url) ?? src;
+					target[key] = resolved;
+					img.src = resolved;
+				})
+				.catch(() => {
+					img.src = src;
+				});
+		} else {
+			img.src = src;
+		}
+		return true;
+	}
 	generateRich() {
 		const div = document.createElement("div");
 		div.style.backgroundColor =
-			this.json.color !== undefined
+			typeof this.json.color === "number" &&
+			Number.isInteger(this.json.color) &&
+			this.json.color >= 0 &&
+			this.json.color <= 0xffffff
 				? "#" + this.json.color.toString(16).padStart(6, "0")
 				: "var(--embed-bg-side)";
 
@@ -205,14 +235,11 @@ class Embed {
 
 		// Discord's small image at the top right, the text flowing beside it.
 		const thumbnail = this.json.thumbnail;
-		if (thumbnail?.url || thumbnail?.proxy_url) {
+		const hasThumbnail = Boolean(httpSrc(thumbnail?.proxy_url) ?? httpSrc(thumbnail?.url));
+		if (thumbnail && hasThumbnail) {
 			const img = document.createElement("img");
 			img.classList.add("embedThumbnail");
-			const proxied = Boolean(thumbnail.proxy_url);
-			this.localuser.refreshIfNeeded(thumbnail.proxy_url || thumbnail.url).then((url) => {
-				thumbnail[proxied ? "proxy_url" : "url"] = url;
-				img.src = url;
-			});
+			this.loadImageUrl(img, thumbnail, "proxy_url", "url");
 			embed.append(img);
 		}
 		if (this.json.provider?.name) {
@@ -224,16 +251,11 @@ class Embed {
 
 		if (this.json.author) {
 			const authorline = document.createElement("div");
-			if (this.json.author.icon_url) {
+			if (httpSrc(this.json.author.proxy_icon_url) ?? httpSrc(this.json.author.icon_url)) {
 				const img = document.createElement("img");
 				img.classList.add("authorEmbedImg");
 				// The instance's proxy copy, when the server made one, keeps viewers off the bot's host.
-				const proxied = Boolean(this.json.author.proxy_icon_url);
-				const src = this.json.author.proxy_icon_url || this.json.author.icon_url;
-				this.localuser.refreshIfNeeded(src).then((url) => {
-					if (this.json.author) this.json.author[proxied ? "proxy_icon_url" : "icon_url"] = url;
-					img.src = url;
-				});
+				this.loadImageUrl(img, this.json.author, "proxy_icon_url", "icon_url");
 				authorline.append(img);
 			}
 			const a = this.json.author.url ? document.createElement("a") : document.createElement("span");
@@ -246,7 +268,7 @@ class Embed {
 			authorline.append(a);
 			embed.append(authorline);
 		}
-		if (this.json.title) {
+		if (typeof this.json.title === "string" && this.json.title) {
 			const title = document.createElement("a");
 			title.append(new MarkDown(this.json.title, this.channel).makeHTML());
 			if (this.json.url) {
@@ -255,18 +277,18 @@ class Embed {
 			title.classList.add("embedtitle");
 			embed.append(title);
 		}
-		if (this.json.description) {
+		if (typeof this.json.description === "string" && this.json.description) {
 			const p = document.createElement("p");
 			p.append(new MarkDown(this.json.description, this.channel).makeHTML());
 			embed.append(p);
 		}
 
-		if (this.json.fields) {
+		if (Array.isArray(this.json.fields)) {
 			// Discord's layout: consecutive inline fields share a row, up to three (two beside a
 			// thumbnail), splitting its 12 columns; any other field takes a row of its own.
 			const fields = document.createElement("div");
 			fields.classList.add("embedFields");
-			const maxRow = thumbnail?.url || thumbnail?.proxy_url ? 2 : 3;
+			const maxRow = hasThumbnail ? 2 : 3;
 			let row: HTMLDivElement[] = [];
 			const flushRow = () => {
 				for (const item of row) {
@@ -275,12 +297,15 @@ class Embed {
 				row = [];
 			};
 			for (const thing of this.json.fields) {
+				if (!thing || typeof thing !== "object") continue;
 				const div = document.createElement("div");
 				const b = document.createElement("b");
-				b.textContent = thing.name;
+				b.textContent = thing.name ?? "";
 				div.append(b);
 				const p = document.createElement("p");
-				p.append(new MarkDown(thing.value, this.channel).makeHTML());
+				p.append(
+					new MarkDown(typeof thing.value === "string" ? thing.value : "", this.channel).makeHTML(),
+				);
 				p.classList.add("embedp");
 				div.append(p);
 
@@ -297,7 +322,7 @@ class Embed {
 			flushRow();
 			embed.append(fields);
 		}
-		if (this.json.image) {
+		if (this.json.image && (httpSrc(this.json.image.proxy_url) ?? httpSrc(this.json.image.url))) {
 			const img = document.createElement("img");
 			img.classList.add("embedImg");
 			if (this.json.image.width) {
@@ -306,24 +331,17 @@ class Embed {
 			if (this.json.image.height) {
 				img.height = this.json.image.height;
 			}
-			const proxied = Boolean(this.json.image.proxy_url);
-			const src = this.json.image.proxy_url || this.json.image.url;
-			this.localuser.refreshIfNeeded(src).then((url) => {
-				if (this.json.image) this.json.image[proxied ? "proxy_url" : "url"] = url;
-				img.src = url;
-			});
+			this.loadImageUrl(img, this.json.image, "proxy_url", "url");
 			embed.append(img);
 		}
 		if (this.json.footer || this.json.timestamp) {
 			const footer = document.createElement("div");
-			if (this.json?.footer?.icon_url) {
+			if (
+				this.json.footer &&
+				(httpSrc(this.json.footer.proxy_icon_url) ?? httpSrc(this.json.footer.icon_url))
+			) {
 				const img = document.createElement("img");
-				const proxied = Boolean(this.json.footer.proxy_icon_url);
-				const src = this.json.footer.proxy_icon_url || this.json.footer.icon_url;
-				this.localuser.refreshIfNeeded(src).then((url) => {
-					if (this.json.footer) this.json.footer[proxied ? "proxy_icon_url" : "icon_url"] = url;
-					img.src = url;
-				});
+				this.loadImageUrl(img, this.json.footer, "proxy_icon_url", "icon_url");
 				img.classList.add("embedicon");
 				footer.append(img);
 			}
@@ -433,16 +451,18 @@ class Embed {
 		}
 		{
 			const td = document.createElement("td");
-			const img = document.createElement("img");
-			if (this.json.thumbnail) {
+			const thumbnail = this.json.thumbnail;
+			if (thumbnail && (httpSrc(thumbnail.proxy_url) ?? httpSrc(thumbnail.url))) {
+				const img = document.createElement("img");
 				img.classList.add("embedimg");
 				img.onclick = function () {
+					if (!img.src) return;
 					const full = new ImagesDisplay([
 						new File({id: "", filename: "", url: img.src, size: -1, content_type: "image/"}, null),
 					]);
 					full.show();
 				};
-				img.src = this.json.thumbnail.proxy_url;
+				this.loadImageUrl(img, thumbnail, "proxy_url", "url");
 				td.append(img);
 			}
 			trtop.append(td);
@@ -656,7 +676,7 @@ class Embed {
 		video.addEventListener(
 			"error",
 			() => {
-				if (this.picture) {
+				if (pic) {
 					div.replaceChildren();
 					this.fillImage(div, fallbackToLink);
 				} else {
@@ -700,10 +720,11 @@ class Embed {
 			description.textContent = this.json.description;
 			div.append(description);
 		}
-		if (this.json.thumbnail) {
+		const thumbnail = this.json.thumbnail;
+		if (thumbnail && (httpSrc(thumbnail.proxy_url) ?? httpSrc(thumbnail.url))) {
 			const img = document.createElement("img");
-			let thumbW = this.json.thumbnail.width;
-			let thumbH = this.json.thumbnail.height;
+			let thumbW = thumbnail.width;
+			let thumbH = thumbnail.height;
 			if (thumbW) {
 				let scale = 1;
 				const inch = 96;
@@ -728,7 +749,7 @@ class Embed {
 						iframe.referrerPolicy = "strict-origin-when-cross-origin";
 						// The poster's shape isn't the video's: a 4:3 poster would letterbox a 16:9 video.
 						// Both sides come from one source: a video missing one falls back to the poster's pair.
-						const size = [this.json.video, this.json.thumbnail].find((m) => m.width && m.height);
+						const size = [this.json.video, thumbnail].find((m) => m.width && m.height);
 						if (size) {
 							iframe.style.width = size.width + "px";
 							// Not a fixed height: a narrow screen caps the width, and the video keeps its shape.
@@ -739,13 +760,14 @@ class Embed {
 				};
 			} else {
 				img.onclick = async () => {
+					if (!img.src) return;
 					const full = new ImagesDisplay([
 						new File({id: "", filename: "", url: img.src, size: -1, content_type: "image/"}, null),
 					]);
 					full.show();
 				};
 			}
-			img.src = this.json.thumbnail.proxy_url || this.json.thumbnail.url;
+			this.loadImageUrl(img, thumbnail, "proxy_url", "url");
 			div.append(img);
 		}
 		colordiv.append(div);
