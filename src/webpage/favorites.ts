@@ -5,6 +5,8 @@ import {apiFetch} from "./utils/apiFetch.js";
 const HALF_LIFE_DAYS = 7;
 const MS_PER_DAY = 86_400_000;
 const MAX_AGE_DAYS = 90;
+/** Max entries kept per frecency map (emoji, reaction, channel/guild, sticker) to bound storage. */
+export const MAX_FRECENCY_ENTRIES = 100;
 
 /** Keys that, assigned or deleted on a plain object, reach its prototype instead of one entry. */
 const UNSAFE_JSON_KEYS = new Set(["__proto__", "prototype", "constructor"]);
@@ -12,6 +14,20 @@ const UNSAFE_JSON_KEYS = new Set(["__proto__", "prototype", "constructor"]);
 /** The keys of a map from the server (or from storage) that name an entry, never the prototype. */
 function safeKeys(obj: object): Set<string> {
 	return new Set(Object.keys(obj).filter((key) => !UNSAFE_JSON_KEYS.has(key)));
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function finiteNumber(value: unknown): number {
+	return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function isFreshTimestamp(raw: string, now: number): boolean {
+	const ts = Number(raw);
+	if (!Number.isFinite(ts)) return false;
+	return Math.max(0, (now - ts) / MS_PER_DAY) <= MAX_AGE_DAYS;
 }
 
 function decayedWeight(recentUses: readonly string[] | undefined, now: number): number {
@@ -25,6 +41,195 @@ function decayedWeight(recentUses: readonly string[] | undefined, now: number): 
 		weight += 2 ** (-ageDays / HALF_LIFE_DAYS);
 	}
 	return weight;
+}
+
+function isStaleFrecency(entry: freq | undefined, now: number): boolean {
+	if (!isPlainObject(entry)) return true;
+	if (decayedWeight(entry.recentUses, now) > 0) return false;
+	// Entries whose timestamps have all aged past MAX_AGE_DAYS weigh 0; score-only entries
+	// (empty recentUses, e.g. legacy server data) survive until their score decays to 0.
+	const hasTimestamps = Array.isArray(entry.recentUses) && entry.recentUses.length > 0;
+	return hasTimestamps || !(finiteNumber(entry.score) > 0);
+}
+
+function evictFrecency(map: Record<string, freq>, now: number, protectedKey?: string): void {
+	const keys = [...safeKeys(map)];
+	if (keys.length <= MAX_FRECENCY_ENTRIES) return;
+	const ranked: [string, number, number, number][] = [];
+	for (const key of keys) {
+		if (key === protectedKey) continue;
+		const entry = map[key];
+		if (isStaleFrecency(entry, now)) {
+			delete map[key];
+			continue;
+		}
+		ranked.push([
+			key,
+			decayedWeight(entry?.recentUses, now),
+			finiteNumber(entry?.score),
+			finiteNumber(entry?.totalUses),
+		]);
+	}
+	const hasProtected =
+		protectedKey !== undefined &&
+		!UNSAFE_JSON_KEYS.has(protectedKey) &&
+		Object.hasOwn(map, protectedKey);
+	const limit = hasProtected ? MAX_FRECENCY_ENTRIES - 1 : MAX_FRECENCY_ENTRIES;
+	if (ranked.length <= limit) return;
+	ranked.sort((a, b) => b[1] - a[1] || b[2] - a[2] || b[3] - a[3]);
+	for (let i = limit; i < ranked.length; i++) {
+		delete map[ranked[i][0]];
+	}
+}
+
+type ListDiff = {
+	added?: string[];
+	removed?: string[];
+};
+
+type FrecencyDiff = {
+	added?: string[];
+	removed?: string[];
+	/** Pre-change [totalUses, score] baseline for entries modified locally since last sync. */
+	changed?: Record<string, [number, number]>;
+};
+
+interface PendingDiff {
+	gifs?: ListDiff;
+	favorite_stickers?: ListDiff;
+	favorite_emojis?: ListDiff;
+	emojiFrecency?: FrecencyDiff;
+	emojiReactionFrecency?: FrecencyDiff;
+	guildAndChannelFrecency?: FrecencyDiff;
+	sticker_frecency?: FrecencyDiff;
+}
+
+function buildListDiff(current: readonly string[], old: readonly string[]): ListDiff | undefined {
+	const oldSet = new Set(old);
+	const curSet = new Set(current);
+	const added = [...curSet.difference(oldSet)];
+	const removed = [...oldSet.difference(curSet)];
+	if (added.length === 0 && removed.length === 0) return undefined;
+	const diff: ListDiff = {};
+	if (added.length > 0) diff.added = added;
+	if (removed.length > 0) diff.removed = removed;
+	return diff;
+}
+
+function applyListDiff(current: readonly string[], diff: ListDiff | undefined): string[] {
+	if (!isPlainObject(diff)) return [...current];
+	const added = new Set(Array.isArray(diff.added) ? diff.added : []);
+	const base = current.filter((k) => !added.has(k));
+	if (Array.isArray(diff.removed)) {
+		const seen = new Set(base);
+		for (const k of diff.removed) {
+			if (typeof k === "string" && !seen.has(k)) {
+				seen.add(k);
+				base.push(k);
+			}
+		}
+	}
+	return base;
+}
+
+function buildKeyMapDiff(current: object, old: object): ListDiff | undefined {
+	const oldKeys = safeKeys(old);
+	const curKeys = safeKeys(current);
+	const added = [...curKeys.difference(oldKeys)];
+	const removed = [...oldKeys.difference(curKeys)];
+	if (added.length === 0 && removed.length === 0) return undefined;
+	const diff: ListDiff = {};
+	if (added.length > 0) diff.added = added;
+	if (removed.length > 0) diff.removed = removed;
+	return diff;
+}
+
+function applyGifDiff(
+	current: favandfreq["favoriteGifs"]["gifs"],
+	diff: ListDiff | undefined,
+): favandfreq["favoriteGifs"]["gifs"] {
+	const res: favandfreq["favoriteGifs"]["gifs"] = {};
+	const validDiff = isPlainObject(diff) ? diff : undefined;
+	const added = new Set(validDiff && Array.isArray(validDiff.added) ? validDiff.added : []);
+	for (const key of safeKeys(current)) {
+		if (!added.has(key)) res[key] = structuredClone(current[key]);
+	}
+	if (validDiff && Array.isArray(validDiff.removed)) {
+		for (const key of validDiff.removed) {
+			if (typeof key === "string" && !UNSAFE_JSON_KEYS.has(key) && !Object.hasOwn(res, key)) {
+				res[key] = {src: "", width: 0, height: 0, format: "GIF_TYPE_IMAGE", order: 0};
+			}
+		}
+	}
+	return res;
+}
+
+function buildFrecencyDiff(
+	current: Record<string, freq>,
+	old: Record<string, freq>,
+): FrecencyDiff | undefined {
+	const oldKeys = safeKeys(old);
+	const curKeys = safeKeys(current);
+	const added = [...curKeys.difference(oldKeys)];
+	const removed = [...oldKeys.difference(curKeys)];
+	const changed: Record<string, [number, number]> = {};
+	for (const key of curKeys.intersection(oldKeys)) {
+		const curTotal = finiteNumber(current[key]?.totalUses);
+		const curScore = finiteNumber(current[key]?.score);
+		const oldTotal = finiteNumber(old[key]?.totalUses);
+		const oldScore = finiteNumber(old[key]?.score);
+		if (curTotal !== oldTotal || curScore !== oldScore) {
+			changed[key] = [oldTotal, oldScore];
+		}
+	}
+	const hasChanged = Object.keys(changed).length > 0;
+	if (added.length === 0 && removed.length === 0 && !hasChanged) return undefined;
+	const diff: FrecencyDiff = {};
+	if (added.length > 0) diff.added = added;
+	if (removed.length > 0) diff.removed = removed;
+	if (hasChanged) diff.changed = changed;
+	return diff;
+}
+
+function applyFrecencyDiff(
+	current: Record<string, freq>,
+	diff: FrecencyDiff | undefined,
+): Record<string, freq> {
+	const res: Record<string, freq> = {};
+	const validDiff = isPlainObject(diff) ? diff : undefined;
+	const added = new Set(validDiff && Array.isArray(validDiff.added) ? validDiff.added : []);
+	const changed =
+		validDiff && isPlainObject(validDiff.changed)
+			? (validDiff.changed as Record<string, unknown>)
+			: undefined;
+	for (const key of safeKeys(current)) {
+		if (added.has(key)) continue;
+		const cur = current[key];
+		if (changed && Object.hasOwn(changed, key) && Array.isArray(changed[key])) {
+			const [totalUses, score] = changed[key] as [unknown, unknown];
+			res[key] = {
+				totalUses: finiteNumber(totalUses),
+				score: finiteNumber(score),
+				recentUses: [],
+				frecency: -1,
+			};
+		} else {
+			res[key] = {
+				totalUses: finiteNumber(cur?.totalUses),
+				score: finiteNumber(cur?.score),
+				recentUses: [],
+				frecency: -1,
+			};
+		}
+	}
+	if (validDiff && Array.isArray(validDiff.removed)) {
+		for (const key of validDiff.removed) {
+			if (typeof key === "string" && !UNSAFE_JSON_KEYS.has(key) && !Object.hasOwn(res, key)) {
+				res[key] = {totalUses: 0, score: 0, recentUses: [], frecency: -1};
+			}
+		}
+	}
+	return res;
 }
 
 const enum saveImportance {
@@ -47,7 +252,10 @@ interface permStore {
 	needsSave: saveImportance;
 	lastSave: number;
 	lastDecay: number;
-	old: favandfreqimp;
+	/** Compact delta from `current` back to the last-synced baseline; omitted when clean. */
+	pending?: PendingDiff;
+	/** Legacy full-snapshot field from older clients; read once on upgrade, never written. */
+	old?: favandfreqimp;
 }
 type RecursivePartial<T> = {
 	[P in keyof T]?: T[P] extends (infer U)[]
@@ -98,63 +306,173 @@ export class Favorites {
 		return !!this.gifs[gif];
 	}
 	loadFromLocal() {
-		const store: RecursivePartial<permStore> = this.store;
-		store.current ||= {};
-		store.current.gifs ||= {};
-		store.current.emojiFrecency ||= {};
-		store.current.emojiReactionFrecency ||= {};
-		store.current.guildAndChannelFrecency ||= {};
-		store.current.sticker_frecency ||= {};
-		store.current.favorite_stickers ||= [];
-		store.current.favorite_emojis ||= [];
-		function deapClone(clone: any) {
-			const val = JSON.parse(JSON.stringify(clone));
-			return val;
+		const store: RecursivePartial<permStore> = isPlainObject(this.store)
+			? (this.store as RecursivePartial<permStore>)
+			: {};
+		function deapClone<T>(clone: T): T {
+			return JSON.parse(JSON.stringify(clone));
 		}
-		const old = deapClone((store.old ||= {})) as Partial<favandfreqimp>;
-		old.favoriteGifs ||= {
-			gifs: {},
-			hideTooltip: false,
-		};
-		old.emojiFrecency ||= {
-			emojis: {},
-		};
-		old.emojiReactionFrecency ||= {
-			emojis: {},
-		};
-		old.guildAndChannelFrecency ||= {
-			guildAndChannels: {},
-		};
+		const current = isPlainObject(store.current) ? store.current : {};
+		this.favorite_emojis = deapClone(
+			Array.isArray(current.favorite_emojis) ? (current.favorite_emojis as string[]) : [],
+		);
+		this.sticker_frecency = deapClone(
+			(isPlainObject(current.sticker_frecency)
+				? current.sticker_frecency
+				: {}) as favandfreq["sticker_frecency"]["stickers"],
+		);
+		this.favorite_stickers = deapClone(
+			Array.isArray(current.favorite_stickers) ? (current.favorite_stickers as string[]) : [],
+		);
+		this.gifs = deapClone(
+			(isPlainObject(current.gifs) ? current.gifs : {}) as favandfreq["favoriteGifs"]["gifs"],
+		);
+		this.emojiFrecency = deapClone(
+			(isPlainObject(current.emojiFrecency)
+				? current.emojiFrecency
+				: {}) as favandfreq["emojiFrecency"]["emojis"],
+		);
+		this.emojiReactionFrecency = deapClone(
+			(isPlainObject(current.emojiReactionFrecency)
+				? current.emojiReactionFrecency
+				: {}) as favandfreq["emojiReactionFrecency"]["emojis"],
+		);
+		this.guildAndChannelFrecency = deapClone(
+			(isPlainObject(current.guildAndChannelFrecency)
+				? current.guildAndChannelFrecency
+				: {}) as favandfreq["guildAndChannelFrecency"]["guildAndChannels"],
+		);
 
-		old.favorite_emojis ||= {emojis: []};
-		old.favorite_stickers ||= {sticker_ids: []};
-		old.sticker_frecency ||= {
-			stickers: {},
-		};
-		store.old = old;
+		this.needsSave = store.needsSave || 0;
+		this.lastSave = store.lastSave || Date.now();
+		this.lastDecay = store.lastDecay || Date.now();
 
-		store.needsSave ||= 0;
-		store.lastSave ||= Date.now();
-		store.lastDecay ||= Date.now();
+		const hadLegacyOld = store.old !== undefined;
+		if (store.pending === undefined && isPlainObject(store.old)) {
+			const rawOld = deapClone(store.old) as Record<string, unknown>;
+			const favGifs = isPlainObject(rawOld.favoriteGifs) ? rawOld.favoriteGifs : {};
+			const emjFreq = isPlainObject(rawOld.emojiFrecency) ? rawOld.emojiFrecency : {};
+			const reactFreq = isPlainObject(rawOld.emojiReactionFrecency)
+				? rawOld.emojiReactionFrecency
+				: {};
+			const chanFreq = isPlainObject(rawOld.guildAndChannelFrecency)
+				? rawOld.guildAndChannelFrecency
+				: {};
+			const favEmj = isPlainObject(rawOld.favorite_emojis) ? rawOld.favorite_emojis : {};
+			const favStik = isPlainObject(rawOld.favorite_stickers) ? rawOld.favorite_stickers : {};
+			const stikFreq = isPlainObject(rawOld.sticker_frecency) ? rawOld.sticker_frecency : {};
+			this.old = {
+				favoriteGifs: {
+					gifs: (isPlainObject(favGifs.gifs)
+						? favGifs.gifs
+						: {}) as favandfreq["favoriteGifs"]["gifs"],
+					hideTooltip: false,
+				},
+				emojiFrecency: {
+					emojis: (isPlainObject(emjFreq.emojis)
+						? emjFreq.emojis
+						: {}) as favandfreq["emojiFrecency"]["emojis"],
+				},
+				emojiReactionFrecency: {
+					emojis: (isPlainObject(reactFreq.emojis)
+						? reactFreq.emojis
+						: {}) as favandfreq["emojiReactionFrecency"]["emojis"],
+				},
+				guildAndChannelFrecency: {
+					guildAndChannels: (isPlainObject(chanFreq.guildAndChannels)
+						? chanFreq.guildAndChannels
+						: {}) as favandfreq["guildAndChannelFrecency"]["guildAndChannels"],
+				},
+				favorite_emojis: {
+					emojis: Array.isArray(favEmj.emojis)
+						? favEmj.emojis.filter((k): k is string => typeof k === "string")
+						: [],
+				},
+				favorite_stickers: {
+					sticker_ids: Array.isArray(favStik.sticker_ids)
+						? favStik.sticker_ids.filter((k): k is string => typeof k === "string")
+						: [],
+				},
+				sticker_frecency: {
+					stickers: (isPlainObject(stikFreq.stickers)
+						? stikFreq.stickers
+						: {}) as favandfreq["sticker_frecency"]["stickers"],
+				},
+			};
+		} else {
+			const pending = isPlainObject(store.pending)
+				? (deapClone(store.pending) as PendingDiff)
+				: undefined;
+			this.old = {
+				favoriteGifs: {
+					gifs: applyGifDiff(this.gifs, pending?.gifs),
+					hideTooltip: false,
+				},
+				emojiFrecency: {
+					emojis: applyFrecencyDiff(this.emojiFrecency, pending?.emojiFrecency),
+				},
+				emojiReactionFrecency: {
+					emojis: applyFrecencyDiff(this.emojiReactionFrecency, pending?.emojiReactionFrecency),
+				},
+				guildAndChannelFrecency: {
+					guildAndChannels: applyFrecencyDiff(
+						this.guildAndChannelFrecency,
+						pending?.guildAndChannelFrecency,
+					),
+				},
+				favorite_emojis: {
+					emojis: applyListDiff(this.favorite_emojis, pending?.favorite_emojis),
+				},
+				favorite_stickers: {
+					sticker_ids: applyListDiff(this.favorite_stickers, pending?.favorite_stickers),
+				},
+				sticker_frecency: {
+					stickers: applyFrecencyDiff(this.sticker_frecency, pending?.sticker_frecency),
+				},
+			};
+		}
 
-		this.needsSave = store.needsSave;
-		this.lastSave = store.lastSave;
-		this.lastDecay = store.lastDecay;
-
-		this.old = old as favandfreq;
-
-		this.favorite_emojis = deapClone(store.current.favorite_emojis);
-		this.sticker_frecency = deapClone(store.current.sticker_frecency);
-		this.favorite_stickers = deapClone(store.current.favorite_stickers);
-		this.gifs = deapClone(store.current.gifs);
-		this.emojiFrecency = deapClone(store.current.emojiFrecency);
-		this.emojiReactionFrecency = deapClone(store.current.emojiReactionFrecency);
-
-		this.guildAndChannelFrecency = deapClone(store.current.guildAndChannelFrecency);
+		// Reclaim the legacy full-duplicate `old` blob immediately on upgrade.
+		if (hadLegacyOld) {
+			this.saveLocal();
+		}
+	}
+	private buildPending(): PendingDiff | undefined {
+		if (!this.old) return undefined;
+		const pending: PendingDiff = {};
+		const gifs = buildKeyMapDiff(this.gifs, this.old.favoriteGifs?.gifs ?? {});
+		if (gifs) pending.gifs = gifs;
+		const stickers = buildListDiff(
+			this.favorite_stickers,
+			this.old.favorite_stickers?.sticker_ids ?? [],
+		);
+		if (stickers) pending.favorite_stickers = stickers;
+		const emojis = buildListDiff(this.favorite_emojis, this.old.favorite_emojis?.emojis ?? []);
+		if (emojis) pending.favorite_emojis = emojis;
+		const emojiFrecency = buildFrecencyDiff(
+			this.emojiFrecency,
+			this.old.emojiFrecency?.emojis ?? {},
+		);
+		if (emojiFrecency) pending.emojiFrecency = emojiFrecency;
+		const emojiReactionFrecency = buildFrecencyDiff(
+			this.emojiReactionFrecency,
+			this.old.emojiReactionFrecency?.emojis ?? {},
+		);
+		if (emojiReactionFrecency) pending.emojiReactionFrecency = emojiReactionFrecency;
+		const guildAndChannelFrecency = buildFrecencyDiff(
+			this.guildAndChannelFrecency,
+			this.old.guildAndChannelFrecency?.guildAndChannels ?? {},
+		);
+		if (guildAndChannelFrecency) pending.guildAndChannelFrecency = guildAndChannelFrecency;
+		const stickerFrecency = buildFrecencyDiff(
+			this.sticker_frecency,
+			this.old.sticker_frecency?.stickers ?? {},
+		);
+		if (stickerFrecency) pending.sticker_frecency = stickerFrecency;
+		return Object.keys(pending).length > 0 ? pending : undefined;
 	}
 	saveLocal() {
 		const save: permStore = {
-			old: this.old,
 			current: {
 				emojiFrecency: this.emojiFrecency,
 				gifs: this.gifs,
@@ -168,6 +486,8 @@ export class Favorites {
 			lastSave: this.lastSave,
 			needsSave: this.needsSave,
 		};
+		const pending = this.buildPending();
+		if (pending) save.pending = pending;
 		this.owner.perminfo.favoriteStore = save;
 	}
 	async saveNetwork() {
@@ -201,17 +521,20 @@ export class Favorites {
 				favorite_emojis: {emojis: this.favorite_emojis},
 			},
 		};
+		const sentPayload = JSON.stringify(body);
 		const res = await apiFetch(this.info.api + "/users/@me/settings-proto/2/json", {
 			method: "PATCH",
 			headers: this.headers,
-			body: JSON.stringify(body),
+			body: sentPayload,
 		}).catch(() => undefined);
 		if (res?.ok) {
-			this.needsSave = saveImportance.no;
 			this.lastSave = Date.now();
+			this.old = (JSON.parse(sentPayload) as {settings: favandfreqimp}).settings;
+			if (!this.buildPending()) this.needsSave = saveImportance.no;
 		} else {
 			console.error("Couldn't save favourites:", res ? "HTTP " + res.status : "offline");
 		}
+		this.saveLocal();
 	}
 	/** Merges the server's favourites in. False when the server didn't answer with them. */
 	async startSync(save = true): Promise<boolean> {
@@ -219,15 +542,18 @@ export class Favorites {
 			headers: this.headers,
 		});
 		if (!sat.ok) return false;
-		const res: {settings: Partial<favandfreq>} = await sat.json();
+		const res: {settings?: Partial<favandfreq>} | null = await sat.json();
+		const settings = isPlainObject(res?.settings) ? (res.settings as Partial<favandfreq>) : {};
 		//TODO remove this eventually
 		delete this.emojiReactionFrecency["undefined"];
-		delete this.store.current.emojiReactionFrecency["undefined"];
+		delete this.store.current?.emojiReactionFrecency?.["undefined"];
 		// The fork's proto-JSON emits an empty map as {} with no nested `emojis` object, so the
 		// legacy-key migration must tolerate absent/null nested maps (every empty-map account
 		// was throwing "Cannot convert undefined or null to object" here).
-		delete res.settings?.emojiReactionFrecency?.emojis?.["undefined"];
-		this.saveDifs(res.settings ?? {}, save);
+		if (isPlainObject(settings.emojiReactionFrecency?.emojis)) {
+			delete settings.emojiReactionFrecency.emojis["undefined"];
+		}
+		this.saveDifs(settings, save);
 		return true;
 	}
 	async setup() {
@@ -294,7 +620,7 @@ export class Favorites {
 	}
 	saveDifs(diffs: Partial<favandfreq>, save = true) {
 		const old = this.getOld();
-		if (diffs.favoriteGifs?.gifs) {
+		if (isPlainObject(diffs.favoriteGifs?.gifs)) {
 			const oldKeys = safeKeys(old.favoriteGifs.gifs);
 			const newKeys = safeKeys(this.gifs);
 			const removedKeys = oldKeys.difference(newKeys);
@@ -308,7 +634,7 @@ export class Favorites {
 			old.favoriteGifs.gifs = this.gifs = diffs.favoriteGifs.gifs;
 		}
 
-		if (diffs.favorite_stickers?.sticker_ids) {
+		if (Array.isArray(diffs.favorite_stickers?.sticker_ids)) {
 			const oldKeys = new Set(old.favorite_stickers.sticker_ids);
 			const newKeys = new Set(this.favorite_stickers);
 			const removedKeys = oldKeys.difference(newKeys);
@@ -326,7 +652,7 @@ export class Favorites {
 				diffs.favorite_stickers.sticker_ids;
 		}
 
-		if (diffs.favorite_emojis?.emojis) {
+		if (Array.isArray(diffs.favorite_emojis?.emojis)) {
 			const oldKeys = new Set(old.favorite_emojis.emojis);
 			const newKeys = new Set(this.favorite_emojis);
 			const removedKeys = oldKeys.difference(newKeys);
@@ -341,39 +667,44 @@ export class Favorites {
 			old.favorite_emojis.emojis = this.favorite_emojis = diffs.favorite_emojis.emojis;
 		}
 
-		if (diffs.emojiFrecency?.emojis) {
+		const now = Date.now();
+		if (isPlainObject(diffs.emojiFrecency?.emojis)) {
 			this.mixNewOldNetwork(
 				this.emojiFrecency,
 				old.emojiFrecency.emojis,
 				diffs.emojiFrecency.emojis,
 			);
+			evictFrecency(diffs.emojiFrecency.emojis, now);
 			old.emojiFrecency.emojis = this.emojiFrecency = diffs.emojiFrecency.emojis;
 		}
-		if (diffs.emojiReactionFrecency?.emojis) {
+		if (isPlainObject(diffs.emojiReactionFrecency?.emojis)) {
 			this.mixNewOldNetwork(
 				this.emojiReactionFrecency,
 				old.emojiReactionFrecency.emojis,
 				diffs.emojiReactionFrecency.emojis,
 			);
+			evictFrecency(diffs.emojiReactionFrecency.emojis, now);
 			old.emojiReactionFrecency.emojis = this.emojiReactionFrecency =
 				diffs.emojiReactionFrecency.emojis;
 		}
-		if (diffs.guildAndChannelFrecency?.guildAndChannels) {
+		if (isPlainObject(diffs.guildAndChannelFrecency?.guildAndChannels)) {
 			this.mixNewOldNetwork(
 				this.guildAndChannelFrecency,
 				old.guildAndChannelFrecency.guildAndChannels,
 				diffs.guildAndChannelFrecency.guildAndChannels,
 			);
+			evictFrecency(diffs.guildAndChannelFrecency.guildAndChannels, now);
 			old.guildAndChannelFrecency.guildAndChannels = this.guildAndChannelFrecency =
 				diffs.guildAndChannelFrecency.guildAndChannels;
 		}
 
-		if (diffs.sticker_frecency?.stickers) {
+		if (isPlainObject(diffs.sticker_frecency?.stickers)) {
 			this.mixNewOldNetwork(
 				this.sticker_frecency,
 				old.sticker_frecency.stickers,
 				diffs.sticker_frecency.stickers,
 			);
+			evictFrecency(diffs.sticker_frecency.stickers, now);
 			old.sticker_frecency.stickers = this.sticker_frecency = diffs.sticker_frecency.stickers;
 		}
 
@@ -442,6 +773,7 @@ export class Favorites {
 			.sort((a, b) => b[1].weight - a[1].weight || b[1].totalUses - a[1].totalUses);
 	}
 	async addEmoji(nameOrID: string) {
+		const now = Date.now();
 		const obj = (this.emojiFrecency[nameOrID] ??= {
 			totalUses: 0,
 			recentUses: [],
@@ -449,12 +781,14 @@ export class Favorites {
 			score: 0,
 		});
 		obj.totalUses++;
-		obj.recentUses.unshift(Math.floor(Date.now()) + "");
+		obj.recentUses.unshift(Math.floor(now) + "");
 		obj.recentUses = obj.recentUses.splice(0, 20);
 		obj.score += 100;
+		evictFrecency(this.emojiFrecency, now, nameOrID);
 		await this.save(saveImportance.low);
 	}
 	async addStickerFreq(id: string) {
+		const now = Date.now();
 		const obj = (this.sticker_frecency[id] ??= {
 			totalUses: 0,
 			recentUses: [],
@@ -462,13 +796,15 @@ export class Favorites {
 			score: 0,
 		});
 		obj.totalUses++;
-		obj.recentUses.unshift(Math.floor(Date.now()) + "");
+		obj.recentUses.unshift(Math.floor(now) + "");
 		obj.recentUses = obj.recentUses.splice(0, 20);
 		obj.score += 100;
+		evictFrecency(this.sticker_frecency, now, id);
 		await this.save(saveImportance.low);
 	}
 	async addReactEmoji(nameOrID: string) {
 		if (nameOrID === "undefined" || nameOrID === undefined) return;
+		const now = Date.now();
 		const obj = (this.emojiReactionFrecency[nameOrID] ??= {
 			totalUses: 0,
 			recentUses: [],
@@ -476,12 +812,14 @@ export class Favorites {
 			score: 0,
 		});
 		obj.totalUses++;
-		obj.recentUses.unshift(Math.floor(Date.now()) + "");
+		obj.recentUses.unshift(Math.floor(now) + "");
 		obj.recentUses = obj.recentUses.splice(0, 20);
 		obj.score += 100;
+		evictFrecency(this.emojiReactionFrecency, now, nameOrID);
 		await this.save(saveImportance.low);
 	}
 	async addChannelGuild(ID: string) {
+		const now = Date.now();
 		const obj = (this.guildAndChannelFrecency[ID] ??= {
 			totalUses: 0,
 			recentUses: [],
@@ -489,9 +827,10 @@ export class Favorites {
 			score: 0,
 		});
 		obj.totalUses++;
-		obj.recentUses.unshift(Math.floor(Date.now()) + "");
+		obj.recentUses.unshift(Math.floor(now) + "");
 		obj.recentUses = obj.recentUses.splice(0, 5);
 		obj.score += 100;
+		evictFrecency(this.guildAndChannelFrecency, now, ID);
 		await this.save(saveImportance.verylow);
 	}
 	async unfavoriteGif(name: string) {
@@ -539,7 +878,8 @@ export class Favorites {
 	}
 
 	async decayScore(save = true) {
-		const delta = (Date.now() - this.lastDecay) / 1000 / 60 / 60 / 12;
+		const now = Date.now();
+		const delta = (now - this.lastDecay) / 1000 / 60 / 60 / 12;
 		if (delta < 1) {
 			//Don't decay scores if less than 12 hours since last decay
 			return;
@@ -553,17 +893,32 @@ export class Favorites {
 			this.guildAndChannelFrecency,
 			this.sticker_frecency,
 		]) {
-			// Whole numbers (Math.trunc: `^= 0` wrapped scores past 2^31 negative).
-			for (const thing of Object.values(kind)) thing.score = Math.trunc(thing.score * decay) || 0;
+			for (const key of safeKeys(kind)) {
+				const thing = kind[key];
+				if (!isPlainObject(thing)) {
+					delete kind[key];
+					continue;
+				}
+				// Whole numbers (Math.trunc: `^= 0` wrapped scores past 2^31 negative).
+				thing.score = Math.trunc(thing.score * decay) || 0;
+				if (isStaleFrecency(thing, now)) {
+					delete kind[key];
+					continue;
+				}
+				if (Array.isArray(thing.recentUses) && thing.recentUses.length > 0) {
+					thing.recentUses = thing.recentUses.filter((raw) => isFreshTimestamp(raw, now));
+				}
+			}
+			evictFrecency(kind, now);
 		}
-		this.lastDecay = Date.now();
+		this.lastDecay = now;
 		if (save) await this.save(saveImportance.low);
 	}
 
 	async save(importance: saveImportance) {
+		this.needsSave = Math.max(this.needsSave, importance);
 		this.saveLocal();
 		let time = 0;
-		this.needsSave = Math.max(this.needsSave, importance);
 		switch (this.needsSave) {
 			case saveImportance.no:
 			case saveImportance.verylow:
