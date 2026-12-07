@@ -96,18 +96,34 @@ export function badgeIdsFromFlags(publicFlags: number): string[] {
 	// is set (>> is arithmetic, -1 stays -1), and bits past the list have no id.
 	return ids.filter((_, bit) => (publicFlags & (1 << bit)) !== 0);
 }
+const USER_INTERNAL_KEYS = new Set([
+	"id",
+	"uid",
+	"owner",
+	"members",
+	"elms",
+	"updateStatusSet",
+	"contextMap",
+	"localstatusUpdate",
+	"profileBadges",
+	"hypotheticalpfp",
+	"hypotheticalbanner",
+	"relationshipType",
+	"_botAvatar",
+]);
+
 class User extends SnowFlake {
 	private static customBadgeSource: Promise<customBadgeFile | null> | null = null;
 	private static customBadgeCache = new Map<string, customBadgeEntry[]>();
 	owner: Localuser;
 	hypotheticalpfp!: boolean;
-	avatar!: string | null;
+	avatar: string | null = null;
 	uid: string;
-	username!: string;
+	username: string = "";
 	nickname: string | null = null;
 	relationshipType: 0 | 1 | 2 | 3 | 4 | 5 | 6 = 0;
 	bio!: MarkDown;
-	discriminator!: string;
+	discriminator: string = "";
 	pronouns?: string;
 	bot!: boolean;
 	public_flags!: number;
@@ -818,8 +834,16 @@ class User extends SnowFlake {
 	 * fields apart: joined with a delimiter, a name containing it could pose as another author.
 	 */
 	static cacheKey(userjson: userjson): string {
-		if (userjson.webhook) {
-			return JSON.stringify([userjson.id, userjson.username, userjson.avatar ?? null]);
+		if (
+			typeof userjson.webhook === "object" &&
+			userjson.webhook !== null &&
+			!Array.isArray(userjson.webhook)
+		) {
+			return JSON.stringify([
+				userjson.id,
+				typeof userjson.username === "string" ? userjson.username : "",
+				typeof userjson.avatar === "string" ? userjson.avatar : null,
+			]);
 		}
 		return userjson.id;
 	}
@@ -874,6 +898,14 @@ class User extends SnowFlake {
 			const badges: unknown = res.ok ? (await res.json())?.badges : undefined;
 			if (!Array.isArray(badges)) throw new Error("no badges in the profile: HTTP " + res.status);
 			for (const badge of badges) {
+				if (
+					!badge ||
+					typeof badge !== "object" ||
+					typeof badge.id !== "string" ||
+					typeof badge.icon !== "string"
+				) {
+					continue;
+				}
 				this.localuser.badges.set(badge.id, badge);
 			}
 			return true;
@@ -913,7 +945,11 @@ class User extends SnowFlake {
 				}
 			})();
 		}
-		if (this.avatar_decoration_data?.asset && this.localuser.perminfo.user.decorations) {
+		if (
+			typeof this.avatar_decoration_data?.asset === "string" &&
+			this.avatar_decoration_data.asset &&
+			this.localuser.perminfo.user.decorations
+		) {
 			const asset = this.avatar_decoration_data.asset;
 			const isAnimated = asset.startsWith("a_");
 
@@ -1039,28 +1075,125 @@ class User extends SnowFlake {
 	}
 
 	userupdate(json: userjson): void {
-		const up = json.username !== this.username;
-		const avatarChanged = json.avatar !== this.avatar;
+		const prevUsername = this.username;
+		const prevAvatar = this.avatar;
 		for (const key of Object.keys(json)) {
-			if (key === "bio") {
-				const bioText = json[key] == null ? "" : String(json[key]);
-				this.bio = new MarkDown(bioText, this.localuser);
+			if (USER_INTERNAL_KEYS.has(key) || !assignableKey(this, key)) {
 				continue;
 			}
-			if (key === "id" || !assignableKey(this, key)) {
-				continue;
+			const val: unknown = (json as any)[key];
+			switch (key) {
+				case "bio":
+					if (val === null || typeof val === "string") {
+						this.bio = new MarkDown(val ?? "", this.localuser);
+					}
+					continue;
+				case "avatar":
+					if (val === null || typeof val === "string") {
+						this.avatar = val;
+					}
+					continue;
+				case "username":
+					if (typeof val === "string") {
+						this.username = val;
+					}
+					continue;
+				case "discriminator":
+					if (typeof val === "string") {
+						this.discriminator = val;
+					}
+					continue;
+				case "nickname":
+					if (val === null || typeof val === "string") {
+						this.nickname = val;
+					}
+					continue;
+				case "pronouns":
+					if (val === null || typeof val === "string") {
+						this.pronouns = val ?? undefined;
+					}
+					continue;
+				case "banner":
+					if (val === null || typeof val === "string") {
+						this.banner = val ?? undefined;
+					}
+					continue;
+				case "accent_color":
+					if (val === null || (typeof val === "number" && Number.isFinite(val))) {
+						(this as any).accent_color = val;
+					}
+					continue;
+				case "public_flags":
+					if (typeof val === "number" && Number.isFinite(val)) {
+						this.public_flags = val;
+					}
+					continue;
+				case "badge_ids":
+					if (Array.isArray(val)) {
+						const next = val.filter((b): b is string => typeof b === "string");
+						// A badge added since the profile load is in no cached definition yet. Payloads repeat
+						// the same ids (every message's author), so only a change counts.
+						if (JSON.stringify(next) !== JSON.stringify(this.badge_ids)) {
+							this.profileBadges = undefined;
+						}
+						this.badge_ids = next;
+					}
+					continue;
+				case "avatar_decoration_data":
+					if (
+						val === null ||
+						(typeof val === "object" &&
+							!Array.isArray(val) &&
+							typeof (val as {asset?: unknown}).asset === "string")
+					) {
+						this.avatar_decoration_data = val as User["avatar_decoration_data"];
+					}
+					continue;
+				case "bot":
+					if (typeof val === "boolean") {
+						this.bot = val;
+					}
+					continue;
+				case "theme_colors":
+					if (val === null) {
+						this.theme_colors = null;
+					} else if (
+						Array.isArray(val) &&
+						val.length >= 2 &&
+						typeof val[0] === "number" &&
+						Number.isFinite(val[0]) &&
+						typeof val[1] === "number" &&
+						Number.isFinite(val[1])
+					) {
+						this.theme_colors = [val[0], val[1]];
+					}
+					continue;
+				case "premium_type":
+					if (val === null || (typeof val === "number" && Number.isFinite(val))) {
+						(this as any).premium_type = val;
+					}
+					continue;
+				case "premium_since":
+					if (val === null || typeof val === "string") {
+						(this as any).premium_since = val;
+					}
+					continue;
+				case "status":
+					if (typeof val === "string") {
+						this.status = val;
+					}
+					continue;
+				case "webhook":
+					if (val === null || (typeof val === "object" && !Array.isArray(val))) {
+						this.webhook = (val as webhookInfo | null) ?? undefined;
+					}
+					continue;
 			}
-			// A badge added since the profile load is in no cached definition yet. Payloads repeat
-			// the same ids (every message's author), so only a change counts.
-			if (
-				key === "badge_ids" &&
-				JSON.stringify(json.badge_ids) !== JSON.stringify(this.badge_ids)
-			) {
-				this.profileBadges = undefined;
-			}
-			(this as any)[key] = (json as any)[key];
+			(this as any)[key] = val;
 		}
 		this.bio ??= new MarkDown("", this.localuser);
+		const up = this.username !== prevUsername;
+		const avatarChanged = this.avatar !== prevAvatar;
 		// After the loop, so getpfpsrc() reads the new avatar.
 		if (avatarChanged) {
 			Array.from(document.getElementsByClassName("userid:" + this.id)).forEach((element) => {
@@ -1092,7 +1225,7 @@ class User extends SnowFlake {
 		button: "right" | "left" | "none" = "right",
 	): void {
 		if (guild && guild.id !== "@me") {
-			if (this.webhook?.application_id) {
+			if (typeof this.webhook?.application_id === "string" && this.webhook.application_id) {
 				this.localuser.getUser(this.webhook.application_id).then((botUser) => {
 					if (botUser) (this as any)._botAvatar = botUser.getpfpsrc();
 				});
@@ -1209,7 +1342,7 @@ class User extends SnowFlake {
 	 * @param guild this is an optional thing that'll get the src of the member if it exists, otherwise ignores it, this is meant to be fast, not accurate
 	 */
 	getpfpsrc(guild: Guild | void): string {
-		if (this.hypotheticalpfp && this.avatar) {
+		if (this.hypotheticalpfp && typeof this.avatar === "string" && this.avatar) {
 			return this.avatar;
 		}
 		if (guild) {
@@ -1218,7 +1351,7 @@ class User extends SnowFlake {
 				return member.getpfpsrc();
 			}
 		}
-		if (this.avatar !== null) {
+		if (typeof this.avatar === "string" && this.avatar) {
 			return (
 				`${this.info.cdn}/avatars/${this.id.replace("#clone", "")}/${this.avatar}.png` +
 				new CDNParams({expectedSize: 96})
@@ -1295,6 +1428,7 @@ class User extends SnowFlake {
 	static getLink(con: ConnectionJson): string | void {
 		switch (con.type) {
 			case "steam": {
+				if (typeof con.external_id !== "string" || !con.external_id) return;
 				return `https://steamcommunity.com/profiles/${encodeURIComponent(con.external_id)}`;
 			}
 		}
@@ -1325,7 +1459,7 @@ class User extends SnowFlake {
 		userbody.append(actionRow);
 	}
 	private appendWebhookBotInfo(userbody: HTMLDivElement) {
-		if (!this.webhook?.application_id) return;
+		if (typeof this.webhook?.application_id !== "string" || !this.webhook.application_id) return;
 		this.localuser.getUser(this.webhook.application_id).then((user) => {
 			if (!user) return;
 			const info = document.createElement("div");
@@ -1674,7 +1808,11 @@ class User extends SnowFlake {
 			]);
 			display.show();
 		};
-		if (this.accent_color) {
+		if (
+			typeof this.accent_color === "number" &&
+			Number.isFinite(this.accent_color) &&
+			this.accent_color
+		) {
 			div.style.setProperty(
 				"--accent_color",
 				`#${this.accent_color.toString(16).padStart(6, "0")}`,
@@ -1690,7 +1828,11 @@ class User extends SnowFlake {
 		div.append(banner);
 		membres.then((member) => {
 			if (!member) return;
-			if (member.accent_color && member.accent_color !== 0) {
+			if (
+				typeof member.accent_color === "number" &&
+				Number.isFinite(member.accent_color) &&
+				member.accent_color !== 0
+			) {
 				div.style.setProperty(
 					"--accent_color",
 					`#${member.accent_color.toString(16).padStart(6, "0")}`,
@@ -1703,7 +1845,9 @@ class User extends SnowFlake {
 		(async () => {
 			const badges = await this.getBadges();
 			for (const badgejson of badges) {
-				const badge = document.createElement(badgejson.link ? "a" : "div");
+				if (typeof badgejson.icon !== "string" || !badgejson.icon) continue;
+				const badgeLink = externalUrl(badgejson.link);
+				const badge = document.createElement(badgeLink ? "a" : "div");
 				badge.classList.add("badge");
 				let src: string;
 				if (URL.canParse(badgejson.icon)) {
@@ -1720,15 +1864,18 @@ class User extends SnowFlake {
 
 				badge.append(img);
 				let hovertxt: string;
-				if (badgejson.translate) {
+				if (
+					badgejson.translate &&
+					typeof badgejson.description === "string" &&
+					Object.hasOwn(I18n.badge, badgejson.description)
+				) {
 					//@ts-ignore
 					hovertxt = I18n.badge[badgejson.description]();
 				} else {
-					hovertxt = badgejson.description;
+					hovertxt = typeof badgejson.description === "string" ? badgejson.description : "";
 				}
 				const hover = new Hover(hovertxt);
 				hover.addEvent(badge);
-				const badgeLink = badgejson.link ? externalUrl(badgejson.link) : null;
 				if (badgeLink && badge instanceof HTMLAnchorElement) {
 					badge.href = badgeLink.href;
 				}
@@ -1774,7 +1921,7 @@ class User extends SnowFlake {
 
 		membres.then((member) => {
 			if (!member) return;
-			if (member.pronouns && member.pronouns !== "") {
+			if (typeof member.pronouns === "string" && member.pronouns !== "") {
 				pronounshtml.textContent = member.pronouns;
 			}
 		});
@@ -1796,7 +1943,7 @@ class User extends SnowFlake {
 
 			membres.then((member) => {
 				if (!member) return;
-				if (member.bio && member.bio !== "") {
+				if (typeof member.bio === "string" && member.bio !== "") {
 					infoDiv.insertBefore(new MarkDown(member.bio, member.owner).makeHTML(), biohtml);
 					biohtml.remove();
 				}
@@ -1816,12 +1963,17 @@ class User extends SnowFlake {
 						this.subName(usernamehtml);
 						return;
 					}
-					const p = document.createElement("p");
-					p.textContent = I18n.profile.joinedMember(
-						member.guild.properties.name,
-						new Date(member.joined_at).toLocaleString(I18n.locale),
-					);
-					joined.append(p);
+					if (typeof member.joined_at === "string" || typeof member.joined_at === "number") {
+						const joinedDate = new Date(member.joined_at);
+						if (!Number.isNaN(joinedDate.getTime())) {
+							const p = document.createElement("p");
+							p.textContent = I18n.profile.joinedMember(
+								member.guild.properties.name,
+								joinedDate.toLocaleString(I18n.locale),
+							);
+							joined.append(p);
+						}
+					}
 
 					usernamehtml.textContent = member.name;
 					member.subName(usernamehtml);
@@ -1934,7 +2086,7 @@ class User extends SnowFlake {
 						gname.textContent = guild.properties.name;
 						info.append(gname);
 						box.append(icon, info);
-						if (nick) info.append(nick);
+						if (typeof nick === "string" && nick) info.append(nick);
 						return box;
 					})
 					.filter((_) => _ !== undefined),
@@ -2005,7 +2157,7 @@ class User extends SnowFlake {
 						conDiv.style.cursor = "pointer";
 					}
 
-					if (conic.icon_url) {
+					if (typeof conic.icon_url === "string" && conic.icon_url) {
 						const span = document.createElement("span");
 						span.classList.add("conImg", "svgicon", "conProfImg");
 						span.style.setProperty("mask", cssUrl(conic.icon_url));
@@ -2018,14 +2170,20 @@ class User extends SnowFlake {
 					const nameDateBox = document.createElement("div");
 					nameDateBox.classList.add("flexttb");
 					const username = document.createElement("span");
-					username.textContent = con.name;
+					username.textContent = typeof con.name === "string" ? con.name : "";
 					nameDateBox.append(username);
-					if (con.metadata && con.metadata.created_at) {
-						const len = document.createElement("span");
-						len.textContent = I18n.connections.since(
-							new Date(con.metadata.created_at).toDateString(),
-						);
-						nameDateBox.append(len);
+					if (
+						con.metadata &&
+						typeof con.metadata === "object" &&
+						(typeof con.metadata.created_at === "string" ||
+							typeof con.metadata.created_at === "number")
+					) {
+						const created = new Date(con.metadata.created_at);
+						if (!Number.isNaN(created.getTime())) {
+							const len = document.createElement("span");
+							len.textContent = I18n.connections.since(created.toDateString());
+							nameDateBox.append(len);
+						}
 					}
 					conDiv.append(nameDateBox);
 					infoDiv.append(conDiv);
@@ -2056,7 +2214,11 @@ class User extends SnowFlake {
 		if (zIndex !== -1) {
 			div.style.zIndex = zIndex + "";
 		}
-		if (this.accent_color) {
+		if (
+			typeof this.accent_color === "number" &&
+			Number.isFinite(this.accent_color) &&
+			this.accent_color
+		) {
 			div.style.setProperty(
 				"--accent_color",
 				`#${this.accent_color.toString(16).padStart(6, "0")}`,
@@ -2068,7 +2230,11 @@ class User extends SnowFlake {
 		div.append(banner);
 		membres.then((member) => {
 			if (!member) return;
-			if (member.accent_color && member.accent_color !== 0) {
+			if (
+				typeof member.accent_color === "number" &&
+				Number.isFinite(member.accent_color) &&
+				member.accent_color !== 0
+			) {
 				div.style.setProperty(
 					"--accent_color",
 					`#${member.accent_color.toString(16).padStart(6, "0")}`,
@@ -2090,7 +2256,9 @@ class User extends SnowFlake {
 		(async () => {
 			const badges = await this.getBadges();
 			for (const badgejson of badges) {
-				const badge = document.createElement(badgejson.link ? "a" : "div");
+				if (typeof badgejson.icon !== "string" || !badgejson.icon) continue;
+				const badgeLink = externalUrl(badgejson.link);
+				const badge = document.createElement(badgeLink ? "a" : "div");
 				badge.classList.add("badge");
 				let src: string;
 				if (URL.canParse(badgejson.icon)) {
@@ -2107,15 +2275,18 @@ class User extends SnowFlake {
 
 				badge.append(img);
 				let hovertxt: string;
-				if (badgejson.translate) {
+				if (
+					badgejson.translate &&
+					typeof badgejson.description === "string" &&
+					Object.hasOwn(I18n.badge, badgejson.description)
+				) {
 					//@ts-ignore
 					hovertxt = I18n.badge[badgejson.description]();
 				} else {
-					hovertxt = badgejson.description;
+					hovertxt = typeof badgejson.description === "string" ? badgejson.description : "";
 				}
 				const hover = new Hover(hovertxt);
 				hover.addEvent(badge);
-				const badgeLink = badgejson.link ? externalUrl(badgejson.link) : null;
 				if (badgeLink && badge instanceof HTMLAnchorElement) {
 					badge.href = badgeLink.href;
 				}
@@ -2197,7 +2368,7 @@ class User extends SnowFlake {
 
 		membres.then((member) => {
 			if (!member) return;
-			if (member.pronouns && member.pronouns !== "") {
+			if (typeof member.pronouns === "string" && member.pronouns !== "") {
 				pronounshtml.textContent = member.pronouns;
 			}
 		});
@@ -2211,7 +2382,7 @@ class User extends SnowFlake {
 
 		membres.then((member) => {
 			if (!member) return;
-			if (member.bio && member.bio !== "") {
+			if (typeof member.bio === "string" && member.bio !== "") {
 				userbody.insertBefore(new MarkDown(member.bio, member.owner).makeHTML(), biohtml);
 				biohtml.remove();
 			}
@@ -2338,7 +2509,7 @@ class User extends SnowFlake {
 		return banner;
 	}
 	getBannerUrl(): string | undefined {
-		if (this.banner) {
+		if (typeof this.banner === "string" && this.banner) {
 			if (!this.hypotheticalbanner) {
 				return (
 					`${this.info.cdn}/banners/${this.id.replace("#clone", "")}/${this.banner}.png` +

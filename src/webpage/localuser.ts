@@ -4876,7 +4876,7 @@ class Localuser {
 							const connection = json[key];
 
 							const container = document.createElement("div");
-							if (connection.icon_url) {
+							if (typeof connection.icon_url === "string" && connection.icon_url) {
 								const span = document.createElement("span");
 								span.classList.add("conImg", "svgicon");
 								span.style.setProperty("mask", cssUrl(connection.icon_url));
@@ -4922,7 +4922,7 @@ class Localuser {
 							const topRow = document.createElement("div");
 							actConDiv.append(topRow);
 							topRow.classList.add("flexltr");
-							if (connectionObj.icon_url) {
+							if (typeof connectionObj.icon_url === "string" && connectionObj.icon_url) {
 								const span = document.createElement("span");
 								span.classList.add("conImg", "svgicon");
 								span.style.setProperty("mask", cssUrl(connectionObj.icon_url));
@@ -4934,7 +4934,7 @@ class Localuser {
 							nameDiv.classList.add("flexttb");
 
 							const name = document.createElement("span");
-							name.textContent = con.name;
+							name.textContent = typeof con.name === "string" ? con.name : "";
 
 							const serviceName = document.createElement("span");
 							serviceName.textContent = _;
@@ -4947,6 +4947,7 @@ class Localuser {
 							input.type = "checkbox";
 							input.checked = !!con.visibility;
 							input.onchange = async () => {
+								if (typeof con.id !== "string" || !con.id) return;
 								const visibility = input.checked;
 								const res = await apiFetch(
 									this.info.api + "/users/@me/connections/" + con.type + "/" + con.id,
@@ -4978,6 +4979,7 @@ class Localuser {
 								d.options.addText(I18n.connections.sureDesc());
 								const row = d.options.addOptions("", {ltr: true});
 								row.addButtonInput("", I18n.yes(), async () => {
+									if (typeof con.id !== "string" || !con.id) return;
 									const res = await apiFetch(
 										this.info.api + "/users/@me/connections/" + con.type + "/" + con.id,
 										{
@@ -5766,7 +5768,7 @@ class Localuser {
 				.then((json) => {
 					if (!json) return;
 					if (typeof json.instanceName === "string") instanceInfo.addTitle(json.instanceName);
-					if (json.correspondenceEmail) {
+					if (typeof json.correspondenceEmail === "string" && json.correspondenceEmail) {
 						const a = document.createElement("a");
 						a.target = "_blank";
 						a.rel = "noreferrer";
@@ -5774,11 +5776,11 @@ class Localuser {
 						a.textContent = I18n.instanceInfo.contact();
 						instanceInfo.addHTMLArea(a);
 					}
-					if (json.tosPage)
+					if (typeof json.tosPage === "string" && json.tosPage)
 						instanceInfo.addMDText(new MarkDown(I18n.instanceInfo.tosPage(json.tosPage)));
-					if (json.publicUrl)
+					if (typeof json.publicUrl === "string" && json.publicUrl)
 						instanceInfo.addMDText(new MarkDown(I18n.instanceInfo.publicUrl(json.publicUrl)));
-					if (json.frontPage)
+					if (typeof json.frontPage === "string" && json.frontPage)
 						instanceInfo.addMDText(new MarkDown(I18n.instanceInfo.frontPage(json.frontPage)));
 					instanceInfo.addButtonInput("", I18n.instInfo(), () => {
 						this.instanceStats();
@@ -7744,16 +7746,18 @@ class Localuser {
 					.catch(() => null)
 			: null;
 		const json = answer as {
-			counts?: {user: number; guild: number; message: number; members: number};
+			counts?: {user?: unknown; guild?: unknown; message?: unknown; members?: unknown};
 		} | null;
-		if (!json?.counts) {
+		if (!json?.counts || typeof json.counts !== "object" || Array.isArray(json.counts)) {
 			dialog.options.addText(await refusalText(res));
 			return;
 		}
-		dialog.options.addText(I18n.instanceStats.users("" + json.counts.user));
-		dialog.options.addText(I18n.instanceStats.servers("" + json.counts.guild));
-		dialog.options.addText(I18n.instanceStats.messages("" + json.counts.message));
-		dialog.options.addText(I18n.instanceStats.members("" + json.counts.members));
+		const formatCount = (v: unknown) =>
+			typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : "—";
+		dialog.options.addText(I18n.instanceStats.users(formatCount(json.counts.user)));
+		dialog.options.addText(I18n.instanceStats.servers(formatCount(json.counts.guild)));
+		dialog.options.addText(I18n.instanceStats.messages(formatCount(json.counts.message)));
+		dialog.options.addText(I18n.instanceStats.members(formatCount(json.counts.members)));
 	}
 
 	async refreshIfNeeded(url: string) {

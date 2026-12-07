@@ -126,6 +126,26 @@ it("instance stats the server won't give say why", async () => {
 	expect(document.body.textContent).toContain(I18n.requestFailed("Missing Permissions"));
 });
 
+it("instance stats with non-numeric / {toString: 0} counts renders without throwing or drawing [object Object] (TASK-33)", async () => {
+	captureRequests(API + "/policies/stats", () =>
+		Response.json({
+			counts: {
+				user: {toString: 0},
+				guild: {nested: true},
+				message: 42,
+				members: null,
+			},
+		}),
+	);
+
+	await expect(localuser().instanceStats()).resolves.toBeUndefined();
+
+	const text = document.body.textContent ?? "";
+	expect(text).toContain(I18n.instanceStats.messages("42"));
+	expect(text).not.toContain("[object Object]");
+	expect(text).not.toContain("null");
+});
+
 it("a ping that never got through leaves the instance unnamed, and the title still set", async () => {
 	captureRequests(API + "/ping", () => Promise.reject(new TypeError("Failed to fetch")));
 	const user = localuser();

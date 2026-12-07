@@ -17,7 +17,7 @@ function readyFrame(sessionId = "sess-ready") {
 		d: {
 			session_id: sessionId,
 			resume_gateway_url: "wss://resume.test",
-			user: {id: "u1", username: "alice", discriminator: "0001"},
+			user: {id: "1553128655016763450", username: "alice", discriminator: "0001"},
 			user_settings: {guild_folders: [], status: "online"},
 			guilds: [],
 			private_channels: [],
