@@ -460,6 +460,53 @@ it("a link-only GIF message restores its hidden link text (and keeps flexttb) wh
 	expect(messagedwrap?.textContent).toContain(LINK);
 });
 
+it("a continuation (non-combine) edited link-only GIF message restores its (edited) badge when the video fails", () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const channel = setupMessageChannel();
+	const base = {
+		type: 0,
+		author: {id: "author-1", username: "Sender"},
+		attachments: [],
+		embeds: [],
+		stickers: [],
+		reactions: [],
+		flags: 0,
+		pinned: false,
+		tts: false,
+		mention_everyone: false,
+		mentions: [],
+		channel_id: channel.id,
+		guild_id: "@me",
+	};
+	const prev = new Message(
+		{...base, id: "msg-prev", content: "earlier", timestamp: "2026-12-06T12:00:00+00:00"} as never,
+		channel as never,
+	);
+	const msg = new Message(
+		{
+			...base,
+			id: "msg-cont",
+			content: LINK,
+			timestamp: "2026-12-06T12:01:00+00:00",
+			edited_timestamp: "2026-12-06T12:05:00+00:00",
+			embeds: [{...gifv, thumbnail: undefined}],
+		} as never,
+		channel as never,
+	);
+	const div = document.createElement("div");
+	msg.div = div;
+	msg.generateMessage(prev, false, div);
+
+	expect(div.querySelector(".userwrap")).toBeNull();
+	expect(div.querySelector(".timestamp")).toBeNull();
+
+	div.querySelector("video")!.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector("video")).toBeNull();
+	expect(div.textContent).toContain(LINK);
+	expect(div.querySelector(".timestamp")?.textContent).toBe(I18n.message.edited());
+});
+
 it("a link-only GIF message with a still swaps to the still on video error and restores text if the still also fails", async () => {
 	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
 	const {div} = renderMessage({
@@ -583,4 +630,194 @@ it("a forward snapshot with undefined embeds renders without throwing", () => {
 
 it("DEFAULT_ANIMATE_GIFS matches UserPreferences' default", () => {
 	expect(DEFAULT_ANIMATE_GIFS).toBe(new UserPreferences().animateGifs);
+});
+
+it("a GIF message whose visible text does not contain the URL still falls back to a safe link", () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const {div} = renderMessage({
+		content: "here you go",
+		embeds: [{...gifv, thumbnail: undefined}],
+	});
+
+	div.querySelector("video")!.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector("video")).toBeNull();
+	expect(div.textContent).toContain("here you go");
+	const link = div.querySelector("a");
+	expect(link).not.toBeNull();
+	expect(link?.textContent).toBe(LINK);
+	expect(link?.rel).toBe("noopener noreferrer");
+});
+
+it("a forwarded edited link-only GIF message restores its (edited) badge when the video fails", () => {
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
+	const {div} = renderMessage({
+		content: "",
+		message_reference: {message_id: "1000000000000001", channel_id: "dm-1", type: 1},
+		message_snapshots: [
+			{
+				message: {
+					content: LINK,
+					type: 0,
+					timestamp: "2026-12-06T12:00:00+00:00",
+					edited_timestamp: "2026-12-06T12:05:00+00:00",
+					attachments: [],
+					embeds: [{...gifv, thumbnail: undefined}],
+				},
+			},
+		],
+	});
+
+	div.querySelector(".forwardBody video")!.dispatchEvent(new Event("error"));
+
+	expect(div.querySelector(".forwardBody")?.textContent).toContain(LINK);
+	expect(div.querySelector(".forwardBody .timestamp")?.textContent).toBe(I18n.message.edited());
+});
+
+it("a rich embed with color: null or out-of-range color uses the default side bar instead of throwing", () => {
+	for (const color of [null, -1, 1.5, NaN, 0x1000000]) {
+		const html = embed({type: "rich", title: "Hello", color}).generateHTML();
+		expect(html.style.backgroundColor).toBe("var(--embed-bg-side)");
+		expect(html.textContent).toContain("Hello");
+	}
+});
+
+it("a link embed thumbnail falls back to its original url if refresh fails or returns a non-http url", async () => {
+	const rejecting = vi.fn(async () => {
+		throw new Error("cdn missing");
+	});
+	const html1 = new Embed(
+		{
+			type: "link",
+			url: "https://site.example/page",
+			title: "Example",
+			thumbnail: {url: "https://site.example/thumb.png"},
+		} as unknown as Args[0],
+		{channel: {guild: {localuser: {refreshIfNeeded: rejecting}}}} as unknown as Args[1],
+	).generateHTML();
+	await vi.waitFor(() =>
+		expect(html1.querySelector<HTMLImageElement>("img")?.src).toBe(
+			"https://site.example/thumb.png",
+		),
+	);
+
+	const hostile = vi.fn(async () => "javascript:alert(1)");
+	const html2 = new Embed(
+		{
+			type: "link",
+			url: "https://site.example/page",
+			title: "Example",
+			thumbnail: {url: "https://site.example/thumb2.png"},
+		} as unknown as Args[0],
+		{channel: {guild: {localuser: {refreshIfNeeded: hostile}}}} as unknown as Args[1],
+	).generateHTML();
+	await vi.waitFor(() =>
+		expect(html2.querySelector<HTMLImageElement>("img")?.src).toBe(
+			"https://site.example/thumb2.png",
+		),
+	);
+});
+
+it("a throwing embed that stood in for link-only text restores the hidden link text", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const channel = setupMessageChannel();
+	const msg = new Message(
+		{
+			id: "msg-bad-link-embed",
+			type: 0,
+			content: LINK,
+			timestamp: "2026-12-06T12:00:00+00:00",
+			edited_timestamp: null,
+			author: {id: "author-1", username: "Sender"},
+			attachments: [],
+			embeds: [gifv],
+			stickers: [],
+			reactions: [],
+			flags: 0,
+			pinned: false,
+			tts: false,
+			mention_everyone: false,
+			mentions: [],
+			channel_id: channel.id,
+			guild_id: "@me",
+		} as never,
+		channel as never,
+	);
+	vi.spyOn(msg.embeds[0], "generateHTML").mockImplementation(() => {
+		throw new TypeError("boom");
+	});
+	const div = document.createElement("div");
+	msg.div = div;
+
+	expect(() => msg.generateMessage(undefined, false, div)).not.toThrow();
+	expect(div.textContent).toContain(LINK);
+});
+
+it("a link embed thumbnail without proxy_url refreshes and loads its url", async () => {
+	const refreshIfNeeded = vi.fn(async (url: string) => url + "?refreshed=1");
+	const owner = {channel: {guild: {localuser: {refreshIfNeeded}}}};
+	const html = new Embed(
+		{
+			type: "link",
+			url: "https://site.example/page",
+			title: "Example",
+			thumbnail: {url: "https://site.example/thumb.png"},
+		} as unknown as Args[0],
+		owner as unknown as Args[1],
+	).generateHTML();
+
+	const img = html.querySelector<HTMLImageElement>("img");
+	expect(img).not.toBeNull();
+	expect(refreshIfNeeded).toHaveBeenCalledWith("https://site.example/thumb.png");
+	await vi.waitFor(() => expect(img?.src).toBe("https://site.example/thumb.png?refreshed=1"));
+});
+
+it("an article embed with an empty thumbnail object renders no broken img", () => {
+	const html = embed({
+		type: "article",
+		url: "https://site.example/post",
+		title: "Post",
+		thumbnail: {},
+	}).generateHTML();
+
+	expect(html.querySelector("img")).toBeNull();
+});
+
+it("a throwing embed does not drop the message text or sibling embeds", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const channel = setupMessageChannel();
+	const msg = new Message(
+		{
+			id: "msg-bad-embed",
+			type: 0,
+			content: "still here",
+			timestamp: "2026-12-06T12:00:00+00:00",
+			edited_timestamp: null,
+			author: {id: "author-1", username: "Sender"},
+			attachments: [],
+			embeds: [
+				{type: "rich", title: "broken"},
+				{type: "rich", title: "good sibling"},
+			],
+			stickers: [],
+			reactions: [],
+			flags: 0,
+			pinned: false,
+			tts: false,
+			mention_everyone: false,
+			mentions: [],
+			channel_id: channel.id,
+			guild_id: "@me",
+		} as never,
+		channel as never,
+	);
+	vi.spyOn(msg.embeds[0], "generateHTML").mockImplementation(() => {
+		throw new TypeError("boom");
+	});
+	const div = document.createElement("div");
+	msg.div = div;
+
+	expect(() => msg.generateMessage(undefined, false, div)).not.toThrow();
+	expect(div.textContent).toContain("still here");
+	expect(div.textContent).toContain("good sibling");
 });

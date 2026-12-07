@@ -51,33 +51,43 @@ function embedReplacesText(embeds: Embed[], text: string) {
 }
 
 /** Appends `list` of embeds into `container`. When a GIF's media fails at the network, drops the
- * empty box and restores `hiddenText` if this embed stood in for it; returns false only when
- * nothing visible remains so the embed can render a safe fallback link itself. */
+ * empty box and restores `hiddenText` if this embed stood in for it; returns true when the
+ * embed's URL is already present in `visibleText` (avoiding a duplicate link), and false otherwise
+ * (including bot captions without the URL or emoji-only messages) so the embed renders a safe
+ * fallback link itself. */
 function appendEmbeds(
 	container: HTMLElement,
 	list: Embed[],
 	hiddenText: {text: string; restore: () => void} | undefined,
-	hasVisibleText: boolean,
+	visibleText: string,
 ) {
 	const embeds = document.createElement("div");
 	for (const thing of list) {
-		const el = thing.generateHTML(() => {
+		try {
+			const el = thing.generateHTML(() => {
+				if (hiddenText && thing.replacesLinkText(hiddenText.text)) {
+					el.remove();
+					if (!embeds.childElementCount) embeds.remove();
+					hiddenText.restore();
+					return true;
+				}
+				const url = thing.json.url;
+				if (typeof url === "string" && url && visibleText.includes(url)) {
+					el.remove();
+					if (!embeds.childElementCount) embeds.remove();
+					return true;
+				}
+				return false;
+			});
+			embeds.appendChild(el);
+		} catch (err) {
+			console.error("[Message] failed to render embed", err);
 			if (hiddenText && thing.replacesLinkText(hiddenText.text)) {
-				el.remove();
-				if (!embeds.childElementCount) embeds.remove();
 				hiddenText.restore();
-				return true;
 			}
-			if (hasVisibleText) {
-				el.remove();
-				if (!embeds.childElementCount) embeds.remove();
-				return true;
-			}
-			return false;
-		});
-		embeds.appendChild(el);
+		}
 	}
-	container.appendChild(embeds);
+	if (embeds.childElementCount) container.appendChild(embeds);
 }
 
 /** What a preview of `message` shows: its own text, or for a forward (whose own body is
@@ -740,8 +750,15 @@ class Message extends SnowFlake {
 				continue;
 			} else if (thing === "embeds") {
 				this.embeds = [];
-				for (const thing in messagejson.embeds) {
-					this.embeds[thing] = new Embed(messagejson.embeds[thing], this);
+				if (Array.isArray(messagejson.embeds)) {
+					for (const emb of messagejson.embeds) {
+						if (!emb || typeof emb !== "object") continue;
+						try {
+							this.embeds.push(new Embed(emb, this));
+						} catch (err) {
+							console.error("[Message] failed to construct embed", err);
+						}
+					}
 				}
 				continue;
 			} else if (thing === "author" || thing === "mentions") {
@@ -752,7 +769,11 @@ class Message extends SnowFlake {
 					return new Sticker(_, guild || this.localuser);
 				});
 			} else if (thing === "components" && messagejson.components) {
-				this.components = new Components(messagejson.components, this);
+				try {
+					this.components = new Components(messagejson.components, this);
+				} catch (err) {
+					console.error("[Message] failed to construct components", err);
+				}
 				continue;
 			} else if (thing === "thread" && messagejson.thread) {
 				let thread = this.localuser.channelids.get(messagejson.thread.id);
@@ -779,9 +800,14 @@ class Message extends SnowFlake {
 						file.files = attachments;
 					}
 					const embeds: Embed[] = [];
-					if (snap.embeds) {
+					if (Array.isArray(snap.embeds)) {
 						for (const emb of snap.embeds) {
-							embeds.push(new Embed(emb, this));
+							if (!emb || typeof emb !== "object") continue;
+							try {
+								embeds.push(new Embed(emb, this));
+							} catch (err) {
+								console.error("[Message] failed to construct snapshot embed", err);
+							}
 						}
 					}
 					const content = new MarkDown(snap.content || "", this.channel);
@@ -1533,7 +1559,7 @@ class Message extends SnowFlake {
 			}
 			const messagedwrap = document.createElement("div");
 			let hiddenText: {text: string; restore: () => void} | undefined;
-			let hasVisibleText = false;
+			let visibleText = "";
 			if (editmode) {
 				const box = document.createElement("div");
 				box.classList.add("messageEditContainer");
@@ -1595,8 +1621,10 @@ class Message extends SnowFlake {
 				const messaged = this.content.makeHTML();
 				const messagedText = messaged.textContent ?? "";
 				messagedwrap.classList.add("flexttb");
+				let shown = false;
 				const showMessaged = () => {
-					if (messaged.parentNode) return;
+					if (shown) return;
+					shown = true;
 					if (this.content.rawString || this.message_reference?.type !== 1) {
 						messagedwrap.prepend(messaged);
 					}
@@ -1611,7 +1639,7 @@ class Message extends SnowFlake {
 				};
 				if (!embedReplacesText(this.embeds, messagedText)) {
 					showMessaged();
-					hasVisibleText = Boolean(messagedText.trim());
+					visibleText = messagedText;
 				} else {
 					hiddenText = {text: messagedText, restore: showMessaged};
 				}
@@ -1627,7 +1655,7 @@ class Message extends SnowFlake {
 				messagedwrap.appendChild(attach);
 			}
 			if (this.embeds.length) {
-				appendEmbeds(messagedwrap, this.embeds, hiddenText, hasVisibleText);
+				appendEmbeds(messagedwrap, this.embeds, hiddenText, visibleText);
 			}
 
 			if (this.message_reference?.type === 1) {
@@ -1667,13 +1695,15 @@ class Message extends SnowFlake {
 					const snap = this.forwardSnapshot;
 					const snapEmbeds = snap.embeds ?? [];
 					let hiddenSnapText: {text: string; restore: () => void} | undefined;
-					let hasVisibleSnapText = false;
+					let visibleSnapText = "";
 					if (snap.content) {
 						snap.content.onUpdate = () => {};
 						const snapMessaged = snap.content.makeHTML();
 						const snapText = snapMessaged.textContent ?? "";
+						let snapShown = false;
 						const showSnapMessaged = () => {
-							if (snapMessaged.parentNode) return;
+							if (snapShown) return;
+							snapShown = true;
 							if (snap.edited_timestamp) {
 								const edit = document.createElement("span");
 								edit.classList.add("timestamp");
@@ -1688,7 +1718,7 @@ class Message extends SnowFlake {
 						};
 						if (!embedReplacesText(snapEmbeds, snapText)) {
 							showSnapMessaged();
-							hasVisibleSnapText = Boolean(snapText.trim());
+							visibleSnapText = snapText;
 						} else {
 							hiddenSnapText = {text: snapText, restore: showSnapMessaged};
 						}
@@ -1704,7 +1734,7 @@ class Message extends SnowFlake {
 					}
 
 					if (snapEmbeds.length) {
-						appendEmbeds(forwardBody, snapEmbeds, hiddenSnapText, hasVisibleSnapText);
+						appendEmbeds(forwardBody, snapEmbeds, hiddenSnapText, visibleSnapText);
 					}
 
 					forwardBlock.appendChild(forwardBody);
@@ -1887,7 +1917,12 @@ class Message extends SnowFlake {
 			resBody.classList.add("embed", "flexltr", "pollresembed");
 			const res = document.createElement("div");
 			res.classList.add("flexttb");
-			const m = new Map((this.embeds[0]?.json.fields ?? []).map((f) => [f.name, f.value] as const));
+			const rawFields = this.embeds[0]?.json.fields;
+			const m = new Map(
+				(Array.isArray(rawFields) ? rawFields : [])
+					.filter((f) => f && typeof f === "object")
+					.map((f) => [f.name, f.value] as const),
+			);
 			if (m.has("victor_answer_text")) {
 				const ans = document.createElement("span");
 				ans.textContent = m.get("victor_answer_text") + "";
@@ -2059,14 +2094,18 @@ class Message extends SnowFlake {
 
 		if (!dupe) {
 			if (this.components && this.components.components.length) {
-				const cdiv = this.components.getHTML();
-				cdiv.classList.add("messageComps");
-				text.append(cdiv);
+				try {
+					const cdiv = this.components.getHTML();
+					cdiv.classList.add("messageComps");
+					text.append(cdiv);
 
-				const ndiv = document.createElement("div");
-				ndiv.classList.add("compAppStatus");
-				this.interactionDiv = ndiv;
-				text.append(ndiv);
+					const ndiv = document.createElement("div");
+					ndiv.classList.add("compAppStatus");
+					this.interactionDiv = ndiv;
+					text.append(ndiv);
+				} catch (err) {
+					console.error("[Message] failed to render components", err);
+				}
 			}
 			const reactions = document.createElement("div");
 			reactions.classList.add("flexltr", "reactiondiv");

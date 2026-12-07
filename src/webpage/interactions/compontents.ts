@@ -76,41 +76,81 @@ abstract class compObj {
 export function wireGuildId(guild: {id: string}) {
 	return guild.id === "@me" ? undefined : guild.id;
 }
+function renderChildren(list: compObj[]): HTMLElement[] {
+	const out: HTMLElement[] = [];
+	for (const comp of list) {
+		try {
+			out.push(comp.getHTML());
+		} catch (err) {
+			console.error("[Components] failed to render child component", err);
+		}
+	}
+	return out;
+}
+function hasParseableMediaUrl(media: unknown): media is {
+	id: string;
+	url: string;
+	proxy_url?: string;
+	content_type?: string;
+	width?: number;
+	height?: number;
+} {
+	if (!media || typeof media !== "object") return false;
+	const m = media as {proxy_url?: unknown; url?: unknown};
+	const candidate =
+		typeof m.proxy_url === "string" && m.proxy_url
+			? m.proxy_url
+			: typeof m.url === "string" && m.url
+				? m.url
+				: "";
+	return Boolean(candidate && URL.canParse(candidate));
+}
+function validRgbColor(color: unknown): color is number {
+	return typeof color === "number" && Number.isInteger(color) && color >= 0 && color <= 0xffffff;
+}
 export class Components {
 	components: compObj[];
 	owner: Message | Channel;
 	constructor(components: component[], message: Message | Channel) {
 		this.owner = message;
-		this.components = components.map((comp) => this.toComp(comp));
+		this.components = Array.isArray(components) ? components.map((comp) => this.toComp(comp)) : [];
 	}
 	toComp(comp: component): compObj {
-		switch (comp.type) {
-			case MessageComponentType.ActionRow:
-				return new ActionRow(comp, this);
-			case MessageComponentType.Button:
-				return new Button(comp, this);
-			case MessageComponentType.StringSelect:
-				return new Select(comp, this);
-			case MessageComponentType.Container:
-				return new Container(comp, this);
-			case MessageComponentType.TextDisplay:
-				return new TextDisplay(comp, this);
-			case MessageComponentType.Separator:
-				return new Seperator(comp, this);
-			case MessageComponentType.MediaGallery:
-				return new MediaGallery(comp, this);
-			case MessageComponentType.Section:
-				return new Section(comp, this);
-			case MessageComponentType.Thumbnail:
-				return new Thumbnail(comp, this);
-			default:
-				return new ErrorElm(comp, this);
+		if (!comp || typeof comp !== "object") {
+			return new ErrorElm({type: -1} as unknown as component, this);
+		}
+		try {
+			switch (comp.type) {
+				case MessageComponentType.ActionRow:
+					return new ActionRow(comp, this);
+				case MessageComponentType.Button:
+					return new Button(comp, this);
+				case MessageComponentType.StringSelect:
+					return new Select(comp, this);
+				case MessageComponentType.Container:
+					return new Container(comp, this);
+				case MessageComponentType.TextDisplay:
+					return new TextDisplay(comp, this);
+				case MessageComponentType.Separator:
+					return new Seperator(comp, this);
+				case MessageComponentType.MediaGallery:
+					return new MediaGallery(comp, this);
+				case MessageComponentType.Section:
+					return new Section(comp, this);
+				case MessageComponentType.Thumbnail:
+					return new Thumbnail(comp, this);
+				default:
+					return new ErrorElm(comp, this);
+			}
+		} catch (err) {
+			console.error("[Components] failed to construct component", err);
+			return new ErrorElm(comp, this);
 		}
 	}
 	getHTML() {
 		const div = document.createElement("div");
 		div.classList.add("flexttb");
-		div.append(...this.components.map((_) => _.getHTML()));
+		div.append(...renderChildren(this.components));
 		return div;
 	}
 }
@@ -126,31 +166,41 @@ class MediaGallery extends compObj {
 		super();
 		this.owner = owner;
 
-		this.items = comp.items.map((elm) => {
-			return {
-				media: new File(
-					{
-						...elm.media,
-						filename: "",
-						size: NaN,
-					},
-					this.message ?? null,
-				),
-				description: elm.description,
-				spoiler: elm.spoiler,
-			};
-		});
+		const rawItems = Array.isArray(comp.items) ? comp.items : [];
+		this.items = rawItems
+			.filter((elm) => elm && typeof elm === "object" && hasParseableMediaUrl(elm.media))
+			.map((elm) => {
+				return {
+					media: new File(
+						{
+							...elm.media,
+							content_type:
+								typeof elm.media.content_type === "string" ? elm.media.content_type : "",
+							filename: "",
+							size: NaN,
+						},
+						this.message ?? null,
+					),
+					description: elm.description,
+					spoiler: elm.spoiler,
+				};
+			});
 		const files = this.items.map(({media}) => media);
 		files.forEach((file) => (file.files = files));
 	}
 	getHTML() {
 		const div = document.createElement("div");
 		div.classList.add("flexttb", "mediaDisp");
-		const items = this.items.map((elm) => {
-			const img = elm.media.getHTML(false, false, Boolean(elm.spoiler));
-			img.classList.add("mediaDispImg");
-			return img;
-		});
+		const items: HTMLElement[] = [];
+		for (const elm of this.items) {
+			try {
+				const img = elm.media.getHTML(false, false, Boolean(elm.spoiler));
+				img.classList.add("mediaDispImg");
+				items.push(img);
+			} catch (err) {
+				console.error("[Components] failed to render media gallery item", err);
+			}
+		}
 		const row = document.createElement("div");
 		row.classList.add("flexltr", "imgRow");
 		row.append(...items.slice(0, 2));
@@ -206,26 +256,30 @@ class Seperator extends compObj {
 }
 class Thumbnail extends compObj {
 	owner: Components;
-	file: File;
+	file?: File;
 	spoiler: boolean;
 	constructor(comp: thumbnail, owner: Components) {
 		super();
 		this.owner = owner;
 		this.spoiler = Boolean(comp.spoiler);
 		//TODO deal with more
-		this.file = new File(
-			{
-				...comp.media,
-				filename: "",
-				size: NaN,
-				content_type: "image/",
-			},
-			this.message ?? null,
-		);
-		this.file.files = [this.file];
+		if (hasParseableMediaUrl(comp.media)) {
+			this.file = new File(
+				{
+					...comp.media,
+					filename: "",
+					size: NaN,
+					content_type: "image/",
+				},
+				this.message ?? null,
+			);
+			this.file.files = [this.file];
+		}
 	}
 	getHTML() {
-		return this.file.getHTML(false, false, this.spoiler);
+		return this.file
+			? this.file.getHTML(false, false, this.spoiler)
+			: document.createElement("div");
 	}
 }
 class TextDisplay extends compObj {
@@ -234,7 +288,7 @@ class TextDisplay extends compObj {
 	constructor(comp: textDisp, owner: Components) {
 		super();
 		this.owner = owner;
-		this.content = comp.content;
+		this.content = typeof comp.content === "string" ? comp.content : "";
 	}
 	getHTML() {
 		return new MarkDown(this.content, this.channel).makeHTML();
@@ -243,23 +297,31 @@ class TextDisplay extends compObj {
 class Section extends compObj {
 	components: compObj[];
 	owner: Components;
-	button: compObj;
+	button?: compObj;
 	constructor(comp: section, owner: Components) {
 		super();
 		this.owner = owner;
-		this.button = owner.toComp(comp.accessory);
-		this.components = comp.components.map((comp) => owner.toComp(comp));
+		this.button = comp.accessory ? owner.toComp(comp.accessory) : undefined;
+		this.components = Array.isArray(comp.components)
+			? comp.components.map((comp) => owner.toComp(comp))
+			: [];
 	}
 	getHTML() {
 		const div = document.createElement("div");
 		div.classList.add("flexltr");
 		const div2 = document.createElement("div");
 		div2.classList.add("flexttb");
-		div2.append(...this.components.map((_) => _.getHTML()));
-		const b = this.button.getHTML();
-		b.style.marginLeft = "auto";
-
-		div.append(div2, b);
+		div2.append(...renderChildren(this.components));
+		div.append(div2);
+		if (this.button) {
+			try {
+				const b = this.button.getHTML();
+				b.style.marginLeft = "auto";
+				div.append(b);
+			} catch (err) {
+				console.error("[Components] failed to render section accessory", err);
+			}
+		}
 		return div;
 	}
 }
@@ -271,14 +333,16 @@ class Container extends compObj {
 	constructor(comp: container, owner: Components) {
 		super();
 		this.owner = owner;
-		this.accentColor = comp.accent_color;
+		this.accentColor = validRgbColor(comp.accent_color) ? comp.accent_color : undefined;
 		this.spoiler = Boolean(comp.spoiler);
-		this.components = comp.components.map((comp) => owner.toComp(comp));
+		this.components = Array.isArray(comp.components)
+			? comp.components.map((comp) => owner.toComp(comp))
+			: [];
 	}
 	getHTML() {
 		const div = document.createElement("div");
 		div.classList.add("flexttb", "displayComp");
-		if (this.accentColor !== undefined)
+		if (validRgbColor(this.accentColor))
 			div.style.setProperty("--accent-color", "#" + this.accentColor.toString(16).padStart(6, "0"));
 		const spoilerAction = this.spoiler ? getSensitiveContentSync().spoilers : "show";
 		if (spoilerAction === "block") {
@@ -288,7 +352,7 @@ class Container extends compObj {
 			div.append(blocked);
 			return div;
 		}
-		const children = this.components.map((_) => _.getHTML());
+		const children = renderChildren(this.components);
 		if (spoilerAction === "blur") {
 			div.classList.add("componentSpoiler");
 			div.setAttribute("tabindex", "0");
@@ -324,12 +388,14 @@ class ActionRow extends compObj {
 	constructor(comp: actionRow, owner: Components) {
 		super();
 		this.owner = owner;
-		this.components = comp.components.map((comp) => owner.toComp(comp));
+		this.components = Array.isArray(comp.components)
+			? comp.components.map((comp) => owner.toComp(comp))
+			: [];
 	}
 	getHTML() {
 		const div = document.createElement("div");
 		div.classList.add("flexltr");
-		div.append(...this.components.map((_) => _.getHTML()));
+		div.append(...renderChildren(this.components));
 		return div;
 	}
 }
@@ -391,7 +457,8 @@ class Button extends compObj {
 			}
 		}
 		button.disabled = this.disabled;
-		button.classList.add(this.styleVar, "interButton");
+		if (this.styleVar) button.classList.add(this.styleVar);
+		button.classList.add("interButton");
 		return button;
 	}
 }
@@ -405,10 +472,10 @@ class ErrorElm extends compObj {
 	}
 	getHTML(): HTMLElement {
 		const span = document.createElement("span");
-		if (this.comp.type < 1 && this.comp.type > 20) {
+		if (Number.isInteger(this.comp?.type) && this.comp.type >= 1 && this.comp.type <= 20) {
 			span.textContent = I18n.interactions.notImpl(this.comp.type + "");
 		} else {
-			span.textContent = I18n.interactions.nonsence(this.comp.type + "");
+			span.textContent = I18n.interactions.nonsence(String(this.comp?.type));
 		}
 		return span;
 	}
@@ -424,7 +491,16 @@ class Select extends compObj {
 		super();
 		this.owner = owner;
 		this.custom_id = comp.custom_id;
-		this.options = comp.options;
+		this.options = Array.isArray(comp.options)
+			? comp.options
+					.filter((o) => o && typeof o === "object")
+					.map((o) => ({
+						...o,
+						label: typeof o.label === "string" ? o.label : "",
+						value: typeof o.value === "string" ? o.value : "",
+						description: typeof o.description === "string" ? o.description : undefined,
+					}))
+			: [];
 		this.maxValues = comp.max_values || 1;
 		this.minValues = comp.min_values ?? 1;
 		this.placeholder = comp.placeholder;
