@@ -1,10 +1,10 @@
 ---
 id: TASK-22
 title: 'S5b: signup DOB field'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-27T18:42:00Z'
+updated_date: '2026-12-07T00:40:00Z'
 labels:
   - settings
 dependencies: []
@@ -29,3 +29,9 @@ Probe note 11-27 (TASK-139 close): stock spacebar.chat also answers /policies/in
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Already landed in fdb655e2 (2026-10-26): signup DOB field gated on GET /policies/instance/config register_dateOfBirth_required, server date_of_birth errors rendered on field, unit tests in registerDob.test.ts and e2e/register-dob.spec.ts. Minor mock stock-shape note (dropping register_dateOfBirth_minimum: 13 from default MOCK_POLICIES_CONFIG) carried to carried-lows.md.
+<!-- SECTION:FINAL_SUMMARY:END -->
