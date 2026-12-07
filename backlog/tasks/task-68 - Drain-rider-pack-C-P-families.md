@@ -4,7 +4,7 @@ title: Drain rider pack (C/P families)
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:21:00Z'
-updated_date: '2026-12-05T17:06:00Z'
+updated_date: '2026-12-07T02:20:00Z'
 labels:
   - deferred
 dependencies: []
@@ -29,4 +29,6 @@ Trigger: next touch of each file.
 
 <!-- SECTION:NOTES:BEGIN -->
 Ultrareview 2026-12-05 (main 26903abe), code-read confirmed: R11 re-found (embed.ts ~357 generateLink img.src = thumbnail.proxy_url, no url fallback, no refreshIfNeeded); fix as generateRich: refreshIfNeeded(proxy_url || url).
+
+PR #280 (3df1b14c, 2026-12-06): landed R10 (embed color 0..0xffffff validation, missing component arrays/media/accent_color/option guards, per-embed/component try/catch isolation, poll-result fields guard) and embed/component R11 (generateLink/generateArticle httpSrc + refreshIfNeeded fallback, ErrorElm integer 1..20 range check). Remaining: C7, C6-client, C10, R11 markdown mouseup drag-select (markdown.ts bracket rule already uses indexOf), P10, P11.
 <!-- SECTION:NOTES:END -->
