@@ -1,10 +1,10 @@
 ---
 id: TASK-68
 title: Drain rider pack (C/P families)
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-19T22:21:00Z'
-updated_date: '2026-12-07T03:23:00Z'
+updated_date: '2026-12-09T05:04:00Z'
 labels:
   - deferred
 dependencies: []
