@@ -1064,3 +1064,86 @@ describe("favorites growth bounds (TASK-15)", () => {
 		await expect(favorites.startSync()).resolves.toBe(true);
 	});
 });
+
+describe("favorites saveNetwork with a failed PATCH", () => {
+	it("a local removal survives a failed PATCH and the next merge", async () => {
+		const favorites = favoritesWithStore() as unknown as {
+			old: {favorite_emojis: {emojis: string[]}};
+			favorite_emojis: string[];
+			saveNetwork: () => Promise<void>;
+		};
+		favorites.old.favorite_emojis.emojis = ["e1", "e2"];
+		favorites.favorite_emojis = ["e1"];
+		let calls = 0;
+		const bodies = captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1) return Response.json({settings: {favorite_emojis: {emojis: ["e1", "e2"]}}});
+			return new Response(null, {status: 500});
+		});
+		await favorites.saveNetwork();
+		expect(bodies.length).toBe(2); // the merge GET, then the failed PATCH
+
+		const favorites2 = favoritesWithStore() as unknown as {
+			owner: {perminfo: {favoriteStore: object}};
+			favorite_emojis: string[];
+			loadFromLocal: () => void;
+			startSync: () => Promise<boolean>;
+		};
+		favorites2.owner.perminfo.favoriteStore = structuredClone(
+			(favorites as unknown as {owner: {perminfo: {favoriteStore: object}}}).owner.perminfo
+				.favoriteStore,
+		);
+		favorites2.loadFromLocal();
+		captureRequests(SYNC_URL, () =>
+			Response.json({settings: {favorite_emojis: {emojis: ["e1", "e2"]}}}),
+		);
+		await favorites2.startSync();
+		expect(favorites2.favorite_emojis).toEqual(["e1"]);
+	});
+
+	it("a local frecency increment survives a failed PATCH and the next merge", async () => {
+		type freq = {totalUses: number; recentUses: string[]; score: number};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {emojiFrecency: {emojis: Record<string, freq>}};
+			emojiFrecency: Record<string, freq>;
+			saveNetwork: () => Promise<void>;
+		};
+		favorites.old.emojiFrecency.emojis = {
+			x: {totalUses: 1, recentUses: ["1760000000000"], score: 10},
+		};
+		favorites.emojiFrecency = {x: {totalUses: 3, recentUses: ["1760000000000"], score: 30}};
+		let calls = 0;
+		captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1)
+				return Response.json({
+					settings: {
+						emojiFrecency: {emojis: {x: {totalUses: 1, recentUses: ["1760000000000"], score: 10}}},
+					},
+				});
+			return new Response(null, {status: 500});
+		});
+		await favorites.saveNetwork();
+
+		const favorites2 = favoritesWithStore() as unknown as {
+			owner: {perminfo: {favoriteStore: object}};
+			emojiFrecency: Record<string, freq>;
+			loadFromLocal: () => void;
+			startSync: () => Promise<boolean>;
+		};
+		favorites2.owner.perminfo.favoriteStore = structuredClone(
+			(favorites as unknown as {owner: {perminfo: {favoriteStore: object}}}).owner.perminfo
+				.favoriteStore,
+		);
+		favorites2.loadFromLocal();
+		captureRequests(SYNC_URL, () =>
+			Response.json({
+				settings: {
+					emojiFrecency: {emojis: {x: {totalUses: 1, recentUses: ["1760000000000"], score: 10}}},
+				},
+			}),
+		);
+		await favorites2.startSync();
+		expect(favorites2.emojiFrecency.x?.totalUses).toBe(3);
+	});
+});
