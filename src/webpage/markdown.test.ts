@@ -480,6 +480,11 @@ describe("a reply's one-line preview, more", () => {
 			draw("[docs](https://example.com/docs)").querySelector("a")?.getAttribute("href"),
 		).toBeNull();
 	});
+	it("keeps an explicit URL link's words", () => {
+		expect(draw("<https://example.test/a>").querySelector("a")?.textContent).toBe(
+			"https://example.test/a",
+		);
+	});
 	it("puts one space between lines, however many breaks", () => {
 		expect(draw("a\n\nb").textContent).toBe("a b");
 		expect(draw("a \nb").textContent).toBe("a b");
