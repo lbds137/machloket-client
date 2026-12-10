@@ -747,6 +747,55 @@ describe("a send the server rate-limits", () => {
 		expect(bubble.void).not.toHaveBeenCalled();
 		expect(answers).toEqual([]);
 	});
+
+	// RED (TASK-194, pre-fix): the 429 handler arms the captured sendUrl, so when a recovery
+	// moves owner.info.api while the request is in flight, the window lands on the old base's
+	// key and the moved route is never armed.
+	it("a 429 arms the window on the api the send would use now, not the one captured at call time", async () => {
+		mountComposer();
+		const sent: unknown[] = [];
+		const {channel} = focusedChannel();
+		const movedUrl = "http://moved.test/api/v9/channels/" + channel.id + "/messages";
+		class MovingXHR {
+			status = 0;
+			response: unknown = null;
+			responseType = "";
+			upload = {onprogress: null};
+			onload: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			private headers = new Headers();
+			open() {}
+			setRequestHeader() {}
+			getResponseHeader(name: string) {
+				return this.headers.get(name);
+			}
+			send(body: unknown) {
+				sent.push(body);
+				if (sent.length > 1) {
+					this.status = 200;
+					this.response = {id: "1"};
+					queueMicrotask(() => this.onload?.());
+					return;
+				}
+				// The recovery lands while the request is in flight, before the 429 is read.
+				setTimeout(() => {
+					channel.owner.info.api = "http://moved.test/api/v9";
+					this.status = 429;
+					this.response = {retry_after: 30};
+					this.onload?.();
+				}, 20);
+			}
+		}
+		vi.stubGlobal("XMLHttpRequest", MovingXHR);
+		vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+		const {rateLimitRemaining} = await import("./utils/rateLimitWindows");
+		const answers: string[] = [];
+
+		void channel.sendMessage("hi", {}, (r) => void answers.push(r));
+		await vi.waitFor(() => expect(rateLimitRemaining(movedUrl, "POST")).toBeGreaterThan(0), {
+			timeout: 2000,
+		});
+	});
 });
 
 describe("the composer's send-error notice", () => {

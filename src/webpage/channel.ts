@@ -4667,7 +4667,8 @@ class Channel extends SnowFlake {
 
 		// The send's bucket (POST, this channel): a 429 here holds the next send on this channel
 		// for its window; the history reads (GET) are a bucket of their own.
-		const sendUrl = this.info.api + "/channels/" + this.id + "/messages";
+		// A fresh read per call, like resend's open(): a recovery can move this.info.api mid-send.
+		const sendUrl = () => this.info.api + "/channels/" + this.id + "/messages";
 		const resend = () => {
 			// A fresh read per send: a recovery can move this.info.api between sends, and the
 			// credential guard must judge the very URL open() goes to.
@@ -4688,7 +4689,7 @@ class Channel extends SnowFlake {
 			rateLimitRetried = false;
 			ticket = rateLimitTicket();
 			void (async () => {
-				await waitRateLimit(sendUrl, "POST", ticket);
+				await waitRateLimit(sendUrl(), "POST", ticket);
 				resend();
 			})().catch(() => fail());
 		};
@@ -4711,15 +4712,15 @@ class Channel extends SnowFlake {
 					// the window ends, the bubble staying in flight meanwhile.
 					if (limit?.code !== 20016) {
 						const headers = {get: (name: string) => res.getResponseHeader(name)};
-						armRateLimit(sendUrl, limit, "POST", headers);
+						armRateLimit(sendUrl(), limit, "POST", headers);
 						if (!rateLimitRetried) {
 							rateLimitRetried = true;
 							// Waits the bucket's window as it stands when it ends: a longer window armed
 							// meanwhile holds the resend too. The send's ticket keeps its place ahead of
-							// later sends on the channel. sendUrl always has a window key: Specialuser
+							// later sends on the channel. the send URL always has a window key: Specialuser
 							// normalizes every API base to end in /v9. A throw from resend fails the bubble.
 							void (async () => {
-								await waitRateLimit(sendUrl, "POST", ticket);
+								await waitRateLimit(sendUrl(), "POST", ticket);
 								resend();
 							})().catch(() => fail());
 							return;
@@ -4810,7 +4811,7 @@ class Channel extends SnowFlake {
 			await new Promise((resolve) => requestAnimationFrame(resolve));
 
 			// A send on a rate-limited route waits out the window before it goes (the bubble is up).
-			await waitRateLimit(sendUrl, "POST", ticket);
+			await waitRateLimit(sendUrl(), "POST", ticket);
 			try {
 				res.send((rbody = JSON.stringify(body)));
 			} catch {
@@ -4869,7 +4870,7 @@ class Channel extends SnowFlake {
 			);
 			await new Promise((resolve) => requestAnimationFrame(resolve));
 			// A send on a rate-limited route waits out the window before it goes (the bubble is up).
-			await waitRateLimit(sendUrl, "POST", ticket);
+			await waitRateLimit(sendUrl(), "POST", ticket);
 			try {
 				res.send((rbody = formData));
 			} catch {
