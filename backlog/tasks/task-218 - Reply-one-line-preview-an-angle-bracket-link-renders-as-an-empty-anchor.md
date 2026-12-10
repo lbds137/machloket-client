@@ -1,9 +1,10 @@
 ---
 id: TASK-218
 title: 'Reply/one-line preview: an angle-bracket link renders as an empty anchor'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-05T17:06:00Z'
+updated_date: '2026-12-10T20:25:00Z'
 labels:
   - markdown
   - ui
