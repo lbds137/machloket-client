@@ -493,10 +493,12 @@ export class Favorites {
 	async saveNetwork() {
 		// Merge the server's copy first: writing without it would undo another device's
 		// changes. Can't read it (offline, an error page): keep the save pending for next time.
+		const prevOld = structuredClone(this.getOld());
 		try {
-			if (!(await this.startSync(false))) return;
+			if (!(await this.startSync(false, false))) return;
 		} catch (e) {
 			console.error("Couldn't sync favourites before saving:", e);
+			this.setOld(prevOld);
 			return;
 		}
 		const body: {settings: favandfreqimp} = {
@@ -533,11 +535,12 @@ export class Favorites {
 			if (!this.buildPending()) this.needsSave = saveImportance.no;
 		} else {
 			console.error("Couldn't save favourites:", res ? "HTTP " + res.status : "offline");
+			this.setOld(prevOld);
 		}
 		this.saveLocal();
 	}
 	/** Merges the server's favourites in. False when the server didn't answer with them. */
-	async startSync(save = true): Promise<boolean> {
+	async startSync(save = true, commitOld = true): Promise<boolean> {
 		const sat = await apiFetch(this.info.api + "/users/@me/settings-proto/2/json", {
 			headers: this.headers,
 		});
@@ -553,7 +556,7 @@ export class Favorites {
 		if (isPlainObject(settings.emojiReactionFrecency?.emojis)) {
 			delete settings.emojiReactionFrecency.emojis["undefined"];
 		}
-		this.saveDifs(settings, save);
+		this.saveDifs(settings, save, commitOld);
 		return true;
 	}
 	async setup() {
@@ -618,7 +621,7 @@ export class Favorites {
 			}
 		}
 	}
-	saveDifs(diffs: Partial<favandfreq>, save = true) {
+	saveDifs(diffs: Partial<favandfreq>, save = true, commitOld = true) {
 		const old = this.getOld();
 		if (isPlainObject(diffs.favoriteGifs?.gifs)) {
 			const oldKeys = safeKeys(old.favoriteGifs.gifs);
@@ -708,7 +711,7 @@ export class Favorites {
 			old.sticker_frecency.stickers = this.sticker_frecency = diffs.sticker_frecency.stickers;
 		}
 
-		this.setOld(old);
+		if (commitOld) this.setOld(old);
 
 		this.decayScore(save);
 	}
