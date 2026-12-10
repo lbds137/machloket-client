@@ -2390,8 +2390,9 @@ class Channel extends SnowFlake {
 			const typebox = document.getElementById("typebox") as CustomHTMLDivElement;
 			if (await cmd.submit(typebox, this)) {
 				// Only tear down what's still there: the user may have bailed (or started
-				// something else) while the POST was in flight.
-				if (this.curCommand === cmd) this.exitCommand();
+				// something else) while the POST was in flight — or left the channel, and the
+				// shared typebox now belongs to someone else.
+				if (this.curCommand === cmd && this.localuser.channelfocus === this) this.exitCommand();
 			}
 		} finally {
 			if (this.submittingCommand === cmd) this.submittingCommand = undefined;
