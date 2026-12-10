@@ -841,6 +841,7 @@ class MarkDown {
 								appendcurrent();
 								const a = document.createElement("a");
 								getLinkMenu().bindContextmenu(a, build);
+								a.textContent = build;
 								if (!stdsize) {
 									const text = MarkDown.safeLink(a, build, this.localuser);
 									if (text) {
