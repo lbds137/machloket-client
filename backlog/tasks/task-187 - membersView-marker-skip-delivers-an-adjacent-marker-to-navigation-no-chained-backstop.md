@@ -3,9 +3,10 @@ id: TASK-187
 title: >-
   membersView marker-skip delivers an adjacent marker to navigation (no chained
   backstop)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-27T03:58:00Z'
+updated_date: '2026-12-11T09:15:00Z'
 labels:
   - tech-debt
 dependencies: []
