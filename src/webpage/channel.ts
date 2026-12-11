@@ -1757,23 +1757,18 @@ class Channel extends SnowFlake {
 			return message;
 		} else {
 			const gety = await apiFetch(
-				this.info.api + "/channels/" + this.id + "/messages?limit=1&around=" + id,
+				this.info.api + "/channels/" + this.id + "/messages/" + id,
 				{headers: this.headers},
 			).catch(() => undefined);
-			// A refusal (403, 404, 429) answers with an error object, not a list; a failed fetch
-			// or a body that isn't JSON is no message either.
+			// A refusal (403, 404, 429) answers an error object at a non-ok status; the ok
+			// gate drops it, a failed fetch, and a body that isn't JSON alike.
 			const json: unknown = gety?.ok ? await gety.json().catch(() => undefined) : undefined;
-			if (!Array.isArray(json) || json.length === 0) {
+			// The single-message route answers the message object itself: a deleted target
+			// answers 404 — gone reads as gone, with no neighbor answer to filter out.
+			if (!json || typeof json !== "object" || Array.isArray(json)) {
 				return undefined;
 			}
-			// `around` answers the nearest surviving message: a deleted target must read as
-			// gone, not as its neighbor. Match by id — an endpoint may overshoot limit=1
-			// (one already does), so position in the answer proves nothing.
-			const hit = json.find((m) => m.id === id);
-			if (!hit) {
-				return undefined;
-			}
-			return new Message(hit, this);
+			return new Message(json as messagejson, this);
 		}
 	}
 	async getMessages(id: string) {
