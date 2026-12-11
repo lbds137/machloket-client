@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it} from "vitest";
-import {captureRequests} from "./test/setup";
+import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first) — same bootstrap as guildCommands.test.ts.
@@ -1187,5 +1187,296 @@ describe("favorites saveNetwork with a failed PATCH", () => {
 		// baseline would re-count the other device's +4 (11); rewinding to nothing loses
 		// the local delta (5).
 		expect(favorites2.emojiFrecency.x?.totalUses).toBe(7);
+	});
+
+	it("a section the GET leaves out keeps its baseline through a failed PATCH", async () => {
+		type freq = {totalUses: number; recentUses: string[]; score: number};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {emojiFrecency: {emojis: Record<string, freq>}};
+			emojiFrecency: Record<string, freq>;
+			saveNetwork: () => Promise<void>;
+		};
+		favorites.old.emojiFrecency.emojis = {
+			x: {totalUses: 1, recentUses: ["1760000000000"], score: 10},
+		};
+		favorites.emojiFrecency = {x: {totalUses: 3, recentUses: ["1760000000000"], score: 30}};
+		let calls = 0;
+		captureRequests(SYNC_URL, () => {
+			calls++;
+			// The fork's proto-JSON omits empty sections; emojiFrecency is simply not sent.
+			if (calls === 1) return Response.json({settings: {}});
+			return new Response(null, {status: 500});
+		});
+		await favorites.saveNetwork();
+
+		const favorites2 = favoritesWithStore() as unknown as {
+			owner: {perminfo: {favoriteStore: object}};
+			emojiFrecency: Record<string, freq>;
+			loadFromLocal: () => void;
+			startSync: () => Promise<boolean>;
+		};
+		favorites2.owner.perminfo.favoriteStore = structuredClone(
+			(favorites as unknown as {owner: {perminfo: {favoriteStore: object}}}).owner.perminfo
+				.favoriteStore,
+		);
+		favorites2.loadFromLocal();
+		captureRequests(SYNC_URL, () =>
+			Response.json({
+				settings: {
+					emojiFrecency: {emojis: {x: {totalUses: 1, recentUses: ["1760000000000"], score: 10}}},
+				},
+			}),
+		);
+		await favorites2.startSync();
+		// The GET said nothing about emojiFrecency, so the rewound baseline must keep the old
+		// section: 1 + 2 = 3. An empty rewound section would re-add the whole entry (4).
+		expect(favorites2.emojiFrecency.x?.totalUses).toBe(3);
+	});
+
+	it("a throw mid-merge leaves the persisted delta local-only", async () => {
+		type freq = {totalUses: number; recentUses: string[]; score: number};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {
+				emojiFrecency: {emojis: Record<string, freq>};
+				sticker_frecency: {stickers: Record<string, freq>};
+			};
+			emojiFrecency: Record<string, freq>;
+			sticker_frecency: Record<string, freq>;
+			saveNetwork: () => Promise<void>;
+		};
+		favorites.old.emojiFrecency.emojis = {
+			x: {totalUses: 1, recentUses: ["1760000000000"], score: 10},
+		};
+		favorites.emojiFrecency = {x: {totalUses: 3, recentUses: ["1760000000000"], score: 30}};
+		favorites.old.sticker_frecency.stickers = {
+			y: {totalUses: 1, recentUses: ["1760000000000"], score: 10},
+		};
+		favorites.sticker_frecency = {y: {totalUses: 3, recentUses: ["1760000000000"], score: 30}};
+		let calls = 0;
+		captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1)
+				return Response.json({
+					settings: {
+						emojiFrecency: {emojis: {x: {totalUses: 5, recentUses: ["1760000000000"], score: 50}}},
+						// BigInt("bad") throws in the sticker merge — a malformed server entry,
+						// landing after the emojiFrecency section has already merged.
+						sticker_frecency: {stickers: {y: {totalUses: 1, recentUses: ["bad"], score: 1}}},
+					},
+				});
+			return new Response(null, {status: 500});
+		});
+		await favorites.saveNetwork(); // the throw is caught; the save just stays pending
+
+		const favorites2 = favoritesWithStore() as unknown as {
+			owner: {perminfo: {favoriteStore: object}};
+			emojiFrecency: Record<string, freq>;
+			sticker_frecency: Record<string, freq>;
+			loadFromLocal: () => void;
+			startSync: () => Promise<boolean>;
+		};
+		favorites2.owner.perminfo.favoriteStore = structuredClone(
+			(favorites as unknown as {owner: {perminfo: {favoriteStore: object}}}).owner.perminfo
+				.favoriteStore,
+		);
+		favorites2.loadFromLocal();
+		captureRequests(SYNC_URL, () =>
+			Response.json({
+				settings: {
+					emojiFrecency: {emojis: {x: {totalUses: 5, recentUses: ["1760000000000"], score: 50}}},
+					sticker_frecency: {
+						stickers: {y: {totalUses: 1, recentUses: ["1760000000000"], score: 10}},
+					},
+				},
+			}),
+		);
+		await favorites2.startSync();
+		// emojiFrecency merged before the throw, but the persisted delta must still be
+		// local-only (+2 onto the server's 5: 7) — merged minus the stale pre-merge baseline
+		// would persist +6 and give 11. The thrown sticker section stays local (+2 onto 1: 3).
+		expect(favorites2.emojiFrecency.x?.totalUses).toBe(7);
+		expect(favorites2.sticker_frecency.y?.totalUses).toBe(3);
+	});
+});
+
+describe("favorites saveNetwork in-flight window", () => {
+	it("state saved while the PATCH is in flight persists only the local delta", async () => {
+		type freq = {totalUses: number; recentUses: string[]; score: number};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {emojiFrecency: {emojis: Record<string, freq>}};
+			emojiFrecency: Record<string, freq>;
+			saveLocal: () => void;
+			saveNetwork: () => Promise<void>;
+			owner: {perminfo: {favoriteStore: object}};
+		};
+		favorites.old.emojiFrecency.emojis = {
+			x: {totalUses: 1, recentUses: ["1760000000000"], score: 10},
+		};
+		favorites.emojiFrecency = {x: {totalUses: 3, recentUses: ["1760000000000"], score: 30}};
+		// Another device saved +4 while this client's baseline still says 1.
+		const serverNow = {x: {totalUses: 5, recentUses: ["1760000000000"], score: 50}};
+		let release!: () => void;
+		const heldPatch = new Promise<Response>(
+			(resolve) => (release = () => resolve(new Response(null, {status: 500}))),
+		);
+		let calls = 0;
+		captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1) return Response.json({settings: {emojiFrecency: {emojis: serverNow}}});
+			if (calls === 2) return heldPatch;
+			return new Response(null, {status: 500});
+		});
+		const saving = favorites.saveNetwork();
+		await drain(); // the merge has run; the PATCH is still in flight
+		favorites.saveLocal(); // any save() during the window persists current + pending
+
+		// The tab "closes" here: reload what was persisted and sync again.
+		const favorites2 = favoritesWithStore() as unknown as {
+			owner: {perminfo: {favoriteStore: object}};
+			emojiFrecency: Record<string, freq>;
+			loadFromLocal: () => void;
+			startSync: () => Promise<boolean>;
+		};
+		favorites2.owner.perminfo.favoriteStore = structuredClone(
+			(favorites as unknown as {owner: {perminfo: {favoriteStore: object}}}).owner.perminfo
+				.favoriteStore,
+		);
+		favorites2.loadFromLocal();
+		captureRequests(SYNC_URL, () =>
+			Response.json({settings: {emojiFrecency: {emojis: serverNow}}}),
+		);
+		await favorites2.startSync();
+		// The persisted pending was merged minus the server copy (the local +2), so the next
+		// merge applies it once onto the server's 5: 7. A stale pre-merge baseline would
+		// persist +6 and give 11.
+		expect(favorites2.emojiFrecency.x?.totalUses).toBe(7);
+		release();
+		await saving;
+	});
+
+	it("a second saveNetwork waits for the in-flight PATCH before merging again", async () => {
+		type freq = {totalUses: number; recentUses: string[]; score: number};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {emojiFrecency: {emojis: Record<string, freq>}};
+			emojiFrecency: Record<string, freq>;
+			saveNetwork: () => Promise<void>;
+		};
+		favorites.old.emojiFrecency.emojis = {
+			x: {totalUses: 1, recentUses: ["1760000000000"], score: 10},
+		};
+		favorites.emojiFrecency = {x: {totalUses: 3, recentUses: ["1760000000000"], score: 30}};
+		const serverNow = {x: {totalUses: 5, recentUses: ["1760000000000"], score: 50}};
+		let release!: () => void;
+		const heldPatch = new Promise<Response>(
+			(resolve) => (release = () => resolve(new Response(null, {status: 500}))),
+		);
+		let calls = 0;
+		const bodies = captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1) return Response.json({settings: {emojiFrecency: {emojis: serverNow}}});
+			if (calls === 2) return heldPatch;
+			if (calls === 3) return Response.json({settings: {emojiFrecency: {emojis: serverNow}}});
+			return new Response(null, {status: 500});
+		});
+		const first = favorites.saveNetwork();
+		await drain();
+		const second = favorites.saveNetwork(); // a toggle landed mid-flight: queue, don't merge
+		await drain();
+		expect(calls).toBe(2); // still just the first merge GET + the held PATCH
+		release();
+		await Promise.all([first, second]);
+		expect(calls).toBe(4); // then the queued run merges and PATCHes on its own
+		// The retry carried the correct merged total (server 5 + local 2). An overlapping
+		// merge would have re-counted the server's +4 (11).
+		const patch2 = bodies[3] as {settings: {emojiFrecency: {emojis: {x: {totalUses: number}}}}};
+		expect(patch2.settings.emojiFrecency.emojis.x.totalUses).toBe(7);
+	});
+
+	it("a successful PATCH advances the baseline to the sent payload and clears the save flag", async () => {
+		type freq = {totalUses: number; recentUses: string[]; score: number};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {emojiFrecency: {emojis: Record<string, freq>}};
+			emojiFrecency: Record<string, freq>;
+			needsSave: number;
+			saveNetwork: () => Promise<void>;
+			owner: {perminfo: {favoriteStore: object}};
+		};
+		favorites.old.emojiFrecency.emojis = {
+			x: {totalUses: 1, recentUses: ["1760000000000"], score: 10},
+		};
+		favorites.emojiFrecency = {x: {totalUses: 3, recentUses: ["1760000000000"], score: 30}};
+		const serverNow = {x: {totalUses: 5, recentUses: ["1760000000000"], score: 50}};
+		let calls = 0;
+		captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1) return Response.json({settings: {emojiFrecency: {emojis: serverNow}}});
+			return new Response(null, {status: 200});
+		});
+		await favorites.saveNetwork();
+		// old is what we sent, so the store is clean and nothing re-sends.
+		expect(favorites.old.emojiFrecency.emojis.x?.totalUses).toBe(7);
+		expect(favorites.needsSave).toBe(0);
+
+		const favorites2 = favoritesWithStore() as unknown as {
+			owner: {perminfo: {favoriteStore: object}};
+			emojiFrecency: Record<string, freq>;
+			loadFromLocal: () => void;
+			startSync: () => Promise<boolean>;
+		};
+		favorites2.owner.perminfo.favoriteStore = structuredClone(
+			(favorites as unknown as {owner: {perminfo: {favoriteStore: object}}}).owner.perminfo
+				.favoriteStore,
+		);
+		favorites2.loadFromLocal();
+		const serverAfter = {x: {totalUses: 7, recentUses: ["1760000000000"], score: 70}};
+		captureRequests(SYNC_URL, () =>
+			Response.json({settings: {emojiFrecency: {emojis: serverAfter}}}),
+		);
+		await favorites2.startSync();
+		expect(favorites2.emojiFrecency.x?.totalUses).toBe(7);
+	});
+
+	it("a local gif addition survives a failed PATCH and the next merge", async () => {
+		type gif = {src: string; width: number; height: number; format: string; order: number};
+		const gifA: gif = {
+			src: "https://gif.test/a",
+			width: 10,
+			height: 10,
+			format: "GIF_TYPE_IMAGE",
+			order: 1,
+		};
+		const gifB: gif = {...gifA, src: "https://gif.test/b", order: 2};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {favoriteGifs: {gifs: Record<string, gif>}};
+			gifs: Record<string, gif>;
+			saveNetwork: () => Promise<void>;
+		};
+		favorites.old.favoriteGifs.gifs = {a: gifA};
+		favorites.gifs = {a: gifA, b: gifB};
+		let calls = 0;
+		captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1)
+				return Response.json({settings: {favoriteGifs: {gifs: {a: gifA}, hideTooltip: false}}});
+			return new Response(null, {status: 500});
+		});
+		await favorites.saveNetwork();
+
+		const favorites2 = favoritesWithStore() as unknown as {
+			owner: {perminfo: {favoriteStore: object}};
+			gifs: Record<string, gif>;
+			loadFromLocal: () => void;
+			startSync: () => Promise<boolean>;
+		};
+		favorites2.owner.perminfo.favoriteStore = structuredClone(
+			(favorites as unknown as {owner: {perminfo: {favoriteStore: object}}}).owner.perminfo
+				.favoriteStore,
+		);
+		favorites2.loadFromLocal();
+		captureRequests(SYNC_URL, () =>
+			Response.json({settings: {favoriteGifs: {gifs: {a: gifA}, hideTooltip: false}}}),
+		);
+		await favorites2.startSync();
+		expect(Object.keys(favorites2.gifs).sort()).toEqual(["a", "b"]);
 	});
 });
