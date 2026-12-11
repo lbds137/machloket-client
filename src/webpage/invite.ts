@@ -155,30 +155,35 @@ if (window.location.pathname.startsWith("/invite"))
 				return guildjson;
 			});
 
+		// One predicate for "this stored account can take this invite": the sameInstance match,
+		// or — when the invite's instance resolved only by api (the fallback above) — the
+		// sameApi match. The switcher must offer exactly the accounts that are joinable.
+		function matchesInvite(user: Specialuser): boolean {
+			return (
+				sameInstance(user.serverurls.wellknown, well) ||
+				(urls !== undefined && sameApi(user.serverurls.api, urls.api))
+			);
+		}
+
 		async function showAccounts() {
-			const user = await new AccountSwitcher(
-				(user) => {
-					return sameInstance(user.serverurls.wellknown, well);
-				},
-				{
-					loginText: () => I18n.login.login(),
-					createOpt: true,
-					loginurl:
-						"/login?" +
-						new URLSearchParams([
-							["goback", window.location.href],
-							["instance", well],
-							["invite", code],
-						]),
-					registerurl:
-						"/register?" +
-						new URLSearchParams([
-							["goback", window.location.href],
-							["instance", well],
-							["invite", code],
-						]),
-				},
-			).show();
+			const user = await new AccountSwitcher(matchesInvite, {
+				loginText: () => I18n.login.login(),
+				createOpt: true,
+				loginurl:
+					"/login?" +
+					new URLSearchParams([
+						["goback", window.location.href],
+						["instance", well],
+						["invite", code],
+					]),
+				registerurl:
+					"/register?" +
+					new URLSearchParams([
+						["goback", window.location.href],
+						["instance", well],
+						["invite", code],
+					]),
+			}).show();
 			// D8 item 4: an account another tab logged out since this page loaded joins nothing.
 			const endedNotice = () => alert(I18n.accountEndedElsewhere(user.username ?? user.email));
 			if (accountEndedElsewhere(user)) return endedNotice();
