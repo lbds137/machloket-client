@@ -1,10 +1,10 @@
 ---
 id: TASK-35
 title: 'Poll edit parity: canEdit excludes polls'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-10T19:06:00Z'
+updated_date: '2026-12-11T03:49:00Z'
 labels:
   - parity
   - deferred
