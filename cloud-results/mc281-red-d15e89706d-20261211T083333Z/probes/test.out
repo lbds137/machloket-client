@@ -1,0 +1,56 @@
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=d15e8970
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| groupUpdate.test.ts (14 tests | 1 failed) 421ms
+   ❯ a group DM update (4)
+     × addRec and removeRec refresh an unnamed group's default name in this.name and the name span 250ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| groupUpdate.test.ts > a group DM update > addRec and removeRec refresh an unnamed group's default name in this.name and the name span
+AssertionError: expected 'Alice, Bob' to be 'Alice, Bob, Carol' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/groupUpdate.test.ts/chromium-a-group-DM-update---addRec-and-removeRec-refresh-an-unnamed-group-s-default-name-in-this-name-and-the-name-span.png
+
+Expected: [32m"Alice, Bob[7m, Carol[27m"[39m
+Received: [31m"Alice, Bob"[39m
+
+ ❯ groupUpdate.test.ts:87:22
+     85|
+     86|   group.addRec(carol);
+     87|   expect(group.name).toBe("Alice, Bob, Carol");
+       |                      ^
+     88|   expect(span.textContent).toBe("Alice, Bob, Carol");
+     89|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 299 passed (300)
+      Tests  1 failed | 3093 passed (3094)
+   Start at  08:44:31
+   Duration  65.32s (tests 77%, import 11%, worker 11%, setup 1%)
+
+rc=1
