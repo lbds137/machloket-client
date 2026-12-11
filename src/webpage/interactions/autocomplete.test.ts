@@ -822,4 +822,20 @@ describe("slash-command autocomplete", () => {
 			cleanup(chip);
 		}
 	});
+
+	// Mobile keyboards: a NUMBER option's field must ask for a numeric pad even when
+	// autocomplete keeps its type "text" (a picked choice's NAME displays, so type stays text).
+	it("a number option's input asks for a numeric keyboard (inputMode) with autocomplete on", () => {
+		const {input} = autoCommand([
+			{type: 4, name: "count", description: "", required: true, autocomplete: true},
+		]);
+		expect(input.inputMode).toBe("numeric");
+	});
+
+	it("a non-integer NUMBER option's input asks for a decimal keyboard (inputMode)", () => {
+		const {input} = autoCommand([
+			{type: 10, name: "ratio", description: "", required: true, autocomplete: false},
+		]);
+		expect(input.inputMode).toBe("decimal");
+	});
 });
