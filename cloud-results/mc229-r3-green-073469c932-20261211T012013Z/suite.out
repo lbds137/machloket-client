@@ -1,0 +1,89 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=073469c9
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+stderr | favorites.test.ts > favorites saveNetwork with a failed PATCH > a throw mid-merge leaves the persisted delta local-only
+Couldn't sync favourites before saving: [SyntaxError: Cannot convert bad to a BigInt]
+ ❯ |chromium| favorites.test.ts (45 tests | 2 failed) 15390ms
+   ❯ favorites growth bounds (TASK-15) (10)
+     × keeps needsSave and pending when a concurrent edit lands during an in-flight PATCH 15174ms
+   ❯ favorites saveNetwork with a failed PATCH (5)
+     × a throw mid-merge leaves the persisted delta local-only 89ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| favorites.test.ts > favorites growth bounds (TASK-15) > keeps needsSave and pending when a concurrent edit lands during an in-flight PATCH
+TestTimeoutError: Test timed out in 15000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/favorites.test.ts/chromium-favorites-growth-bounds--TASK-15----keeps-needsSave-and-pending-when-a-concurrent-edit-lands-during-an-in-flight-PATCH.png
+
+ ❯ favorites.test.ts:962:2
+    960|  });
+    961|
+    962|  it("keeps needsSave and pending when a concurrent edit lands during a…
+       |  ^
+    963|   const favorites = favoritesWithStore();
+    964|   Object.assign(favorites, {lastSave: Date.now()});
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |chromium| favorites.test.ts > favorites saveNetwork with a failed PATCH > a throw mid-merge leaves the persisted delta local-only
+AssertionError: expected undefined to be 7 // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/favorites.test.ts/chromium-favorites-saveNetwork-with-a-failed-PATCH---a-throw-mid-merge-leaves-the-persisted-delta-local-only.png
+
+[32m- Expected:[39m
+7
+
+[31m+ Received:[39m
+undefined
+
+ ❯ favorites.test.ts:1297:49
+    1295|   // local-only (+2 onto the server's 5: 7) — merged minus the stale p…
+    1296|   // would persist +6 and give 11. The thrown sticker section stays lo…
+    1297|   expect(favorites2.emojiFrecency.x?.totalUses).toBe(7);
+       |                                                 ^
+    1298|   expect(favorites2.sticker_frecency.y?.totalUses).toBe(3);
+    1299|  });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 298 passed (299)
+      Tests  2 failed | 3076 passed (3078)
+   Start at  01:21:05
+   Duration  60.46s (tests 86%, worker 7%, import 6%, setup 1%)
+
