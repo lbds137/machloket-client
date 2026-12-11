@@ -982,10 +982,12 @@ describe("favorites growth bounds (TASK-15)", () => {
 
 		const firstSave = favorites.favoriteEmoji("first");
 		await patchStarted;
-		// Concurrent local edit after PATCH body was already serialized.
-		await favorites.addEmoji("concurrent");
+		// Concurrent local edit after PATCH body was already serialized. Syncs are
+		// serialised, so this edit's save queues behind PATCH #1 — release the PATCH
+		// before awaiting, or the queued save would wait on the PATCH forever.
+		const secondEdit = favorites.addEmoji("concurrent");
 		releasePatch();
-		await firstSave;
+		await Promise.all([firstSave, secondEdit]);
 
 		const persisted = (
 			favorites as unknown as {owner: {perminfo: {favoriteStore: Record<string, unknown>}}}

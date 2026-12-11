@@ -514,10 +514,19 @@ export class Favorites {
 		// PATCH below is in flight the stored delta is the local delta alone: a saveLocal in
 		// that window, or a tab close before it resolves, persists nothing the next merge
 		// would double-count.
+		let synced = true;
 		try {
-			if (!(await this.startSync(false, false))) return;
+			synced = await this.startSync(false, false);
 		} catch (e) {
 			console.error("Couldn't sync favourites before saving:", e);
+			synced = false;
+		}
+		if (!synced) {
+			// No server copy (the GET failed, or the merge threw): nothing was merged and
+			// there is nothing to send — keep the save pending for next time. Persist anyway,
+			// so the store carries the untouched current + the local delta instead of going
+			// stale: a reload here must not resurrect entries the baseline has already seen.
+			this.saveLocal();
 			return;
 		}
 		const body: {settings: favandfreqimp} = {
