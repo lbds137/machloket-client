@@ -1,0 +1,652 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=2c83157d
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| historyFetch.test.ts (21 tests | 2 failed) 2405ms
+   ❯ jumping to a message the instance won't give (7)
+     × sends a non-snowflake id nowhere: no request at all 198ms
+     × rejects an answer whose id isn't the one asked for 56ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| historyFetch.test.ts > jumping to a message the instance won't give > sends a non-snowflake id nowhere: no request at all
+AssertionError: expected "Mock" to not be called at all, but actually been called 1 times[90m
+
+Received:
+
+[1m  1st Mock call:
+
+[22m    Array [
+      "http://history.test/api/v9/channels/200/messages/../other",
+      Object {
+        "headers": Object {},
+        "redirect": "error",
+        "signal": AbortSignal {},
+      },
+    ]
+[39m[90m
+
+Number of calls: [1m1[22m
+[39m
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/historyFetch.test.ts/chromium-jumping-to-a-message-the-instance-won-t-give---sends-a-non-snowflake-id-nowhere--no-request-at-all.png
+
+ ❯ historyFetch.test.ts:352:22
+    350|
+    351|   expect(await channel.getmessage("../other")).toBeUndefined();
+    352|   expect(fetchy).not.toHaveBeenCalled();
+       |                      ^
+    353|  });
+    354|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |chromium| historyFetch.test.ts > jumping to a message the instance won't give > rejects an answer whose id isn't the one asked for
+AssertionError: expected Message{ id: '999', …(36) } to be undefined
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/historyFetch.test.ts/chromium-jumping-to-a-message-the-instance-won-t-give---rejects-an-answer-whose-id-isn-t-the-one-asked-for.png
+
+[32m- Expected:[39m
+undefined
+
+[31m+ Received:[39m
+Message {
+  "attachments": [],
+  "author": User {
+    "accent_color": undefined,
+    "avatar": null,
+    "avatar_decoration_data": undefined,
+    "badge_ids": undefined,
+    "banner": undefined,
+    "bio": MarkDown {
+      "box": WeakRef {},
+      "boxEnabled": true,
+      "customBox": undefined,
+      "info": {
+        "api": "http://history.test/api/v9",
+      },
+      "keep": false,
+      "onUpdate": [Function onUpdate],
+      "owner": {
+        "guilds": [],
+        "info": {
+          "api": "http://history.test/api/v9",
+        },
+        "resolvemember": [Function resolvemember],
+        "userMap": Map {
+          "author-1" => User {
+            "accent_color": undefined,
+            "avatar": null,
+            "avatar_decoration_data": undefined,
+            "badge_ids": undefined,
+            "banner": undefined,
+            "bio": MarkDown {
+              "box": WeakRef {},
+              "boxEnabled": true,
+              "customBox": undefined,
+              "info": {
+                "api": "http://history.test/api/v9",
+              },
+              "keep": false,
+              "onUpdate": [Function onUpdate],
+              "owner": {
+                "guilds": [Array],
+                "info": [Object],
+                "resolvemember": [Function resolvemember],
+                "userMap": [Circular],
+              },
+              "stdsize": false,
+              "txt": "",
+            },
+            "bot": undefined,
+            "contextMap": WeakMap {},
+            "discriminator": "",
+            "elms": Set {},
+            "hypotheticalbanner": undefined,
+            "hypotheticalpfp": false,
+            "id": "author-1",
+            "localstatusUpdate": [Function localstatusUpdate],
+            "members": WeakMap {},
+            "nickname": null,
+            "note": undefined,
+            "nsfw_allowed": undefined,
+            "owner": {
+              "guilds": [],
+              "info": {
+                "api": "http://history.test/api/v9",
+              },
+              "resolvemember": [Function resolvemember],
+              "userMap": [Circular],
+            },
+            "premium_since": undefined,
+            "premium_type": undefined,
+            "profileBadges": undefined,
+            "pronouns": undefined,
+            "public_flags": undefined,
+            "relationshipType": 0,
+            "status": undefined,
+            "theme_colors": null,
+            "uid": "author-1",
+            "updateStatusSet": Set {},
+            "username": "Neighbor",
+            "webhook": undefined,
+          },
+        },
+      },
+      "stdsize": false,
+      "txt": "",
+    },
+    "bot": undefined,
+    "contextMap": WeakMap {},
+    "discriminator": "",
+    "elms": Set {},
+    "hypotheticalbanner": undefined,
+    "hypotheticalpfp": false,
+    "id": "author-1",
+    "localstatusUpdate": [Function localstatusUpdate],
+    "members": WeakMap {},
+    "nickname": null,
+    "note": undefined,
+    "nsfw_allowed": undefined,
+    "owner": {
+      "guilds": [],
+      "info": {
+        "api": "http://history.test/api/v9",
+      },
+      "resolvemember": [Function resolvemember],
+      "userMap": Map {
+        "author-1" => User {
+          "accent_color": undefined,
+          "avatar": null,
+          "avatar_decoration_data": undefined,
+          "badge_ids": undefined,
+          "banner": undefined,
+          "bio": MarkDown {
+            "box": WeakRef {},
+            "boxEnabled": true,
+            "customBox": undefined,
+            "info": {
+              "api": "http://history.test/api/v9",
+            },
+            "keep": false,
+            "onUpdate": [Function onUpdate],
+            "owner": {
+              "guilds": [],
+              "info": {
+                "api": "http://history.test/api/v9",
+              },
+              "resolvemember": [Function resolvemember],
+              "userMap": [Circular],
+            },
+            "stdsize": false,
+            "txt": "",
+          },
+          "bot": undefined,
+          "contextMap": WeakMap {},
+          "discriminator": "",
+          "elms": Set {},
+          "hypotheticalbanner": undefined,
+          "hypotheticalpfp": false,
+          "id": "author-1",
+          "localstatusUpdate": [Function localstatusUpdate],
+          "members": WeakMap {},
+          "nickname": null,
+          "note": undefined,
+          "nsfw_allowed": undefined,
+          "owner": {
+            "guilds": [],
+            "info": {
+              "api": "http://history.test/api/v9",
+            },
+            "resolvemember": [Function resolvemember],
+            "userMap": [Circular],
+          },
+          "premium_since": undefined,
+          "premium_type": undefined,
+          "profileBadges": undefined,
+          "pronouns": undefined,
+          "public_flags": undefined,
+          "relationshipType": 0,
+          "status": undefined,
+          "theme_colors": null,
+          "uid": "author-1",
+          "updateStatusSet": Set {},
+          "username": "Neighbor",
+          "webhook": undefined,
+        },
+      },
+    },
+    "premium_since": undefined,
+    "premium_type": undefined,
+    "profileBadges": undefined,
+    "pronouns": undefined,
+    "public_flags": undefined,
+    "relationshipType": 0,
+    "status": undefined,
+    "theme_colors": null,
+    "uid": "author-1",
+    "updateStatusSet": Set {},
+    "username": "Neighbor",
+    "webhook": undefined,
+  },
+  "commandFailure": undefined,
+  "components": undefined,
+  "content": MarkDown {
+    "box": WeakRef {},
+    "boxEnabled": true,
+    "customBox": undefined,
+    "info": {
+      "api": "http://history.test/api/v9",
+    },
+    "keep": false,
+    "onUpdate": [Function onUpdate],
+    "owner": Channel {
+      "afterProms": Map {},
+      "beforeProms": Map {},
+      "headers": {},
+      "historyFailures": 0,
+      "id": "200",
+      "idToNext": Map {},
+      "idToPrev": Map {},
+      "infinite": {
+        "snapBottom": [Function snapBottom],
+      },
+      "messages": Map {
+        "999" => Message {
+          "attachments": [],
+          "author": User {
+            "accent_color": undefined,
+            "avatar": null,
+            "avatar_decoration_data": undefined,
+            "badge_ids": undefined,
+            "banner": undefined,
+            "bio": MarkDown {
+              "box": WeakRef {},
+              "boxEnabled": true,
+              "customBox": undefined,
+              "info": {
+                "api": "http://history.test/api/v9",
+              },
+              "keep": false,
+              "onUpdate": [Function onUpdate],
+              "owner": {
+                "guilds": [Array],
+                "info": [Object],
+                "resolvemember": [Function resolvemember],
+                "userMap": [Map],
+              },
+              "stdsize": false,
+              "txt": "",
+            },
+            "bot": undefined,
+            "contextMap": WeakMap {},
+            "discriminator": "",
+            "elms": Set {},
+            "hypotheticalbanner": undefined,
+            "hypotheticalpfp": false,
+            "id": "author-1",
+            "localstatusUpdate": [Function localstatusUpdate],
+            "members": WeakMap {},
+            "nickname": null,
+            "note": undefined,
+            "nsfw_allowed": undefined,
+            "owner": {
+              "guilds": [],
+              "info": {
+                "api": "http://history.test/api/v9",
+              },
+              "resolvemember": [Function resolvemember],
+              "userMap": Map {
+                "author-1" => [Circular],
+              },
+            },
+            "premium_since": undefined,
+            "premium_type": undefined,
+            "profileBadges": undefined,
+            "pronouns": undefined,
+            "public_flags": undefined,
+            "relationshipType": 0,
+            "status": undefined,
+            "theme_colors": null,
+            "uid": "author-1",
+            "updateStatusSet": Set {},
+            "username": "Neighbor",
+            "webhook": undefined,
+          },
+          "commandFailure": undefined,
+          "components": undefined,
+          "content": MarkDown {
+            "box": WeakRef {},
+            "boxEnabled": true,
+            "customBox": undefined,
+            "info": {
+              "api": "http://history.test/api/v9",
+            },
+            "keep": false,
+            "onUpdate": [Function onUpdate],
+            "owner": Channel {
+              "afterProms": Map {},
+              "beforeProms": Map {},
+              "headers": {},
+              "historyFailures": 0,
+              "id": "200",
+              "idToNext": Map {},
+              "idToPrev": Map {},
+              "infinite": {
+                "snapBottom": [Function snapBottom],
+              },
+              "messages": [Circular],
+              "owner": {
+                "info": [Object],
+              },
+            },
+            "stdsize": false,
+            "txt": "",
+          },
+          "editDraft": undefined,
+          "editSeq": undefined,
+          "edited_timestamp": null,
+          "embeds": [],
+          "flags": 0,
+          "forwardSnapshot": undefined,
+          "headers": {},
+          "id": "999",
+          "interaction": undefined,
+          "interactionDiv": undefined,
+          "interaction_metadata": undefined,
+          "member": undefined,
+          "mention_everyone": false,
+          "mention_roles": Set {},
+          "mentions": Set {},
+          "message_reference": undefined,
+          "nonce": "",
+          "owner": Channel {
+            "afterProms": Map {},
+            "beforeProms": Map {},
+            "headers": {},
+            "historyFailures": 0,
+            "id": "200",
+            "idToNext": Map {},
+            "idToPrev": Map {},
+            "infinite": {
+              "snapBottom": [Function snapBottom],
+            },
+            "messages": [Circular],
+            "owner": {
+              "info": {
+                "api": "http://history.test/api/v9",
+              },
+            },
+          },
+          "pinned": false,
+          "poll": undefined,
+          "reactdiv": undefined,
+          "reactions": [],
+          "reactionsInFlight": undefined,
+          "savedEdit": undefined,
+          "savedSeq": undefined,
+          "sendingEdits": undefined,
+          "stickers": [],
+          "thread": undefined,
+          "timestamp": "2026-10-28T12:00:00+00:00",
+          "tts": false,
+          "type": 0,
+          "weakDiv": undefined,
+        },
+      },
+      "owner": {
+        "info": {
+          "api": "http://history.test/api/v9",
+        },
+      },
+    },
+    "stdsize": false,
+    "txt": "",
+  },
+  "editDraft": undefined,
+  "editSeq": undefined,
+  "edited_timestamp": null,
+  "embeds": [],
+  "flags": 0,
+  "forwardSnapshot": undefined,
+  "headers": {},
+  "id": "999",
+  "interaction": undefined,
+  "interactionDiv": undefined,
+  "interaction_metadata": undefined,
+  "member": undefined,
+  "mention_everyone": false,
+  "mention_roles": Set {},
+  "mentions": Set {},
+  "message_reference": undefined,
+  "nonce": "",
+  "owner": Channel {
+    "afterProms": Map {},
+    "beforeProms": Map {},
+    "headers": {},
+    "historyFailures": 0,
+    "id": "200",
+    "idToNext": Map {},
+    "idToPrev": Map {},
+    "infinite": {
+      "snapBottom": [Function snapBottom],
+    },
+    "messages": Map {
+      "999" => Message {
+        "attachments": [],
+        "author": User {
+          "accent_color": undefined,
+          "avatar": null,
+          "avatar_decoration_data": undefined,
+          "badge_ids": undefined,
+          "banner": undefined,
+          "bio": MarkDown {
+            "box": WeakRef {},
+            "boxEnabled": true,
+            "customBox": undefined,
+            "info": {
+              "api": "http://history.test/api/v9",
+            },
+            "keep": false,
+            "onUpdate": [Function onUpdate],
+            "owner": {
+              "guilds": [],
+              "info": {
+                "api": "http://history.test/api/v9",
+              },
+              "resolvemember": [Function resolvemember],
+              "userMap": Map {
+                "author-1" => [Circular],
+              },
+            },
+            "stdsize": false,
+            "txt": "",
+          },
+          "bot": undefined,
+          "contextMap": WeakMap {},
+          "discriminator": "",
+          "elms": Set {},
+          "hypotheticalbanner": undefined,
+          "hypotheticalpfp": false,
+          "id": "author-1",
+          "localstatusUpdate": [Function localstatusUpdate],
+          "members": WeakMap {},
+          "nickname": null,
+          "note": undefined,
+          "nsfw_allowed": undefined,
+          "owner": {
+            "guilds": [],
+            "info": {
+              "api": "http://history.test/api/v9",
+            },
+            "resolvemember": [Function resolvemember],
+            "userMap": Map {
+              "author-1" => [Circular],
+            },
+          },
+          "premium_since": undefined,
+          "premium_type": undefined,
+          "profileBadges": undefined,
+          "pronouns": undefined,
+          "public_flags": undefined,
+          "relationshipType": 0,
+          "status": undefined,
+          "theme_colors": null,
+          "uid": "author-1",
+          "updateStatusSet": Set {},
+          "username": "Neighbor",
+          "webhook": undefined,
+        },
+        "commandFailure": undefined,
+        "components": undefined,
+        "content": MarkDown {
+          "box": WeakRef {},
+          "boxEnabled": true,
+          "customBox": undefined,
+          "info": {
+            "api": "http://history.test/api/v9",
+          },
+          "keep": false,
+          "onUpdate": [Function onUpdate],
+          "owner": Channel {
+            "afterProms": Map {},
+            "beforeProms": Map {},
+            "headers": {},
+            "historyFailures": 0,
+            "id": "200",
+            "idToNext": Map {},
+            "idToPrev": Map {},
+            "infinite": {
+              "snapBottom": [Function snapBottom],
+            },
+            "messages": [Circular],
+            "owner": {
+              "info": {
+                "api": "http://history.test/api/v9",
+              },
+            },
+          },
+          "stdsize": false,
+          "txt": "",
+        },
+        "editDraft": undefined,
+        "editSeq": undefined,
+        "edited_timestamp": null,
+        "embeds": [],
+        "flags": 0,
+        "forwardSnapshot": undefined,
+        "headers": {},
+        "id": "999",
+        "interaction": undefined,
+        "interactionDiv": undefined,
+        "interaction_metadata": undefined,
+        "member": undefined,
+        "mention_everyone": false,
+        "mention_roles": Set {},
+        "mentions": Set {},
+        "message_reference": undefined,
+        "nonce": "",
+        "owner": Channel {
+          "afterProms": Map {},
+          "beforeProms": Map {},
+          "headers": {},
+          "historyFailures": 0,
+          "id": "200",
+          "idToNext": Map {},
+          "idToPrev": Map {},
+          "infinite": {
+            "snapBottom": [Function snapBottom],
+          },
+          "messages": [Circular],
+          "owner": {
+            "info": {
+              "api": "http://history.test/api/v9",
+            },
+          },
+        },
+        "pinned": false,
+        "poll": undefined,
+        "reactdiv": undefined,
+        "reactions": [],
+        "reactionsInFlight": undefined,
+        "savedEdit": undefined,
+        "savedSeq": undefined,
+        "sendingEdits": undefined,
+        "stickers": [],
+        "thread": undefined,
+        "timestamp": "2026-10-28T12:00:00+00:00",
+        "tts": false,
+        "type": 0,
+        "weakDiv": undefined,
+      },
+    },
+    "owner": {
+      "info": {
+        "api": "http://history.test/api/v9",
+      },
+    },
+  },
+  "pinned": false,
+  "poll": undefined,
+  "reactdiv": undefined,
+  "reactions": [],
+  "reactionsInFlight": undefined,
+  "savedEdit": undefined,
+  "savedSeq": undefined,
+  "sendingEdits": undefined,
+  "stickers": [],
+  "thread": undefined,
+  "timestamp": "2026-10-28T12:00:00+00:00",
+  "tts": false,
+  "type": 0,
+  "weakDiv": undefined,
+}
+
+ ❯ historyFetch.test.ts:361:41
+    359|   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(wi…
+    360|
+    361|   expect(await channel.getmessage("5")).toBeUndefined();
+       |                                         ^
+    362|   expect(channel.messages.size).toBe(0);
+    363|  });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 299 passed (300)
+      Tests  2 failed | 3089 passed (3091)
+   Start at  08:46:30
+   Duration  61.76s (tests 81%, import 9%, worker 9%, setup 1%)
+
