@@ -823,19 +823,56 @@ describe("slash-command autocomplete", () => {
 		}
 	});
 
-	// Mobile keyboards: a NUMBER option's field must ask for a numeric pad even when
-	// autocomplete keeps its type "text" (a picked choice's NAME displays, so type stays text).
-	it("a number option's input asks for a numeric keyboard (inputMode) with autocomplete on", () => {
+	// Mobile keyboards: inputMode picks a pad, but only where the pad cannot produce a
+	// value getValue rejects — non-negative minimums (the pads have no minus key), INTEGER
+	// (its pad has no separator), and type=number fields (the browser normalises the
+	// separator; the autocomplete text fields would feed a comma to Number()).
+	it("an INTEGER option with autocomplete and min_value 0 asks for a numeric pad", () => {
 		const {input} = autoCommand([
-			{type: 4, name: "count", description: "", required: true, autocomplete: true},
+			{type: 4, name: "count", description: "", required: true, autocomplete: true, min_value: 0},
 		]);
 		expect(input.inputMode).toBe("numeric");
 	});
 
-	it("a non-integer NUMBER option's input asks for a decimal keyboard (inputMode)", () => {
+	it("an INTEGER option without autocomplete and min_value 0 asks for a numeric pad", () => {
 		const {input} = autoCommand([
-			{type: 10, name: "ratio", description: "", required: true, autocomplete: false},
+			{type: 4, name: "count", description: "", required: true, autocomplete: false, min_value: 0},
+		]);
+		expect(input.inputMode).toBe("numeric");
+	});
+
+	it("a NUMBER option without autocomplete and min_value 0 asks for a decimal pad", () => {
+		const {input} = autoCommand([
+			{type: 10, name: "ratio", description: "", required: true, autocomplete: false, min_value: 0},
 		]);
 		expect(input.inputMode).toBe("decimal");
+	});
+
+	it("a NUMBER option with autocomplete keeps no pad (a decimal pad's comma reaches Number() as NaN)", () => {
+		const {input} = autoCommand([
+			{type: 10, name: "ratio", description: "", required: true, autocomplete: true, min_value: 0},
+		]);
+		expect(input.inputMode).toBe("");
+	});
+
+	it("an option without min_value keeps no pad (the pads have no minus key)", () => {
+		const {input} = autoCommand([
+			{type: 4, name: "count", description: "", required: true, autocomplete: false},
+		]);
+		expect(input.inputMode).toBe("");
+	});
+
+	it("an option with a negative min_value keeps no pad", () => {
+		const {input} = autoCommand([
+			{
+				type: 10,
+				name: "offset",
+				description: "",
+				required: true,
+				autocomplete: false,
+				min_value: -10,
+			},
+		]);
+		expect(input.inputMode).toBe("");
 	});
 });
