@@ -1,9 +1,10 @@
 ---
 id: TASK-194
 title: Rate-limit keys go stale after a recovery moves the API origin
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-30T19:08:00Z'
+updated_date: '2026-12-11T01:04:00Z'
 labels:
   - bug
 dependencies: []

@@ -3,10 +3,10 @@ id: TASK-210
 title: >-
   submitCommand's in-flight guard misses a command started on another channel
   during the POST
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-03T23:07:00Z'
-updated_date: '2026-12-03T23:07:00Z'
+updated_date: '2026-12-11T00:58:00Z'
 labels:
   - bug
   - composer

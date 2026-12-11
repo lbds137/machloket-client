@@ -3,9 +3,10 @@ id: TASK-229
 title: >-
   Favorites sync: failed PATCH after a successful merge drops local removals and
   increments
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T03:22:00Z'
+updated_date: '2026-12-11T01:04:00Z'
 labels:
   - bug
   - data
