@@ -3,9 +3,10 @@ id: TASK-217
 title: >-
   Invite page: accounts matched by sameApi are joinable but hidden from the
   account switcher
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-05T17:06:00Z'
+updated_date: '2026-12-11T06:37:00Z'
 labels:
   - invites
   - accounts
