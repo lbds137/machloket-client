@@ -1756,6 +1756,12 @@ class Channel extends SnowFlake {
 		if (message) {
 			return message;
 		} else {
+			// The id can come from another client's message_reference (the gateway relays it
+			// verbatim), so only a bare snowflake goes into the URL: anything else — `..`
+			// especially — would resolve into a different route than the one asked for.
+			if (!/^\d+$/.test(id)) {
+				return undefined;
+			}
 			const gety = await apiFetch(this.info.api + "/channels/" + this.id + "/messages/" + id, {
 				headers: this.headers,
 			}).catch(() => undefined);
@@ -1765,6 +1771,11 @@ class Channel extends SnowFlake {
 			// The single-message route answers the message object itself: a deleted target
 			// answers 404 — gone reads as gone, with no neighbor answer to filter out.
 			if (!json || typeof json !== "object" || Array.isArray(json)) {
+				return undefined;
+			}
+			// The answer must carry the id that was asked for; another message's object
+			// never enters the channel's cache.
+			if ((json as messagejson).id !== id) {
 				return undefined;
 			}
 			return new Message(json as messagejson, this);
