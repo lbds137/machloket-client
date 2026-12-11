@@ -78,6 +78,19 @@ describe("a group DM update", () => {
 		expect(group.name).toBe("Book club");
 		expect(span.textContent).toBe("Book club");
 	});
+
+	it("addRec and removeRec refresh an unnamed group's default name in this.name and the name span", () => {
+		const {group, span} = groupDM();
+		const carol = {name: "Carol"} as never;
+
+		group.addRec(carol);
+		expect(group.name).toBe("Alice, Bob, Carol");
+		expect(span.textContent).toBe("Alice, Bob, Carol");
+
+		group.removeRec(group.users[0]);
+		expect(group.name).toBe("Bob, Carol");
+		expect(span.textContent).toBe("Bob, Carol");
+	});
 });
 
 /** A type-3 group DM using the real Group.prototype.makeIcon (no stub). */
