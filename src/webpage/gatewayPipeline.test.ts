@@ -640,4 +640,66 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			}
 		});
 	});
+
+	describe("READY auth_token adoption (TASK-66)", () => {
+		it("a non-string truthy auth_token in READY is not adopted", async () => {
+			const origin = "https://authtype-num.test";
+			captureRequests(origin + "/api/v9/policies/instance", () =>
+				Response.json({limits: {message: {maxCharacters: 2000}}}),
+			);
+			const user = readyUser(origin);
+			Object.assign(user.userinfo, {
+				authMode: "header",
+				token: "tok-orig",
+				json: {token: "tok-orig"},
+				tryUpdateLocal: () => {},
+			});
+			const frame = readyFrame("sess-auth-num");
+			(frame.d as {auth_token?: unknown}).auth_token = 12345;
+			await user.gottenReady(frame as never);
+
+			expect(user.userinfo.token).toBe("tok-orig");
+			expect(user.userinfo.json.token).toBe("tok-orig");
+		});
+
+		it("a string auth_token in READY is adopted for a header account", async () => {
+			const origin = "https://authtype-rotated.test";
+			captureRequests(origin + "/api/v9/policies/instance", () =>
+				Response.json({limits: {message: {maxCharacters: 2000}}}),
+			);
+			const user = readyUser(origin);
+			Object.assign(user.userinfo, {
+				authMode: "header",
+				token: "tok-orig",
+				json: {token: "tok-orig"},
+				tryUpdateLocal: () => {},
+			});
+			const frame = readyFrame("sess-auth-rotated");
+			(frame.d as {auth_token?: string}).auth_token = "rotated";
+			await user.gottenReady(frame as never);
+
+			expect(user.userinfo.token).toBe("rotated");
+			expect(user.userinfo.json.token).toBe("rotated");
+		});
+
+		it("an empty-string auth_token in READY is not adopted", async () => {
+			const origin = "https://authtype-empty.test";
+			captureRequests(origin + "/api/v9/policies/instance", () =>
+				Response.json({limits: {message: {maxCharacters: 2000}}}),
+			);
+			const user = readyUser(origin);
+			Object.assign(user.userinfo, {
+				authMode: "header",
+				token: "tok-orig",
+				json: {token: "tok-orig"},
+				tryUpdateLocal: () => {},
+			});
+			const frame = readyFrame("sess-auth-empty");
+			(frame.d as {auth_token?: string}).auth_token = "";
+			await user.gottenReady(frame as never);
+
+			expect(user.userinfo.token).toBe("tok-orig");
+			expect(user.userinfo.json.token).toBe("tok-orig");
+		});
+	});
 });
