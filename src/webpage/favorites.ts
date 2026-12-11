@@ -288,6 +288,9 @@ export class Favorites {
 	lastSave = 0;
 	lastDecay = 0;
 	old!: favandfreqimp;
+	/** The server copy the last merge started from, captured pristine in startSync: a failed
+	 * save rewinds the baseline to it, so the next delta is the local delta alone. */
+	private syncServer?: favandfreqimp;
 	// ----- end of stuff that needs to store ----
 	get info() {
 		return this.owner.info;
@@ -493,12 +496,12 @@ export class Favorites {
 	async saveNetwork() {
 		// Merge the server's copy first: writing without it would undo another device's
 		// changes. Can't read it (offline, an error page): keep the save pending for next time.
-		const prevOld = structuredClone(this.getOld());
+		// The merge runs with commitOld=false, so a throw (or a failed PATCH below) leaves the
+		// stored baseline alone until an explicit rewind.
 		try {
 			if (!(await this.startSync(false, false))) return;
 		} catch (e) {
 			console.error("Couldn't sync favourites before saving:", e);
-			this.setOld(prevOld);
 			return;
 		}
 		const body: {settings: favandfreqimp} = {
@@ -535,7 +538,11 @@ export class Favorites {
 			if (!this.buildPending()) this.needsSave = saveImportance.no;
 		} else {
 			console.error("Couldn't save favourites:", res ? "HTTP " + res.status : "offline");
-			this.setOld(prevOld);
+			// Rewind the baseline to the pristine server copy this merge started from — never
+			// to the pre-merge baseline, which would re-count other devices' changes as local
+			// delta on the next merge. current − syncServer is the local delta alone. (Always
+			// set here: startSync captured it before the merge ran.)
+			if (this.syncServer) this.setOld(this.syncServer);
 		}
 		this.saveLocal();
 	}
@@ -556,6 +563,22 @@ export class Favorites {
 		if (isPlainObject(settings.emojiReactionFrecency?.emojis)) {
 			delete settings.emojiReactionFrecency.emojis["undefined"];
 		}
+		// Capture the server copy pristine: the merge below re-points `settings`' sub-objects
+		// at merged state, and a failed save rewinds the baseline to this copy.
+		this.syncServer = {
+			favoriteGifs: {
+				gifs: {...(settings.favoriteGifs?.gifs ?? {})},
+				hideTooltip: settings.favoriteGifs?.hideTooltip ?? false,
+			},
+			emojiFrecency: {emojis: {...(settings.emojiFrecency?.emojis ?? {})}},
+			emojiReactionFrecency: {emojis: {...(settings.emojiReactionFrecency?.emojis ?? {})}},
+			guildAndChannelFrecency: {
+				guildAndChannels: {...(settings.guildAndChannelFrecency?.guildAndChannels ?? {})},
+			},
+			favorite_stickers: {sticker_ids: [...(settings.favorite_stickers?.sticker_ids ?? [])]},
+			sticker_frecency: {stickers: {...(settings.sticker_frecency?.stickers ?? {})}},
+			favorite_emojis: {emojis: [...(settings.favorite_emojis?.emojis ?? [])]},
+		};
 		this.saveDifs(settings, save, commitOld);
 		return true;
 	}
@@ -622,7 +645,10 @@ export class Favorites {
 		}
 	}
 	saveDifs(diffs: Partial<favandfreq>, save = true, commitOld = true) {
-		const old = this.getOld();
+		// Work on a clone of the baseline: writing the merged values straight into the live
+		// object would advance it before any save result is known, whatever commitOld then
+		// decided. The clone is committed (or discarded) as a whole below.
+		const old = structuredClone(this.getOld());
 		if (isPlainObject(diffs.favoriteGifs?.gifs)) {
 			const oldKeys = safeKeys(old.favoriteGifs.gifs);
 			const newKeys = safeKeys(this.gifs);
