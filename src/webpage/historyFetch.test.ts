@@ -328,6 +328,18 @@ describe("jumping to a message the instance won't give", () => {
 		};
 	}
 
+	it("fetches the single-message route, not an around query", async () => {
+		const channel = channelWith([]);
+		Object.assign(channel, {infinite: {snapBottom: () => () => {}}});
+		const fetchy = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(Response.json(wireMessage("5")));
+
+		expect((await channel.getmessage("5"))?.id).toBe("5");
+		expect(String(fetchy.mock.calls[0][0])).toContain("/messages/5");
+		expect(String(fetchy.mock.calls[0][0])).not.toContain("around=");
+	});
+
 	it("reads an error answer as no message, not as a message", async () => {
 		const channel = channelWith([]);
 		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
@@ -337,34 +349,22 @@ describe("jumping to a message the instance won't give", () => {
 		expect(await channel.getmessage("5")).toBeUndefined();
 	});
 
-	it("doesn't hand back the nearest survivor for a deleted target", async () => {
+	it("reads a 404 for a deleted target as no message", async () => {
 		const channel = channelWith([]);
 		// getmessage builds the answer into a full Message, which reads the scroller.
 		Object.assign(channel, {infinite: {snapBottom: () => () => {}}});
-		// The asked-for message is gone; `around` answers the closest one it still has.
-		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json([wireMessage("9")]));
-
-		expect(await channel.getmessage("5")).toBeUndefined();
-		// The rejected answer must not enter the channel's message cache either.
-		expect(channel.messages.has("9")).toBe(false);
-	});
-
-	it("still answers the target when the instance overshoots limit=1", async () => {
-		const channel = channelWith([]);
-		Object.assign(channel, {infinite: {snapBottom: () => () => {}}});
-		// An endpoint that ignores `limit` (this codebase already knows one) would answer
-		// with several messages; the target can sit anywhere among them.
 		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-			Response.json([wireMessage("9"), wireMessage("5")]),
+			Response.json({message: "Unknown Message", code: 10008}, {status: 404}),
 		);
 
-		expect((await channel.getmessage("5"))?.id).toBe("5");
+		expect(await channel.getmessage("5")).toBeUndefined();
+		expect(channel.messages.size).toBe(0);
 	});
 
 	it("still answers the message when the instance has it", async () => {
 		const channel = channelWith([]);
 		Object.assign(channel, {infinite: {snapBottom: () => () => {}}});
-		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json([wireMessage("5")]));
+		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(wireMessage("5")));
 
 		expect((await channel.getmessage("5"))?.id).toBe("5");
 	});
