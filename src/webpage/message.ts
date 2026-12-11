@@ -279,6 +279,9 @@ class Message extends SnowFlake {
 			this.author.id === this.localuser.user.id &&
 			[0, 19].includes(this.type) &&
 			this.message_reference?.type !== 1 &&
+			// No edit on a poll (Discord hides it too): the poll is content of its own and the
+			// server refuses the edit.
+			!this.poll &&
 			// The server refuses an edit in an archived thread, and asks what a send asks otherwise
 			// (the send right; MANAGE_THREADS in a locked thread).
 			!this.channel.threadData?.archived &&
