@@ -1,0 +1,113 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=56a96961
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| utils/membersView.test.ts (20 tests | 3 failed) 4126ms
+   ❯ the marker entry between channel entries (3)
+     × two adjacent markers anyway (the backstop's worst case) are skipped in one back press 197ms
+   ❯ what a tap on the title is not (2)
+     × a tap on the topic keeps the members view closed (the topic has its own UI) 109ms
+   ❯ navigation closes the view (the owner's call, Discord's app behavior) (2)
+     × pushes the channel entry, then closes the view over it — and the entry stays current 115ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| utils/membersView.test.ts > the marker entry between channel entries > two adjacent markers anyway (the backstop's worst case) are skipped in one back press
+AssertionError: expected true not to be true // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/membersView.test.ts/chromium-the-marker-entry-between-channel-entries---two-adjacent-markers-anyway--the-backstop-s-worst-case--are-skipped-in-one-back-press.png
+
+ ❯ utils/membersView.test.ts:355:9
+    353|   expect(
+    354|    (navStates[0] as {machloketMembersView?: boolean} | null)?.machloke…
+    355|   ).not.toBe(true);
+       |         ^
+    356|  });
+    357| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  |chromium| utils/membersView.test.ts > what a tap on the title is not > a tap on the topic keeps the members view closed (the topic has its own UI)
+AssertionError: expected true not to be true // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/membersView.test.ts/chromium-what-a-tap-on-the-title-is-not---a-tap-on-the-topic-keeps-the-members-view-closed--the-topic-has-its-own-UI-.png
+
+ ❯ utils/membersView.test.ts:368:9
+    366|   expect(
+    367|    (history.state as {machloketMembersView?: boolean} | null)?.machlok…
+    368|   ).not.toBe(true);
+       |         ^
+    369|  });
+    370|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  |chromium| utils/membersView.test.ts > navigation closes the view (the owner's call, Discord's app behavior) > pushes the channel entry, then closes the view over it — and the entry stays current
+AssertionError: expected true not to be true // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/membersView.test.ts/chromium-navigation-closes-the-view--the-owner-s-call--Discord-s-app-behavior----pushes-the-channel-entry--then-closes-the-view-over-it---and-the-entry-stays-current.png
+
+ ❯ utils/membersView.test.ts:411:9
+    409|   expect(
+    410|    (navStates[0] as {machloketMembersView?: boolean} | null)?.machloke…
+    411|   ).not.toBe(true);
+       |         ^
+    412|  });
+    413|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: Failed to run the test /home/cloudtest/cloud/repo/src/webpage/inviteSameApiSwitcher.test.ts.
+ ❯ ../../node_modules/vitest/dist/chunks/index.6pLw0FLK.js:4824:17
+
+Caused by: Error: Cannot connect to the server in 60 seconds
+ ❯ BroadcastChannel.onReceived ../../../../../../__vitest_browser__/orchestrator-DN2UN49N.js:383:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  1 failed | 298 passed (300)
+      Tests  3 failed | 3086 passed (3089)
+     Errors  1 error
+   Start at  07:36:35
+   Duration  111.54s (tests 85%, worker 7%, import 7%, setup 1%)
+
