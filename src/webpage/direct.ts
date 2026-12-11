@@ -548,23 +548,35 @@ class Group extends Channel {
 		};
 		dio.show();
 	}
+	/** An unnamed group's name IS its recipient list: when the current name is still the
+	 * default, membership changes recompute it (updateChannel does the same on its event). */
+	private refreshDefaultNameIfUnnamed(wasDefault: boolean): void {
+		if (!wasDefault) return;
+		this.name = this.defaultName();
+		const span = this.nameSpan.deref();
+		if (span) span.textContent = this.name;
+	}
 	addRec(user: User) {
+		const nameWasDefault = this.name === this.defaultName();
 		if (!this.users.includes(user)) {
 			this.users.push(user);
 			if (!this.icon) {
 				this.refreshGroupIcons();
 			}
 		}
+		this.refreshDefaultNameIfUnnamed(nameWasDefault);
 		if (this.localuser.channelfocus === this) {
 			this.localuser.memberListQue();
 		}
 	}
 	removeRec(user: User) {
+		const nameWasDefault = this.name === this.defaultName();
 		const prevLen = this.users.length;
 		this.users = this.users.filter((u) => u !== user);
 		if (!this.icon && this.users.length !== prevLen) {
 			this.refreshGroupIcons();
 		}
+		this.refreshDefaultNameIfUnnamed(nameWasDefault);
 		if (this.localuser.channelfocus === this) {
 			this.localuser.memberListQue();
 		}
