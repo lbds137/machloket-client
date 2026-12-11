@@ -1756,10 +1756,9 @@ class Channel extends SnowFlake {
 		if (message) {
 			return message;
 		} else {
-			const gety = await apiFetch(
-				this.info.api + "/channels/" + this.id + "/messages/" + id,
-				{headers: this.headers},
-			).catch(() => undefined);
+			const gety = await apiFetch(this.info.api + "/channels/" + this.id + "/messages/" + id, {
+				headers: this.headers,
+			}).catch(() => undefined);
 			// A refusal (403, 404, 429) answers an error object at a non-ok status; the ok
 			// gate drops it, a failed fetch, and a body that isn't JSON alike.
 			const json: unknown = gety?.ok ? await gety.json().catch(() => undefined) : undefined;
