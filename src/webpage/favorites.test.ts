@@ -1146,4 +1146,46 @@ describe("favorites saveNetwork with a failed PATCH", () => {
 		await favorites2.startSync();
 		expect(favorites2.emojiFrecency.x?.totalUses).toBe(3);
 	});
+
+	it("another device's concurrent change is not re-applied as local delta after a failed PATCH", async () => {
+		type freq = {totalUses: number; recentUses: string[]; score: number};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {emojiFrecency: {emojis: Record<string, freq>}};
+			emojiFrecency: Record<string, freq>;
+			saveNetwork: () => Promise<void>;
+		};
+		favorites.old.emojiFrecency.emojis = {
+			x: {totalUses: 1, recentUses: ["1760000000000"], score: 10},
+		};
+		favorites.emojiFrecency = {x: {totalUses: 3, recentUses: ["1760000000000"], score: 30}};
+		let calls = 0;
+		// Another device saved +4 while this client's baseline still says 1.
+		const serverNow = {x: {totalUses: 5, recentUses: ["1760000000000"], score: 50}};
+		captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1) return Response.json({settings: {emojiFrecency: {emojis: serverNow}}});
+			return new Response(null, {status: 500});
+		});
+		await favorites.saveNetwork();
+
+		const favorites2 = favoritesWithStore() as unknown as {
+			owner: {perminfo: {favoriteStore: object}};
+			emojiFrecency: Record<string, freq>;
+			loadFromLocal: () => void;
+			startSync: () => Promise<boolean>;
+		};
+		favorites2.owner.perminfo.favoriteStore = structuredClone(
+			(favorites as unknown as {owner: {perminfo: {favoriteStore: object}}}).owner.perminfo
+				.favoriteStore,
+		);
+		favorites2.loadFromLocal();
+		captureRequests(SYNC_URL, () =>
+			Response.json({settings: {emojiFrecency: {emojis: serverNow}}}),
+		);
+		await favorites2.startSync();
+		// The local +2 applies once onto the server's 5: 7. Rewinding to the pre-merge
+		// baseline would re-count the other device's +4 (11); rewinding to nothing loses
+		// the local delta (5).
+		expect(favorites2.emojiFrecency.x?.totalUses).toBe(7);
+	});
 });
