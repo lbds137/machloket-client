@@ -1,0 +1,106 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=7ca829de
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| historyFetch.test.ts (19 tests | 2 failed) 2344ms
+   ❯ jumping to a message the instance won't give (5)
+     × fetches the single-message route, not an around query 161ms
+     × still answers the message when the instance has it 58ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| historyFetch.test.ts > jumping to a message the instance won't give > fetches the single-message route, not an around query
+AssertionError: expected undefined to be '5' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/historyFetch.test.ts/chromium-jumping-to-a-message-the-instance-won-t-give---fetches-the-single-message-route--not-an-around-query.png
+
+[32m- Expected:[39m
+"5"
+
+[31m+ Received:[39m
+undefined
+
+ ❯ historyFetch.test.ts:338:47
+    336|    .mockResolvedValueOnce(Response.json(wireMessage("5")));
+    337|
+    338|   expect((await channel.getmessage("5"))?.id).toBe("5");
+       |                                               ^
+    339|   expect(String(fetchy.mock.calls[0][0])).toContain("/messages/5");
+    340|   expect(String(fetchy.mock.calls[0][0])).not.toContain("around=");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |chromium| historyFetch.test.ts > jumping to a message the instance won't give > still answers the message when the instance has it
+AssertionError: expected undefined to be '5' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/historyFetch.test.ts/chromium-jumping-to-a-message-the-instance-won-t-give---still-answers-the-message-when-the-instance-has-it.png
+
+[32m- Expected:[39m
+"5"
+
+[31m+ Received:[39m
+undefined
+
+ ❯ historyFetch.test.ts:369:47
+    367|   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(wi…
+    368|
+    369|   expect((await channel.getmessage("5"))?.id).toBe("5");
+       |                                               ^
+    370|  });
+    371|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: Failed to run the test /home/cloudtest/cloud/repo/src/webpage/utils/storage/userPreferences.test.ts.
+ ❯ ../../node_modules/vitest/dist/chunks/index.6pLw0FLK.js:4824:17
+
+Caused by: Error: Cannot connect to the server in 60 seconds
+ ❯ BroadcastChannel.onReceived ../../../../../../__vitest_browser__/orchestrator-DN2UN49N.js:383:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  1 failed | 298 passed (300)
+      Tests  2 failed | 3084 passed (3086)
+     Errors  1 error
+   Start at  07:54:58
+   Duration  113.42s (tests 85%, worker 7%, import 7%, setup 1%)
+
