@@ -685,7 +685,8 @@ class Localuser {
 		this.userinfo.id = this.user.id;
 		this.userinfo.pfpsrc = this.user.getpfpsrc();
 
-		if (ready.d.auth_token) this.adoptReadyToken(ready.d.auth_token);
+		if (typeof ready.d.auth_token === "string" && ready.d.auth_token)
+			this.adoptReadyToken(ready.d.auth_token);
 
 		this.applySavedStatus(this.ready.d.user_settings.status);
 		if (this.channelfocus) {
