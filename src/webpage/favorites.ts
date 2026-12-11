@@ -288,9 +288,10 @@ export class Favorites {
 	lastSave = 0;
 	lastDecay = 0;
 	old!: favandfreqimp;
-	/** The server copy the last merge started from, captured pristine in startSync: a failed
-	 * save rewinds the baseline to it, so the next delta is the local delta alone. */
-	private syncServer?: favandfreqimp;
+	/** Serialises favourites syncs: every saveNetwork (and the boot sync) chains on the
+	 * previous run, so two merges never overlap a PATCH. The tail swallows rejections so
+	 * one failed run can't poison the queue. */
+	private syncChain?: Promise<void>;
 	// ----- end of stuff that needs to store ----
 	get info() {
 		return this.owner.info;
@@ -494,10 +495,25 @@ export class Favorites {
 		this.owner.perminfo.favoriteStore = save;
 	}
 	async saveNetwork() {
+		// Two quick favourite toggles can start two saves, and the boot sync can overlap one:
+		// chain them, so the next merge starts only after the previous PATCH settled and the
+		// baseline it left behind. An overlapping merge would GET a server copy the first
+		// PATCH had already changed and re-add its delta.
+		const prev = this.syncChain ?? Promise.resolve();
+		const run = prev.then(() => this.runSaveNetwork());
+		this.syncChain = run.then(
+			() => undefined,
+			() => undefined,
+		);
+		await run;
+	}
+	private async runSaveNetwork() {
 		// Merge the server's copy first: writing without it would undo another device's
-		// changes. Can't read it (offline, an error page): keep the save pending for next time.
-		// The merge runs with commitOld=false, so a throw (or a failed PATCH below) leaves the
-		// stored baseline alone until an explicit rewind.
+		// changes. Can't read it (offline, an error page): keep the save pending for next
+		// time. startSync leaves the baseline at the server copy it merged, so while the
+		// PATCH below is in flight the stored delta is the local delta alone: a saveLocal in
+		// that window, or a tab close before it resolves, persists nothing the next merge
+		// would double-count.
 		try {
 			if (!(await this.startSync(false, false))) return;
 		} catch (e) {
@@ -538,11 +554,9 @@ export class Favorites {
 			if (!this.buildPending()) this.needsSave = saveImportance.no;
 		} else {
 			console.error("Couldn't save favourites:", res ? "HTTP " + res.status : "offline");
-			// Rewind the baseline to the pristine server copy this merge started from — never
-			// to the pre-merge baseline, which would re-count other devices' changes as local
-			// delta on the next merge. current − syncServer is the local delta alone. (Always
-			// set here: startSync captured it before the merge ran.)
-			if (this.syncServer) this.setOld(this.syncServer);
+			// No rewind: the baseline already sits at the server copy this merge started
+			// from (startSync advanced it), so the stored delta is the local delta alone and
+			// the next sync retries it against the unchanged server copy.
 		}
 		this.saveLocal();
 	}
@@ -566,51 +580,55 @@ export class Favorites {
 		// Capture the server copy pristine: the merge below re-points `settings`' sub-objects
 		// at merged state and mutates its freq entries in place, so the capture deep-clones
 		// first and guards each leaf (a malformed legacy store must not crash the sync). A
-		// failed save rewinds the baseline to this copy.
+		// section the GET leaves out is not merged either — keep the baseline's section for
+		// it, so a rewound baseline doesn't turn every local entry into an "added" one.
 		const pristine = structuredClone(settings) as Partial<favandfreq>;
-		this.syncServer = {
-			favoriteGifs: {
-				gifs: isPlainObject(pristine.favoriteGifs?.gifs) ? {...pristine.favoriteGifs.gifs} : {},
-				hideTooltip: pristine.favoriteGifs?.hideTooltip ?? false,
-			},
-			emojiFrecency: {
-				emojis: isPlainObject(pristine.emojiFrecency?.emojis)
-					? {...pristine.emojiFrecency.emojis}
-					: {},
-			},
-			emojiReactionFrecency: {
-				emojis: isPlainObject(pristine.emojiReactionFrecency?.emojis)
-					? {...pristine.emojiReactionFrecency.emojis}
-					: {},
-			},
-			guildAndChannelFrecency: {
-				guildAndChannels: isPlainObject(pristine.guildAndChannelFrecency?.guildAndChannels)
-					? {...pristine.guildAndChannelFrecency.guildAndChannels}
-					: {},
-			},
-			favorite_stickers: {
-				sticker_ids: Array.isArray(pristine.favorite_stickers?.sticker_ids)
-					? [...pristine.favorite_stickers.sticker_ids]
-					: [],
-			},
-			sticker_frecency: {
-				stickers: isPlainObject(pristine.sticker_frecency?.stickers)
-					? {...pristine.sticker_frecency.stickers}
-					: {},
-			},
-			favorite_emojis: {
-				emojis: Array.isArray(pristine.favorite_emojis?.emojis)
-					? [...pristine.favorite_emojis.emojis]
-					: [],
-			},
+		const serverCopy: favandfreqimp = {
+			favoriteGifs: isPlainObject(pristine.favoriteGifs?.gifs)
+				? {
+						gifs: pristine.favoriteGifs.gifs,
+						hideTooltip: pristine.favoriteGifs?.hideTooltip ?? false,
+					}
+				: structuredClone(this.old.favoriteGifs),
+			emojiFrecency: isPlainObject(pristine.emojiFrecency?.emojis)
+				? {emojis: pristine.emojiFrecency.emojis}
+				: structuredClone(this.old.emojiFrecency),
+			emojiReactionFrecency: isPlainObject(pristine.emojiReactionFrecency?.emojis)
+				? {emojis: pristine.emojiReactionFrecency.emojis}
+				: structuredClone(this.old.emojiReactionFrecency),
+			guildAndChannelFrecency: isPlainObject(pristine.guildAndChannelFrecency?.guildAndChannels)
+				? {guildAndChannels: pristine.guildAndChannelFrecency.guildAndChannels}
+				: structuredClone(this.old.guildAndChannelFrecency),
+			favorite_stickers: Array.isArray(pristine.favorite_stickers?.sticker_ids)
+				? {sticker_ids: pristine.favorite_stickers.sticker_ids}
+				: structuredClone(this.old.favorite_stickers),
+			sticker_frecency: isPlainObject(pristine.sticker_frecency?.stickers)
+				? {stickers: pristine.sticker_frecency.stickers}
+				: structuredClone(this.old.sticker_frecency),
+			favorite_emojis: Array.isArray(pristine.favorite_emojis?.emojis)
+				? {emojis: pristine.favorite_emojis.emojis}
+				: structuredClone(this.old.favorite_emojis),
 		};
 		this.saveDifs(settings, save, commitOld);
+		// A sync that will PATCH (commitOld=false, the saveNetwork path) leaves the baseline
+		// at the server copy the merge started from instead of the pre-merge baseline:
+		// while its PATCH is in flight the stored delta is the local delta alone, a failed
+		// PATCH needs no rewind, and success advances the baseline to the sent payload. With
+		// commitOld=true (the boot sync) saveDifs already committed the merged clone.
+		if (!commitOld) this.setOld(serverCopy);
 		return true;
 	}
 	async setup() {
 		try {
 			this.loadFromLocal();
-			await this.startSync();
+			// The boot sync joins saveNetwork's chain: a save firing mid-boot must not merge
+			// against a half-synced baseline.
+			const run = (this.syncChain ?? Promise.resolve()).then(() => this.startSync());
+			this.syncChain = run.then(
+				() => undefined,
+				() => undefined,
+			);
+			await run;
 		} catch (e) {
 			console.error(e);
 		}
@@ -670,10 +688,12 @@ export class Favorites {
 		}
 	}
 	saveDifs(diffs: Partial<favandfreq>, save = true, commitOld = true) {
-		// Work on a clone of the baseline: writing the merged values straight into the live
-		// object would advance it before any save result is known, whatever commitOld then
-		// decided. The clone is committed (or discarded) as a whole below.
+		// Work on a clone of the baseline, and defer every this.* assignment to the end: a
+		// section that throws mid-merge (a malformed server entry) must leave current and
+		// baseline consistent, or the next saveLocal would persist other devices' changes
+		// as local delta. The sections are disjoint, so deferring changes no merge input.
 		const old = structuredClone(this.getOld());
+		const assign: (() => void)[] = [];
 		if (isPlainObject(diffs.favoriteGifs?.gifs)) {
 			const oldKeys = safeKeys(old.favoriteGifs.gifs);
 			const newKeys = safeKeys(this.gifs);
@@ -685,7 +705,10 @@ export class Favorites {
 			for (const key of addedKeys) {
 				diffs.favoriteGifs.gifs[key] = this.gifs[key];
 			}
-			old.favoriteGifs.gifs = this.gifs = diffs.favoriteGifs.gifs;
+			const merged = diffs.favoriteGifs.gifs;
+			assign.push(() => {
+				old.favoriteGifs.gifs = this.gifs = merged;
+			});
 		}
 
 		if (Array.isArray(diffs.favorite_stickers?.sticker_ids)) {
@@ -702,8 +725,10 @@ export class Favorites {
 				...new Set([...diffs.favorite_stickers.sticker_ids, ...addedKeys]),
 			];
 
-			old.favorite_stickers.sticker_ids = this.favorite_stickers =
-				diffs.favorite_stickers.sticker_ids;
+			const merged = diffs.favorite_stickers.sticker_ids;
+			assign.push(() => {
+				old.favorite_stickers.sticker_ids = this.favorite_stickers = merged;
+			});
 		}
 
 		if (Array.isArray(diffs.favorite_emojis?.emojis)) {
@@ -718,7 +743,10 @@ export class Favorites {
 
 			diffs.favorite_emojis.emojis = [...new Set([...diffs.favorite_emojis.emojis, ...addedKeys])];
 
-			old.favorite_emojis.emojis = this.favorite_emojis = diffs.favorite_emojis.emojis;
+			const merged = diffs.favorite_emojis.emojis;
+			assign.push(() => {
+				old.favorite_emojis.emojis = this.favorite_emojis = merged;
+			});
 		}
 
 		const now = Date.now();
@@ -729,7 +757,10 @@ export class Favorites {
 				diffs.emojiFrecency.emojis,
 			);
 			evictFrecency(diffs.emojiFrecency.emojis, now);
-			old.emojiFrecency.emojis = this.emojiFrecency = diffs.emojiFrecency.emojis;
+			const merged = diffs.emojiFrecency.emojis;
+			assign.push(() => {
+				old.emojiFrecency.emojis = this.emojiFrecency = merged;
+			});
 		}
 		if (isPlainObject(diffs.emojiReactionFrecency?.emojis)) {
 			this.mixNewOldNetwork(
@@ -738,8 +769,10 @@ export class Favorites {
 				diffs.emojiReactionFrecency.emojis,
 			);
 			evictFrecency(diffs.emojiReactionFrecency.emojis, now);
-			old.emojiReactionFrecency.emojis = this.emojiReactionFrecency =
-				diffs.emojiReactionFrecency.emojis;
+			const merged = diffs.emojiReactionFrecency.emojis;
+			assign.push(() => {
+				old.emojiReactionFrecency.emojis = this.emojiReactionFrecency = merged;
+			});
 		}
 		if (isPlainObject(diffs.guildAndChannelFrecency?.guildAndChannels)) {
 			this.mixNewOldNetwork(
@@ -748,8 +781,10 @@ export class Favorites {
 				diffs.guildAndChannelFrecency.guildAndChannels,
 			);
 			evictFrecency(diffs.guildAndChannelFrecency.guildAndChannels, now);
-			old.guildAndChannelFrecency.guildAndChannels = this.guildAndChannelFrecency =
-				diffs.guildAndChannelFrecency.guildAndChannels;
+			const merged = diffs.guildAndChannelFrecency.guildAndChannels;
+			assign.push(() => {
+				old.guildAndChannelFrecency.guildAndChannels = this.guildAndChannelFrecency = merged;
+			});
 		}
 
 		if (isPlainObject(diffs.sticker_frecency?.stickers)) {
@@ -759,9 +794,13 @@ export class Favorites {
 				diffs.sticker_frecency.stickers,
 			);
 			evictFrecency(diffs.sticker_frecency.stickers, now);
-			old.sticker_frecency.stickers = this.sticker_frecency = diffs.sticker_frecency.stickers;
+			const merged = diffs.sticker_frecency.stickers;
+			assign.push(() => {
+				old.sticker_frecency.stickers = this.sticker_frecency = merged;
+			});
 		}
 
+		for (const write of assign) write();
 		if (commitOld) this.setOld(old);
 
 		this.decayScore(save);
