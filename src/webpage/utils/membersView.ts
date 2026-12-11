@@ -55,6 +55,16 @@ export function consumeMembersPop(): boolean {
 	}
 	if (skipLanding) {
 		skipLanding = false;
+		// The entry a skip landed on can itself be one of our markers: the open path pushes
+		// a marker unconditionally (no stale-marker reuse), so reopening over a stale marker
+		// stacks two adjacent marker entries. Skipping only the upper one would hand the
+		// lower to channel navigation, which dies on the marker state — skip chained markers
+		// in one press (the backstop searchView's pop guard carries).
+		if (backEntryIsOurs()) {
+			skipLanding = true;
+			history.back();
+			return true;
+		}
 		return false;
 	}
 	if (backEntryIsOurs()) {
