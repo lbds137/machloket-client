@@ -338,11 +338,13 @@ describe("the marker entry between channel entries", () => {
 	it("two adjacent markers anyway (the backstop's worst case) are skipped in one back press", async () => {
 		install();
 		// Seat a non-marker base (earlier tests leave markers in the shared history stack),
-		// then hand-stack the adjacency the view can reach: the open path pushes a marker
-		// unconditionally, so reopening over a stale marker stacks two adjacent markers.
+		// then hand-stack the adjacency the view can reach — the open path pushes a marker
+		// unconditionally, so reopening over a stale marker stacks two adjacent markers —
+		// and the navigation entry sitting above them.
 		history.pushState({nav: "chain-base"}, "", location.href);
 		history.pushState({machloketMembersView: true}, "", location.href);
 		history.pushState({machloketMembersView: true}, "", location.href);
+		history.pushState({nav: "channel-b"}, "", location.href);
 
 		history.back();
 		await landed();
