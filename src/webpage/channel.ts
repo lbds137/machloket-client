@@ -2363,15 +2363,21 @@ class Channel extends SnowFlake {
 	curCommand?: Command;
 	curWatch = () => {};
 	private static readonly COMMAND_WATCH_EVENTS = ["keydown", "keyup", "input"] as const;
-	/** Tears command mode down: chips and the command front go, the composer types again, and
-	 * the command's per-channel state is dropped so a later start begins clean. */
-	exitCommand() {
+	/** Drops this channel's command state: the command's per-channel state is forgotten, the
+	 * pointer and the typebox watch go, so a later start begins clean and a submitted command
+	 * can't re-send. Safe on an unfocused channel — it touches no state another channel owns. */
+	private dropCommandState() {
 		this.curCommand?.forgetChannel(this);
 		this.curCommand = undefined;
 		const typebox = document.getElementById("typebox") as CustomHTMLDivElement;
 		for (const type of Channel.COMMAND_WATCH_EVENTS) {
 			typebox.removeEventListener(type, this.curWatch);
 		}
+	}
+	/** Restores the shared composer after command mode: chips and the command front go, the
+	 * composer types again. Only for the focused channel — the typebox belongs to it. */
+	private restoreComposer() {
+		const typebox = document.getElementById("typebox") as CustomHTMLDivElement;
 		typebox.markdown.boxEnabled = true;
 		typebox.innerHTML = "";
 		typebox.markdown.boxupdate();
@@ -2379,6 +2385,11 @@ class Channel extends SnowFlake {
 		// Backspace with it open: clear it or its ghost rows eat the next Enter.
 		document.getElementById("searchOptions")?.replaceChildren();
 		typebox.focus();
+	}
+	/** Tears command mode down: drops this channel's command state and restores the composer. */
+	exitCommand() {
+		this.dropCommandState();
+		this.restoreComposer();
 	}
 	/** The command whose POST is in flight: a second Enter or send tap must not run it twice. */
 	private submittingCommand?: Command;
@@ -2390,9 +2401,16 @@ class Channel extends SnowFlake {
 			const typebox = document.getElementById("typebox") as CustomHTMLDivElement;
 			if (await cmd.submit(typebox, this)) {
 				// Only tear down what's still there: the user may have bailed (or started
-				// something else) while the POST was in flight — or left the channel, and the
-				// shared typebox now belongs to someone else.
-				if (this.curCommand === cmd && this.localuser.channelfocus === this) this.exitCommand();
+				// something else) while the POST was in flight.
+				if (this.curCommand === cmd) {
+					// The command was consumed either way: drop its state even when the user
+					// has since left the channel (a kept state would re-render the submitted
+					// command on returning, one Enter from sending it a second time). The
+					// composer DOM belongs to the focused channel — restore it only while
+					// this one holds it.
+					this.dropCommandState();
+					if (this.localuser.channelfocus === this) this.restoreComposer();
+				}
 			}
 		} finally {
 			if (this.submittingCommand === cmd) this.submittingCommand = undefined;
