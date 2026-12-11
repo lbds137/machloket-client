@@ -564,20 +564,45 @@ export class Favorites {
 			delete settings.emojiReactionFrecency.emojis["undefined"];
 		}
 		// Capture the server copy pristine: the merge below re-points `settings`' sub-objects
-		// at merged state, and a failed save rewinds the baseline to this copy.
+		// at merged state and mutates its freq entries in place, so the capture deep-clones
+		// first and guards each leaf (a malformed legacy store must not crash the sync). A
+		// failed save rewinds the baseline to this copy.
+		const pristine = structuredClone(settings) as Partial<favandfreq>;
 		this.syncServer = {
 			favoriteGifs: {
-				gifs: {...(settings.favoriteGifs?.gifs ?? {})},
-				hideTooltip: settings.favoriteGifs?.hideTooltip ?? false,
+				gifs: isPlainObject(pristine.favoriteGifs?.gifs) ? {...pristine.favoriteGifs.gifs} : {},
+				hideTooltip: pristine.favoriteGifs?.hideTooltip ?? false,
 			},
-			emojiFrecency: {emojis: {...(settings.emojiFrecency?.emojis ?? {})}},
-			emojiReactionFrecency: {emojis: {...(settings.emojiReactionFrecency?.emojis ?? {})}},
+			emojiFrecency: {
+				emojis: isPlainObject(pristine.emojiFrecency?.emojis)
+					? {...pristine.emojiFrecency.emojis}
+					: {},
+			},
+			emojiReactionFrecency: {
+				emojis: isPlainObject(pristine.emojiReactionFrecency?.emojis)
+					? {...pristine.emojiReactionFrecency.emojis}
+					: {},
+			},
 			guildAndChannelFrecency: {
-				guildAndChannels: {...(settings.guildAndChannelFrecency?.guildAndChannels ?? {})},
+				guildAndChannels: isPlainObject(pristine.guildAndChannelFrecency?.guildAndChannels)
+					? {...pristine.guildAndChannelFrecency.guildAndChannels}
+					: {},
 			},
-			favorite_stickers: {sticker_ids: [...(settings.favorite_stickers?.sticker_ids ?? [])]},
-			sticker_frecency: {stickers: {...(settings.sticker_frecency?.stickers ?? {})}},
-			favorite_emojis: {emojis: [...(settings.favorite_emojis?.emojis ?? [])]},
+			favorite_stickers: {
+				sticker_ids: Array.isArray(pristine.favorite_stickers?.sticker_ids)
+					? [...pristine.favorite_stickers.sticker_ids]
+					: [],
+			},
+			sticker_frecency: {
+				stickers: isPlainObject(pristine.sticker_frecency?.stickers)
+					? {...pristine.sticker_frecency.stickers}
+					: {},
+			},
+			favorite_emojis: {
+				emojis: Array.isArray(pristine.favorite_emojis?.emojis)
+					? [...pristine.favorite_emojis.emojis]
+					: [],
+			},
 		};
 		this.saveDifs(settings, save, commitOld);
 		return true;
