@@ -340,6 +340,28 @@ describe("jumping to a message the instance won't give", () => {
 		expect(String(fetchy.mock.calls[0][0])).not.toContain("around=");
 	});
 
+	// RED (pre-change): at HEAD any id reaches the URL, and URL resolution rewrites `..` —
+	// the request would land on a different route than the one asked for.
+	it("sends a non-snowflake id nowhere: no request at all", async () => {
+		const channel = channelWith([]);
+		const fetchy = vi
+			.spyOn(globalThis, "fetch")
+			.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+		expect(await channel.getmessage("../other")).toBeUndefined();
+		expect(fetchy).not.toHaveBeenCalled();
+	});
+
+	// RED (pre-change): at HEAD the answer is accepted whatever id it carries.
+	it("rejects an answer whose id isn't the one asked for", async () => {
+		const channel = channelWith([]);
+		Object.assign(channel, {infinite: {snapBottom: () => () => {}}});
+		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(wireMessage("999")));
+
+		expect(await channel.getmessage("5")).toBeUndefined();
+		expect(channel.messages.size).toBe(0);
+	});
+
 	it("reads an error answer as no message, not as a message", async () => {
 		const channel = channelWith([]);
 		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
