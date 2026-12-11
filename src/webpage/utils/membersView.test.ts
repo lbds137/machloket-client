@@ -334,6 +334,26 @@ describe("the marker entry between channel entries", () => {
 		history.back(); // Android back: pops the navigation, lands on the stale marker
 		await landed();
 	});
+
+	it("two adjacent markers anyway (the backstop's worst case) are skipped in one back press", async () => {
+		install();
+		// Seat a non-marker base (earlier tests leave markers in the shared history stack),
+		// then hand-stack the adjacency the view can reach — the open path pushes a marker
+		// unconditionally, so reopening over a stale marker stacks two adjacent markers —
+		// and the navigation entry sitting above them.
+		history.pushState({nav: "chain-base"}, "", location.href);
+		history.pushState({machloketMembersView: true}, "", location.href);
+		history.pushState({machloketMembersView: true}, "", location.href);
+		history.pushState({nav: "channel-b"}, "", location.href);
+
+		history.back();
+		await landed();
+
+		// Both markers skipped within one press; navigation never saw a marker state.
+		expect(
+			(navStates[0] as {machloketMembersView?: boolean} | null)?.machloketMembersView,
+		).not.toBe(true);
+	});
 });
 
 describe("what a tap on the title is not", () => {
