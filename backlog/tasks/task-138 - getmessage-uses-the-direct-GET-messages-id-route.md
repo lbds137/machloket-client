@@ -1,9 +1,10 @@
 ---
 id: TASK-138
 title: getmessage uses the direct GET messages/:id route
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-24T18:24:00Z'
+updated_date: '2026-12-11T09:19:00Z'
 labels:
   - api
   - cleanup
