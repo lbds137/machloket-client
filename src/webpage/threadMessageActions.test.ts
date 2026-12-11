@@ -76,6 +76,14 @@ it("an archived thread offers no edit, to a thread manager neither", () => {
 	expect(ownMessage(threadChannel(ARCHIVED, manager)).canEdit()).toBe(false);
 });
 
+// Discord offers no edit on an own poll message (the poll is content of its own; the server
+// refuses the edit), so the editor must not open.
+it("an own poll message offers no edit", () => {
+	const pollMessage = ownMessage(threadChannel(OPEN));
+	(pollMessage as unknown as {poll: unknown}).poll = {question: {text: "Lunch?"}};
+	expect(pollMessage.canEdit()).toBe(false);
+});
+
 it("an archived thread's menu and hover bar offer no edit or new reaction", () => {
 	const open = ownMessage(threadChannel(OPEN));
 	expect(menu(open, I18n.message.edit())).toBe(true);
