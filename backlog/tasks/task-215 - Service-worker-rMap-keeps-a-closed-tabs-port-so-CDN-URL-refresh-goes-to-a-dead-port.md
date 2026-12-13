@@ -3,10 +3,10 @@ id: TASK-215
 title: >-
   Service worker: rMap keeps a closed tab's port, so CDN URL refresh goes to a
   dead port
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-05T17:06:00Z'
-updated_date: '2026-12-13T21:00:00Z'
+updated_date: '2026-12-13T21:54:00Z'
 labels:
   - sw
 dependencies: []
@@ -25,5 +25,5 @@ service.ts canRefresh (~531) sets rMap[host] = the last tab's port; the close me
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-PR #302 (https://github.com/lbds137/machloket-client/pull/302, commit 35d27aa9): tracks live canRefresh ports per host in Set<MessagePort>, removes closed/errored ports from rMap and promURLMap, fails over in-flight refreshes on port close or 1.5 s silent hang (within 5 s budget), and coalesces concurrent identical refreshes.
+PR #302 (https://github.com/lbds137/machloket-client/pull/302, merged 2026-12-13 as 4beea506 + a228b95d, head 940493be): tracks live canRefresh ports per host in Set<MessagePort>, removes closed/errored ports from rMap and promURLMap, fails over in-flight refreshes on port close or 1.5 s silent hang (within 5 s budget), and coalesces concurrent identical refreshes. Note: immediate rMap cleanup relies on the "close" message / MessagePort "close" event (Chromium); browsers without MessagePort "close" recover via the 1.5 s per-port fallback timeout.
 <!-- SECTION:NOTES:END -->

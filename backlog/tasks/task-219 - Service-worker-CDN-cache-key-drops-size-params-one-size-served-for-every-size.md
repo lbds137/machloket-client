@@ -1,10 +1,10 @@
 ---
 id: TASK-219
 title: 'Service worker CDN cache key drops size params: one size served for every size'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-05T17:06:00Z'
-updated_date: '2026-12-13T21:00:00Z'
+updated_date: '2026-12-13T21:54:00Z'
 labels:
   - sw
   - ui
@@ -24,5 +24,5 @@ getFromCache/putInCache (service.ts ~92-110) set request.search = '' for rMap ho
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-PR #302 (https://github.com/lbds137/machloket-client/pull/302, commit 35d27aa9): cdnCacheKey strips only ephemeral signature params (ex, is, hm) and sorts remaining params so size/variant params stay distinct.
+PR #302 (https://github.com/lbds137/machloket-client/pull/302, merged 2026-12-13 as 4beea506 + a228b95d, head 940493be): cdnCacheKey strips only ephemeral signature params (ex, is, hm) and sorts remaining params so size/variant params stay distinct.
 <!-- SECTION:NOTES:END -->
