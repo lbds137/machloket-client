@@ -470,12 +470,20 @@ it("a mutual friend whose widget can't be built is skipped; the valid friend and
 	captureRequests("http://profile.test/api/v9/connections", () =>
 		Response.json({github: {enabled: true}}),
 	);
+	const origCreateWidget = User.prototype.createWidget;
+	const createWidgetSpy = vi.spyOn(User.prototype, "createWidget").mockImplementation(function (
+		this: InstanceType<typeof User>,
+		...args
+	) {
+		if (this.id === "x") throw new Error("widget boom");
+		return origCreateWidget.apply(this, args);
+	});
+	onTestFinished(() => createWidgetSpy.mockRestore());
 	const profile = await openMutualGuilds(
 		() =>
 			Response.json({
 				mutual_guilds: [{id: "g1"}],
-				// A string id that isn't a snowflake: the default-avatar path's BigInt throws
-				// while the widget is built, which must skip this friend, not the whole profile.
+				// A mutual friend whose widget throws must be skipped, not the whole profile.
 				mutual_friends: [{...bob, id: "x", username: "mallory"}, bob],
 				connected_accounts: [{type: "github", name: "octocat", external_id: "2"}],
 			}),
@@ -491,6 +499,7 @@ it("a mutual friend whose widget can't be built is skipped; the valid friend and
 	clickTab(profile, I18n.profile.userInfo());
 	await vi.waitFor(() => expect(profile.querySelectorAll(".conProfDiv").length).toBeGreaterThan(0));
 	const rows = [...profile.querySelectorAll(".conProfDiv span")].map((s) => s.textContent);
+	expect(createWidgetSpy).toHaveBeenCalledTimes(2);
 	expect({widgets, rows}).toEqual({widgets: ["bob"], rows: ["octocat"]});
 	expect(unhandled).not.toHaveBeenCalled();
 });
@@ -506,7 +515,7 @@ it("a mutual friend that throws while drawing leaves no new userMap entry, while
 		this: InstanceType<typeof User>,
 		...args
 	) {
-		if (this === cached) throw new Error("widget boom");
+		if (this === cached || this.id === "x") throw new Error("widget boom");
 		return origCreateWidget.apply(this, args);
 	});
 	onTestFinished(() => createWidgetSpy.mockRestore());
@@ -547,11 +556,20 @@ it("a throwing mutual friend whose payload carries its own uid is still evicted 
 		document.querySelectorAll("dialog, .PopUp, .background").forEach((e) => e.remove()),
 	);
 	let localuser!: InstanceType<typeof Localuser>;
+	const origCreateWidget = User.prototype.createWidget;
+	const createWidgetSpy = vi.spyOn(User.prototype, "createWidget").mockImplementation(function (
+		this: InstanceType<typeof User>,
+		...args
+	) {
+		if (this.id === "y") throw new Error("widget boom");
+		return origCreateWidget.apply(this, args);
+	});
+	onTestFinished(() => createWidgetSpy.mockRestore());
 	const profile = await openMutualGuilds(
 		() =>
 			Response.json({
 				mutual_guilds: [{id: "g1"}],
-				// A non-snowflake id throws in the default avatar; the wire `uid` is not the cache key.
+				// A throwing widget evicts under the constructor's cache key, not the wire `uid`.
 				mutual_friends: [{...bob, id: "y", uid: "other", username: "eve"}, bob],
 				connected_accounts: [],
 			}),
@@ -778,4 +796,36 @@ it("hostile badge entries and member {toString: 0} fields do not break fullProfi
 		"https://example.test/",
 	);
 	expect(unhandled).not.toHaveBeenCalled();
+});
+
+it("defaultAvatarSrc falls back to index 0 for non-numeric ids instead of throwing", () => {
+	const makeUser = (id: unknown) =>
+		Object.assign(Object.create(User.prototype), {
+			id,
+			owner: {info: {cdn: "http://cdn.test"}},
+		}) as InstanceType<typeof User>;
+
+	for (const id of [
+		"x",
+		"u9",
+		"u9#clone",
+		"",
+		"-1",
+		"0x10",
+		"123abc",
+		` ${bob.id} `,
+		undefined,
+		null,
+		{toString: 0},
+	]) {
+		expect(makeUser(id).defaultAvatarSrc()).toBe("http://cdn.test/embed/avatars/0.png");
+	}
+
+	// Positive control: numeric snowflakes (with or without #clone) keep a non-zero computed index.
+	const expected = Number((BigInt(bob.id) >> 22n) % 6n);
+	expect(expected).toBe(3);
+	expect(makeUser(bob.id).defaultAvatarSrc()).toBe(`http://cdn.test/embed/avatars/${expected}.png`);
+	expect(makeUser(`${bob.id}#clone`).defaultAvatarSrc()).toBe(
+		`http://cdn.test/embed/avatars/${expected}.png`,
+	);
 });
