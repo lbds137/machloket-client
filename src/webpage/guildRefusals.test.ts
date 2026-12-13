@@ -673,3 +673,53 @@ it("searchMembers still resolves valid members when one entry in a chunk fails M
 	await drain();
 	expect(unhandled).not.toHaveBeenCalled();
 });
+
+it("searchMembers resolves a valid member after a leading null entry", async () => {
+	const searchMap = new Map<string, (e: unknown) => Promise<unknown>>();
+	const sentNonces: string[] = [];
+	const userMap = new Map<string, unknown>();
+	const localuser = {
+		info: {api: API},
+		user: {id: "me"},
+		lookingguild: null,
+		ws: {
+			send: (raw: string) => {
+				sentNonces.push(JSON.parse(raw).d.nonce);
+			},
+		},
+		searchMap,
+		userMap,
+		getUser: vi.fn(),
+		memberListUpdate: () => {},
+		presences: new Map(),
+	};
+	const alice = {
+		id: "u1",
+		name: "Alice",
+		members: new WeakMap(),
+		localuser,
+		userupdate: () => {},
+	};
+	userMap.set("u1", alice);
+	const guild = makeGuild({
+		owner: localuser,
+		members: new Set(),
+		roles: [],
+	});
+
+	const search = guild.searchMembers(5, "a");
+	const cb = searchMap.get(sentNonces[0])!;
+	await cb({
+		chunk_index: 0,
+		chunk_count: 1,
+		nonce: sentNonces[0],
+		members: [
+			null,
+			{id: "u1", roles: [], user: {id: "u1", username: "Alice", discriminator: "0001"}},
+		],
+		presences: [],
+	});
+
+	const result = (await search) as {id: string}[];
+	expect(result.map((m) => m.id)).toEqual(["u1"]);
+});
