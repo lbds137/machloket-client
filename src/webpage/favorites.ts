@@ -43,6 +43,58 @@ function decayedWeight(recentUses: readonly string[] | undefined, now: number): 
 	return weight;
 }
 
+function parseRecentUse(raw: unknown): {raw: string; ts: bigint} | undefined {
+	if (typeof raw !== "string" || !/^\d+$/.test(raw)) return undefined;
+	try {
+		return {raw, ts: BigInt(raw)};
+	} catch {
+		// BigInt can still throw RangeError on pathologically huge digit strings.
+		return undefined;
+	}
+}
+
+// Newest 20 of two recent-use lists. Unparseable ids (or non-array lists; undefined is valid
+// proto-JSON omission) are dropped instead of throwing inside the sort so one bad row degrades
+// that entry only rather than blocking every sync (TASK-232). Duplicates are kept to match
+// decayedWeight's per-use sum.
+function mergeRecentUses(
+	incoming: unknown,
+	existing: unknown,
+	opts?: {key?: string; quiet?: boolean},
+): string[] {
+	let malformed = 0;
+	const lists: unknown[][] = [];
+	for (const src of [incoming, existing]) {
+		if (Array.isArray(src)) {
+			lists.push(src);
+		} else if (src !== undefined) {
+			// null / non-array is malformed; undefined is proto-JSON's normal empty-repeated omission.
+			malformed++;
+		}
+	}
+	const parsed: {raw: string; ts: bigint}[] = [];
+	for (const list of lists) {
+		for (const item of list) {
+			const entry = parseRecentUse(item);
+			if (entry === undefined) {
+				malformed++;
+			} else {
+				parsed.push(entry);
+			}
+		}
+	}
+	if (malformed > 0 && !opts?.quiet) {
+		const where = opts?.key ? ` for "${opts.key}"` : "";
+		console.warn(
+			`favorites: dropped ${malformed} malformed recent-use entries${where} during merge`,
+		);
+	}
+	return parsed
+		.sort((a, b) => (b.ts > a.ts ? 1 : b.ts < a.ts ? -1 : 0))
+		.slice(0, 20)
+		.map((entry) => entry.raw);
+}
+
 function isStaleFrecency(entry: freq | undefined, now: number): boolean {
 	if (!isPlainObject(entry)) return true;
 	if (decayedWeight(entry.recentUses, now) > 0) return false;
@@ -76,6 +128,8 @@ function evictFrecency(map: Record<string, freq>, now: number, protectedKey?: st
 		Object.hasOwn(map, protectedKey);
 	const limit = hasProtected ? MAX_FRECENCY_ENTRIES - 1 : MAX_FRECENCY_ENTRIES;
 	if (ranked.length <= limit) return;
+	// Decayed weight outranks raw score/totalUses so score-only legacy entries (weight 0) are
+	// evicted first at the cap, matching picker ranking.
 	ranked.sort((a, b) => b[1] - a[1] || b[2] - a[2] || b[3] - a[3]);
 	for (let i = limit; i < ranked.length; i++) {
 		delete map[ranked[i][0]];
@@ -104,11 +158,9 @@ interface PendingDiff {
 	sticker_frecency?: FrecencyDiff;
 }
 
-function buildListDiff(current: readonly string[], old: readonly string[]): ListDiff | undefined {
-	const oldSet = new Set(old);
-	const curSet = new Set(current);
-	const added = [...curSet.difference(oldSet)];
-	const removed = [...oldSet.difference(curSet)];
+function buildSetDiff(current: Set<string>, old: Set<string>): ListDiff | undefined {
+	const added = [...current.difference(old)];
+	const removed = [...old.difference(current)];
 	if (added.length === 0 && removed.length === 0) return undefined;
 	const diff: ListDiff = {};
 	if (added.length > 0) diff.added = added;
@@ -130,18 +182,6 @@ function applyListDiff(current: readonly string[], diff: ListDiff | undefined): 
 		}
 	}
 	return base;
-}
-
-function buildKeyMapDiff(current: object, old: object): ListDiff | undefined {
-	const oldKeys = safeKeys(old);
-	const curKeys = safeKeys(current);
-	const added = [...curKeys.difference(oldKeys)];
-	const removed = [...oldKeys.difference(curKeys)];
-	if (added.length === 0 && removed.length === 0) return undefined;
-	const diff: ListDiff = {};
-	if (added.length > 0) diff.added = added;
-	if (removed.length > 0) diff.removed = removed;
-	return diff;
 }
 
 function applyGifDiff(
@@ -444,14 +484,17 @@ export class Favorites {
 	private buildPending(): PendingDiff | undefined {
 		if (!this.old) return undefined;
 		const pending: PendingDiff = {};
-		const gifs = buildKeyMapDiff(this.gifs, this.old.favoriteGifs?.gifs ?? {});
+		const gifs = buildSetDiff(safeKeys(this.gifs), safeKeys(this.old.favoriteGifs?.gifs ?? {}));
 		if (gifs) pending.gifs = gifs;
-		const stickers = buildListDiff(
-			this.favorite_stickers,
-			this.old.favorite_stickers?.sticker_ids ?? [],
+		const stickers = buildSetDiff(
+			new Set(this.favorite_stickers),
+			new Set(this.old.favorite_stickers?.sticker_ids ?? []),
 		);
 		if (stickers) pending.favorite_stickers = stickers;
-		const emojis = buildListDiff(this.favorite_emojis, this.old.favorite_emojis?.emojis ?? []);
+		const emojis = buildSetDiff(
+			new Set(this.favorite_emojis),
+			new Set(this.old.favorite_emojis?.emojis ?? []),
+		);
 		if (emojis) pending.favorite_emojis = emojis;
 		const emojiFrecency = buildFrecencyDiff(
 			this.emojiFrecency,
@@ -662,35 +705,47 @@ export class Favorites {
 		for (const key of removedKeys) {
 			delete net[key];
 		}
+		// Drop non-object server rows and sanitize unmerged server rows before merging so one
+		// malformed server entry degrades that row only instead of blocking every sync.
+		const mergedKeys = new Set([...newKeys].filter((k) => isPlainObject(newf[k])));
+		for (const key of safeKeys(net)) {
+			const netEmj = net[key];
+			if (!isPlainObject(netEmj)) {
+				console.warn(`favorites: dropped malformed frecency entry "${key}" from server copy`);
+				delete net[key];
+			} else if (!mergedKeys.has(key) && netEmj.recentUses !== undefined) {
+				netEmj.recentUses = mergeRecentUses(undefined, netEmj.recentUses, {key});
+			}
+		}
 		// Own entries only: `net[key]` is truthy for inherited names (toString), whose built-in
 		// function the merge would then write onto.
 		for (const key of addedKeys) {
+			const newEmj = newf[key];
+			if (!isPlainObject(newEmj)) continue;
 			if (Object.hasOwn(net, key)) {
-				const newEmj = newf[key];
 				const netEmj = net[key];
-				netEmj.totalUses += newEmj.totalUses;
-				netEmj.score += newEmj.score;
-				netEmj.recentUses = newEmj.recentUses
-					.concat(netEmj.recentUses)
-					.sort((a, b) => Number(BigInt(b) - BigInt(a)))
-					.splice(0, 20);
+				netEmj.totalUses = finiteNumber(netEmj.totalUses) + finiteNumber(newEmj.totalUses);
+				netEmj.score = finiteNumber(netEmj.score) + finiteNumber(newEmj.score);
+				netEmj.recentUses = mergeRecentUses(newEmj.recentUses, netEmj.recentUses, {key});
 			} else {
-				net[key] = newf[key];
+				net[key] = newEmj;
 			}
 		}
 		const sharedKeys = newKeys.intersection(oldKeys);
 		for (const key of sharedKeys) {
 			const oldEmj = old[key];
 			const newEmj = newf[key];
+			if (!isPlainObject(newEmj)) continue;
 			if (Object.hasOwn(net, key)) {
 				const netEmj = net[key];
-				netEmj.totalUses += newEmj.totalUses - oldEmj.totalUses;
-				netEmj.score += newEmj.score - oldEmj.score;
+				netEmj.totalUses =
+					finiteNumber(netEmj.totalUses) +
+					finiteNumber(newEmj.totalUses) -
+					finiteNumber(oldEmj?.totalUses);
+				netEmj.score =
+					finiteNumber(netEmj.score) + finiteNumber(newEmj.score) - finiteNumber(oldEmj?.score);
 
-				netEmj.recentUses = newEmj.recentUses
-					.concat(netEmj.recentUses)
-					.sort((a, b) => Number(BigInt(b) - BigInt(a)))
-					.splice(0, 20);
+				netEmj.recentUses = mergeRecentUses(newEmj.recentUses, netEmj.recentUses, {key});
 			} else {
 				net[key] = newEmj;
 			}
@@ -850,13 +905,8 @@ export class Favorites {
 			const totalUses = (comp?.totalUses ?? 0) + (react?.totalUses ?? 0);
 			const score = (comp?.score ?? 0) + (react?.score ?? 0);
 			// Newest-first, capped at 20: the synthetic entry must keep the same
-			// recentUses invariant the real maps write.
-			const recentUses = [...(comp?.recentUses ?? []), ...(react?.recentUses ?? [])]
-				.map(Number)
-				.filter(Number.isFinite)
-				.sort((a, b) => b - a)
-				.slice(0, 20)
-				.map(String);
+			// recentUses invariant the real maps write (quiet: render-path getter).
+			const recentUses = mergeRecentUses(comp?.recentUses, react?.recentUses, {quiet: true});
 			merged.push([
 				key,
 				{

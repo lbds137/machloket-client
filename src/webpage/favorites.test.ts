@@ -1,4 +1,5 @@
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
+import type {freq} from "./jsontypes.js";
 import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -530,6 +531,171 @@ describe("emojiRecentsMerged and picker recents rail", () => {
 		// Recents opened first (it exists), so the cleared search returns to it —
 		// not to a stale result body under an empty title.
 		expect(picker.querySelector(".emojiTitle")?.textContent).toBe(I18n.recentEmoji());
+	});
+});
+
+describe("favorites merge with a malformed server recentUses entry (TASK-232)", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("drops unparseable recent-use ids in the server copy on added and shared keys, keeping valid ids newest-first", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const favorites = favoritesWithStore();
+		const net: Record<string, freq> = {
+			added: {
+				totalUses: 1,
+				score: 1,
+				recentUses: ["bad", "", "10", null as unknown as string],
+				frecency: -1,
+			},
+			shared: {totalUses: 2, score: 2, recentUses: ["nope", "100"], frecency: -1},
+			serverOnly: {totalUses: 1, score: 1, recentUses: ["junk", "42"], frecency: -1},
+		};
+		const old: Record<string, freq> = {
+			shared: {totalUses: 1, score: 1, recentUses: [], frecency: -1},
+		};
+		const incoming: Record<string, freq> = {
+			added: {totalUses: 1, score: 1, recentUses: ["5", "20"], frecency: -1},
+			shared: {totalUses: 2, score: 2, recentUses: ["50"], frecency: -1},
+		};
+
+		expect(() => favorites.mixNewOldNetwork(incoming, old, net)).not.toThrow();
+		expect(net.added.recentUses).toEqual(["20", "10", "5"]);
+		expect(net.shared.recentUses).toEqual(["100", "50"]);
+		expect(net.serverOnly.recentUses).toEqual(["42"]);
+		expect(warn).toHaveBeenCalled();
+	});
+
+	it("tolerates omitted or non-array recentUses and non-object server frecency entries without throwing", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const favorites = favoritesWithStore();
+
+		// Proto-JSON omits empty repeated fields: undefined recentUses must merge cleanly with no warning.
+		const omittedNet = {
+			k: {totalUses: 1, score: 10, frecency: -1},
+		} as unknown as Record<string, freq>;
+		const incoming: Record<string, freq> = {
+			k: {totalUses: 1, score: 10, recentUses: ["5"], frecency: -1},
+		};
+		expect(() => favorites.mixNewOldNetwork(incoming, {}, omittedNet)).not.toThrow();
+		expect(omittedNet.k.recentUses).toEqual(["5"]);
+		expect(warn).not.toHaveBeenCalled();
+
+		// Non-array recentUses and non-object server rows degrade gracefully and log a warning.
+		const malformedNet = {
+			nonArray: {totalUses: 1, score: 10, recentUses: "oops", frecency: -1},
+			badRow: null,
+			replacedRow: "corrupt",
+		} as unknown as Record<string, freq>;
+		const incoming2: Record<string, freq> = {
+			nonArray: {totalUses: 1, score: 10, recentUses: ["9"], frecency: -1},
+			replacedRow: {totalUses: 2, score: 20, recentUses: ["12"], frecency: -1},
+		};
+		expect(() => favorites.mixNewOldNetwork(incoming2, {}, malformedNet)).not.toThrow();
+		expect(malformedNet.nonArray.recentUses).toEqual(["9"]);
+		expect("badRow" in malformedNet).toBe(false);
+		expect(malformedNet.replacedRow).toEqual(incoming2.replacedRow);
+		expect(warn).toHaveBeenCalled();
+
+		// Local non-object entry must not prevent sanitizing the server copy at that key.
+		const localBadNet: Record<string, freq> = {
+			corruptLocal: {totalUses: 1, score: 10, recentUses: ["bad", "77"], frecency: -1},
+		};
+		const corruptIncoming = {corruptLocal: "not-an-object"} as unknown as Record<string, freq>;
+		expect(() => favorites.mixNewOldNetwork(corruptIncoming, {}, localBadNet)).not.toThrow();
+		expect(localBadNet.corruptLocal.recentUses).toEqual(["77"]);
+	});
+
+	it("preserves precision past 2^53, caps merged recentUses at 20, and drops junk in emojiRecentsMerged", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const favorites = favoritesWithStore();
+		const bigIds = Array.from({length: 25}, (_, i) => String(1234567890123456700n + BigInt(i)));
+		const net: Record<string, freq> = {
+			big: {totalUses: 25, score: 100, recentUses: bigIds.slice(0, 12), frecency: -1},
+		};
+		const incoming: Record<string, freq> = {
+			big: {totalUses: 13, score: 100, recentUses: bigIds.slice(12), frecency: -1},
+		};
+
+		favorites.mixNewOldNetwork(incoming, {}, net);
+		expect(net.big.recentUses).toHaveLength(20);
+		expect(net.big.recentUses[0]).toBe("1234567890123456724");
+		expect(net.big.recentUses[19]).toBe("1234567890123456705");
+		expect(warn).not.toHaveBeenCalled();
+
+		// emojiRecentsMerged uses the same bigint parser: junk like "", null, "1e3" is dropped
+		// instead of coerced to "0"/"1000", and >2^53 ids keep exact precision without warning.
+		const now = String(Date.now());
+		const largeId = "1234567890123456789";
+		Object.assign(favorites, {
+			emojiFrecency: {
+				"🔥": {
+					totalUses: 2,
+					recentUses: [now, "", null as unknown as string, "1e3", "bad"],
+					frecency: -1,
+					score: 200,
+				},
+			},
+			emojiReactionFrecency: {
+				"🔥": {totalUses: 1, recentUses: [largeId], frecency: -1, score: 100},
+			},
+		});
+		const merged = favorites.emojiRecentsMerged();
+		expect(merged).toHaveLength(1);
+		expect(merged[0][1].recentUses).toEqual([largeId, now]);
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it("saveNetwork syncs and PATCHes instead of stalling when a server frecency entry carries a bad recent-use id", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const favorites = favoritesWithStore() as unknown as {
+			old: {sticker_frecency: {stickers: Record<string, freq>}};
+			sticker_frecency: Record<string, freq>;
+			needsSave: number;
+			saveNetwork: () => Promise<void>;
+		};
+		favorites.old.sticker_frecency.stickers = {
+			y: {totalUses: 1, recentUses: ["1760000000000"], frecency: -1, score: 10},
+		};
+		favorites.sticker_frecency = {
+			y: {totalUses: 2, recentUses: ["1760000001000"], frecency: -1, score: 20},
+		};
+		let calls = 0;
+		const bodies = captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1)
+				return Response.json({
+					settings: {
+						sticker_frecency: {
+							stickers: {
+								y: {
+									totalUses: 1,
+									recentUses: ["bad", "1760000000500"],
+									frecency: -1,
+									score: 10,
+								},
+							},
+						},
+					},
+				});
+			return new Response(null, {status: 200});
+		});
+
+		await favorites.saveNetwork();
+
+		expect(calls).toBe(2); // GET + PATCH both ran
+		expect(favorites.needsSave).toBe(0);
+		expect(favorites.sticker_frecency.y.recentUses).toEqual(["1760000001000", "1760000000500"]);
+		expect(favorites.sticker_frecency.y.totalUses).toBe(2);
+		const patchBody = bodies[1] as {
+			settings: {sticker_frecency: {stickers: {y: {recentUses: string[]}}}};
+		};
+		expect(patchBody.settings.sticker_frecency.stickers.y.recentUses).toEqual([
+			"1760000001000",
+			"1760000000500",
+		]);
+		expect(warn).toHaveBeenCalled();
 	});
 });
 
@@ -1261,14 +1427,29 @@ describe("favorites saveNetwork with a failed PATCH", () => {
 				return Response.json({
 					settings: {
 						emojiFrecency: {emojis: {x: {totalUses: 5, recentUses: ["1760000000000"], score: 50}}},
-						// BigInt("bad") throws in the sticker merge — a malformed server entry,
-						// landing after the emojiFrecency section has already merged.
-						sticker_frecency: {stickers: {y: {totalUses: 1, recentUses: ["bad"], score: 1}}},
+						sticker_frecency: {
+							stickers: {y: {totalUses: 1, recentUses: ["1760000000000"], score: 10}},
+						},
 					},
 				});
 			return new Response(null, {status: 500});
 		});
-		await favorites.saveNetwork(); // the throw is caught; the save just stays pending
+		// Simulate an unexpected throw during the sticker section's merge (after emojiFrecency has
+		// already merged) so saveDifs's deferred-write atomicity stays directly pinned regardless
+		// of section merge order.
+		const origMix = Favorites.prototype.mixNewOldNetwork;
+		const mixSpy = vi
+			.spyOn(favorites as unknown as InstanceType<typeof Favorites>, "mixNewOldNetwork")
+			.mockImplementation(function (this: InstanceType<typeof Favorites>, newf, old, net) {
+				if ("y" in net) throw new Error("injected mid-merge throw");
+				return origMix.call(this, newf, old, net);
+			});
+		try {
+			await favorites.saveNetwork(); // the throw is caught; the save just stays pending
+		} finally {
+			mixSpy.mockRestore();
+		}
+		expect(calls).toBe(1); // threw mid-merge: GET only, no PATCH was sent
 
 		const favorites2 = favoritesWithStore() as unknown as {
 			owner: {perminfo: {favoriteStore: object}};
