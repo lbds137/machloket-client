@@ -533,6 +533,21 @@ describe("emojiRecentsMerged and picker recents rail", () => {
 	});
 });
 
+describe("favorites merge with a malformed server recentUses entry (TASK-232)", () => {
+	it("one unparseable recent-use id doesn't throw and is dropped, keeping the valid ids", () => {
+		const favorites = favoritesWithStore();
+		const net: Record<string, {totalUses: number; score: number; recentUses: string[]; frecency: number}> = {
+			k: {totalUses: 1, score: 1, recentUses: ["5"], frecency: -1},
+		};
+		const incoming = {
+			k: {totalUses: 1, score: 1, recentUses: ["bad"], frecency: -1},
+		};
+
+		expect(() => favorites.mixNewOldNetwork(incoming, {}, net as never)).not.toThrow();
+		expect(net.k.recentUses).toEqual(["5"]);
+	});
+});
+
 describe("favorites merge with a server's __proto__ key", () => {
 	const unsafeFreq = '{"__proto__":{"totalUses":1,"recentUses":[],"frecency":-1,"score":1}}';
 	// A merge that went wrong would have written these onto Object.prototype.
