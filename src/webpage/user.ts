@@ -1188,6 +1188,11 @@ class User extends SnowFlake {
 						this.webhook = (val as webhookInfo | null) ?? undefined;
 					}
 					continue;
+				case "nsfw_allowed":
+					if (val === null || typeof val === "boolean") {
+						this.nsfw_allowed = val;
+					}
+					continue;
 			}
 			(this as any)[key] = val;
 		}
@@ -1362,7 +1367,15 @@ class User extends SnowFlake {
 	}
 	/** The default avatar this user shows when it has no avatar of its own (or its own is gone). */
 	defaultAvatarSrc(): string {
-		const int = Number((BigInt(this.id.replace("#clone", "")) >> 22n) % 6n);
+		const raw = typeof this.id === "string" ? this.id.replace("#clone", "") : "";
+		let int = 0;
+		if (/^\d+$/.test(raw)) {
+			try {
+				int = Number((BigInt(raw) >> 22n) % 6n);
+			} catch {
+				int = 0;
+			}
+		}
 		return `${this.info.cdn}/embed/avatars/${int}.png`;
 	}
 	async getBadges() {
@@ -2100,8 +2113,7 @@ class User extends SnowFlake {
 				div.append(
 					...high.mutual_friends.filter(hasStringId).flatMap((_) => {
 						// Built one friend at a time: an element with a string id can still
-						// throw while its widget is built (a non-snowflake id reaches the
-						// default avatar's BigInt), and that friend is skipped, not the rest.
+						// throw while its widget is built, and that friend is skipped, not the rest.
 						// User.checkuser caches in userMap before createWidget runs, so the
 						// catch deletes the entry only when this call created it (a valid
 						// cached user that checkuser merely updated stays).
