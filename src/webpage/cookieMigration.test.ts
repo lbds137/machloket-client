@@ -411,6 +411,65 @@ describe("the migration at start", () => {
 		expect(warn).toHaveBeenCalled();
 	});
 
+	it("warns when a direct orphan cookie logout returns 500 without throwing", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const origin = "http://mig-204-orphan-corrupt-500.test";
+		addInstance(origin, 0, {authCookie: true});
+		const user = headerAccount(origin, "corrupt-500@x", true);
+		recordRequests(origin + "/api/v9/auth/session-cookie", () => {
+			localStorage.setItem("userinfos", "{not-json");
+			cookieModeHosts.delete("mig-204-orphan-corrupt-500.test");
+			return noContent();
+		});
+		const logouts = recordRequests(
+			origin + "/api/v9/auth/logout",
+			() => new Response(null, {status: 500}),
+		);
+
+		await migrateToCookieSession(user);
+
+		expect(user.authMode).toBeUndefined();
+		expect(logouts).toHaveLength(1);
+		expect(warn).toHaveBeenCalledWith(
+			"Direct logout for orphaned cookie on",
+			"mig-204-orphan-corrupt-500.test",
+			"returned",
+			500,
+			expect.stringContaining("persist until the next logout"),
+		);
+	});
+
+	it("does not warn for a direct orphan cookie logout when /auth/logout returns 204 or 401", async () => {
+		for (const status of [204, 401]) {
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			const host = `mig-204-orphan-corrupt-${status}.test`;
+			const origin = `http://${host}`;
+			addInstance(origin, 0, {authCookie: true});
+			const user = headerAccount(origin, `corrupt-${status}@x`, true);
+			recordRequests(origin + "/api/v9/auth/session-cookie", () => {
+				localStorage.setItem("userinfos", "{not-json");
+				cookieModeHosts.delete(host);
+				return noContent();
+			});
+			const logouts = recordRequests(
+				origin + "/api/v9/auth/logout",
+				() => new Response(null, {status}),
+			);
+
+			await migrateToCookieSession(user);
+
+			expect(logouts).toHaveLength(1);
+			expect(warn).not.toHaveBeenCalledWith(
+				"Direct logout for orphaned cookie on",
+				host,
+				expect.anything(),
+				expect.anything(),
+				expect.anything(),
+			);
+			warn.mockRestore();
+		}
+	});
+
 	it("skips direct logout for a 204-orphaned cookie on an unreadable store while a cookie login is in flight (#226)", async () => {
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 		const origin = "http://mig-204-orphan-corrupt-login.test";

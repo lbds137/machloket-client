@@ -3173,14 +3173,25 @@ function stillHeaderLoggedIn(user: Specialuser, token: string): boolean {
 async function sendDirectOrphanLogout(api: string, slot: string): Promise<void> {
 	// Same ordering rule as sendPendingLogout: don't end a concurrent cookie login's session.
 	if (await cookieLoginInFlight(slot)) return;
+	let res: Response;
 	try {
-		await apiFetch(trimTrailingSlashes(api) + "/auth/logout", {
+		res = await apiFetch(trimTrailingSlashes(api) + "/auth/logout", {
 			method: "POST",
 			headers: {[CSRF_HEADER]: "1"},
 			credentials: "include",
 		});
 	} catch (e) {
 		console.warn("Direct logout for orphaned cookie on", slot, "got no answer", e);
+		return;
+	}
+	if (!endsPendingLogout(res.status)) {
+		console.warn(
+			"Direct logout for orphaned cookie on",
+			slot,
+			"returned",
+			res.status,
+			"(nothing blocks; the orphan cookie may persist until the next logout)",
+		);
 	}
 }
 /**
