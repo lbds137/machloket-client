@@ -47,10 +47,16 @@ const APP_CACHE_NAME = "cache";
 const STORAGE_CACHE_NAME = "save";
 const STORAGE_CACHE_KEY = "/save";
 const CDN_MAX_BYTES = 100_000_000;
-// Chromium pads each opaque Cache Storage entry by ~7 MB against origin quota; bounding opaque
-// entries by count keeps padded usage (~224 MB max) within normal browser storage budgets.
-const CDN_MAX_OPAQUE_ENTRIES = 32;
-const CDN_PRUNE_INTERVAL = 32;
+// Chromium pads each opaque Cache Storage entry by ~6–7 MB against origin quota (side-channel
+// mitigation), while Chromium Incognito / ephemeral contexts enforce ~500–950 MB despite reporting
+// ~10 GB from navigator.storage.estimate(). Most cross-origin <img> loads (avatars, attachments)
+// are no-cors -> opaque (switching them to crossOrigin="anonymous" would break CDNs without CORS
+// headers). A default cap of 64 (~384–448 MB padded, actual disk a few MB) covers a busy channel
+// + sidebar working set while staying inside Incognito limits; smaller reported quotas scale it
+// down to 25% of origin quota, and QuotaExceededError shrinks it dynamically.
+const CDN_OPAQUE_PADDED_ESTIMATE_BYTES = 7_000_000;
+const CDN_OPAQUE_QUOTA_FRACTION = 0.25;
+const CDN_MAX_OPAQUE_ENTRIES_DEFAULT = 64;
 const SW_STORAGE_SAVE_BATCH_MS = 250;
 // Per-port attempt timeout before falling back to another live tab (within the 5 s overall budget).
 const REFRESH_PORT_TIMEOUT_MS = 1500;
@@ -70,11 +76,17 @@ function cdnCacheKey(url: URL): URL {
 	return key;
 }
 
+// Opaque (no-cors cross-origin) responses expose status 0 so 4xx/5xx cannot be distinguished
+// from 200 here; EU-3 non-ok filtering applies only to readable (same-origin / CORS) responses.
 function isCacheableCdnResponse(res: Response): boolean {
 	return res.type === "opaque" || (res.ok && res.status !== 206);
 }
 
 function parseContentLength(res: Response): number | undefined {
+	// Content-Length measures wire-encoded bytes, whereas Cache Storage / blob() measure the
+	// decoded payload; ignore Content-Length on compressed responses so we measure blob().size.
+	const encoding = res.headers.get("content-encoding")?.trim().toLowerCase();
+	if (encoding && encoding !== "identity") return undefined;
 	const header = res.headers.get("content-length");
 	if (header !== null && /^\d+$/.test(header.trim())) {
 		const parsed = Number(header.trim());
@@ -90,17 +102,85 @@ function shouldCacheCdnResponse(res: Response): boolean {
 	return knownSize === undefined || knownSize <= CDN_MAX_BYTES;
 }
 
+function isQuotaExceededError(error: unknown): boolean {
+	return (
+		error instanceof DOMException && (error.name === "QuotaExceededError" || error.code === 22)
+	);
+}
+
 let swStorage: Record<string, number> = Object.create(null);
+// In-memory LRU indices populated once at startup (rebuildCdnIndexNow) and maintained in sync
+// inside cdnOpChain. Set/Map iteration order is oldest-first (delete + add/set moves a key to
+// the end), so eviction is O(1) per entry without full-cache rescans.
+const cdnOpaqueKeys = new Set<string>();
+const cdnSizedBytes = new Map<string, number>();
+let cdnTotalBytes = 0;
+let cdnIndexInitialized = false;
+let cdnMaxOpaqueEntries = CDN_MAX_OPAQUE_ENTRIES_DEFAULT;
 let cdnStorageGen = 0;
 let swStorageSaveTimer: ReturnType<typeof setTimeout> | undefined;
 let swStorageSavePending: Promise<void> | undefined;
 let resolveSwStorageSavePending: (() => void) | undefined;
 let cdnOpChain: Promise<void> = Promise.resolve();
 let pendingCdnClear: Promise<void> = Promise.resolve();
-let pruneQueued = false;
-let cdnPutsSincePrune = 0;
-let cdnEstimatedBytes = 0;
-let cdnEstimatedOpaque = 0;
+
+function resetCdnIndex(initialized: boolean): void {
+	cdnOpaqueKeys.clear();
+	cdnSizedBytes.clear();
+	cdnTotalBytes = 0;
+	cdnIndexInitialized = initialized;
+}
+
+function removeFromCdnIndex(key: string): void {
+	cdnOpaqueKeys.delete(key);
+	const prevBytes = cdnSizedBytes.get(key);
+	if (prevBytes !== undefined) {
+		cdnSizedBytes.delete(key);
+		cdnTotalBytes = Math.max(0, cdnTotalBytes - prevBytes);
+	}
+}
+
+function recordInCdnIndex(key: string, opaque: boolean, size: number): void {
+	removeFromCdnIndex(key);
+	if (opaque) {
+		cdnOpaqueKeys.add(key);
+	} else {
+		cdnSizedBytes.set(key, size);
+		cdnTotalBytes += size;
+	}
+}
+
+function touchInCdnIndex(key: string): boolean {
+	if (cdnOpaqueKeys.has(key)) {
+		cdnOpaqueKeys.delete(key);
+		cdnOpaqueKeys.add(key);
+		return true;
+	}
+	const bytes = cdnSizedBytes.get(key);
+	if (bytes !== undefined) {
+		cdnSizedBytes.delete(key);
+		cdnSizedBytes.set(key, bytes);
+		return true;
+	}
+	return false;
+}
+
+async function resolveOpaqueEntryCap(): Promise<number> {
+	try {
+		if (typeof navigator !== "undefined" && typeof navigator.storage?.estimate === "function") {
+			const {quota} = await navigator.storage.estimate();
+			if (typeof quota === "number" && Number.isFinite(quota) && quota > 0) {
+				const budgetBased = Math.floor(
+					(quota * CDN_OPAQUE_QUOTA_FRACTION) / CDN_OPAQUE_PADDED_ESTIMATE_BYTES,
+				);
+				return Math.max(0, Math.min(CDN_MAX_OPAQUE_ENTRIES_DEFAULT, budgetBased));
+			}
+		}
+	} catch {
+		// Fall back to the default cap when StorageManager.estimate() is unavailable or throws.
+	}
+	return CDN_MAX_OPAQUE_ENTRIES_DEFAULT;
+}
 
 function enqueueCdnOp<T>(op: () => Promise<T>): Promise<T> {
 	const run = cdnOpChain.then(op, op);
@@ -188,19 +268,53 @@ function scheduleSwStorageSave(): Promise<void> {
 	return swStorageSavePending;
 }
 
+async function measureDecodedBytes(res: Response, maxBytes: number): Promise<number | undefined> {
+	if (!res.body) {
+		try {
+			const size = (await res.blob()).size;
+			return size <= maxBytes ? size : undefined;
+		} catch {
+			return undefined;
+		}
+	}
+	const reader = res.body.getReader();
+	let total = 0;
+	try {
+		for (;;) {
+			const {done, value} = await reader.read();
+			if (done) return total;
+			total += value.byteLength;
+			if (total > maxBytes) {
+				await reader.cancel().catch(() => undefined);
+				return undefined;
+			}
+		}
+	} catch {
+		await reader.cancel().catch(() => undefined);
+		return undefined;
+	}
+}
+
 function clearCdnCache(): Promise<void> {
-	cdnStorageGen++;
+	const clearGen = ++cdnStorageGen;
 	settleScheduledSave();
 	swStorage = Object.create(null);
-	cdnPutsSincePrune = 0;
-	cdnEstimatedBytes = 0;
-	cdnEstimatedOpaque = 0;
+	resetCdnIndex(true);
 	const op = enqueueCdnOp(async () => {
 		try {
+			// Delete individual entries before caches.delete so Chromium reclaims padded opaque
+			// Cache Storage quota immediately instead of holding it until GC collects Cache handles.
+			if (await caches.has(CDN_CACHE_NAME)) {
+				const cdn = await caches.open(CDN_CACHE_NAME);
+				await Promise.all((await cdn.keys()).map((k) => cdn.delete(k)));
+			}
 			await Promise.all([
 				caches.delete(CDN_CACHE_NAME),
 				caches.open(STORAGE_CACHE_NAME).then((c) => c.delete(STORAGE_CACHE_KEY)),
 			]);
+			if (clearGen === cdnStorageGen) {
+				cdnMaxOpaqueEntries = await resolveOpaqueEntryCap();
+			}
 		} catch (e) {
 			console.error(e);
 		}
@@ -247,13 +361,72 @@ async function cdnCacheEntries(c: Cache, gen: number): Promise<CdnCacheEntry[]> 
 	return entries;
 }
 
-async function pruneCdnCacheNow(gen: number): Promise<void> {
+async function evictCdnToLimitsNow(
+	c: Cache,
+	gen: number,
+	maxOpaque: number,
+	maxBytes: number,
+	preserveKey?: string,
+): Promise<boolean> {
+	let dirty = false;
+	while (cdnOpaqueKeys.size > maxOpaque) {
+		if (gen !== cdnStorageGen) return false;
+		let oldest: string | undefined;
+		for (const k of cdnOpaqueKeys) {
+			if (k !== preserveKey) {
+				oldest = k;
+				break;
+			}
+		}
+		if (oldest === undefined) break;
+		await c.delete(oldest);
+		if (gen !== cdnStorageGen) return false;
+		cdnOpaqueKeys.delete(oldest);
+		if (oldest in swStorage) {
+			delete swStorage[oldest];
+			dirty = true;
+		}
+	}
+	while (cdnTotalBytes > maxBytes && cdnSizedBytes.size > 0) {
+		if (gen !== cdnStorageGen) return false;
+		let oldest: string | undefined;
+		let size = 0;
+		for (const [k, sz] of cdnSizedBytes) {
+			if (k !== preserveKey) {
+				oldest = k;
+				size = sz;
+				break;
+			}
+		}
+		if (oldest === undefined) break;
+		await c.delete(oldest);
+		if (gen !== cdnStorageGen) return false;
+		cdnSizedBytes.delete(oldest);
+		cdnTotalBytes = Math.max(0, cdnTotalBytes - size);
+		if (oldest in swStorage) {
+			delete swStorage[oldest];
+			dirty = true;
+		}
+	}
+	return dirty;
+}
+
+async function evictCdnOverBudgetNow(c: Cache, gen: number): Promise<boolean> {
+	return evictCdnToLimitsNow(c, gen, cdnMaxOpaqueEntries, CDN_MAX_BYTES);
+}
+
+async function rebuildCdnIndexNow(gen: number): Promise<void> {
 	if (gen !== cdnStorageGen) return;
 	try {
+		const cap = await resolveOpaqueEntryCap();
+		if (gen !== cdnStorageGen) return;
+		cdnMaxOpaqueEntries = cap;
+
 		const c = await caches.open(CDN_CACHE_NAME);
 		const entries = await cdnCacheEntries(c, gen);
 		if (gen !== cdnStorageGen) return;
 
+		resetCdnIndex(true);
 		const liveKeys = new Set(entries.map((entry) => entry.key));
 		let dirty = false;
 		for (const key of Object.keys(swStorage)) {
@@ -264,38 +437,24 @@ async function pruneCdnCacheNow(gen: number): Promise<void> {
 		}
 
 		const pathToTime = (key: string): number => swStorage[key] ?? 0;
+		// Insert oldest-first so Set/Map iteration order matches LRU eviction order.
 		const opaqueEntries = entries
 			.filter((entry) => entry.opaque)
-			.sort((a, b) => pathToTime(b.key) - pathToTime(a.key));
-		while (opaqueEntries.length > CDN_MAX_OPAQUE_ENTRIES) {
-			if (gen !== cdnStorageGen) return;
-			const evicted = opaqueEntries.pop()!;
-			await c.delete(evicted.req);
-			if (gen !== cdnStorageGen) return;
-			if (evicted.key in swStorage) {
-				delete swStorage[evicted.key];
-				dirty = true;
-			}
+			.sort((a, b) => pathToTime(a.key) - pathToTime(b.key));
+		for (const entry of opaqueEntries) {
+			recordInCdnIndex(entry.key, true, 0);
 		}
 
 		const sizedEntries = entries
 			.filter((entry) => !entry.opaque)
-			.sort((a, b) => pathToTime(b.key) - pathToTime(a.key));
-		let totalBytes = sizedEntries.reduce((sum, entry) => sum + entry.size, 0);
-		while (totalBytes > CDN_MAX_BYTES && sizedEntries.length > 0) {
-			if (gen !== cdnStorageGen) return;
-			const evicted = sizedEntries.pop()!;
-			await c.delete(evicted.req);
-			if (gen !== cdnStorageGen) return;
-			if (evicted.key in swStorage) {
-				delete swStorage[evicted.key];
-				dirty = true;
-			}
-			totalBytes -= evicted.size;
+			.sort((a, b) => pathToTime(a.key) - pathToTime(b.key));
+		for (const entry of sizedEntries) {
+			recordInCdnIndex(entry.key, false, entry.size);
 		}
 
-		cdnEstimatedOpaque = opaqueEntries.length;
-		cdnEstimatedBytes = totalBytes;
+		if (await evictCdnOverBudgetNow(c, gen)) {
+			dirty = true;
+		}
 
 		if (dirty && gen === cdnStorageGen) {
 			await persistSwStorageNow(gen);
@@ -303,16 +462,6 @@ async function pruneCdnCacheNow(gen: number): Promise<void> {
 	} catch (e) {
 		console.error(e);
 	}
-}
-
-function requestCdnPrune(): Promise<void> {
-	if (pruneQueued) return cdnOpChain;
-	pruneQueued = true;
-	const gen = cdnStorageGen;
-	return enqueueCdnOp(async () => {
-		pruneQueued = false;
-		await pruneCdnCacheNow(gen);
-	});
 }
 
 async function initCdnStorage(): Promise<void> {
@@ -324,14 +473,19 @@ async function initCdnStorage(): Promise<void> {
 			swStorage[key] = loaded[key];
 		}
 	}
-	await pruneCdnCacheNow(gen);
+	await rebuildCdnIndexNow(gen);
 }
 
 if (!notificationsOnly) {
 	void enqueueCdnOp(initCdnStorage);
 }
 
-async function getFromCache(request: URL, cdn = false): Promise<Response | undefined> {
+interface CdnCacheMatch {
+	response: Response | undefined;
+	touch?: Promise<void>;
+}
+
+async function getFromCache(request: URL, cdn = false): Promise<CdnCacheMatch> {
 	if (cdn) {
 		await pendingCdnClear;
 	}
@@ -343,13 +497,21 @@ async function getFromCache(request: URL, cdn = false): Promise<Response | undef
 	const cache = await caches.open(cdn ? CDN_CACHE_NAME : APP_CACHE_NAME);
 	const match = await cache.match(url);
 	if (cdn) {
-		if (gen !== cdnStorageGen) return undefined;
+		if (gen !== cdnStorageGen) return {response: undefined};
 		if (match) {
-			swStorage[url.href] = Date.now();
-			scheduleSwStorageSave();
+			const keyHref = url.href;
+			// Serialize timestamp + LRU updates inside cdnOpChain so a concurrent eviction
+			// cannot leave an orphan swStorage timestamp, without delaying the response return.
+			const touch = enqueueCdnOp(async () => {
+				if (gen !== cdnStorageGen) return;
+				if (!touchInCdnIndex(keyHref)) return;
+				swStorage[keyHref] = Date.now();
+				scheduleSwStorageSave();
+			}).then(() => swStorageSavePending);
+			return {response: match, touch};
 		}
 	}
-	return match;
+	return {response: match};
 }
 
 async function putInCache(
@@ -368,43 +530,112 @@ async function putInCache(
 		}
 		return;
 	}
-	if (!shouldCacheCdnResponse(response)) return;
-	const knownSize = response.type === "opaque" ? 0 : parseContentLength(response);
+	if (!shouldCacheCdnResponse(response)) {
+		void response.body?.cancel().catch(() => undefined);
+		return;
+	}
+	const isOpaque = response.type === "opaque";
+	let entrySize = 0;
+	if (!isOpaque) {
+		const knownSize = parseContentLength(response);
+		if (knownSize !== undefined) {
+			if (knownSize > CDN_MAX_BYTES) {
+				void response.body?.cancel().catch(() => undefined);
+				return;
+			}
+			entrySize = knownSize;
+		} else {
+			// Missing or encoded Content-Length: stream-count decoded bytes before locking cdnOpChain,
+			// aborting early if the payload exceeds CDN_MAX_BYTES or errors while reading.
+			const measured = await measureDecodedBytes(response.clone(), CDN_MAX_BYTES);
+			if (measured === undefined) {
+				void response.body?.cancel().catch(() => undefined);
+				return;
+			}
+			entrySize = measured;
+		}
+	}
 	const key = cdnCacheKey(url);
 	const gen = expectedGen ?? cdnStorageGen;
-	if (gen !== cdnStorageGen) return;
+	if (gen !== cdnStorageGen) {
+		void response.body?.cancel().catch(() => undefined);
+		return;
+	}
 
-	let shouldPrune = false;
 	await enqueueCdnOp(async () => {
-		if (gen !== cdnStorageGen) return;
+		if (gen !== cdnStorageGen) {
+			void response.body?.cancel().catch(() => undefined);
+			return;
+		}
+		if (!cdnIndexInitialized) {
+			await rebuildCdnIndexNow(gen);
+			if (gen !== cdnStorageGen) {
+				void response.body?.cancel().catch(() => undefined);
+				return;
+			}
+		}
+		if (isOpaque && cdnMaxOpaqueEntries <= 0) {
+			void response.body?.cancel().catch(() => undefined);
+			return;
+		}
 		try {
 			const cache = await caches.open(CDN_CACHE_NAME);
+			if (gen !== cdnStorageGen) {
+				void response.body?.cancel().catch(() => undefined);
+				return;
+			}
+			// Pre-evict before cache.put so writes at cap never transiently spike over quota/budget.
+			const targetOpaque =
+				isOpaque && !cdnOpaqueKeys.has(key.href)
+					? Math.max(0, cdnMaxOpaqueEntries - 1)
+					: cdnMaxOpaqueEntries;
+			const prevSized = cdnSizedBytes.get(key.href) ?? 0;
+			const addedBytes = isOpaque ? 0 : Math.max(0, entrySize - prevSized);
+			const targetBytes = Math.max(0, CDN_MAX_BYTES - addedBytes);
+			const preEvicted = await evictCdnToLimitsNow(cache, gen, targetOpaque, targetBytes, key.href);
+			if (gen !== cdnStorageGen) {
+				void response.body?.cancel().catch(() => undefined);
+				return;
+			}
+			try {
+				await cache.put(key, response);
+			} catch (error) {
+				void response.body?.cancel().catch(() => undefined);
+				if (isQuotaExceededError(error)) {
+					if (cdnOpaqueKeys.size > 0) {
+						cdnMaxOpaqueEntries = Math.floor(cdnOpaqueKeys.size / 2);
+						await evictCdnOverBudgetNow(cache, gen);
+						if (gen === cdnStorageGen) {
+							scheduleSwStorageSave();
+						}
+						return;
+					}
+					if (isOpaque) {
+						cdnMaxOpaqueEntries = 0;
+						if (preEvicted && gen === cdnStorageGen) {
+							scheduleSwStorageSave();
+						}
+						return;
+					}
+				}
+				if (preEvicted && gen === cdnStorageGen) {
+					scheduleSwStorageSave();
+				}
+				throw error;
+			}
 			if (gen !== cdnStorageGen) return;
-			await cache.put(key, response);
-			if (gen !== cdnStorageGen) return;
+			recordInCdnIndex(key.href, isOpaque, entrySize);
 			swStorage[key.href] = Date.now();
+			await evictCdnOverBudgetNow(cache, gen);
+			if (gen !== cdnStorageGen) return;
 			scheduleSwStorageSave();
-			cdnPutsSincePrune++;
-			if (response.type === "opaque") {
-				cdnEstimatedOpaque++;
-			} else if (knownSize !== undefined) {
-				cdnEstimatedBytes += knownSize;
-			}
-			if (
-				cdnPutsSincePrune >= CDN_PRUNE_INTERVAL ||
-				cdnEstimatedOpaque > CDN_MAX_OPAQUE_ENTRIES ||
-				cdnEstimatedBytes > CDN_MAX_BYTES
-			) {
-				cdnPutsSincePrune = 0;
-				shouldPrune = true;
-			}
 		} catch (error) {
-			console.error(error);
+			void response.body?.cancel().catch(() => undefined);
+			if (gen === cdnStorageGen) {
+				console.error(error);
+			}
 		}
 	});
-	if (shouldPrune && gen === cdnStorageGen) {
-		await requestCdnPrune();
-	}
 }
 
 let lastcache: string;
@@ -776,6 +1007,10 @@ async function onFetch(e: Event) {
 		const url = new URL(event.request.url);
 		const ignore = ["/api", "/_spacebar"].find((_) => url.pathname.startsWith(_));
 		if (!ignore) {
+			if (req.method !== "GET") {
+				return;
+			}
+			const isRange = req.headers.has("range");
 			const expired =
 				url.searchParams.get("ex") &&
 				Number.parseInt(url.searchParams.get("ex") || "", 16) < Date.now() - 5000;
@@ -789,11 +1024,13 @@ async function onFetch(e: Event) {
 				new Promise<Response>(async (res) => {
 					let bgWork: Promise<void> | undefined;
 					try {
-						const cached = await getFromCache(url, true);
-						if (cached) {
-							bgWork = swStorageSavePending;
-							res(cached);
-							return;
+						if (!isRange) {
+							const cached = await getFromCache(url, true);
+							if (cached.response) {
+								bgWork = cached.touch;
+								res(cached.response);
+								return;
+							}
 						}
 						if (expired) {
 							const refreshed = await refreshUrl(url, host || "", port);
@@ -806,7 +1043,7 @@ async function onFetch(e: Event) {
 							}
 						}
 						const f = await fetch(req);
-						if (shouldCacheCdnResponse(f)) {
+						if (!isRange && shouldCacheCdnResponse(f)) {
 							const clone = f.clone();
 							res(f);
 							bgWork = putInCache(url, clone, true, requestGen).then(() => swStorageSavePending);

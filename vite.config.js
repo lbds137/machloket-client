@@ -339,9 +339,65 @@ const buildPlugin = () => ({
 				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
 				"base64",
 			);
+			let swCdnOverride;
 			server.middlewares.use((req, res, next) => {
-				const pathname = new URL(req.url || "/", "http://localhost").pathname;
+				const url = new URL(req.url || "/", "http://localhost");
+				if (url.pathname === "/__test/sw-cdn") {
+					const path = url.searchParams.get("path");
+					swCdnOverride =
+						path === null
+							? undefined
+							: {
+									path,
+									status: Number.parseInt(url.searchParams.get("status") || "200", 10),
+									delayMs: Number.parseInt(url.searchParams.get("delayMs") || "0", 10),
+									body: url.searchParams.get("body"),
+								};
+					res.setHeader("Content-Type", "application/json");
+					res.end(JSON.stringify({ok: true, set: swCdnOverride ?? null}));
+					return;
+				}
+				const pathname = url.pathname;
 				if (pathname.startsWith("/emojis/") && /\.(png|gif|webp)$/.test(pathname)) {
+					if (swCdnOverride && pathname === swCdnOverride.path) {
+						const {status, delayMs, body} = swCdnOverride;
+						const send = () => {
+							res.statusCode = status;
+							if (status === 206) {
+								const chunk =
+									body !== null && body.length > 0
+										? Buffer.from(body)
+										: TEST_PIXEL_PNG.subarray(0, 4);
+								const total = Math.max(TEST_PIXEL_PNG.length, chunk.length);
+								res.setHeader("Content-Type", "image/png");
+								res.setHeader("Content-Range", `bytes 0-${chunk.length - 1}/${total}`);
+								res.end(chunk);
+								return;
+							}
+							res.setHeader("Content-Type", body !== null ? "text/plain" : "image/png");
+							res.end(body !== null ? body : TEST_PIXEL_PNG);
+						};
+						if (delayMs > 0) {
+							setTimeout(send, delayMs);
+						} else {
+							send();
+						}
+						return;
+					}
+					if (req.method && req.method !== "GET") {
+						res.statusCode = 200;
+						res.setHeader("Content-Type", "text/plain");
+						res.end(`network-${req.method}`);
+						return;
+					}
+					if (req.headers.range) {
+						const chunk = TEST_PIXEL_PNG.subarray(0, 4);
+						res.statusCode = 206;
+						res.setHeader("Content-Type", "image/png");
+						res.setHeader("Content-Range", `bytes 0-${chunk.length - 1}/${TEST_PIXEL_PNG.length}`);
+						res.end(chunk);
+						return;
+					}
 					res.statusCode = 200;
 					res.setHeader("Content-Type", "image/png");
 					res.end(TEST_PIXEL_PNG);
