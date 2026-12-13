@@ -810,9 +810,9 @@ class Guild extends SnowFlake {
 						members?: memberjson[];
 						presences: presencejson[];
 					}) => {
-						if (e.members && e.members[0]) {
+						if (Array.isArray(e.members) && e.members.some(Boolean)) {
 							const missingUsers = e.members.filter(
-								(m) => m && !m.user && m.id && !this.localuser.userMap?.has(m.id),
+								(m) => m && !m.user && m.id && !this.localuser.userMap.has(m.id),
 							);
 							if (missingUsers.length) {
 								await Promise.allSettled(
