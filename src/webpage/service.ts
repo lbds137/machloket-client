@@ -42,81 +42,368 @@ async function downloadAllFiles() {
 
 	await cachePath("", json);
 }
-let swStorage = {} as Record<string, number>;
-async function swStorageGet() {
-	return JSON.parse(
-		(await (await (await caches.open("save")).match("/save"))?.text()) || "{}",
-	) as Record<string, number>;
-}
-async function pruneCdnCache(_: Record<string, number>) {
-	function pathToTime(str: string): number {
-		return swStorage[str] ?? 0;
+const CDN_CACHE_NAME = "cdn";
+const APP_CACHE_NAME = "cache";
+const STORAGE_CACHE_NAME = "save";
+const STORAGE_CACHE_KEY = "/save";
+const CDN_MAX_BYTES = 100_000_000;
+// Chromium pads each opaque Cache Storage entry by ~7 MB against origin quota; bounding opaque
+// entries by count keeps padded usage (~224 MB max) within normal browser storage budgets.
+const CDN_MAX_OPAQUE_ENTRIES = 32;
+const CDN_PRUNE_INTERVAL = 32;
+const SW_STORAGE_SAVE_BATCH_MS = 250;
+// Per-port attempt timeout before falling back to another live tab (within the 5 s overall budget).
+const REFRESH_PORT_TIMEOUT_MS = 1500;
+// Ephemeral attachment signature params stripped from CDN cache keys while keeping byte-changing
+// params (size, keep_aspect_ratio, animated, etc.) intact (TASK-219). Query params are sorted so
+// equivalent CDN URLs with reordered params share one cache entry.
+const CDN_SIGNATURE_PARAMS = ["ex", "is", "hm"];
+const UNSAFE_STORAGE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
+function cdnCacheKey(url: URL): URL {
+	const key = new URL(url.href);
+	for (const param of CDN_SIGNATURE_PARAMS) {
+		key.searchParams.delete(param);
 	}
-	swStorage = _;
-	if (Object.keys(_).length === 0) {
-		caches.delete("cdn");
-	} else {
-		const c = await caches.open("cdn");
-		let stuff = (await cacheSize("cdn")).sort((a, b) => pathToTime(b[2]) - pathToTime(a[2]));
-		let size = stuff.reduce((c, l) => c + l[0], 0);
-		while (size > 100000000) {
-			const thing = stuff.pop()!;
-			c.delete(thing[2]);
-			size -= thing[0];
+	key.searchParams.sort();
+	key.hash = "";
+	return key;
+}
+
+function isCacheableCdnResponse(res: Response): boolean {
+	return res.type === "opaque" || (res.ok && res.status !== 206);
+}
+
+function parseContentLength(res: Response): number | undefined {
+	const header = res.headers.get("content-length");
+	if (header !== null && /^\d+$/.test(header.trim())) {
+		const parsed = Number(header.trim());
+		if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
+	}
+	return undefined;
+}
+
+function shouldCacheCdnResponse(res: Response): boolean {
+	if (!isCacheableCdnResponse(res)) return false;
+	if (res.type === "opaque") return true;
+	const knownSize = parseContentLength(res);
+	return knownSize === undefined || knownSize <= CDN_MAX_BYTES;
+}
+
+let swStorage: Record<string, number> = Object.create(null);
+let cdnStorageGen = 0;
+let swStorageSaveTimer: ReturnType<typeof setTimeout> | undefined;
+let swStorageSavePending: Promise<void> | undefined;
+let resolveSwStorageSavePending: (() => void) | undefined;
+let cdnOpChain: Promise<void> = Promise.resolve();
+let pendingCdnClear: Promise<void> = Promise.resolve();
+let pruneQueued = false;
+let cdnPutsSincePrune = 0;
+let cdnEstimatedBytes = 0;
+let cdnEstimatedOpaque = 0;
+
+function enqueueCdnOp<T>(op: () => Promise<T>): Promise<T> {
+	const run = cdnOpChain.then(op, op);
+	cdnOpChain = run.then(
+		() => undefined,
+		() => undefined,
+	);
+	return run;
+}
+
+function settleScheduledSave(): void {
+	if (swStorageSaveTimer !== undefined) {
+		clearTimeout(swStorageSaveTimer);
+		swStorageSaveTimer = undefined;
+	}
+	const done = resolveSwStorageSavePending;
+	swStorageSavePending = undefined;
+	resolveSwStorageSavePending = undefined;
+	done?.();
+}
+
+async function swStorageGet(): Promise<Record<string, number>> {
+	const out: Record<string, number> = Object.create(null);
+	try {
+		const cache = await caches.open(STORAGE_CACHE_NAME);
+		const res = await cache.match(STORAGE_CACHE_KEY);
+		if (!res) return out;
+		const parsed: unknown = await res.json();
+		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+			for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+				if (
+					!UNSAFE_STORAGE_KEYS.has(key) &&
+					typeof val === "number" &&
+					Number.isFinite(val) &&
+					val >= 0
+				) {
+					out[key] = val;
+				}
+			}
+		}
+	} catch {
+		// Corrupted /save entry: start clean rather than breaking worker startup.
+	}
+	return out;
+}
+
+async function persistSwStorageNow(gen: number): Promise<void> {
+	if (gen !== cdnStorageGen) return;
+	const done = resolveSwStorageSavePending;
+	if (swStorageSaveTimer !== undefined) {
+		clearTimeout(swStorageSaveTimer);
+		swStorageSaveTimer = undefined;
+	}
+	swStorageSavePending = undefined;
+	resolveSwStorageSavePending = undefined;
+	try {
+		const snapshot = JSON.stringify(swStorage);
+		const cache = await caches.open(STORAGE_CACHE_NAME);
+		if (gen !== cdnStorageGen) return;
+		await cache.put(STORAGE_CACHE_KEY, new Response(snapshot));
+	} catch (e) {
+		console.error(e);
+	} finally {
+		done?.();
+	}
+}
+
+function flushSwStorageSave(): Promise<void> {
+	const gen = cdnStorageGen;
+	return enqueueCdnOp(() => persistSwStorageNow(gen));
+}
+
+function scheduleSwStorageSave(): Promise<void> {
+	if (!swStorageSavePending) {
+		swStorageSavePending = new Promise<void>((resolve) => {
+			resolveSwStorageSavePending = resolve;
+		});
+	}
+	if (swStorageSaveTimer === undefined) {
+		swStorageSaveTimer = setTimeout(() => {
+			swStorageSaveTimer = undefined;
+			void flushSwStorageSave();
+		}, SW_STORAGE_SAVE_BATCH_MS);
+	}
+	return swStorageSavePending;
+}
+
+function clearCdnCache(): Promise<void> {
+	cdnStorageGen++;
+	settleScheduledSave();
+	swStorage = Object.create(null);
+	cdnPutsSincePrune = 0;
+	cdnEstimatedBytes = 0;
+	cdnEstimatedOpaque = 0;
+	const op = enqueueCdnOp(async () => {
+		try {
+			await Promise.all([
+				caches.delete(CDN_CACHE_NAME),
+				caches.open(STORAGE_CACHE_NAME).then((c) => c.delete(STORAGE_CACHE_KEY)),
+			]);
+		} catch (e) {
+			console.error(e);
+		}
+	});
+	pendingCdnClear = op.then(
+		() => undefined,
+		() => undefined,
+	);
+	return op;
+}
+
+async function responseByteSize(res: Response): Promise<number> {
+	if (res.type === "opaque") return 0;
+	const contentLength = parseContentLength(res);
+	if (contentLength !== undefined) return contentLength;
+	try {
+		return (await res.blob()).size;
+	} catch {
+		return 0;
+	}
+}
+
+interface CdnCacheEntry {
+	req: Request;
+	key: string;
+	size: number;
+	opaque: boolean;
+}
+
+async function cdnCacheEntries(c: Cache, gen: number): Promise<CdnCacheEntry[]> {
+	const keys = await c.keys();
+	const entries: CdnCacheEntry[] = [];
+	for (const req of keys) {
+		if (gen !== cdnStorageGen) return [];
+		const res = await c.match(req);
+		if (!res) continue;
+		entries.push({
+			req,
+			key: req.url,
+			size: await responseByteSize(res),
+			opaque: res.type === "opaque",
+		});
+	}
+	return entries;
+}
+
+async function pruneCdnCacheNow(gen: number): Promise<void> {
+	if (gen !== cdnStorageGen) return;
+	try {
+		const c = await caches.open(CDN_CACHE_NAME);
+		const entries = await cdnCacheEntries(c, gen);
+		if (gen !== cdnStorageGen) return;
+
+		const liveKeys = new Set(entries.map((entry) => entry.key));
+		let dirty = false;
+		for (const key of Object.keys(swStorage)) {
+			if (!liveKeys.has(key)) {
+				delete swStorage[key];
+				dirty = true;
+			}
+		}
+
+		const pathToTime = (key: string): number => swStorage[key] ?? 0;
+		const opaqueEntries = entries
+			.filter((entry) => entry.opaque)
+			.sort((a, b) => pathToTime(b.key) - pathToTime(a.key));
+		while (opaqueEntries.length > CDN_MAX_OPAQUE_ENTRIES) {
+			if (gen !== cdnStorageGen) return;
+			const evicted = opaqueEntries.pop()!;
+			await c.delete(evicted.req);
+			if (gen !== cdnStorageGen) return;
+			if (evicted.key in swStorage) {
+				delete swStorage[evicted.key];
+				dirty = true;
+			}
+		}
+
+		const sizedEntries = entries
+			.filter((entry) => !entry.opaque)
+			.sort((a, b) => pathToTime(b.key) - pathToTime(a.key));
+		let totalBytes = sizedEntries.reduce((sum, entry) => sum + entry.size, 0);
+		while (totalBytes > CDN_MAX_BYTES && sizedEntries.length > 0) {
+			if (gen !== cdnStorageGen) return;
+			const evicted = sizedEntries.pop()!;
+			await c.delete(evicted.req);
+			if (gen !== cdnStorageGen) return;
+			if (evicted.key in swStorage) {
+				delete swStorage[evicted.key];
+				dirty = true;
+			}
+			totalBytes -= evicted.size;
+		}
+
+		cdnEstimatedOpaque = opaqueEntries.length;
+		cdnEstimatedBytes = totalBytes;
+
+		if (dirty && gen === cdnStorageGen) {
+			await persistSwStorageNow(gen);
+		}
+	} catch (e) {
+		console.error(e);
+	}
+}
+
+function requestCdnPrune(): Promise<void> {
+	if (pruneQueued) return cdnOpChain;
+	pruneQueued = true;
+	const gen = cdnStorageGen;
+	return enqueueCdnOp(async () => {
+		pruneQueued = false;
+		await pruneCdnCacheNow(gen);
+	});
+}
+
+async function initCdnStorage(): Promise<void> {
+	const gen = cdnStorageGen;
+	const loaded = await swStorageGet();
+	if (gen !== cdnStorageGen) return;
+	for (const key of Object.keys(loaded)) {
+		if (!(key in swStorage)) {
+			swStorage[key] = loaded[key];
 		}
 	}
+	await pruneCdnCacheNow(gen);
 }
-if (!notificationsOnly) swStorageGet().then(pruneCdnCache);
-async function swStorageSave() {
-	const c = await caches.open("save");
-	c.put("/save", new Response(JSON.stringify(swStorage)));
-}
-async function cacheSize(str: string) {
-	const c = await caches.open(str);
-	const keys = await c.keys();
 
-	const sum = (
-		await Promise.all(
-			keys.map((req) =>
-				c.match(req).then((res) =>
-					res!
-						.clone()
-						.blob()
-						.then((b) => [b.size, res!, res!.url] as const),
-				),
-			),
-		)
-	).sort((a, b) => b[0] - a[0]);
-	return sum;
+if (!notificationsOnly) {
+	void enqueueCdnOp(initCdnStorage);
 }
-async function getFromCache(request: URL) {
-	request = new URL(request, self.location.href);
-	const port = rMap.get(request.host);
-	if (port) {
-		request.search = "";
+
+async function getFromCache(request: URL, cdn = false): Promise<Response | undefined> {
+	if (cdn) {
+		await pendingCdnClear;
 	}
-	const cache = await caches.open(port ? "cdn" : "cache");
-	if (port) {
-		swStorage[request + ""] = Date.now();
-		swStorageSave();
+	const gen = cdnStorageGen;
+	let url = new URL(request, self.location.href);
+	if (cdn) {
+		url = cdnCacheKey(url);
 	}
-	return cache.match(request);
+	const cache = await caches.open(cdn ? CDN_CACHE_NAME : APP_CACHE_NAME);
+	const match = await cache.match(url);
+	if (cdn) {
+		if (gen !== cdnStorageGen) return undefined;
+		if (match) {
+			swStorage[url.href] = Date.now();
+			scheduleSwStorageSave();
+		}
+	}
+	return match;
 }
-async function putInCache(request: URL | string, response: Response) {
-	request = new URL(request, self.location.href);
-	const port = rMap.get(request.host);
-	if (port) {
-		request.search = "";
+
+async function putInCache(
+	request: URL | string,
+	response: Response,
+	cdn = false,
+	expectedGen?: number,
+): Promise<void> {
+	const url = new URL(request, self.location.href);
+	if (!cdn) {
+		try {
+			const cache = await caches.open(APP_CACHE_NAME);
+			await cache.put(url, response);
+		} catch (error) {
+			console.error(error);
+		}
+		return;
 	}
-	const cache = await caches.open(port ? "cdn" : "cache");
-	if (port) {
-		swStorage[request + ""] = Date.now();
-		swStorageSave();
-	}
-	try {
-		await cache.put(request, response);
-	} catch (error) {
-		console.error(error);
+	if (!shouldCacheCdnResponse(response)) return;
+	const knownSize = response.type === "opaque" ? 0 : parseContentLength(response);
+	const key = cdnCacheKey(url);
+	const gen = expectedGen ?? cdnStorageGen;
+	if (gen !== cdnStorageGen) return;
+
+	let shouldPrune = false;
+	await enqueueCdnOp(async () => {
+		if (gen !== cdnStorageGen) return;
+		try {
+			const cache = await caches.open(CDN_CACHE_NAME);
+			if (gen !== cdnStorageGen) return;
+			await cache.put(key, response);
+			if (gen !== cdnStorageGen) return;
+			swStorage[key.href] = Date.now();
+			scheduleSwStorageSave();
+			cdnPutsSincePrune++;
+			if (response.type === "opaque") {
+				cdnEstimatedOpaque++;
+			} else if (knownSize !== undefined) {
+				cdnEstimatedBytes += knownSize;
+			}
+			if (
+				cdnPutsSincePrune >= CDN_PRUNE_INTERVAL ||
+				cdnEstimatedOpaque > CDN_MAX_OPAQUE_ENTRIES ||
+				cdnEstimatedBytes > CDN_MAX_BYTES
+			) {
+				cdnPutsSincePrune = 0;
+				shouldPrune = true;
+			}
+		} catch (error) {
+			console.error(error);
+		}
+	});
+	if (shouldPrune && gen === cdnStorageGen) {
+		await requestCdnPrune();
 	}
 }
 
@@ -350,20 +637,141 @@ async function getfile(req: Request): Promise<Response> {
 		return new Response("service worker: origin fetch failed", {status: 503});
 	}
 }
-const promURLMap = new Map<string, (url: string) => void>();
-async function refreshUrl(url: URL, port: MessagePort): Promise<string> {
-	port.postMessage({
-		code: "refreshURL",
-		url: url.toString(),
+interface PendingRefresh {
+	port: MessagePort;
+	onPortClosed: () => void;
+	resolve: (url: string | undefined) => void;
+}
+const promURLMap = new Map<string, Set<PendingRefresh>>();
+const inFlightRefreshes = new Map<string, Promise<string | undefined>>();
+
+function addPendingRefresh(urlStr: string, waiter: PendingRefresh) {
+	let waiters = promURLMap.get(urlStr);
+	if (!waiters) {
+		waiters = new Set();
+		promURLMap.set(urlStr, waiters);
+	}
+	waiters.add(waiter);
+}
+
+function removePendingRefresh(urlStr: string, waiter: PendingRefresh) {
+	const waiters = promURLMap.get(urlStr);
+	if (!waiters) return;
+	waiters.delete(waiter);
+	if (waiters.size === 0) {
+		promURLMap.delete(urlStr);
+	}
+}
+
+function getRefreshPort(host: string, exclude?: ReadonlySet<MessagePort>): MessagePort | undefined {
+	const hostPorts = rMap.get(host);
+	if (!hostPorts || hostPorts.size === 0) return undefined;
+	// Prefer the most recently registered live tab for this host.
+	const list = [...hostPorts];
+	for (let i = list.length - 1; i >= 0; i--) {
+		if (!exclude?.has(list[i])) return list[i];
+	}
+	return undefined;
+}
+
+function refreshUrl(
+	url: URL,
+	host: string,
+	initialPort: MessagePort,
+	timeoutMs = 5000,
+): Promise<string | undefined> {
+	const urlStr = url.toString();
+	const coalesceKey = `${host}\0${urlStr}`;
+	const existing = inFlightRefreshes.get(coalesceKey);
+	if (existing) return existing;
+
+	let settled = false;
+	const promise = new Promise<string | undefined>((resolve) => {
+		const tried = new Set<MessagePort>();
+		let activeWaiter: PendingRefresh | undefined;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let attemptTimer: ReturnType<typeof setTimeout> | undefined;
+
+		const clearAttemptTimer = () => {
+			if (attemptTimer !== undefined) {
+				clearTimeout(attemptTimer);
+				attemptTimer = undefined;
+			}
+		};
+
+		const finish = (result: string | undefined) => {
+			if (settled) return;
+			settled = true;
+			inFlightRefreshes.delete(coalesceKey);
+			clearAttemptTimer();
+			if (timer !== undefined) {
+				clearTimeout(timer);
+				timer = undefined;
+			}
+			if (activeWaiter) {
+				removePendingRefresh(urlStr, activeWaiter);
+				activeWaiter = undefined;
+			}
+			resolve(result);
+		};
+
+		const dispatchTo = (candidate: MessagePort | undefined) => {
+			if (settled) return;
+			clearAttemptTimer();
+			while (candidate) {
+				tried.add(candidate);
+				const waiter: PendingRefresh = {
+					port: candidate,
+					onPortClosed: () => {
+						if (activeWaiter === waiter) {
+							clearAttemptTimer();
+							activeWaiter = undefined;
+							dispatchTo(getRefreshPort(host, tried));
+						}
+					},
+					resolve: (freshUrl) => finish(freshUrl),
+				};
+				activeWaiter = waiter;
+				addPendingRefresh(urlStr, waiter);
+				try {
+					candidate.postMessage({
+						code: "refreshURL",
+						url: urlStr,
+					});
+					attemptTimer = setTimeout(() => {
+						attemptTimer = undefined;
+						if (settled || activeWaiter !== waiter) return;
+						const next = getRefreshPort(host, tried);
+						if (!next) return;
+						removePendingRefresh(urlStr, waiter);
+						activeWaiter = undefined;
+						dispatchTo(next);
+					}, REFRESH_PORT_TIMEOUT_MS);
+					return;
+				} catch {
+					removePendingRefresh(urlStr, waiter);
+					activeWaiter = undefined;
+					removePort(candidate);
+					candidate = getRefreshPort(host, tried);
+				}
+			}
+			finish(undefined);
+		};
+
+		timer = setTimeout(() => finish(undefined), timeoutMs);
+		dispatchTo(initialPort);
 	});
-	return new Promise((res) => promURLMap.set(url.toString(), res));
+	if (!settled) {
+		inFlightRefreshes.set(coalesceKey, promise);
+	}
+	return promise;
 }
 async function onFetch(e: Event) {
 	const event = e as FetchEvent;
 	const host = URL.canParse(event.request.url) && new URL(event.request.url).host;
 	let req = event.request;
 
-	const port = rMap.get(host || "");
+	const port = getRefreshPort(host || "");
 	if (port) {
 		const url = new URL(event.request.url);
 		const ignore = ["/api", "/_spacebar"].find((_) => url.pathname.startsWith(_));
@@ -371,28 +779,51 @@ async function onFetch(e: Event) {
 			const expired =
 				url.searchParams.get("ex") &&
 				Number.parseInt(url.searchParams.get("ex") || "", 16) < Date.now() - 5000;
+			const requestGen = cdnStorageGen;
+			let finishBg!: () => void;
+			const bgDone = new Promise<void>((resolve) => {
+				finishBg = resolve;
+			});
+			event.waitUntil(bgDone);
 			event.respondWith(
-				new Promise(async (res) => {
+				new Promise<Response>(async (res) => {
+					let bgWork: Promise<void> | undefined;
 					try {
-						const cached = await getFromCache(url);
+						const cached = await getFromCache(url, true);
 						if (cached) {
+							bgWork = swStorageSavePending;
 							res(cached);
 							return;
 						}
 						if (expired) {
-							req = await Promise.race<Request>([
-								new Promise(async (res) => res(new Request(await refreshUrl(url, port), req))),
-								new Promise((res) => setTimeout(() => res(req), 5000)),
-							]);
+							const refreshed = await refreshUrl(url, host || "", port);
+							if (refreshed) {
+								try {
+									req = new Request(refreshed, req);
+								} catch {
+									// Malformed refreshed URL: fall back to the original request.
+								}
+							}
 						}
 						const f = await fetch(req);
-						res(f);
-						putInCache(url, f.clone());
+						if (shouldCacheCdnResponse(f)) {
+							const clone = f.clone();
+							res(f);
+							bgWork = putInCache(url, clone, true, requestGen).then(() => swStorageSavePending);
+						} else {
+							res(f);
+						}
 					} catch (e) {
 						// An unsettled respondWith promise leaves the page's fetch hanging forever
 						// (offline CDN images): settle it as a network error instead.
 						console.error(e);
 						res(Response.error());
+					} finally {
+						if (bgWork) {
+							bgWork.catch(() => undefined).finally(finishBg);
+						} else {
+							finishBg();
+						}
 					}
 				}),
 			);
@@ -473,7 +904,33 @@ self.addEventListener("notificationclick", (e) => {
 const ports = new Set<MessagePort>();
 let dev = false;
 let apiHosts: Set<string> | void;
-const rMap = new Map<string, MessagePort>();
+const rMap = new Map<string, Set<MessagePort>>();
+
+function removePort(port: MessagePort) {
+	ports.delete(port);
+	for (const [host, hostPorts] of rMap) {
+		hostPorts.delete(port);
+		if (hostPorts.size === 0) {
+			rMap.delete(host);
+		}
+	}
+	const affected: PendingRefresh[] = [];
+	for (const [urlStr, waiters] of promURLMap) {
+		for (const waiter of waiters) {
+			if (waiter.port === port) {
+				waiters.delete(waiter);
+				affected.push(waiter);
+			}
+		}
+		if (waiters.size === 0) {
+			promURLMap.delete(urlStr);
+		}
+	}
+	for (const waiter of affected) {
+		waiter.onPortClosed();
+	}
+}
+
 function listenToPort(port: MessagePort) {
 	function sendMessage(message: messageFrom) {
 		port.postMessage(message);
@@ -489,7 +946,7 @@ function listenToPort(port: MessagePort) {
 				break;
 			}
 			case "close": {
-				ports.delete(port);
+				removePort(port);
 				break;
 			}
 			case "replace": {
@@ -506,6 +963,10 @@ function listenToPort(port: MessagePort) {
 					});
 				}
 
+				break;
+			}
+			case "clearCdnCache": {
+				await clearCdnCache();
 				break;
 			}
 			case "isValid": {
@@ -529,20 +990,30 @@ function listenToPort(port: MessagePort) {
 				break;
 			}
 			case "canRefresh": {
-				rMap.set(data.host, port);
+				let hostPorts = rMap.get(data.host);
+				if (!hostPorts) {
+					hostPorts = new Set();
+					rMap.set(data.host, hostPorts);
+				}
+				// Re-insert so the most recently registered live tab sits at the end.
+				hostPorts.delete(port);
+				hostPorts.add(port);
 				break;
 			}
 			case "refreshedUrl": {
-				const res = promURLMap.get(data.oldurl);
-				if (res) {
-					res(data.url);
+				const waiters = promURLMap.get(data.oldurl);
+				if (waiters) {
 					promURLMap.delete(data.oldurl);
+					for (const waiter of [...waiters]) {
+						waiter.resolve(data.url);
+					}
 				}
+				break;
 			}
 		}
 	};
 	port.addEventListener("close", () => {
-		ports.delete(port);
+		removePort(port);
 	});
 }
 self.addEventListener("message", (message) => {
@@ -554,9 +1025,14 @@ self.addEventListener("message", (message) => {
 		case "ForceClear":
 			deleteoldcache();
 			break;
-		case "clearCdnCache":
-			caches.delete("cdn");
+		case "clearCdnCache": {
+			const ext = message as unknown as ExtendableMessageEvent;
+			const cleared = clearCdnCache();
+			if (typeof ext.waitUntil === "function") {
+				ext.waitUntil(cleared);
+			}
 			break;
+		}
 		case "port": {
 			const port = data.port as MessagePort;
 			ports.add(port);
