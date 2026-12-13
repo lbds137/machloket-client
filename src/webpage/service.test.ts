@@ -147,7 +147,7 @@ async function cachingWorker(opts: {failingUpdates?: boolean} = {}): Promise<{
 
 function connectPort(controller: ServiceWorker) {
 	const mc = new MessageChannel();
-	const messages: {code: string; updates?: boolean}[] = [];
+	const messages: {code: string; updates?: boolean; count?: number; url?: string}[] = [];
 	controller.postMessage({code: "port", port: mc.port2}, [mc.port2]);
 	mc.port1.onmessage = (e) => messages.push(e.data);
 	return {port: mc.port1, messages};
@@ -454,3 +454,447 @@ it("portDiagnosis keeps the ping evidence when the marker read fails", async () 
 		spy.mockRestore();
 	}
 });
+
+// --- CDN cache keys, pruning, clear, and port-refresh recovery (TASK-14, TASK-215, TASK-219) ---
+
+async function pingPort(
+	port: MessagePort,
+	messages: {code: string; count?: number}[],
+): Promise<number> {
+	const before = messages.length;
+	port.postMessage({code: "ping"});
+	await until("pong", () => messages.slice(before).some((m) => m.code === "pong"));
+	return messages.slice(before).find((m) => m.code === "pong")!.count ?? -1;
+}
+
+async function readSwStorage(): Promise<Record<string, number>> {
+	const saveCache = await caches.open("save");
+	const res = await saveCache.match("/save");
+	if (!res) return {};
+	return (await res.json()) as Record<string, number>;
+}
+
+async function clearAllCaches() {
+	for (const name of await caches.keys()) await caches.delete(name);
+}
+
+it("CDN cache keys preserve size/variant params while stripping ex/is/hm (TASK-219)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(port, messages);
+	try {
+		const smallUrl =
+			"/emojis/size-test.png?size=32&keep_aspect_ratio=false&animated=true&ex=ffffffffffff&is=1&hm=aaa";
+		const largeUrl =
+			"/emojis/size-test.png?size=256&keep_aspect_ratio=false&animated=true&ex=ffffffffffff&is=1&hm=bbb";
+		const r1 = await frame.contentWindow!.fetch(smallUrl);
+		expect(r1.ok).toBe(true);
+		const r2 = await frame.contentWindow!.fetch(largeUrl);
+		expect(r2.ok).toBe(true);
+
+		const cdn = await caches.open("cdn");
+		await until("two sized CDN entries", async () => (await cdn.keys()).length >= 2, 2000);
+		const urls = (await cdn.keys()).map((req) => req.url).sort();
+		expect(urls).toHaveLength(2);
+		for (const u of urls) {
+			const parsed = new URL(u);
+			expect(parsed.searchParams.has("ex")).toBe(false);
+			expect(parsed.searchParams.has("is")).toBe(false);
+			expect(parsed.searchParams.has("hm")).toBe(false);
+		}
+		expect(urls.some((u) => new URL(u).searchParams.get("size") === "32")).toBe(true);
+		expect(urls.some((u) => new URL(u).searchParams.get("size") === "256")).toBe(true);
+
+		// Replace the cached bodies with distinct markers and re-fetch with rotated signatures
+		// and reordered query params: each size must hit its own cached variant.
+		const smallKey = urls.find((u) => new URL(u).searchParams.get("size") === "32")!;
+		const largeKey = urls.find((u) => new URL(u).searchParams.get("size") === "256")!;
+		await cdn.put(smallKey, new Response("body-32"));
+		await cdn.put(largeKey, new Response("body-256"));
+
+		const hitSmall = await frame.contentWindow!.fetch(
+			"/emojis/size-test.png?animated=true&keep_aspect_ratio=false&size=32&ex=eeeeeeeeeeee&hm=ccc",
+		);
+		const hitLarge = await frame.contentWindow!.fetch(
+			"/emojis/size-test.png?size=256&animated=true&keep_aspect_ratio=false&ex=dddddddddddd&hm=ddd",
+		);
+		expect(await hitSmall.text()).toBe("body-32");
+		expect(await hitLarge.text()).toBe("body-256");
+		expect(await cdn.keys()).toHaveLength(2);
+	} finally {
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("non-ok CDN responses are not cached in cdn or written to swStorage (TASK-14 / EU-3)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(port, messages);
+	try {
+		const res = await frame.contentWindow!.fetch("/emojis/404404404404404404.png");
+		expect(res.status).toBe(404);
+		await new Promise((r) => setTimeout(r, 400));
+		const cdn = await caches.open("cdn");
+		expect(await cdn.keys()).toEqual([]);
+		const saved = await readSwStorage();
+		expect(Object.keys(saved).some((k) => k.includes("404404404404404404"))).toBe(false);
+	} finally {
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("clearCdnCache over the port clears both the cdn cache and swStorage (TASK-14)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(port, messages);
+	try {
+		const r1 = await frame.contentWindow!.fetch("/emojis/clear-me.png?size=32");
+		expect(r1.ok).toBe(true);
+		await until(
+			"clear-me persisted in swStorage",
+			async () => Object.keys(await readSwStorage()).some((k) => k.includes("clear-me.png")),
+			3000,
+		);
+
+		port.postMessage({code: "clearCdnCache"});
+		await until(
+			"cdn and swStorage cleared",
+			async () => {
+				const hasCdn = await caches.has("cdn");
+				const saved = await readSwStorage();
+				return !hasCdn && Object.keys(saved).length === 0;
+			},
+			3000,
+		);
+
+		// A later CDN fetch must not resurrect cleared keys from in-memory swStorage.
+		const r2 = await frame.contentWindow!.fetch("/emojis/after-clear.png?size=32");
+		expect(r2.ok).toBe(true);
+		await until(
+			"after-clear persisted in swStorage",
+			async () => Object.keys(await readSwStorage()).some((k) => k.includes("after-clear.png")),
+			3000,
+		);
+		const savedAfter = await readSwStorage();
+		expect(Object.keys(savedAfter).some((k) => k.includes("clear-me.png"))).toBe(false);
+	} finally {
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("pruneCdnCache evicts oldest entries past 100 MB by req.url/Content-Length and prunes swStorage (TASK-14)", async () => {
+	await clearAllCaches();
+	const oldestKey = `${location.origin}/emojis/oldest.png?size=64`;
+	const middleKey = `${location.origin}/emojis/middle.png?size=64`;
+	const newestKey = `${location.origin}/emojis/newest.png?size=64`;
+	const orphanKey = `${location.origin}/emojis/orphan.png?size=64`;
+
+	const cdn = await caches.open("cdn");
+	// 60 MB declared each via Content-Length (1 byte body): 180 MB total -> must evict oldest
+	// two entries to stay under 100 MB, leaving only newestKey (60 MB).
+	await cdn.put(oldestKey, new Response("a", {headers: {"Content-Length": "60000000"}}));
+	await cdn.put(middleKey, new Response("b", {headers: {"Content-Length": "60000000"}}));
+	await cdn.put(newestKey, new Response("c", {headers: {"Content-Length": "60000000"}}));
+
+	const save = await caches.open("save");
+	await save.put(
+		"/save",
+		new Response(
+			JSON.stringify({
+				[oldestKey]: 1000,
+				[middleKey]: 2000,
+				[newestKey]: 3000,
+				[orphanKey]: 9999,
+			}),
+		),
+	);
+
+	try {
+		await activated(await SW.register());
+		await until(
+			"pruneCdnCache reduces cdn to newest entry",
+			async () => {
+				const keys = (await (await caches.open("cdn")).keys()).map((r) => r.url);
+				return keys.length === 1 && keys[0] === newestKey;
+			},
+			4000,
+		);
+		await until(
+			"swStorage drops evicted and orphan keys",
+			async () => {
+				const saved = await readSwStorage();
+				return Object.keys(saved).length === 1 && saved[newestKey] === 3000;
+			},
+			3000,
+		);
+		const remaining = (await (await caches.open("cdn")).keys()).map((r) => r.url);
+		expect(remaining).toEqual([newestKey]);
+		expect(await readSwStorage()).toEqual({[newestKey]: 3000});
+	} finally {
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("pruneCdnCache bounds opaque CDN entries by count, oldest-first (TASK-14)", async () => {
+	await clearAllCaches();
+	const altHost = location.hostname === "localhost" ? "127.0.0.1" : "localhost";
+	// setup.ts stubs window.fetch for cross-origin URLs; a plain iframe has the real browser fetch
+	// so `mode: "no-cors"` against the sibling loopback hostname produces a genuine opaque response.
+	const probeFrame = document.createElement("iframe");
+	probeFrame.src = "/robots.txt";
+	await new Promise((res) => {
+		probeFrame.addEventListener("load", res, {once: true});
+		document.body.append(probeFrame);
+	});
+	let opaqueProbe: Response;
+	try {
+		opaqueProbe = await probeFrame.contentWindow!.fetch(
+			`http://${altHost}:${location.port}/emojis/opaque.png`,
+			{mode: "no-cors"},
+		);
+		expect(opaqueProbe.type).toBe("opaque");
+
+		// Chromium pads each opaque Cache Storage entry by ~7 MB against origin quota;
+		// keeping the cap at 32 bounds padded quota (~224 MB) on real browsers as well as CI.
+		const total = 35;
+		const cdn = await caches.open("cdn");
+		const timestamps: Record<string, number> = {};
+		await Promise.all(
+			Array.from({length: total}, (_, i) => {
+				const key = `http://${altHost}:${location.port}/emojis/opaque-${i}.png`;
+				timestamps[key] = 1000 + i;
+				return cdn.put(key, opaqueProbe.clone());
+			}),
+		);
+		const save = await caches.open("save");
+		await save.put("/save", new Response(JSON.stringify(timestamps)));
+	} finally {
+		probeFrame.remove();
+	}
+
+	try {
+		await activated(await SW.register());
+		await until(
+			"opaque entries bounded to <= 32",
+			async () => (await (await caches.open("cdn")).keys()).length <= 32,
+			4000,
+		);
+		const remainingKeys = new Set((await (await caches.open("cdn")).keys()).map((r) => r.url));
+		expect(remainingKeys.size).toBe(32);
+		// The 3 oldest (0..2) were evicted; the newest (34) survived.
+		for (let i = 0; i < 3; i++) {
+			expect(remainingKeys.has(`http://${altHost}:${location.port}/emojis/opaque-${i}.png`)).toBe(
+				false,
+			);
+		}
+		expect(remainingKeys.has(`http://${altHost}:${location.port}/emojis/opaque-34.png`)).toBe(true);
+		const saved = await readSwStorage();
+		expect(Object.keys(saved)).toHaveLength(32);
+		expect(saved[`http://${altHost}:${location.port}/emojis/opaque-0.png`]).toBeUndefined();
+	} finally {
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("when the latest canRefresh tab closes, expired CDN refresh falls back to a remaining live tab (TASK-215)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const p1 = connectPort(controller);
+	const p2 = connectPort(controller);
+	const refreshedTarget = new URL("/emojis/refreshed-live.png", location.origin).href;
+	let p1RefreshCalls = 0;
+	p1.port.onmessage = (e) => {
+		p1.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p1RefreshCalls++;
+			p1.port.postMessage({code: "refreshedUrl", oldurl: e.data.url, url: refreshedTarget});
+		}
+	};
+	p1.port.postMessage({code: "canRefresh", host: location.host});
+	p2.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p2.port, p2.messages);
+	// Close the second (most recently registered) tab.
+	p2.port.postMessage({code: "close"});
+	p2.port.close();
+	await until("port count drops to 1", async () => (await pingPort(p1.port, p1.messages)) === 1);
+
+	try {
+		const start = Date.now();
+		// Original URL returns 404; refreshed URL returns 200.
+		const res = await frame.contentWindow!.fetch("/emojis/404404404404404404.png?ex=1&hm=stale");
+		const elapsed = Date.now() - start;
+		expect(res.status).toBe(200);
+		expect(p1RefreshCalls).toBe(1);
+		expect(elapsed).toBeLessThan(3000);
+	} finally {
+		p1.port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("when the active tab closes mid-refresh, the worker retries on another live tab instead of timing out (TASK-215)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const p1 = connectPort(controller);
+	const p2 = connectPort(controller);
+	const refreshedTarget = new URL("/emojis/refreshed-retry.png", location.origin).href;
+	let p1RefreshCalls = 0;
+	let p2RefreshCalls = 0;
+	p1.port.onmessage = (e) => {
+		p1.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p1RefreshCalls++;
+			p1.port.postMessage({code: "refreshedUrl", oldurl: e.data.url, url: refreshedTarget});
+		}
+	};
+	p2.port.onmessage = (e) => {
+		p2.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p2RefreshCalls++;
+			// Die without answering refreshedUrl.
+			p2.port.postMessage({code: "close"});
+			p2.port.close();
+		}
+	};
+	p1.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p1.port, p1.messages);
+	p2.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p2.port, p2.messages);
+
+	try {
+		const start = Date.now();
+		const res = await frame.contentWindow!.fetch("/emojis/404404404404404404.png?ex=1&hm=midclose");
+		const elapsed = Date.now() - start;
+		expect(res.status).toBe(200);
+		expect(p2RefreshCalls).toBe(1);
+		expect(p1RefreshCalls).toBe(1);
+		expect(elapsed).toBeLessThan(3000);
+	} finally {
+		p1.port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("when the only tab closes mid-refresh, the fetch settles immediately instead of waiting 5 s (TASK-215)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const p1 = connectPort(controller);
+	p1.port.onmessage = (e) => {
+		p1.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p1.port.postMessage({code: "close"});
+			p1.port.close();
+		}
+	};
+	p1.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p1.port, p1.messages);
+
+	try {
+		const start = Date.now();
+		const res = await frame.contentWindow!.fetch("/emojis/404404404404404404.png?ex=1&hm=solo");
+		const elapsed = Date.now() - start;
+		expect(res.status).toBe(404);
+		expect(elapsed).toBeLessThan(2500);
+	} finally {
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("startup with missing /save preserves valid cdn entries under budget instead of wiping them (TASK-14)", async () => {
+	await clearAllCaches();
+	const key = `${location.origin}/emojis/preserved.png?size=64`;
+	const cdn = await caches.open("cdn");
+	await cdn.put(key, new Response("kept-body", {headers: {"Content-Length": "9"}}));
+	// Intentionally leave /save absent (simulates SW termination before the batched save flushed).
+	try {
+		await activated(await SW.register());
+		await new Promise((r) => setTimeout(r, 400));
+		const remaining = (await (await caches.open("cdn")).keys()).map((r) => r.url);
+		expect(remaining).toEqual([key]);
+	} finally {
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("when the newest tab silently hangs on refreshURL, the worker falls back to another live tab (TASK-215)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const p1 = connectPort(controller);
+	const p2 = connectPort(controller);
+	const refreshedTarget = new URL("/emojis/refreshed-fallback.png", location.origin).href;
+	let p1RefreshCalls = 0;
+	let p2RefreshCalls = 0;
+	p1.port.onmessage = (e) => {
+		p1.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p1RefreshCalls++;
+			p1.port.postMessage({code: "refreshedUrl", oldurl: e.data.url, url: refreshedTarget});
+		}
+	};
+	p2.port.onmessage = (e) => {
+		p2.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p2RefreshCalls++;
+			// Silently hang: neither reply nor close.
+		}
+	};
+	p1.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p1.port, p1.messages);
+	p2.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p2.port, p2.messages);
+
+	try {
+		const start = Date.now();
+		const res = await frame.contentWindow!.fetch("/emojis/404404404404404404.png?ex=1&hm=hung");
+		const elapsed = Date.now() - start;
+		expect(res.status).toBe(200);
+		expect(p2RefreshCalls).toBe(1);
+		expect(p1RefreshCalls).toBe(1);
+		expect(elapsed).toBeLessThan(3500);
+	} finally {
+		p1.port.close();
+		p2.port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("concurrent fetches for the same expired CDN URL coalesce into one refreshURL request (TASK-215)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const p1 = connectPort(controller);
+	const refreshedTarget = new URL("/emojis/refreshed-coalesced.png", location.origin).href;
+	let refreshCalls = 0;
+	p1.port.onmessage = (e) => {
+		p1.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			refreshCalls++;
+			setTimeout(() => {
+				p1.port.postMessage({code: "refreshedUrl", oldurl: e.data.url, url: refreshedTarget});
+			}, 150);
+		}
+	};
+	p1.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p1.port, p1.messages);
+
+	try {
+		const [r1, r2] = await Promise.all([
+			frame.contentWindow!.fetch("/emojis/404404404404404404.png?ex=1&hm=coalesce"),
+			frame.contentWindow!.fetch("/emojis/404404404404404404.png?ex=1&hm=coalesce"),
+		]);
+		expect(r1.status).toBe(200);
+		expect(r2.status).toBe(200);
+		expect(refreshCalls).toBe(1);
+	} finally {
+		p1.port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
