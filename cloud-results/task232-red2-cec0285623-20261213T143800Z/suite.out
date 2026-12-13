@@ -1,0 +1,18 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+src/webpage/favorites.test.ts(549,43): error TS2345: Argument of type '{ k: { totalUses: number; score: number; recentUses: string[]; frecency: number; }; }' is not assignable to parameter of type '{ [key: string]: freq; }'.
+  Property 'k' is incompatible with index signature.
+    Type '{ totalUses: number; score: number; recentUses: string[]; frecency: number; }' is not assignable to type 'freq'.
+      Types of property 'frecency' are incompatible.
+        Type 'number' is not assignable to type '-1'.
+
+Found 1 error in src/webpage/favorites.test.ts[90m:549[0m
+
