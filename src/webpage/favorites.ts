@@ -24,33 +24,37 @@ function finiteNumber(value: unknown): number {
 	return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function isFreshTimestamp(raw: string, now: number): boolean {
-	const ts = Number(raw);
-	if (!Number.isFinite(ts)) return false;
-	return Math.max(0, (now - ts) / MS_PER_DAY) <= MAX_AGE_DAYS;
-}
+// Cap at 20 decimal digits (enough for epoch ms and 64-bit uint64/snowflake ids) to bound BigInt
+// parse cost on hostile payloads; 1..20 ASCII digits cannot throw in BigInt().
+const RECENT_USE_RE = /^\d{1,20}$/;
 
-function decayedWeight(recentUses: readonly string[] | undefined, now: number): number {
-	let weight = 0;
-	if (!Array.isArray(recentUses)) return 0;
-	for (const raw of recentUses) {
-		const ts = Number(raw);
-		if (!Number.isFinite(ts)) continue;
-		const ageDays = Math.max(0, (now - ts) / MS_PER_DAY);
-		if (ageDays > MAX_AGE_DAYS) continue;
-		weight += 2 ** (-ageDays / HALF_LIFE_DAYS);
-	}
-	return weight;
+function isValidRecentUse(raw: unknown): raw is string {
+	return typeof raw === "string" && RECENT_USE_RE.test(raw);
 }
 
 function parseRecentUse(raw: unknown): {raw: string; ts: bigint} | undefined {
-	if (typeof raw !== "string" || !/^\d+$/.test(raw)) return undefined;
-	try {
-		return {raw, ts: BigInt(raw)};
-	} catch {
-		// BigInt can still throw RangeError on pathologically huge digit strings.
-		return undefined;
+	if (!isValidRecentUse(raw)) return undefined;
+	return {raw, ts: BigInt(raw)};
+}
+
+function recentUseAgeDays(raw: unknown, now: number): number | undefined {
+	if (!isValidRecentUse(raw)) return undefined;
+	const ageDays = Math.max(0, (now - Number(raw)) / MS_PER_DAY);
+	return ageDays <= MAX_AGE_DAYS ? ageDays : undefined;
+}
+
+function isFreshTimestamp(raw: unknown, now: number): boolean {
+	return recentUseAgeDays(raw, now) !== undefined;
+}
+
+function decayedWeight(recentUses: unknown, now: number): number {
+	if (!Array.isArray(recentUses)) return 0;
+	let weight = 0;
+	for (const raw of recentUses) {
+		const ageDays = recentUseAgeDays(raw, now);
+		if (ageDays !== undefined) weight += 2 ** (-ageDays / HALF_LIFE_DAYS);
 	}
+	return weight;
 }
 
 // Newest 20 of two recent-use lists. Unparseable ids (or non-array lists; undefined is valid
@@ -134,6 +138,30 @@ function evictFrecency(map: Record<string, freq>, now: number, protectedKey?: st
 	for (let i = limit; i < ranked.length; i++) {
 		delete map[ranked[i][0]];
 	}
+}
+
+function recordFrecencyUse(
+	map: Record<string, freq>,
+	key: string,
+	now: number,
+	maxRecent: number,
+): boolean {
+	if (UNSAFE_JSON_KEYS.has(key)) return false;
+	const existing = Object.hasOwn(map, key) ? map[key] : undefined;
+	let obj: freq;
+	if (isPlainObject(existing)) {
+		obj = existing as unknown as freq;
+	} else {
+		// Replace missing or corrupt non-object entries with a clean record.
+		obj = {totalUses: 0, recentUses: [], frecency: -1, score: 0};
+		map[key] = obj;
+	}
+	obj.totalUses = finiteNumber(obj.totalUses) + 1;
+	const prior = Array.isArray(obj.recentUses) ? obj.recentUses : [];
+	obj.recentUses = [String(Math.floor(now)), ...prior].slice(0, maxRecent);
+	obj.score = finiteNumber(obj.score) + 100;
+	evictFrecency(map, now, key);
+	return true;
 }
 
 type ListDiff = {
@@ -713,7 +741,9 @@ export class Favorites {
 			if (!isPlainObject(netEmj)) {
 				console.warn(`favorites: dropped malformed frecency entry "${key}" from server copy`);
 				delete net[key];
-			} else if (!mergedKeys.has(key) && netEmj.recentUses !== undefined) {
+			} else if (!mergedKeys.has(key)) {
+				// Always normalize unmerged server rows: proto-JSON omits empty recentUses
+				// (undefined -> [] quietly), while non-arrays/bad ids sanitize with a warning.
 				netEmj.recentUses = mergeRecentUses(undefined, netEmj.recentUses, {key});
 			}
 		}
@@ -925,64 +955,20 @@ export class Favorites {
 			.sort((a, b) => b[1].weight - a[1].weight || b[1].totalUses - a[1].totalUses);
 	}
 	async addEmoji(nameOrID: string) {
-		const now = Date.now();
-		const obj = (this.emojiFrecency[nameOrID] ??= {
-			totalUses: 0,
-			recentUses: [],
-			frecency: -1,
-			score: 0,
-		});
-		obj.totalUses++;
-		obj.recentUses.unshift(Math.floor(now) + "");
-		obj.recentUses = obj.recentUses.splice(0, 20);
-		obj.score += 100;
-		evictFrecency(this.emojiFrecency, now, nameOrID);
+		if (!recordFrecencyUse(this.emojiFrecency, nameOrID, Date.now(), 20)) return;
 		await this.save(saveImportance.low);
 	}
 	async addStickerFreq(id: string) {
-		const now = Date.now();
-		const obj = (this.sticker_frecency[id] ??= {
-			totalUses: 0,
-			recentUses: [],
-			frecency: -1,
-			score: 0,
-		});
-		obj.totalUses++;
-		obj.recentUses.unshift(Math.floor(now) + "");
-		obj.recentUses = obj.recentUses.splice(0, 20);
-		obj.score += 100;
-		evictFrecency(this.sticker_frecency, now, id);
+		if (!recordFrecencyUse(this.sticker_frecency, id, Date.now(), 20)) return;
 		await this.save(saveImportance.low);
 	}
 	async addReactEmoji(nameOrID: string) {
 		if (nameOrID === "undefined" || nameOrID === undefined) return;
-		const now = Date.now();
-		const obj = (this.emojiReactionFrecency[nameOrID] ??= {
-			totalUses: 0,
-			recentUses: [],
-			frecency: -1,
-			score: 0,
-		});
-		obj.totalUses++;
-		obj.recentUses.unshift(Math.floor(now) + "");
-		obj.recentUses = obj.recentUses.splice(0, 20);
-		obj.score += 100;
-		evictFrecency(this.emojiReactionFrecency, now, nameOrID);
+		if (!recordFrecencyUse(this.emojiReactionFrecency, nameOrID, Date.now(), 20)) return;
 		await this.save(saveImportance.low);
 	}
 	async addChannelGuild(ID: string) {
-		const now = Date.now();
-		const obj = (this.guildAndChannelFrecency[ID] ??= {
-			totalUses: 0,
-			recentUses: [],
-			frecency: -1,
-			score: 0,
-		});
-		obj.totalUses++;
-		obj.recentUses.unshift(Math.floor(now) + "");
-		obj.recentUses = obj.recentUses.splice(0, 5);
-		obj.score += 100;
-		evictFrecency(this.guildAndChannelFrecency, now, ID);
+		if (!recordFrecencyUse(this.guildAndChannelFrecency, ID, Date.now(), 5)) return;
 		await this.save(saveImportance.verylow);
 	}
 	async unfavoriteGif(name: string) {
