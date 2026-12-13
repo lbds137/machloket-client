@@ -697,6 +697,157 @@ describe("favorites merge with a malformed server recentUses entry (TASK-232)", 
 		]);
 		expect(warn).toHaveBeenCalled();
 	});
+
+	it("normalizes omitted recentUses on unmerged server rows quietly and keeps add* working (TASK-236)", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const favorites = favoritesWithStore();
+		const maps = favorites as unknown as {
+			emojiFrecency: Record<string, freq>;
+			sticker_frecency: Record<string, freq>;
+			emojiReactionFrecency: Record<string, freq>;
+			guildAndChannelFrecency: Record<string, freq>;
+		};
+		favorites.lastSave = Date.now();
+
+		const net = {
+			serverOnly: {totalUses: 2, score: 200, frecency: -1},
+		} as unknown as Record<string, freq>;
+		expect(() => favorites.mixNewOldNetwork({}, {}, net)).not.toThrow();
+		expect(net.serverOnly.recentUses).toEqual([]);
+		expect(warn).not.toHaveBeenCalled();
+
+		// End-to-end via saveDifs + all four add* helpers with omitted server recentUses.
+		favorites.saveDifs(
+			{
+				emojiFrecency: {emojis: {e1: {totalUses: 1, score: 100, frecency: -1} as freq}},
+				sticker_frecency: {stickers: {s1: {totalUses: 1, score: 100, frecency: -1} as freq}},
+				emojiReactionFrecency: {emojis: {r1: {totalUses: 1, score: 100, frecency: -1} as freq}},
+				guildAndChannelFrecency: {
+					guildAndChannels: {c1: {totalUses: 1, score: 100, frecency: -1} as freq},
+				},
+			},
+			false,
+		);
+
+		await favorites.addEmoji("e1");
+		await favorites.addStickerFreq("s1");
+		await favorites.addReactEmoji("r1");
+		await favorites.addChannelGuild("c1");
+
+		expect(maps.emojiFrecency.e1.recentUses).toHaveLength(1);
+		expect(maps.emojiFrecency.e1.totalUses).toBe(2);
+		expect(maps.sticker_frecency.s1.recentUses).toHaveLength(1);
+		expect(maps.sticker_frecency.s1.totalUses).toBe(2);
+		expect(maps.emojiReactionFrecency.r1.recentUses).toHaveLength(1);
+		expect(maps.emojiReactionFrecency.r1.totalUses).toBe(2);
+		expect(maps.guildAndChannelFrecency.c1.recentUses).toHaveLength(1);
+		expect(maps.guildAndChannelFrecency.c1.totalUses).toBe(2);
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it("add* tolerates pre-existing local entries with omitted or non-array recentUses (TASK-236)", async () => {
+		const favorites = favoritesWithStore();
+		const maps = favorites as unknown as {
+			emojiFrecency: Record<string, freq>;
+			sticker_frecency: Record<string, freq>;
+			emojiReactionFrecency: Record<string, freq>;
+			guildAndChannelFrecency: Record<string, freq>;
+		};
+		favorites.lastSave = Date.now();
+		maps.emojiFrecency.localMissing = {totalUses: 3, score: 300, frecency: -1} as freq;
+		maps.sticker_frecency.localBad = {
+			totalUses: 1,
+			score: 100,
+			recentUses: "oops" as unknown as string[],
+			frecency: -1,
+		};
+		maps.emojiReactionFrecency.corrupt = null as unknown as freq;
+		maps.guildAndChannelFrecency.localChan = {totalUses: 2, score: 200, frecency: -1} as freq;
+
+		await favorites.addEmoji("localMissing");
+		await favorites.addStickerFreq("localBad");
+		await favorites.addReactEmoji("corrupt");
+		await favorites.addChannelGuild("localChan");
+
+		expect(maps.emojiFrecency.localMissing.recentUses).toHaveLength(1);
+		expect(maps.emojiFrecency.localMissing.totalUses).toBe(4);
+		expect(maps.sticker_frecency.localBad.recentUses).toHaveLength(1);
+		expect(maps.sticker_frecency.localBad.totalUses).toBe(2);
+		expect(maps.emojiReactionFrecency.corrupt.recentUses).toHaveLength(1);
+		expect(maps.emojiReactionFrecency.corrupt.totalUses).toBe(1);
+		expect(maps.guildAndChannelFrecency.localChan.recentUses).toHaveLength(1);
+		expect(maps.guildAndChannelFrecency.localChan.totalUses).toBe(3);
+
+		// Unsafe prototype keys are ignored without mutating Object.prototype.
+		await favorites.addEmoji("__proto__");
+		await favorites.addStickerFreq("constructor");
+		await favorites.addReactEmoji("prototype");
+		await favorites.addChannelGuild("__proto__");
+		expect(({} as Record<string, unknown>).totalUses).toBeUndefined();
+	});
+
+	it("caps parseRecentUse digit length at 20 digits so hostile long digit strings are dropped", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const favorites = favoritesWithStore();
+		const max20 = "18446744073709551615";
+		const over21 = "123456789012345678901";
+		const huge = "9".repeat(1000);
+		const net: Record<string, freq> = {
+			cap: {totalUses: 3, score: 100, recentUses: [max20, over21, huge], frecency: -1},
+		};
+
+		favorites.mixNewOldNetwork({}, {}, net);
+
+		expect(net.cap.recentUses).toEqual([max20]);
+		expect(warn).toHaveBeenCalled();
+	});
+
+	it("decayedWeight rejects Number()-coercible edge strings that parseRecentUse drops", () => {
+		const favorites = favoritesWithStore();
+		const maps = favorites as unknown as {emojiFrecency: Record<string, freq>};
+		const now = Date.now();
+		const valid = String(now);
+		const edgeStrings = [
+			` ${now}`,
+			`0x${now.toString(16)}`,
+			now.toExponential(),
+			`${now}.5`,
+			"1" + "0".repeat(20),
+		];
+		maps.emojiFrecency = {
+			"🧪": {totalUses: 5, recentUses: [...edgeStrings], frecency: -1, score: 500},
+			"✅": {totalUses: 2, recentUses: [valid, ...edgeStrings], frecency: -1, score: 200},
+		};
+
+		// Ranking must agree with mergeRecentUses: edge-string-only entry weighs 0 and is omitted.
+		const merged = favorites.emojiRecentsMerged();
+		expect(merged.map(([k]) => k)).toEqual(["✅"]);
+		expect(merged[0][1].recentUses).toEqual([valid]);
+	});
+
+	it("decayScore isFreshTimestamp rejects Number()-coercible edge strings that parseRecentUse drops", async () => {
+		const favorites = favoritesWithStore();
+		const maps = favorites as unknown as {emojiFrecency: Record<string, freq>};
+		const now = Date.now();
+		const valid = String(now);
+		const edgeStrings = [
+			` ${now}`,
+			`0x${now.toString(16)}`,
+			now.toExponential(),
+			`${now}.5`,
+			"1" + "0".repeat(20),
+		];
+		maps.emojiFrecency = {
+			"🧪": {totalUses: 5, recentUses: [...edgeStrings], frecency: -1, score: 500},
+			"✅": {totalUses: 2, recentUses: [valid, ...edgeStrings], frecency: -1, score: 200},
+		};
+		favorites.lastDecay = now - 24 * 60 * 60 * 1000;
+
+		await favorites.decayScore(false);
+
+		expect(maps.emojiFrecency["✅"].recentUses).toEqual([valid]);
+		expect(maps.emojiFrecency["🧪"]).toBeUndefined();
+	});
 });
 
 describe("favorites merge with a server's __proto__ key", () => {
