@@ -646,6 +646,28 @@ describe("slash-command autocomplete", () => {
 		}
 	});
 
+	it("a relay containing null or malformed choices drops them and does not throw", async () => {
+		const searchOptions = popupHost();
+		const {sent, localuser, input, chip} = autoCommand([AUTO_STRING]);
+		try {
+			input.focus();
+			await tick();
+			const nonce = (sent[0] as {nonce: string}).nonce;
+
+			const choices = [
+				null,
+				{name: "valid", value: "v"},
+				{name: 123, value: "n"},
+				{value: "missing"},
+			];
+			await expect(respond(localuser, nonce, choices)).resolves.toBeUndefined();
+			const rows = [...searchOptions.children].map((c) => c.textContent);
+			expect(rows).toEqual(["valid"]);
+		} finally {
+			cleanup(chip, searchOptions);
+		}
+	});
+
 	it("a relay with a non-numeric nonce resolves nothing and consumes nothing", async () => {
 		const {sent, localuser, input, chip} = autoCommand([AUTO_STRING]);
 		try {
