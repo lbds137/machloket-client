@@ -576,8 +576,9 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 	await I18n.done;
 	if (signal.aborted) return;
 	function showGuilds(user: Specialuser) {
-		if (!urls) return;
+		if (!urls || signal.aborted) return;
 		fetchBotInvite(urls.api, user, window.location.search).then((json) => {
+			if (signal.aborted) return;
 			if (typeof json === "string") return alert(json);
 			const guilds: botjsonfetch["guilds"] = [];
 			for (const guild of json.guilds) {
@@ -611,7 +612,10 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 			button.onclick = () => {
 				const clientId = params.get("client_id") as string;
 				authorizeBot(urls.api, user, clientId, select.value, params.get("permissions")).then(
-					(added) => alert(added === true ? I18n.invite.botAdded() : added),
+					(added) => {
+						if (signal.aborted) return;
+						alert(added === true ? I18n.invite.botAdded() : added);
+					},
 				);
 			};
 			document.body.append(dialog);
