@@ -1,10 +1,10 @@
 ---
 id: TASK-2
 title: 'U-api rider pack: 401 routing, refusal renderer, probes, timeout clear'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-14T06:28:00Z'
+updated_date: '2026-12-14T07:32:00Z'
 labels:
   - u-api
   - deferred
@@ -61,4 +61,12 @@ Review riders from the #160-#163 rounds, none blocking. Fold into the 2c-2f unit
 - Remaining open on TASK-2:
   - (a) `?goback=` + (e) 401 UX **RULING (Lila 2026-12-14):** Route confirmed 401 to `/login?goback=<current path>` (keep user on sign-in, never silently switch accounts); `(e)` auto-switch declined. Ready to implement.
   - (c) Real-server probes against machloket-server (e2e-real): Form.doFetch login redirects; wrong-password-401 shape on delete/disable/TOTP-verify.
+
+2026-12-14 — PR #313 (28fd9555, head d1fb9e6f) completed the final two riders and closed TASK-2:
+
+- (a): added loginTargetUrl() behind routeToLoginOnce() in src/webpage/utils/apiFetch.ts to preserve returnable app routes (with query/fragment) in /login?goback=<current path> while omitting ?goback= on bare /channels, /channels/@me, and non-app/auth/error routes; covered by unit tests (apiFetch.test.ts), mock e2e (e2e/session-401.spec.ts), and real-server e2e (e2e-real/api-auth-probes.spec.ts). (e) auto-switch declined per Lila 2026-12-14 ruling.
+
+- (c): added real-server probes in e2e-real/api-auth-probes.spec.ts (3/3 passed) verifying zero 3xx redirects and HTTP 400 (sessions intact) across POST /auth/login, /users/@me/delete/, /users/@me/disable (50018), /users/@me/mfa/totp/enable/, /users/@me/mfa/totp (60008), and /users/@me/mfa/totp/disable (60008), plus Form.doFetch login and wrong-password Delete Account UI probes and real-server 401 -> /login?goback= round-trip.
+
+- Folded all 4 carried lows from PR #312 (dataExport.ts export header flush verification, invite.ts vs templatePage.ts pre-auth comments, probeUnauthorized on-login latch bound comment, combineSignals fallback note).
 <!-- SECTION:NOTES:END -->
