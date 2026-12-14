@@ -11,6 +11,7 @@ const {
 	UserPreferences,
 	ThemeOption,
 } = await import("./userPreferences.js");
+const {readItem, resetSettingOverlayForTests, saveAccounts} = await import("./settingOverlay.js");
 
 afterEach(() => {
 	localStorage.removeItem("userPreferences");
@@ -166,6 +167,45 @@ it("TASK-66: migrateOldPreferences removes legacy userinfos.preferences.volume a
 		expect(after.preferences.volume).toBeUndefined();
 		expect(after.preferences.other).toBe(true);
 	} finally {
+		if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
+		else localStorage.removeItem("userinfos");
+	}
+});
+
+it("TASK-66: migrateOldPreferences notes its userinfos cleanup so an active overlay keeps local preferences", async () => {
+	const savedUserinfos = localStorage.getItem("userinfos");
+	const realSetItem = Storage.prototype.setItem;
+	let refuseUserinfos = true;
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	try {
+		localStorage.setItem(
+			"userinfos",
+			JSON.stringify({currentuser: null, users: {}, preferences: {volume: 40, localFlag: 1}}),
+		);
+		vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+			this: Storage,
+			key: string,
+			value: string,
+		) {
+			if (this === localStorage && key === "userinfos" && refuseUserinfos) {
+				throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+			}
+			return realSetItem.call(this, key, value);
+		});
+		expect(
+			saveAccounts(
+				JSON.stringify({currentuser: null, users: {}, preferences: {volume: 40, localFlag: 2}}),
+			),
+		).toBe(false);
+
+		refuseUserinfos = false;
+		await migrateOldPreferences();
+
+		const overlaid = JSON.parse(readItem("userinfos")!);
+		expect(overlaid.preferences.localFlag).toBe(2);
+	} finally {
+		vi.restoreAllMocks();
+		resetSettingOverlayForTests();
 		if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
 		else localStorage.removeItem("userinfos");
 	}

@@ -16,7 +16,15 @@ const {MarkDown} = await import("../../markdown.js");
 const {Channel} = await import("../../channel.js");
 const {bumpCommandRecency} = await import("../../commandRecency.js");
 const {showChangelogPopup} = await import("../../changelog.js");
-const {readItem, resetSettingOverlayForTests, saveSetting} = await import("./settingOverlay.js");
+const {
+	ACCOUNT_HANDOFF_KEY,
+	carryAccountsAcrossNavigation,
+	readItem,
+	resetSettingOverlayForTests,
+	restoreAccountOverlay,
+	saveSetting,
+	writeAccounts,
+} = await import("./settingOverlay.js");
 const {Dialog} = await import("../../settings.js");
 const {I18n} = await import("../../i18n.js");
 
@@ -272,4 +280,23 @@ it("TASK-66: setPreferences updates an already-active userPreferences overlay en
 
 	await setPreferences(new UserPreferences({theme: ThemeOption.Fuzzy}));
 	expect((await getPreferences()).theme).toBe(ThemeOption.Fuzzy);
+});
+
+it("restoreAccountOverlay clears pending sessionStorage handoff on the no-overlay branch", () => {
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+		this: Storage,
+		key: string,
+		value: string,
+	) {
+		if (this === localStorage && key === "userinfos") throw quota();
+		return realSetItem.call(this, key, value);
+	});
+
+	expect(() => writeAccounts(JSON.stringify({currentuser: null, users: {}}))).toThrow(DOMException);
+	carryAccountsAcrossNavigation();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).not.toBeNull();
+
+	restoreAccountOverlay({hasOverlay: false, value: undefined, base: undefined});
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
 });

@@ -1,6 +1,7 @@
 import type {NotificationSoundConfig} from "../notificationSound.js";
 import {
 	clearSettingOverlay,
+	notePartialAccountsWrite,
 	readItem,
 	saveSetting,
 	updateExistingSettingOverlay,
@@ -278,7 +279,8 @@ export async function migrateOldPreferences(): Promise<void> {
 	}
 	if (prefsSaved && legacyVolumeFound && parsedUserinfos?.preferences) {
 		delete parsedUserinfos.preferences.volume;
-		trySetItem("userinfos", JSON.stringify(parsedUserinfos));
+		const cleaned = JSON.stringify(parsedUserinfos);
+		if (trySetItem("userinfos", cleaned)) notePartialAccountsWrite(cleaned);
 	}
 }
 
