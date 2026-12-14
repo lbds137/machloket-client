@@ -1,10 +1,10 @@
 ---
 id: TASK-7
 title: 'U-types: jsontypes vs openapi drift audit'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-24T18:24:00Z'
+updated_date: '2026-12-14T13:49:00Z'
 labels: []
 dependencies: []
 priority: medium
