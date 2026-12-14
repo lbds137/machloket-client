@@ -23,7 +23,7 @@
 		"vite": "^8.4.0"
 	},
 	"devDependencies": {
-		"@playwright/test": "^1.65.1",
+		"@playwright/test": "^1.65.2",
 		"@types/audioworklet": "^0.0.102",
 		"@types/node": "^26.6.11",
 		"@types/node-fetch": "^2.6.13",
