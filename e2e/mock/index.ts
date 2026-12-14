@@ -121,7 +121,6 @@ export interface MockAuthorizedAppEntry {
 		name: string;
 		icon: string | null;
 		description: string | null;
-		bot_public: boolean;
 	};
 	scopes: string[];
 	expires: string | null;
@@ -135,7 +134,6 @@ export const MOCK_AUTHORIZED_APPS: MockAuthorizedAppEntry[] = [
 			name: MOCK_OAUTH2_APP_NAME,
 			icon: null,
 			description: "Playwright mock OAuth2 application",
-			bot_public: false,
 		},
 		scopes: ["identify", "email"],
 		expires: "2027-06-15T12:00:00.000Z",

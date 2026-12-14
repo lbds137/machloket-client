@@ -173,7 +173,7 @@ describe("Authorized Apps User Settings UI", () => {
 					application: {
 						id: "900000000000000001",
 						name: "<b>Safe App</b>",
-						icon: "icon_hash",
+						icon: null,
 						description: "Reads profile",
 					},
 					scopes: ["identify", "email", "custom.read"],
@@ -226,11 +226,6 @@ describe("Authorized Apps User Settings UI", () => {
 		expect(cards[0].querySelector(".oauthAuthAppName")?.textContent).toBe("<b>Safe App</b>");
 		expect(cards[0].querySelector(".oauthAuthAppName b")).toBeNull();
 		expect(cards[0].querySelector(".oauthAuthAppDesc")?.textContent).toBe("Reads profile");
-		const img = cards[0].querySelector<HTMLImageElement>(".oauthAuthAppIcon");
-		expect(img?.src).toBe(`${CDN}/app-icons/900000000000000001/icon_hash.png`);
-		// Broken icon swaps cleanly to an initials badge.
-		img!.dispatchEvent(new Event("error"));
-		expect(cards[0].querySelector(".oauthAuthAppIcon")).toBeNull();
 		expect(cards[0].querySelector(".oauthAuthAppInitials")?.textContent).toBe("<");
 
 		const chips = [...cards[0].querySelectorAll(".oauthAuthAppScopeChip")].map(
@@ -249,13 +244,47 @@ describe("Authorized Apps User Settings UI", () => {
 		);
 		expect(cards[1].querySelector(".oauthAuthAppInitials")).not.toBeNull();
 
-		// Double-click Deauthorize sends only ONE DELETE and disables the button while in flight.
+		// Clicking Deauthorize opens a confirmation dialog naming the app without sending DELETE yet.
 		const firstBtn = cards[0].querySelector<HTMLButtonElement>(".oauthDeauthorizeButton")!;
 		expect(firstBtn.getAttribute("aria-label")).toBe(I18n.oauth2.deauthorizeApp("<b>Safe App</b>"));
 		firstBtn.click();
+		// Clicking again while confirm dialog is open does not stack a second dialog.
 		firstBtn.click();
+		expect(document.querySelectorAll(".oauthDeauthorizeDialog")).toHaveLength(1);
+		expect(deleteReqs).toHaveLength(0);
+		const dialog = document.querySelector<HTMLElement>(".oauthDeauthorizeDialog")!;
+		expect(dialog.getAttribute("role")).toBe("dialog");
+		expect(dialog.getAttribute("aria-modal")).toBe("true");
+		expect(dialog.textContent).toContain(I18n.oauth2.deauthorizeConfirmTitle("<b>Safe App</b>"));
+		expect(dialog.textContent).toContain(I18n.oauth2.deauthorizeConfirmBody("<b>Safe App</b>"));
+
+		// Cancelling closes the dialog, sends no DELETE, and returns focus to the card button.
+		const cancelBtn = dialog.querySelector<HTMLButtonElement>(".oauthDeauthorizeCancelButton")!;
+		expect(document.activeElement).toBe(cancelBtn);
+		cancelBtn.click();
+		await vi.waitFor(() => expect(document.querySelector(".oauthDeauthorizeDialog")).toBeNull());
+		expect(deleteReqs).toHaveLength(0);
+		expect(document.activeElement).toBe(firstBtn);
+
+		// Pressing Escape also cancels cleanly without sending DELETE and restores focus.
+		firstBtn.click();
+		const escDialog = document.querySelector<HTMLElement>(".oauthDeauthorizeDialog")!;
+		escDialog.parentElement!.dispatchEvent(
+			new KeyboardEvent("keydown", {key: "Escape", bubbles: true}),
+		);
+		await vi.waitFor(() => expect(document.querySelector(".oauthDeauthorizeDialog")).toBeNull());
+		expect(deleteReqs).toHaveLength(0);
+		expect(document.activeElement).toBe(firstBtn);
+
+		// Confirming (even with a double-click on Confirm) sends only ONE DELETE and disables the card button.
+		firstBtn.click();
+		const confirmBtn = document.querySelector<HTMLButtonElement>(".oauthDeauthorizeConfirmButton")!;
+		confirmBtn.click();
+		confirmBtn.click();
 		await vi.waitFor(() => expect(deleteReqs).toHaveLength(1));
+		await vi.waitFor(() => expect(document.querySelector(".oauthDeauthorizeDialog")).toBeNull());
 		expect(firstBtn.disabled).toBe(true);
+		expect(firstBtn.getAttribute("aria-busy")).toBe("true");
 		expect(firstBtn.textContent).toBe(I18n.oauth2.deauthorizing());
 
 		releaseDelete!(new Response(null, {status: 204}));
@@ -266,13 +295,46 @@ describe("Authorized Apps User Settings UI", () => {
 
 		// Revoking the final app transitions cleanly to the empty state and focuses status.
 		lastBtn.click();
+		document.querySelector<HTMLButtonElement>(".oauthDeauthorizeConfirmButton")!.click();
 		await vi.waitFor(() => expect(deleteSecondReqs).toHaveLength(1));
+		await vi.waitFor(() => expect(document.querySelector(".oauthDeauthorizeDialog")).toBeNull());
 		await vi.waitFor(() => expect(document.querySelectorAll(".oauthAuthAppCard")).toHaveLength(0));
 		const status = document.querySelector<HTMLElement>(".oauthAuthAppsStatus")!;
 		expect(status.hidden).toBe(false);
 		expect(status.getAttribute("role")).toBe("status");
 		expect(status.textContent).toBe(I18n.oauth2.authorizedAppsEmpty());
 		expect(document.activeElement).toBe(status);
+	});
+
+	it("renders a safe CDN app icon and swaps to an initials badge on load error", async () => {
+		recordRequests(TOKENS, () =>
+			Response.json([
+				makeEntry({
+					id: "900000000000000001",
+					application: {
+						id: "900000000000000001",
+						name: "<b>Safe App</b>",
+						icon: "icon_hash",
+						description: null,
+					},
+				}),
+			]),
+		);
+
+		const settings = new Settings("User");
+		const opt = settings.addButton("Authorized Apps", {noSubmit: true});
+		const {reload} = mountAuthorizedApps(opt, {api: API, cdn: CDN, headers: () => HEADERS});
+		// Keep detached while awaiting reload() so no real DNS error task can race before we inspect
+		// the constructed <img> and trigger its error handler explicitly.
+		const panel = opt.generateHTML();
+		await reload();
+
+		const img = panel.querySelector<HTMLImageElement>(".oauthAuthAppIcon");
+		expect(img?.src).toBe(`${CDN}/app-icons/900000000000000001/icon_hash.png`);
+		expect(img?.loading).toBe("lazy");
+		img!.dispatchEvent(new Event("error"));
+		expect(panel.querySelector(".oauthAuthAppIcon")).toBeNull();
+		expect(panel.querySelector(".oauthAuthAppInitials")?.textContent).toBe("<");
 	});
 
 	it("does not resurrect a revoked app when an older in-flight reload settles later, and formats past expiries", async () => {
@@ -315,6 +377,8 @@ describe("Authorized Apps User Settings UI", () => {
 
 		const firstDeauth = document.querySelector<HTMLButtonElement>(".oauthDeauthorizeButton")!;
 		firstDeauth.click();
+		document.querySelector<HTMLButtonElement>(".oauthDeauthorizeConfirmButton")!.click();
+		await vi.waitFor(() => expect(document.querySelector(".oauthDeauthorizeDialog")).toBeNull());
 		await vi.waitFor(() => expect(document.querySelectorAll(".oauthAuthAppCard")).toHaveLength(1));
 
 		// The pre-delete reload arrives with both apps; it must be ignored so App A stays gone.
@@ -342,7 +406,7 @@ describe("Authorized Apps User Settings UI", () => {
 			expect(alert?.textContent).toBe(I18n.requestFailed("Service unavailable"));
 		});
 		// Must never pop up a modal dialog for a settings-section GET refusal.
-		expect(document.querySelector(".dialog")).toBeNull();
+		expect(document.querySelector(".dialog, .dialogModal")).toBeNull();
 
 		// Now test DELETE refusal: card stays, inline alert renders, button re-enables.
 		recordRequests(TOKENS, () => Response.json([makeEntry()]));
@@ -358,6 +422,8 @@ describe("Authorized Apps User Settings UI", () => {
 
 		const btn = document.querySelector<HTMLButtonElement>(".oauthDeauthorizeButton")!;
 		btn.click();
+		document.querySelector<HTMLButtonElement>(".oauthDeauthorizeConfirmButton")!.click();
+		await vi.waitFor(() => expect(document.querySelector(".oauthDeauthorizeDialog")).toBeNull());
 		await vi.waitFor(() => {
 			const alert = document.querySelector<HTMLElement>(".oauthAuthAppsError");
 			expect(alert?.hidden).toBe(false);

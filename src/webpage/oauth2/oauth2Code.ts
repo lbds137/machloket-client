@@ -70,8 +70,6 @@ export function redirectMatchesTarget(location: string, displayedRedirectUri: st
 	const expected = new URL(safeTarget);
 	if (
 		actual.origin !== expected.origin ||
-		actual.protocol !== expected.protocol ||
-		actual.host !== expected.host ||
 		actual.username !== expected.username ||
 		actual.password !== expected.password ||
 		actual.pathname !== expected.pathname

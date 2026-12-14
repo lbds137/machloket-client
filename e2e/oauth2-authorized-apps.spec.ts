@@ -47,9 +47,26 @@ test("Authorized Apps loads lazily in User Settings, lists scopes, and deauthori
 	]);
 	await expect(appCard.locator(".oauthAuthAppExpires")).toContainText("2027");
 
-	// Deauthorize sends DELETE /api/v9/oauth2/tokens/:id and transitions to empty state.
+	// Deauthorize asks for confirmation first; cancelling leaves the app intact without DELETE.
 	const deauthBtn = appCard.getByRole("button", {name: new RegExp(MOCK_OAUTH2_APP_NAME)});
 	await deauthBtn.click();
+	const confirmDialog = page.locator(".oauthDeauthorizeDialog");
+	await expect(confirmDialog).toBeVisible();
+	await expect(confirmDialog).toContainText(MOCK_OAUTH2_APP_NAME);
+	await confirmDialog.locator(".oauthDeauthorizeCancelButton").click();
+	await expect(confirmDialog).toHaveCount(0);
+	await expect(appCard).toHaveCount(1);
+	expect(
+		mockInstance.capturedRequests.filter(
+			(r) =>
+				r.method === "DELETE" && r.pathname === `/api/v9/oauth2/tokens/${MOCK_OAUTH2_CLIENT_ID}`,
+		),
+	).toHaveLength(0);
+
+	// Confirming sends DELETE /api/v9/oauth2/tokens/:id and transitions to empty state.
+	await deauthBtn.click();
+	await expect(confirmDialog).toBeVisible();
+	await confirmDialog.locator(".oauthDeauthorizeConfirmButton").click();
 
 	await expect(appCard).toHaveCount(0);
 	await expect(card.locator(".oauthAuthAppsStatus")).toHaveText(OAUTH2_STRINGS.authorizedAppsEmpty);
@@ -91,6 +108,7 @@ test("deauthorize server refusal renders inline alert and keeps the app card act
 
 	const deauthBtn = appCard.getByRole("button", {name: new RegExp(MOCK_OAUTH2_APP_NAME)});
 	await deauthBtn.click();
+	await page.locator(".oauthDeauthorizeDialog .oauthDeauthorizeConfirmButton").click();
 
 	const alert = card.locator(".oauthAuthAppsError");
 	await expect(alert).toBeVisible();

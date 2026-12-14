@@ -1,5 +1,5 @@
 import {I18n} from "../i18n.js";
-import type {Options} from "../settings.js";
+import {Dialog, type Options} from "../settings.js";
 import {apiFetch} from "../utils/apiFetch.js";
 import {refusalText} from "../utils/refusalText.js";
 import {applicationIconUrl, describeOAuth2Scope} from "./oauth2Code.js";
@@ -174,8 +174,86 @@ export function mountAuthorizedApps(
 
 	let loadGen = 0;
 	let currentEntries: AuthorizedAppEntry[] = [];
+	let confirmOpen = false;
 	const revokingIds = new Set<string>();
 	const buttonsById = new Map<string, {btn: HTMLButtonElement; name: string}>();
+
+	function executeRevoke(entryId: string): void {
+		if (revokingIds.has(entryId)) return;
+		revokingIds.add(entryId);
+		const liveStart = buttonsById.get(entryId);
+		if (liveStart) setDeauthButtonState(liveStart.btn, liveStart.name, true);
+		showError(null);
+		void (async () => {
+			try {
+				const outcome = await revokeAuthorizedApp(
+					context.api,
+					resolveHeaders(context.headers),
+					entryId,
+				);
+				if (outcome === true) {
+					// Invalidate any in-flight reload so a pre-delete snapshot cannot resurrect the
+					// revoked app; any concurrent addition made elsewhere will appear on the next
+					// section render.
+					loadGen++;
+					const removedIdx = currentEntries.findIndex((item) => item.id === entryId);
+					currentEntries = currentEntries.filter((item) => item.id !== entryId);
+					renderEntries();
+					if (removedIdx !== -1) focusAfterRemoval(removedIdx);
+					return;
+				}
+				showError(outcome);
+			} catch (e) {
+				console.error(e);
+				showError(I18n.oauth2.invalidResponse());
+			} finally {
+				revokingIds.delete(entryId);
+				const live = buttonsById.get(entryId);
+				if (live) setDeauthButtonState(live.btn, live.name, false);
+			}
+		})();
+	}
+
+	function confirmDeauthorize(entryId: string, displayName: string): void {
+		if (revokingIds.has(entryId) || confirmOpen) return;
+		confirmOpen = true;
+		let settled = false;
+		const title = I18n.oauth2.deauthorizeConfirmTitle(displayName);
+		const dialog = new Dialog(title, {noSubmit: true});
+		dialog.options.addText(I18n.oauth2.deauthorizeConfirmBody(displayName));
+		const row = dialog.options.addOptions("", {ltr: true});
+		const restoreFocus = () => {
+			buttonsById.get(entryId)?.btn.focus();
+		};
+		const cancelInput = row.addButtonInput("", I18n.oauth2.cancel(), () => {
+			if (settled) return;
+			settled = true;
+			confirmOpen = false;
+			dialog.hide();
+			restoreFocus();
+		});
+		const confirmInput = row.addButtonInput("", I18n.oauth2.deauthorize(), () => {
+			if (settled) return;
+			settled = true;
+			confirmOpen = false;
+			dialog.hide();
+			executeRevoke(entryId);
+		});
+		dialog.onhide = () => {
+			if (settled) return;
+			settled = true;
+			confirmOpen = false;
+			restoreFocus();
+		};
+		const center = dialog.show();
+		center.classList.add("oauthDeauthorizeDialog");
+		center.setAttribute("role", "dialog");
+		center.setAttribute("aria-modal", "true");
+		center.setAttribute("aria-label", title);
+		cancelInput.buttonHtml?.classList.add("oauthDeauthorizeCancelButton");
+		confirmInput.buttonHtml?.classList.add("oauthDeauthorizeConfirmButton");
+		cancelInput.buttonHtml?.focus();
+	}
 
 	function showError(message: string | null): void {
 		if (!message) {
@@ -256,37 +334,7 @@ export function mountAuthorizedApps(
 			buttonsById.set(entry.id, {btn: deauthBtn, name: displayName});
 
 			deauthBtn.addEventListener("click", () => {
-				if (revokingIds.has(entry.id)) return;
-				revokingIds.add(entry.id);
-				setDeauthButtonState(deauthBtn, displayName, true);
-				showError(null);
-				void (async () => {
-					try {
-						const outcome = await revokeAuthorizedApp(
-							context.api,
-							resolveHeaders(context.headers),
-							entry.id,
-						);
-						if (outcome === true) {
-							// Invalidate any in-flight reload so a pre-delete response cannot resurrect
-							// the revoked app.
-							loadGen++;
-							const removedIdx = currentEntries.findIndex((item) => item.id === entry.id);
-							currentEntries = currentEntries.filter((item) => item.id !== entry.id);
-							renderEntries();
-							if (removedIdx !== -1) focusAfterRemoval(removedIdx);
-							return;
-						}
-						showError(outcome);
-					} catch (e) {
-						console.error(e);
-						showError(I18n.oauth2.invalidResponse());
-					} finally {
-						revokingIds.delete(entry.id);
-						const live = buttonsById.get(entry.id);
-						if (live) setDeauthButtonState(live.btn, live.name, false);
-					}
-				})();
+				confirmDeauthorize(entry.id, displayName);
 			});
 
 			header.append(meta, deauthBtn);

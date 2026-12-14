@@ -869,6 +869,8 @@
 		"cancelling": "Cancelling…",
 		"deauthorize": "Deauthorize",
 		"deauthorizeApp": "Deauthorize $1",
+		"deauthorizeConfirmBody": "$1 will lose access to your account. You can authorize it again later.",
+		"deauthorizeConfirmTitle": "Deauthorize $1?",
 		"deauthorizing": "Deauthorizing…",
 		"heading": "Authorize application",
 		"invalidResponse": "The instance returned an unexpected authorization response.",
