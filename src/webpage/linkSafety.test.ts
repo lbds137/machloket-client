@@ -42,16 +42,19 @@ describe("MarkDown.safeLink", () => {
 		const a = document.createElement("a");
 		MarkDown.safeLink(a, url);
 		expect(a.getAttribute("href")).toBeNull();
-		expect(a.onmouseup).toBeNull();
+		expect(a.onclick).toBeNull();
+		expect(a.onauxclick).toBeNull();
 		const div = document.createElement("div");
 		MarkDown.safeLink(div, url);
-		expect(div.onmouseup).toBeNull();
+		expect(div.onclick).toBeNull();
+		expect(div.onauxclick).toBeNull();
 	});
 
 	it("still wires a web link (positive control)", () => {
 		const div = document.createElement("div");
 		MarkDown.safeLink(div, "https://example.com/");
-		expect(div.onmouseup).not.toBeNull();
+		expect(div.onclick).not.toBeNull();
+		expect(div.onauxclick).not.toBeNull();
 	});
 
 	it("never trusts an empty host, even one already saved by an older build", () => {
@@ -328,13 +331,13 @@ describe("a link that jumps to a channel in-app", () => {
 		const a = document.createElement("a");
 		spoiler.append(a);
 		MarkDown.safeLink(a, `${location.origin}/channels/111/222`, localuser);
-		a.dispatchEvent(new MouseEvent("mouseup", {button: 0}));
+		a.dispatchEvent(new MouseEvent("click", {button: 0, cancelable: true}));
 		expect(goToBottom).not.toHaveBeenCalled();
 
 		spoiler.classList.add("unspoiled");
-		a.dispatchEvent(new MouseEvent("mouseup", {button: 2}));
+		a.dispatchEvent(new MouseEvent("auxclick", {button: 2, cancelable: true}));
 		expect(goToBottom).not.toHaveBeenCalled();
-		a.dispatchEvent(new MouseEvent("mouseup", {button: 0}));
+		a.dispatchEvent(new MouseEvent("click", {button: 0, cancelable: true}));
 		expect(goToBottom).toHaveBeenCalledOnce();
 	});
 });
@@ -344,6 +347,170 @@ describe("a channel link rendered by an account that failed to start", () => {
 		const broken = {guildids: new Map()} as unknown as Parameters<typeof MarkDown.safeLink>[2];
 		const a = document.createElement("a");
 		expect(() => MarkDown.safeLink(a, `${location.origin}/channels/111/222`, broken)).not.toThrow();
+	});
+});
+
+describe("MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48)", () => {
+	const goToBottom = vi.fn();
+	const channel = {name: "general", goToBottom, focus: vi.fn()};
+	const localuser = {
+		guildids: new Map([
+			["111", {getChannel: (id: string) => (id === "222" ? channel : undefined)}],
+		]),
+		info: {wellknown: "https://instance.example"},
+	} as unknown as Parameters<typeof MarkDown.safeLink>[2];
+
+	afterEach(() => {
+		goToBottom.mockClear();
+		window.getSelection()?.removeAllRanges();
+		document.querySelectorAll(".background").forEach((e) => e.remove());
+		document.querySelectorAll("[data-safelink-test]").forEach((e) => e.remove());
+	});
+
+	it("gives untrusted external anchors keyboard focus (tabIndex + role=link, no href) and intercepts click and Enter with the leaving dialog", () => {
+		const a = document.createElement("a");
+		MarkDown.safeLink(a, "https://untrusted.example/page");
+		expect(a.getAttribute("href")).toBeNull();
+		expect(a.tabIndex).toBe(0);
+		expect(a.getAttribute("role")).toBe("link");
+
+		const ev = new MouseEvent("click", {button: 0, bubbles: true, cancelable: true});
+		a.dispatchEvent(ev);
+		expect(ev.defaultPrevented).toBe(true);
+		expect(document.querySelector(".background")).not.toBeNull();
+		document.querySelectorAll(".background").forEach((e) => e.remove());
+
+		const keyEv = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
+		a.dispatchEvent(keyEv);
+		expect(keyEv.defaultPrevented).toBe(true);
+		expect(document.querySelector(".background")).not.toBeNull();
+	});
+
+	it("does not open the leaving dialog on bare mouseup or pointer drag-select, while Enter and middle-click still work", () => {
+		const a = document.createElement("a");
+		a.dataset.safelinkTest = "1";
+		a.textContent = "untrusted link text";
+		document.body.append(a);
+		MarkDown.safeLink(a, "https://untrusted.example/drag");
+
+		a.dispatchEvent(new MouseEvent("mouseup", {button: 0, bubbles: true, cancelable: true}));
+		expect(document.querySelector(".background")).toBeNull();
+
+		const sel = window.getSelection()!;
+		sel.selectAllChildren(a);
+		const dragEv = new MouseEvent("click", {
+			button: 0,
+			detail: 1,
+			bubbles: true,
+			cancelable: true,
+		});
+		a.dispatchEvent(dragEv);
+		expect(dragEv.defaultPrevented).toBe(true);
+		expect(document.querySelector(".background")).toBeNull();
+
+		// A leftover selection overlapping the link must not swallow Enter or middle-click.
+		const keyEv = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
+		a.dispatchEvent(keyEv);
+		expect(document.querySelector(".background")).not.toBeNull();
+		document.querySelectorAll(".background").forEach((e) => e.remove());
+
+		const midEv = new MouseEvent("auxclick", {button: 1, bubbles: true, cancelable: true});
+		a.dispatchEvent(midEv);
+		expect(document.querySelector(".background")).not.toBeNull();
+	});
+
+	it("opens the leaving dialog on middle-click (auxclick button 1) and prevents default navigation", () => {
+		const a = document.createElement("a");
+		MarkDown.safeLink(a, "https://untrusted.example/mid");
+
+		const ev = new MouseEvent("auxclick", {button: 1, bubbles: true, cancelable: true});
+		a.dispatchEvent(ev);
+		expect(ev.defaultPrevented).toBe(true);
+		expect(document.querySelector(".background")).not.toBeNull();
+	});
+
+	it("gives internal channel anchors a non-draggable href and jumps in-app on click while preventing navigation", () => {
+		const a = document.createElement("a");
+		MarkDown.safeLink(a, `${location.origin}/channels/111/222`, localuser);
+		expect(a.getAttribute("href")).toBe(`${location.origin}/channels/111/222`);
+		expect(a.draggable).toBe(false);
+
+		const ev = new MouseEvent("click", {button: 0, bubbles: true, cancelable: true});
+		a.dispatchEvent(ev);
+		expect(ev.defaultPrevented).toBe(true);
+		expect(goToBottom).toHaveBeenCalledOnce();
+	});
+
+	it("link-style buttons pointing at own /channels/ still jump in-app on modifier click and middle-click", () => {
+		const btn = document.createElement("button");
+		MarkDown.safeLink(btn, `${location.origin}/channels/111/222`, localuser);
+
+		btn.dispatchEvent(
+			new MouseEvent("click", {button: 0, ctrlKey: true, bubbles: true, cancelable: true}),
+		);
+		expect(goToBottom).toHaveBeenCalledTimes(1);
+
+		btn.dispatchEvent(new MouseEvent("auxclick", {button: 1, bubbles: true, cancelable: true}));
+		expect(goToBottom).toHaveBeenCalledTimes(2);
+	});
+
+	it("masked markdown links to own /channels/ jump in-app keeping the label, while foreign hosts open the leaving dialog", () => {
+		const ownHtml = new MarkDown(`[go general](${location.origin}/channels/111/222)`, {
+			localuser,
+		} as never).makeHTML();
+		const ownAnchor = ownHtml.querySelector("a")!;
+		expect(ownAnchor.textContent).toBe("go general");
+		ownAnchor.dispatchEvent(new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}));
+		expect(goToBottom).toHaveBeenCalledOnce();
+		expect(document.querySelector(".background")).toBeNull();
+
+		goToBottom.mockClear();
+		const foreignHtml = new MarkDown("[fake](https://evil.example/channels/111/222)", {
+			localuser,
+		} as never).makeHTML();
+		const foreignAnchor = foreignHtml.querySelector("a")!;
+		foreignAnchor.dispatchEvent(
+			new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}),
+		);
+		expect(goToBottom).not.toHaveBeenCalled();
+		expect(document.querySelector(".background")).not.toBeNull();
+	});
+
+	it("does not treat opaque-origin /channels/ links (javascript: or mailto:) as own-origin even with a malformed wellknown (TASK-48)", () => {
+		const badLocaluser = {
+			guildids: localuser!.guildids,
+			info: {wellknown: "javascript:bad"},
+		} as unknown as Parameters<typeof MarkDown.safeLink>[2];
+		const jsA = document.createElement("a");
+		expect(
+			MarkDown.safeLink(jsA, "javascript:alert(1)/channels/111/222", badLocaluser),
+		).toBeUndefined();
+		expect(jsA.getAttribute("href")).toBeNull();
+		expect(jsA.onclick).toBeNull();
+
+		// mailto: passes externalUrl() and reaches the ownOrigin protocol guard; its origin is "null".
+		const mailA = document.createElement("a");
+		expect(MarkDown.safeLink(mailA, "mailto:x/channels/111/222", badLocaluser)).toBeUndefined();
+		mailA.dispatchEvent(new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}));
+		expect(goToBottom).not.toHaveBeenCalled();
+		expect(document.querySelector(".background")).not.toBeNull();
+	});
+
+	it("blocks a trusted anchor inside an unrevealed spoiler from navigating until unspoiled", () => {
+		const spoiler = document.createElement("span");
+		spoiler.classList.add("spoiler");
+		const a = document.createElement("a");
+		spoiler.append(a);
+		MarkDown.safeLink(a, `${location.origin}/trusted-page`);
+
+		const hiddenEv = new MouseEvent("click", {button: 0, bubbles: true, cancelable: true});
+		a.dispatchEvent(hiddenEv);
+		expect(hiddenEv.defaultPrevented).toBe(true);
+
+		spoiler.classList.add("unspoiled");
+		const liveEv = new MouseEvent("click", {button: 0, bubbles: true, cancelable: true});
+		a.dispatchEvent(liveEv);
+		expect(liveEv.defaultPrevented).toBe(false);
 	});
 });
 

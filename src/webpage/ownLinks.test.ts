@@ -41,6 +41,26 @@ describe("an invite link", () => {
 		expect(holdsInviteLink(link)).toBe(true);
 	});
 
+	it("sends max_age as a number matching InviteCreateSchema (TASK-68 C10)", async () => {
+		const bodies = captureRequests(API + "/channels/c1/invites", () =>
+			Response.json({code: "abc123"}),
+		);
+		const link = document.createElement("span");
+
+		await showNewInvite(
+			API + "/channels/c1/invites",
+			{},
+			{max_age: 3600, max_uses: 5},
+			"https://spacebar.test/",
+			link,
+		);
+
+		const sentBody = bodies[0] as Record<string, unknown>;
+		expect(sentBody?.max_age).toBe(3600);
+		expect(typeof sentBody?.max_age).toBe("number");
+		expect(sentBody?.max_uses).toBe(5);
+	});
+
 	it("isn't recognised when the box holds the reason there's none", () => {
 		const link = document.createElement("span");
 		link.textContent = "Invites disabled for channel";

@@ -1039,7 +1039,7 @@ class MarkDown {
 							// A one-line preview shows the link's words, not a live link.
 							linkElem.append(this.markdown(parts[1], {keep, stdsize}));
 							if (!stdsize) {
-								MarkDown.safeLink(linkElem, parts[2]);
+								MarkDown.safeLink(linkElem, parts[2], this.localuser);
 								linkElem.target = "_blank";
 								linkElem.rel = "noopener noreferrer";
 							}
@@ -1434,15 +1434,20 @@ class MarkDown {
 		saveSetting("trustedDomains", domains);
 		saveSetting(SHORT_LINK_DROPPED, "1");
 	}
-	/** A link click that should act: not a right click, not inside a spoiler still hidden. */
-	static isLiveClick(elm: HTMLElement, e: MouseEvent) {
+	/** A link activation that should act: not a right click, not inside a spoiler still hidden,
+	 * and not a primary-button pointer click finishing a drag-selection overlapping the link. */
+	static isLiveClick(elm: HTMLElement, e: MouseEvent | KeyboardEvent) {
 		let parent: HTMLElement | null = elm;
 		while (parent) {
 			if (parent.classList.contains("unspoiled")) break;
 			if (parent.classList.contains("spoiler")) return false;
 			parent = parent.parentElement;
 		}
-		return e.button !== 2;
+		if (e instanceof MouseEvent && e.button === 0 && e.detail > 0) {
+			const sel = window.getSelection();
+			if (sel && !sel.isCollapsed && sel.containsNode(elm, true)) return false;
+		}
+		return !(e instanceof MouseEvent && e.button === 2);
 	}
 	static safeLink(
 		elm: HTMLElement,
@@ -1455,6 +1460,10 @@ class MarkDown {
 		// A url that doesn't parse (bots and servers send these) leaves the element inert;
 		// throwing broke rendering of the whole message around it.
 		if (URL.canParse(url)) {
+			// Bot embeds, link buttons and instance data reach here unfiltered: anything but a
+			// web or mail link stays inert (javascript:/data: would run in this origin, and
+			// opaque-origin schemes all compare equal as "null" against a malformed wellknown).
+			if (!externalUrl(url)) return;
 			const Url = new URL(url);
 			const [, root, ...path] = Url.pathname.split("/");
 			// Only a /channels/ link on this client's origin or the instance's jumps in-app; the
@@ -1462,17 +1471,44 @@ class MarkDown {
 			// (`info` is unset on an account that failed to start.)
 			const wellknown = localuser?.info?.wellknown;
 			const ownOrigin =
-				Url.origin === location.origin ||
-				(!!wellknown && URL.canParse(wellknown) && Url.origin === new URL(wellknown).origin);
+				ALLOWED_PROTOCOLS.has(Url.protocol) &&
+				(Url.origin === location.origin ||
+					(!!wellknown &&
+						URL.canParse(wellknown) &&
+						ALLOWED_PROTOCOLS.has(new URL(wellknown).protocol) &&
+						Url.origin === new URL(wellknown).origin));
 			if (localuser && root === "channels" && ownOrigin) {
 				const guild = localuser.guildids.get(path[0]);
 				const channel = guild?.getChannel(path[1]);
 				if (channel) {
 					const message = isNaN(+path[2]) ? undefined : path[2];
-					elm.onmouseup = (e) => {
-						if (!MarkDown.isLiveClick(elm, e)) return;
+					if (elm instanceof HTMLAnchorElement) {
+						elm.href = `${location.origin}/channels/${path[0]}/${path[1]}${message ? "/" + message : ""}`;
+						elm.draggable = false;
+					}
+					const jump = () => {
 						if (message) channel.focus(message);
 						else channel.goToBottom();
+					};
+					elm.onclick = (e) => {
+						if (!MarkDown.isLiveClick(elm, e)) {
+							e.preventDefault();
+							return;
+						}
+						if (elm instanceof HTMLAnchorElement && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
+						e.preventDefault();
+						jump();
+					};
+					elm.onauxclick = (e) => {
+						if (e.button !== 1) return;
+						if (!MarkDown.isLiveClick(elm, e)) {
+							e.preventDefault();
+							return;
+						}
+						if (!(elm instanceof HTMLAnchorElement)) {
+							e.preventDefault();
+							jump();
+						}
 					};
 					if (message) {
 						return I18n.messageLink(channel.name);
@@ -1481,16 +1517,28 @@ class MarkDown {
 					}
 				}
 			}
-			// Bot embeds, link buttons and instance data reach here unfiltered: anything but a
-			// web or mail link stays inert (javascript:/data: would run in this origin).
-			if (!externalUrl(url)) return;
 			if (elm instanceof HTMLAnchorElement && this.isTrustedHost(Url.host)) {
 				elm.href = url;
 				elm.target = "_blank";
+				elm.onclick = (e) => {
+					if (!MarkDown.isLiveClick(elm, e)) e.preventDefault();
+				};
+				elm.onauxclick = (e) => {
+					if (e.button === 1 && !MarkDown.isLiveClick(elm, e)) e.preventDefault();
+				};
 				return;
 			}
-			elm.onmouseup = (_) => {
-				if (!MarkDown.isLiveClick(elm, _)) return;
+			// Keep untrusted anchors without href so native "Open link in new tab" or link-dragging
+			// cannot bypass the leaving dialog or spoiler gate, while exposing them to keyboard and
+			// assistive tech via tabIndex + role="link" + Enter activation.
+			if (!(elm instanceof HTMLButtonElement)) {
+				elm.tabIndex = 0;
+				elm.setAttribute("role", "link");
+			}
+			const activate = (e: MouseEvent | KeyboardEvent) => {
+				e.preventDefault();
+				if (!MarkDown.isLiveClick(elm, e)) return;
+				const middleClick = e instanceof MouseEvent && e.button === 1;
 				function open() {
 					const proxy = window.open(url, "_blank");
 					// The opened page must not reach back into this one (window.opener).
@@ -1499,7 +1547,7 @@ class MarkDown {
 					try {
 						if (proxy) proxy.opener = null;
 					} catch {}
-					if (proxy && _.button === 1) {
+					if (proxy && middleClick) {
 						proxy.focus();
 					} else if (proxy) {
 						window.focus();
@@ -1547,6 +1595,15 @@ class MarkDown {
 					full.background.deref()!.style.zIndex = "300";
 				}
 			};
+			elm.onclick = activate;
+			elm.onauxclick = (e) => {
+				if (e.button === 1) activate(e);
+			};
+			if (!(elm instanceof HTMLButtonElement)) {
+				elm.onkeydown = (e) => {
+					if (e.key === "Enter") activate(e);
+				};
+			}
 		}
 	}
 	/*

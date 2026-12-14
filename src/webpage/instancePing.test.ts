@@ -59,7 +59,7 @@ it("details kept from an earlier refused ping are asked for again", async () => 
 	await user.pingEndpoint();
 
 	expect(user.instancePing?.name).toBe("Home");
-	expect(cached()).toEqual({instance: {name: "Home"}});
+	expect(cached()).toEqual({instance: {name: "Home"}, fetchedAt: expect.any(Number)});
 });
 
 it("a ping write re-reads after its awaits: an adoption that lands mid-round-trip reverts nothing (R2-1)", async () => {
@@ -112,7 +112,10 @@ it("a ping write re-reads after its awaits: an adoption that lands mid-round-tri
 	expect(after.users[oldUid]).toBeUndefined();
 	expect(after.rekeys[oldUid]).toMatchObject({to: newUid, at: 1});
 	// ...and the ping's own instances field landed in the same store.
-	expect(after.instances[WELLKNOWN]).toEqual({instance: {name: "Home"}});
+	expect(after.instances[WELLKNOWN]).toEqual({
+		instance: {name: "Home"},
+		fetchedAt: expect.any(Number),
+	});
 	expect(user.instancePing?.name).toBe("Home");
 });
 
@@ -155,4 +158,100 @@ it("a ping that never got through leaves the instance unnamed, and the title sti
 	expect(user.instancePing.name).toBe("Unknown");
 	expect(user.pageTitle).toHaveBeenCalledWith(I18n.loading());
 	expect(cached()).toBeUndefined();
+});
+
+it("reuses a fresh cached ping within its TTL without refetching (TASK-68 P11)", async () => {
+	let pings = 0;
+	captureRequests(API + "/ping", () => {
+		pings++;
+		return Response.json({instance: {name: "Home"}});
+	});
+	localStorage.setItem("userinfos", JSON.stringify({users: {}}));
+
+	const first = localuser();
+	await first.pingEndpoint();
+	expect(pings).toBe(1);
+	expect(first.instancePing.name).toBe("Home");
+	expect((cached() as {fetchedAt?: unknown})?.fetchedAt).toEqual(expect.any(Number));
+
+	const second = localuser();
+	await second.pingEndpoint();
+	expect(pings).toBe(1);
+	expect(second.instancePing.name).toBe("Home");
+});
+
+it("refreshes a cached ping once its TTL expires (TASK-68 P11)", async () => {
+	const expiredAt = Date.now() - 25 * 60 * 60 * 1000;
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			users: {},
+			instances: {[WELLKNOWN]: {instance: {name: "Old"}, fetchedAt: expiredAt}},
+		}),
+	);
+	captureRequests(API + "/ping", () => Response.json({instance: {name: "Renamed"}}));
+	const user = localuser();
+
+	await user.pingEndpoint();
+
+	expect(user.instancePing.name).toBe("Renamed");
+	expect(cached()).toMatchObject({instance: {name: "Renamed"}});
+	expect((cached() as {fetchedAt: number}).fetchedAt).toBeGreaterThan(expiredAt);
+});
+
+it("refreshes a legacy cached ping that carries no fetchedAt timestamp (TASK-68 P11)", async () => {
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({users: {}, instances: {[WELLKNOWN]: {instance: {name: "Legacy"}}}}),
+	);
+	captureRequests(API + "/ping", () => Response.json({instance: {name: "Fresh"}}));
+	const user = localuser();
+
+	await user.pingEndpoint();
+
+	expect(user.instancePing.name).toBe("Fresh");
+	expect(cached()).toMatchObject({instance: {name: "Fresh"}, fetchedAt: expect.any(Number)});
+});
+
+it("keeps the stale cached ping when the TTL refresh request fails (TASK-68 P11)", async () => {
+	const expiredAt = Date.now() - 25 * 60 * 60 * 1000;
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			users: {},
+			instances: {[WELLKNOWN]: {instance: {name: "Cached"}, fetchedAt: expiredAt}},
+		}),
+	);
+	captureRequests(API + "/ping", () => Promise.reject(new TypeError("Failed to fetch")));
+	const user = localuser();
+
+	await user.pingEndpoint();
+
+	expect(user.instancePing.name).toBe("Cached");
+	expect(cached()).toMatchObject({instance: {name: "Cached"}, fetchedAt: expiredAt});
+});
+
+it("sets the loading title before awaiting a stale ping refresh so a slow ping cannot overwrite a loaded channel title", async () => {
+	const expiredAt = Date.now() - 25 * 60 * 60 * 1000;
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			users: {},
+			instances: {[WELLKNOWN]: {instance: {name: "Old"}, fetchedAt: expiredAt}},
+		}),
+	);
+	let resolvePing!: (res: Response) => void;
+	captureRequests(API + "/ping", () => new Promise<Response>((r) => (resolvePing = r)));
+	const user = localuser();
+
+	const pending = user.pingEndpoint();
+	expect(user.instancePing.name).toBe("Old");
+	expect(user.pageTitle).toHaveBeenCalledWith(I18n.loading());
+	(user.pageTitle as ReturnType<typeof vi.fn>).mockClear();
+
+	resolvePing(Response.json({instance: {name: "Renamed"}}));
+	await pending;
+
+	expect(user.instancePing.name).toBe("Renamed");
+	expect(user.pageTitle).not.toHaveBeenCalled();
 });

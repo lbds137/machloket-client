@@ -861,7 +861,8 @@ type messagejson = {
 	reactions?: {
 		count: number;
 		emoji: emojijson; //very likely needs expanding
-		me: boolean;
+		me?: boolean;
+		user_ids?: string[];
 	}[];
 	thread?: channeljson;
 	interaction?: {

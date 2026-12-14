@@ -122,7 +122,8 @@ describe("a link url that doesn't parse", () => {
 		const a = document.createElement("a");
 		expect(() => MarkDown.safeLink(a, "not a url")).not.toThrow();
 		expect(a.getAttribute("href")).toBeNull();
-		expect(a.onmouseup).toBeNull();
+		expect(a.onclick).toBeNull();
+		expect(a.onauxclick).toBeNull();
 	});
 
 	it("doesn't stop a bot's rich embed from rendering", async () => {
@@ -230,7 +231,7 @@ describe("a mailto link's leaving dialog", () => {
 	it("shows the address, not a blank host", () => {
 		const a = document.createElement("a");
 		MarkDown.safeLink(a, "mailto:lila@example.org");
-		a.dispatchEvent(new MouseEvent("mouseup", {button: 0, bubbles: true}));
+		a.dispatchEvent(new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}));
 
 		try {
 			// The dialog opened (a refused/no-op handler would fail here too).
