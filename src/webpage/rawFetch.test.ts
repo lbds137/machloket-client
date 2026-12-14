@@ -43,7 +43,7 @@ const ALLOWED: Allowed[] = [
 	},
 	{
 		file: "./service.ts",
-		snippet: "fetch(lpath)",
+		snippet: "fetch(lpath,",
 		count: 1,
 		reason: "worker scope: no apiFetch or window",
 	},
@@ -56,7 +56,7 @@ const ALLOWED: Allowed[] = [
 	{
 		file: "./service.ts",
 		snippet: "fetch(req.clone())",
-		count: 2,
+		count: 1,
 		reason: "worker scope: no apiFetch or window",
 	},
 	{
@@ -74,6 +74,12 @@ const ALLOWED: Allowed[] = [
 	{
 		file: "./service.ts",
 		snippet: "fetch(req);",
+		count: 1,
+		reason: "worker scope: no apiFetch or window",
+	},
+	{
+		file: "./service.ts",
+		snippet: "fetch(req).then(",
 		count: 1,
 		reason: "worker scope: no apiFetch or window",
 	},
