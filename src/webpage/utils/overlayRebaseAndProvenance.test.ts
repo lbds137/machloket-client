@@ -10,6 +10,7 @@ const {
 	loadAccountHandoff,
 	readItem,
 	resetSettingOverlayForTests,
+	saveAccounts,
 	writeAccounts,
 } = await import("./storage/settingOverlay.js");
 
@@ -792,7 +793,47 @@ it("TASK-223: direct writeAccounts honors drop when another tab wiped site data 
 	full = false;
 	localStorage.removeItem("userinfos");
 
-	// A stale direct writeAccounts must honor drop rather than resurrecting wiped accounts.
-	writeAccounts(JSON.stringify({currentuser: u1Uid, users: {[u1Uid]: {...u1, username: "Stale"}}}));
+	// A stale direct writeAccounts must honor drop and signal false rather than resurrecting wiped accounts.
+	expect(
+		writeAccounts(
+			JSON.stringify({currentuser: u1Uid, users: {[u1Uid]: {...u1, username: "Stale"}}}),
+		),
+	).toBe(false);
 	expect(localStorage.getItem("userinfos")).toBeNull();
+
+	// Same through saveAccounts: a dropped write reports false so callers do not treat it as landed.
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: u1Uid, users: {[u1Uid]: u1}}));
+	full = true;
+	expect(
+		saveAccounts(
+			JSON.stringify({currentuser: u1Uid, users: {[u1Uid]: {...u1, username: "Refused2"}}}),
+		),
+	).toBe(false);
+	full = false;
+	localStorage.removeItem("userinfos");
+	expect(
+		saveAccounts(
+			JSON.stringify({currentuser: u1Uid, users: {[u1Uid]: {...u1, username: "Stale2"}}}),
+		),
+	).toBe(false);
+	expect(localStorage.getItem("userinfos")).toBeNull();
+});
+
+it("TASK-224: proxySave skips the large-value rollback probe when the session is superseded", () => {
+	vi.spyOn(console, "info").mockImplementation(() => {});
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
+
+	const login1 = adduser(
+		accountRecord("proxy@superseded.test", "chat.test", "dead-tok", {id: "1"}),
+	);
+	const staleTab = getBulkUsers().users[login1.uid] as InstanceType<typeof Specialuser>;
+
+	login1.remove();
+	adduser(accountRecord("proxy@superseded.test", "chat.test", "fresh-tok", {id: "1"}));
+
+	const updateSpy = vi.spyOn(staleTab, "updateLocal");
+	staleTab.localuserStore.big = {pad: "x".repeat(5000)};
+
+	expect(updateSpy).toHaveBeenCalledTimes(1);
+	expect(JSON.parse(localStorage.getItem("userinfos")!).users[login1.uid].token).toBe("fresh-tok");
 });

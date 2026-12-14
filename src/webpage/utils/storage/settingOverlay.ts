@@ -65,9 +65,11 @@ function decodeHandoffBase(encoded: string | null): string | null | undefined {
 	return undefined;
 }
 
-// Settings and accounts refused by a full store live here for the rest of the session so every
-// reader sees the choice the user just made until the page reloads.
+// Settings refused by a full store live here for the rest of the session so every reader sees
+// the choice the user just made until the page reloads. Account state ("userinfos") lives in its
+// own slot below so generic settings such as trustedDomains never share a map with accounts.
 const overlay = new Map<string, string>();
+let accountsOverlay: string | undefined = undefined;
 // The raw localStorage "userinfos" value that the active "userinfos" overlay was computed from.
 // undefined when no "userinfos" overlay is active; null when localStorage held no "userinfos".
 let accountOverlayBase: string | null | undefined = undefined;
@@ -457,7 +459,7 @@ export function loadAccountHandoff(): void {
 			sessionStorage.removeItem(ACCOUNT_HANDOFF_BASE_KEY);
 		} else {
 			const decodedBase = decodeHandoffBase(handoffBase);
-			overlay.set("userinfos", handoff);
+			accountsOverlay = handoff;
 			// A handoff without our base companion (e.g. legacy or test-seeded handoff) falls back
 			// to the current raw store; an explicit null-base marker stays `null` so foreign
 			// accounts written before load survive rebase instead of being overwritten.
@@ -469,23 +471,28 @@ export function loadAccountHandoff(): void {
 }
 loadAccountHandoff();
 
-export function readItem(key: string): string | null {
-	if (key === "userinfos" && overlay.has("userinfos")) {
+export function readAccounts(): string | null {
+	if (accountsOverlay !== undefined) {
 		const currentRaw = readRawLocal("userinfos");
-		const localRaw = overlay.get("userinfos")!;
+		const localRaw = accountsOverlay;
 		if (currentRaw === accountOverlayBase) return localRaw;
 		const res = rebaseAccountsOverlay(accountOverlayBase, localRaw, currentRaw);
 		if (res.kind === "drop") {
-			overlay.delete("userinfos");
+			accountsOverlay = undefined;
 			accountOverlayBase = undefined;
 			clearPendingHandoff();
 			return res.value;
 		}
-		overlay.set("userinfos", res.value);
+		accountsOverlay = res.value;
 		accountOverlayBase = currentRaw;
 		syncPendingHandoff(res.value, currentRaw);
 		return res.value;
 	}
+	return localStorage.getItem("userinfos");
+}
+
+export function readItem(key: string): string | null {
+	if (key === "userinfos") return readAccounts();
 	return overlay.get(key) ?? localStorage.getItem(key);
 }
 
@@ -561,8 +568,12 @@ export function saveSetting(key: string, value: string): boolean {
 
 /** Clears a setting's overlay entry once a direct writer (e.g. `setPreferences`) lands it. */
 export function clearSettingOverlay(key: string): void {
+	if (key === "userinfos") {
+		accountsOverlay = undefined;
+		accountOverlayBase = undefined;
+		return;
+	}
 	overlay.delete(key);
-	if (key === "userinfos") accountOverlayBase = undefined;
 }
 
 /** Updates an already-active setting overlay entry when a quiet writer's store write is refused. */
@@ -576,9 +587,9 @@ export function updateExistingSettingOverlay(key: string, value: string): void {
  * in-memory `localuserStore` growth kept in the overlay.
  */
 export function notePartialAccountsWrite(writtenRaw: string): void {
-	if (!overlay.has("userinfos")) return;
+	if (accountsOverlay === undefined) return;
 	accountOverlayBase = writtenRaw;
-	syncPendingHandoff(overlay.get("userinfos")!, writtenRaw);
+	syncPendingHandoff(accountsOverlay, writtenRaw);
 }
 
 export interface AccountOverlaySnapshot {
@@ -591,51 +602,55 @@ export interface AccountOverlaySnapshot {
  * double-refusal without running a third full `updateLocal` serialise/setItem pass (TASK-66). */
 export function peekAccountOverlay(): AccountOverlaySnapshot {
 	return {
-		hasOverlay: overlay.has("userinfos"),
-		value: overlay.get("userinfos"),
+		hasOverlay: accountsOverlay !== undefined,
+		value: accountsOverlay,
 		base: accountOverlayBase,
 	};
 }
 
 export function restoreAccountOverlay(snapshot: AccountOverlaySnapshot): void {
 	if (snapshot.hasOverlay && snapshot.value !== undefined) {
-		overlay.set("userinfos", snapshot.value);
+		accountsOverlay = snapshot.value;
 		accountOverlayBase = snapshot.base;
 		syncPendingHandoff(snapshot.value, snapshot.base);
 	} else {
-		overlay.delete("userinfos");
+		accountsOverlay = undefined;
 		accountOverlayBase = undefined;
+		clearPendingHandoff();
 	}
 }
 
 /**
- * The single writer of `userinfos`. When the store refuses the write, keeps the value in the
- * session overlay (and updates any pending navigation handoff) before rethrowing the refusal
- * for callers (`updateLocal`, `proxySave`) that branch on it.
+ * The single writer of `userinfos`. Returns `true` when the write landed in `localStorage`, or
+ * `false` when the active overlay was dropped because `localStorage` was wiped or corrupted
+ * underneath. When the store refuses the write, keeps the value in the session overlay (and
+ * updates any pending navigation handoff) before rethrowing the refusal for callers
+ * (`updateLocal`, `proxySave`) that branch on it.
  */
-export function writeAccounts(value: string): void {
+export function writeAccounts(value: string): boolean {
 	const currentRaw = readRawLocal("userinfos");
 	let toWrite = value;
-	if (overlay.has("userinfos") && currentRaw !== accountOverlayBase) {
+	if (accountsOverlay !== undefined && currentRaw !== accountOverlayBase) {
 		const res = rebaseAccountsOverlay(accountOverlayBase, value, currentRaw);
 		if (res.kind === "drop") {
-			overlay.delete("userinfos");
+			accountsOverlay = undefined;
 			accountOverlayBase = undefined;
 			clearPendingHandoff();
-			return;
+			return false;
 		}
 		toWrite = res.value;
 		accountOverlayBase = currentRaw;
 	}
 	try {
 		localStorage.setItem("userinfos", toWrite);
-		overlay.delete("userinfos");
+		accountsOverlay = undefined;
 		accountOverlayBase = undefined;
 		clearPendingHandoff();
+		return true;
 	} catch (error) {
 		if (!isStoreRefusal(error)) throw error;
-		if (!overlay.has("userinfos")) accountOverlayBase = currentRaw;
-		overlay.set("userinfos", toWrite);
+		if (accountsOverlay === undefined) accountOverlayBase = currentRaw;
+		accountsOverlay = toWrite;
 		syncPendingHandoff(toWrite, accountOverlayBase);
 		throw error;
 	}
@@ -643,8 +658,7 @@ export function writeAccounts(value: string): void {
 
 export function saveAccounts(value: string, opts?: {signIn?: boolean}): boolean {
 	try {
-		writeAccounts(value);
-		return true;
+		return writeAccounts(value);
 	} catch (error) {
 		if (!isStoreRefusal(error)) throw error;
 		console.error(error);
@@ -654,7 +668,7 @@ export function saveAccounts(value: string, opts?: {signIn?: boolean}): boolean 
 }
 
 export function carryAccountsAcrossNavigation(): void {
-	const value = overlay.get("userinfos");
+	const value = accountsOverlay;
 	if (value === undefined) return;
 	try {
 		sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, value);
@@ -708,6 +722,7 @@ export function isAccountStored(uid: string): boolean {
 
 export function resetSettingOverlayForTests(): void {
 	overlay.clear();
+	accountsOverlay = undefined;
 	accountOverlayBase = undefined;
 	notifiedThisSession.clear();
 	sessionGeneration++;

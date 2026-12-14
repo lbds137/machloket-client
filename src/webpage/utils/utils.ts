@@ -12,7 +12,7 @@ import {
 	mintLoginGen,
 	notePartialAccountsWrite,
 	peekAccountOverlay,
-	readItem,
+	readAccounts,
 	restoreAccountOverlay,
 	saveAccounts,
 	writeAccounts,
@@ -249,10 +249,10 @@ function validPendingLogouts(pending: unknown): Record<string, string> {
  * without a usable users map (another tab or an extension changed the store), which is the
  * store's state. */
 export function readStoredAccounts() {
-	return parseStoredAccounts(readItem("userinfos"));
+	return parseStoredAccounts(readAccounts());
 }
 export function getBulkInfo(): any {
-	const raw = readItem("userinfos");
+	const raw = readAccounts();
 	const info = parseStoredAccounts(raw);
 	if (info) return info;
 	if (raw !== null) {
@@ -1248,7 +1248,7 @@ export class Specialuser {
 				const previous = Reflect.get(target, p, receiver) as unknown;
 				const prevLength = Array.isArray(target) ? target.length : -1;
 				const bool = Reflect.set(target, p, newValue, receiver);
-				if (this.tryUpdateLocal()) return bool;
+				if (this.tryUpdateLocalStatus() !== "refused") return bool;
 				// Refused. Boot writes here (a guild's `perminfo ??= {channels: {}}`, the focused
 				// channel): rolling one of those back hands the next read an undefined, so a small
 				// value stays for this session; the store is full or at its edge, and the next
@@ -1562,9 +1562,12 @@ export class Specialuser {
 	 * Returns whether the whole account saved; when it didn't, the account's own fields (a
 	 * refreshed token above all) still save beside the localuserStore as last stored. */
 	tryUpdateLocal(): boolean {
+		return this.tryUpdateLocalStatus() === "saved";
+	}
+	private tryUpdateLocalStatus(): "saved" | "refused" | "ended" {
 		try {
 			this.updateLocal();
-			return true;
+			return "saved";
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
 			// An ended-account refusal is the expected state of a logged-out account, not a
@@ -1573,11 +1576,11 @@ export class Specialuser {
 			// this page's overlay.
 			if (error.name === ENDED_ELSEWHERE || error.name === SESSION_SUPERSEDED) {
 				console.info("machloket:", error.message);
-				return false;
+				return "ended";
 			}
 			console.error(error);
 			this.saveFieldsQuietly();
-			return false;
+			return "refused";
 		}
 	}
 	/** The localuserStore is what grows (perminfo kept in memory once the store refused it rides
@@ -2649,7 +2652,7 @@ export function adduser(user: typeof Specialuser.prototype.json): Specialuser {
 	// of the same uid cannot overwrite this login's token via unconditional present-key saves.
 	suser.json.login_gen = mintLoginGen();
 	let info = readStoredAccounts();
-	const unreadable = info ? null : readItem("userinfos");
+	const unreadable = info ? null : readAccounts();
 	info ??= defaultUserInfos();
 	const slot = cookieSlot(suser.serverurls.api);
 	const replaced = info.users[suser.uid];
