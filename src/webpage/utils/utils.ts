@@ -782,6 +782,11 @@ export function accountEndedElsewhere(user: Specialuser): boolean {
 	const info = readStoredAccounts();
 	return info !== null && instanceEndedElsewhere(info, user.uid, user.storeKeyUid);
 }
+/** Whether a stored account is still usable on standalone landing pages (invite, template, OAuth2):
+ * not logged out and not tombstoned by another tab. */
+export function isUsableAccount(user: Specialuser): boolean {
+	return user.loggedin !== false && !accountEndedElsewhere(user);
+}
 /** Runs the ended-elsewhere outcome immediately for `user` when a fresh store read confirms it
  * ended elsewhere (D8): flips in-memory `loggedin = false`, marks it ended so later refused
  * saves are no-ops, and sends its bounded header logout while leaving another active session
@@ -3670,7 +3675,7 @@ export async function getInstanceInfo(str: string): Promise<InstanceInfo | null>
 /** Instance discovery's GET: answers within the API budget or throws. Redirects are followed
  * (raw fetch, not apiFetch): a well-known may redirect (spacebar.chat's adds a trailing slash),
  * and no token rides along. The timer covers the body read too. */
-async function discoveryJson(url: string): Promise<any> {
+async function discoveryJson(url: string): Promise<unknown> {
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 	try {
@@ -3680,18 +3685,35 @@ async function discoveryJson(url: string): Promise<any> {
 	}
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+	return value !== null && typeof value === "object" && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: null;
+}
+
+function baseUrlOf(value: unknown): string | undefined {
+	const rec = asRecord(value);
+	return typeof rec?.baseUrl === "string" ? rec.baseUrl : undefined;
+}
+
 export async function getApiUrlsV2(str: string): Promise<InstanceUrls | null> {
 	if (!URL.canParse(str)) {
 		console.log("getApiUrlsV2:", str, "is not a parseable url");
 		return null;
 	}
 	try {
-		const info = await discoveryJson(str + "/.well-known/spacebar/client");
+		const info = asRecord(await discoveryJson(str + "/.well-known/spacebar/client"));
+		const apiBase = baseUrlOf(info?.api);
+		const gatewayBase = baseUrlOf(info?.gateway);
+		const cdnBase = baseUrlOf(info?.cdn);
+		if (!apiBase || !gatewayBase || !cdnBase) {
+			throw new TypeError("missing well-known v2 baseUrl fields");
+		}
 		let urls: InstanceUrls = {
-			admin: info.admin?.baseUrl,
-			api: info.api.baseUrl + "/api/v9", //We don't support anything other than v9
-			gateway: info.gateway.baseUrl,
-			cdn: info.cdn.baseUrl,
+			admin: baseUrlOf(info?.admin),
+			api: apiBase + "/api/v9", //We don't support anything other than v9
+			gateway: gatewayBase,
+			cdn: cdnBase,
 			wellknown: str,
 		};
 		const check = await checkURLs(str, urls);
@@ -3714,7 +3736,8 @@ export const pingTimeoutMs = 10_000;
 /** The /ping response inside the budget, or null once it passed: an abort and a network
  * failure both read as absent. (Exported for the pingGuard tests.) The budget is a
  * parameter with the module default, so tests can wait out a short real budget instead of
- * the production 10 s (fake timers are ruled out: see pingGuard.test.ts). */
+ * the production 10 s (fake timers are ruled out: see pingGuard.test.ts). Note: `budgetMs <= 0`
+ * disables `apiFetch`'s timeout, so callers must pass a positive budget to keep the hang guard. */
 export async function pingResponse(
 	api: URL | string,
 	budgetMs: number = pingTimeoutMs,
@@ -3852,7 +3875,8 @@ export async function getApiUrlsV1(str: string): Promise<InstanceUrls | null> {
 	str = trimTrailingSlashes(str);
 	let api: string;
 	try {
-		const info = await discoveryJson(`${str}/.well-known/spacebar`);
+		const info = asRecord(await discoveryJson(`${str}/.well-known/spacebar`));
+		if (typeof info?.api !== "string") throw new TypeError("missing well-known v1 api");
 		api = trimTrailingSlashes(info.api);
 	} catch {
 		api = str;
@@ -3873,9 +3897,18 @@ export async function getApiUrlsV1(str: string): Promise<InstanceUrls | null> {
 	}
 
 	try {
-		const info = await discoveryJson(
-			`${api}${url.pathname.includes("api") ? "" : "api"}/policies/instance/domains`,
+		const info = asRecord(
+			await discoveryJson(
+				`${api}${url.pathname.includes("api") ? "" : "api"}/policies/instance/domains`,
+			),
 		);
+		if (
+			typeof info?.apiEndpoint !== "string" ||
+			typeof info?.gateway !== "string" ||
+			typeof info?.cdn !== "string"
+		) {
+			throw new TypeError("missing domains fields");
+		}
 		const apiurl = new URL(info.apiEndpoint);
 		urls = {
 			api: apiurl.origin + appendApi(apiurl.pathname),

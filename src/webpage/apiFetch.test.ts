@@ -2193,7 +2193,7 @@ describe("U-api 2e: the tail on apiFetch", () => {
 		expect(init.signal).toBeUndefined();
 	});
 
-	it("PIN: exportUserData sends redirect: 'error' and no timeout signal", async () => {
+	it("PIN: exportUserData sends redirect: 'error' with a headers-only timeout signal", async () => {
 		const fetchSpy = vi
 			.spyOn(globalThis, "fetch")
 			.mockResolvedValueOnce(new Response("boom", {status: 500}));
@@ -2204,7 +2204,7 @@ describe("U-api 2e: the tail on apiFetch", () => {
 
 		const init = fetchSpy.mock.calls[0][1] as RequestInit;
 		expect(init.redirect).toBe("error");
-		expect(init.signal).toBeUndefined();
+		expect(init.signal).toBeInstanceOf(AbortSignal);
 	});
 });
 
@@ -2750,5 +2750,268 @@ describe("401 latch keyed by credential (TASK-169)", () => {
 		expect(await second).toBe("dead");
 		await settle();
 		expect(nav).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("TASK-2 U-api riders", () => {
+	const serverurls = {
+		api: API,
+		cdn: "http://apifetch.test",
+		gateway: "ws://apifetch.test",
+		wellknown: "http://apifetch.test",
+	};
+	const unauthorized = () => Response.json({message: "401: Unauthorized", code: 0}, {status: 401});
+
+	it("headersTimeoutMs rejects with TimeoutError('offline') when fetch hangs before headers", async () => {
+		vi.useFakeTimers();
+		try {
+			vi.spyOn(globalThis, "fetch").mockImplementation(
+				(_url, init) =>
+					new Promise<Response>((_, reject) => {
+						init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), {
+							once: true,
+						});
+					}),
+			);
+
+			let outcome: {verdict: string; err?: unknown} = {verdict: "unsettled"};
+			void apiFetch(API + "/users/@me/export", {
+				timeoutMs: 0,
+				headersTimeoutMs: 50,
+			}).then(
+				() => (outcome = {verdict: "resolved"}),
+				(err: unknown) => (outcome = {verdict: "rejected", err}),
+			);
+
+			await vi.advanceTimersByTimeAsync(60);
+			expect(outcome.verdict).toBe("rejected");
+			expect(outcome.err).toBeInstanceOf(DOMException);
+			expect(outcome.err).toMatchObject({name: "TimeoutError", message: "offline"});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("headersTimeoutMs clears on headers settle so slow body reads succeed while caller aborts still cancel", async () => {
+		vi.useFakeTimers();
+		try {
+			let releaseChunk: (() => void) | undefined;
+			vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) =>
+				Promise.resolve(
+					new Response(
+						new ReadableStream<Uint8Array>({
+							start(streamController) {
+								init?.signal?.addEventListener(
+									"abort",
+									() => streamController.error(init.signal?.reason),
+									{once: true},
+								);
+								releaseChunk = () => {
+									streamController.enqueue(new TextEncoder().encode("done"));
+									streamController.close();
+								};
+							},
+						}),
+						{status: 200},
+					),
+				),
+			);
+
+			const caller = new AbortController();
+			const res = await apiFetch(API + "/users/@me/export", {
+				timeoutMs: 0,
+				headersTimeoutMs: 50,
+				signal: caller.signal,
+			});
+
+			// Advance well past headersTimeoutMs while the body is still streaming: must NOT abort.
+			await vi.advanceTimersByTimeAsync(200);
+			releaseChunk!();
+			expect(await res.text()).toBe("done");
+
+			// With AbortSignal.any absent, a caller abort after headers still cancels the body read
+			// and the headers timer never fires after headers settle.
+			Object.defineProperty(AbortSignal, "any", {
+				value: undefined,
+				configurable: true,
+				writable: true,
+			});
+			const caller2 = new AbortController();
+			const res2 = await apiFetch(API + "/users/@me/export", {
+				timeoutMs: 0,
+				headersTimeoutMs: 50,
+				signal: caller2.signal,
+			});
+			await vi.advanceTimersByTimeAsync(200);
+			const reading = res2
+				.body!.getReader()
+				.read()
+				.then(
+					() => "resolved",
+					(e: unknown) => e,
+				);
+			const cancelReason = new Error("user cancelled export");
+			caller2.abort(cancelReason);
+			expect(await reading).toBe(cancelReason);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("exportUserData fails offline within API_TIMEOUT_MS when headers hang", async () => {
+		vi.useFakeTimers();
+		try {
+			vi.spyOn(globalThis, "fetch").mockImplementation(
+				(_url, init) =>
+					new Promise<Response>((_, reject) => {
+						init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), {
+							once: true,
+						});
+					}),
+			);
+			let outcome: {verdict: string; result?: string | null} = {verdict: "unsettled"};
+			void exportUserData(API, {Authorization: "fake-export-token"}, "u1").then((result) => {
+				outcome = {verdict: "settled", result};
+			});
+
+			await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1_000);
+			expect(outcome.verdict).toBe("settled");
+			expect(outcome.result).toBe(I18n.localuser.exportFailed(I18n.requestFailed("offline")));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("confirmed 401 while already on /login invalidates the account without calling pageNav.go('/login')", async () => {
+		const beforePath = window.location.pathname + window.location.search;
+		history.replaceState(null, "", "/login");
+		try {
+			const nav = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+			const user = adduser({
+				serverurls,
+				email: "already-on-login@example.test",
+				token: "fake-on-login-token",
+				loggedin: true,
+			});
+			captureRequests(API + "/users/@me/settings", unauthorized);
+			recordRequests(API + "/users/@me", unauthorized);
+
+			await apiFetch(API + "/users/@me/settings", {
+				method: "PATCH",
+				headers: buildAccountHeaders(user),
+				body: "{}",
+			});
+
+			await vi.waitFor(() => expect(user.loggedin).toBe(false));
+			await new Promise((r) => setTimeout(r, 10));
+			expect(nav).not.toHaveBeenCalled();
+
+			// Also skips on /login.html, and leaves loginNavScheduled false so navigating elsewhere
+			// later still allows routing.
+			const {routeToLoginOnce} = await import("./utils/apiFetch");
+			history.replaceState(null, "", "/login.html");
+			expect(routeToLoginOnce()).toBe("on-login");
+			expect(nav).not.toHaveBeenCalled();
+
+			history.replaceState(null, "", "/channels/@me");
+			expect(routeToLoginOnce()).toBe("scheduled");
+			expect(routeToLoginOnce()).toBe("already");
+			expect(nav).toHaveBeenCalledTimes(1);
+			expect(nav).toHaveBeenCalledWith("/login");
+		} finally {
+			history.replaceState(null, "", beforePath);
+		}
+	});
+
+	it("a throwing pageNav.go in the 401 microtask resets loginNavScheduled and releases the latch", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		let calls = 0;
+		const nav = vi.spyOn(pageNav, "go").mockImplementation(() => {
+			calls++;
+			if (calls === 1) throw new Error("nav blocked");
+		});
+		const user = adduser({
+			serverurls,
+			email: "nav-throw@example.test",
+			token: "fake-nav-throw-token",
+			loggedin: true,
+		});
+		captureRequests(API + "/users/@me/settings", unauthorized);
+		recordRequests(API + "/users/@me", unauthorized);
+
+		const first = probeUnauthorized(API + "/users/@me/settings", {
+			headers: buildAccountHeaders(user),
+		});
+		expect(await first).toBe("dead");
+		await vi.waitFor(() => expect(nav).toHaveBeenCalledTimes(1));
+		expect(warn).toHaveBeenCalled();
+
+		// The latch and loginNavScheduled must have rolled back so a later routeToLoginOnce() still runs.
+		const {routeToLoginOnce} = await import("./utils/apiFetch");
+		expect(routeToLoginOnce()).toBe("scheduled");
+		expect(nav).toHaveBeenCalledTimes(2);
+	});
+
+	it("combineSignals fallback (no AbortSignal.any) forwards headersTimeoutMs and preserves caller aborts", async () => {
+		const savedAny = AbortSignal.any;
+		vi.useFakeTimers();
+		try {
+			Object.defineProperty(AbortSignal, "any", {
+				value: undefined,
+				configurable: true,
+				writable: true,
+			});
+
+			// Already-aborted caller signal must propagate its own reason, not TimeoutError.
+			const caller = new AbortController();
+			const callerReason = new Error("caller-cancelled");
+			caller.abort(callerReason);
+			vi.spyOn(globalThis, "fetch").mockImplementationOnce((_input, init) => {
+				const sig = init?.signal as AbortSignal | undefined;
+				if (sig?.aborted) return Promise.reject(sig.reason);
+				return new Promise<Response>(() => {});
+			});
+			await expect(
+				apiFetch("https://api.example.test/api/v9/stream", {
+					timeoutMs: 0,
+					headersTimeoutMs: 5_000,
+					signal: caller.signal,
+				}),
+			).rejects.toBe(callerReason);
+
+			// Live caller signal + headersTimeoutMs: aborts with TimeoutError when headers stall.
+			const liveCaller = new AbortController();
+			let seenSignal: AbortSignal | undefined;
+			vi.spyOn(globalThis, "fetch").mockImplementationOnce((_input, init) => {
+				seenSignal = init?.signal as AbortSignal | undefined;
+				return new Promise<Response>((_resolve, reject) => {
+					seenSignal?.addEventListener("abort", () => reject(seenSignal?.reason), {once: true});
+				});
+			});
+			const outcome: {verdict: "unsettled" | "rejected"; err?: unknown} = {
+				verdict: "unsettled",
+			};
+			void apiFetch("https://api.example.test/api/v9/stream", {
+				timeoutMs: 0,
+				headersTimeoutMs: 5_000,
+				signal: liveCaller.signal,
+			}).catch((err: unknown) => {
+				outcome.verdict = "rejected";
+				outcome.err = err;
+			});
+
+			await vi.advanceTimersByTimeAsync(5_500);
+			expect(outcome.verdict).toBe("rejected");
+			expect(outcome.err).toBeInstanceOf(DOMException);
+			expect((outcome.err as DOMException).name).toBe("TimeoutError");
+			expect(seenSignal?.aborted).toBe(true);
+		} finally {
+			Object.defineProperty(AbortSignal, "any", {
+				value: savedAny,
+				configurable: true,
+				writable: true,
+			});
+			vi.useRealTimers();
+		}
 	});
 });

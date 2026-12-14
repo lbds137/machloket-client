@@ -157,8 +157,10 @@ describe("component and command interactions in a DM", () => {
 
 		expect(await command.submit(html, channel as never)).toBe(false);
 
+		const {I18n} = await import("../i18n");
+		await I18n.done;
 		expect(box.querySelector(".commandError")?.textContent).toBe(
-			"400: Invalid Form Body (not_a_field)",
+			I18n.requestFailed("Invalid Form Body (not_a_field)"),
 		);
 	});
 });

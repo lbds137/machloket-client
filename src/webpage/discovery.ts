@@ -6,7 +6,7 @@ import {ReportMenu} from "./reporting/report.js";
 import {Dialog} from "./settings.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {fetchRetryOnce} from "./utils/rateLimit.js";
-import {serverReason} from "./utils/refusalText.js";
+import {refusalText} from "./utils/refusalText.js";
 import {getDeveloperSettings} from "./utils/storage/devSettings.js";
 import {createImg} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
@@ -118,9 +118,9 @@ export class Discovery {
 			let switching = false;
 			const limit = 50;
 			// Back (when a page precedes this one) and Try again replace the page's own buttons.
-			const showFailure = (why: string) => {
+			const showFailure = (text: string) => {
 				title.textContent = "";
-				guilds.textContent = I18n.requestFailed(why);
+				guilds.textContent = text;
 				buttonRow.textContent = "";
 				const again = document.createElement("button");
 				again.textContent = I18n.tryAgain();
@@ -153,8 +153,7 @@ export class Discovery {
 				);
 				if (!res.ok) {
 					// Fire-and-forget from the page buttons: say why here, nothing above catches.
-					const refusal = await res.json().catch(() => null);
-					showFailure(serverReason(refusal) ?? `${res.status}`);
+					showFailure(await refusalText(res));
 					return;
 				}
 
@@ -249,7 +248,7 @@ export class Discovery {
 			} catch (e) {
 				// No answer, or a 2xx that isn't JSON; same wording as Form's unreadable-body path.
 				console.error(e);
-				showFailure(e instanceof Error ? e.message : String(e));
+				showFailure(I18n.requestFailed(e instanceof Error ? e.message : String(e)));
 			}
 		};
 
@@ -325,15 +324,14 @@ export class Discovery {
 				headers: this.headers,
 			});
 			if (!res.ok) {
-				const body = await res.json().catch(() => null);
-				message = serverReason(body) ?? `${res.status}`;
+				message = await refusalText(res);
 			}
 		} catch (e) {
-			message = e instanceof Error ? e.message : String(e);
+			message = I18n.requestFailed(e instanceof Error ? e.message : String(e));
 		}
 		// A refused join (banned, full, offline) says why instead of waiting forever.
 		if (message !== undefined) {
-			new Dialog(I18n.requestFailed(message)).show();
+			new Dialog(message).show();
 			return;
 		}
 		this.localuser.openJoinedGuild(guild.id);
