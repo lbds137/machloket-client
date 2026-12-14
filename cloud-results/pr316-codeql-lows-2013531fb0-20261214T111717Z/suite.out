@@ -1,0 +1,172 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=2013531f
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:29:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+ ❯ |chromium| service.test.ts (59 tests | 18 failed) 94131ms
+   × startup CDN eviction bounds opaque CDN entries by a quota-derived working-set cap, oldest-first (TASK-14) 272ms
+   × opaque onFetch puts past the cap evict LRU via in-memory index without rescanning the cache (TASK-14) 138ms
+   × non-GET and Range requests bypass the CDN cache (TASK-14 / EU-3) 4220ms
+   × Content-Encoding compressed responses are sized by decoded blob bytes, not encoded Content-Length (TASK-14) 86ms
+   × entries with Content-Length over 100 MB are evicted at startup and never retained (TASK-14) 85ms
+   × self-level message clearCdnCache clears both cdn and swStorage (TASK-14) 5240ms
+   × Disabled mode passes through to network instead of serving cached app files (TASK-42) 2107ms
+   × client routes hit precached /*.html cache entries (TASK-42) 2139ms
+   × persisted SW mode survives a worker restart without re-sending setMode (TASK-42 EU-1) 2199ms
+   × CheckUpdate joins an already in-flight checkCache instead of starting a second download (TASK-40) 2243ms
+   × precached HTML fetched via a clean-URL redirect is stripped of redirected flag so navigation succeeds (TASK-42) 2156ms
+   × Disabled mode detects updates without downloading precache files, and later enabling still precaches (TASK-42) 2206ms
+   × Disabled mode persists its update baseline across worker restarts (TASK-42) 2202ms
+   × offlineOnly mode caches query-versioned stylesheets under cacheLookupKey and skips /getupdates write-through 2123ms
+   × getfile network fallback preserves redirected responses for non-HTML fetches (PR #310 low) 2110ms
+   × API-trace fetch rejection settles cleanly without wedging the worker (PR #310 low) 2117ms
+   × downloadAllFiles bounds concurrent precache fetches below the HTTP/1.1 connection cap (PR #310 low) 2172ms
+   × downloadAllFiles aborts and writes no marker when a precache response fails mid-body 2159ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 18 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| service.test.ts > startup CDN eviction bounds opaque CDN entries by a quota-derived working-set cap, oldest-first (TASK-14)
+ FAIL  |chromium| service.test.ts > opaque onFetch puts past the cap evict LRU via in-memory index without rescanning the cache (TASK-14)
+ FAIL  |chromium| service.test.ts > Content-Encoding compressed responses are sized by decoded blob bytes, not encoded Content-Length (TASK-14)
+ FAIL  |chromium| service.test.ts > entries with Content-Length over 100 MB are evicted at startup and never retained (TASK-14)
+ FAIL  |chromium| service.test.ts > Disabled mode passes through to network instead of serving cached app files (TASK-42)
+ FAIL  |chromium| service.test.ts > client routes hit precached /*.html cache entries (TASK-42)
+ FAIL  |chromium| service.test.ts > persisted SW mode survives a worker restart without re-sending setMode (TASK-42 EU-1)
+ FAIL  |chromium| service.test.ts > CheckUpdate joins an already in-flight checkCache instead of starting a second download (TASK-40)
+ FAIL  |chromium| service.test.ts > precached HTML fetched via a clean-URL redirect is stripped of redirected flag so navigation succeeds (TASK-42)
+ FAIL  |chromium| service.test.ts > offlineOnly mode caches query-versioned stylesheets under cacheLookupKey and skips /getupdates write-through
+ FAIL  |chromium| service.test.ts > getfile network fallback preserves redirected responses for non-HTML fetches (PR #310 low)
+ FAIL  |chromium| service.test.ts > API-trace fetch rejection settles cleanly without wedging the worker (PR #310 low)
+ FAIL  |chromium| service.test.ts > downloadAllFiles bounds concurrent precache fetches below the HTTP/1.1 connection cap (PR #310 low)
+ FAIL  |chromium| service.test.ts > downloadAllFiles aborts and writes no marker when a precache response fails mid-body
+QuotaExceededError: Quota exceeded.
+
+Failure screenshots:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-startup-CDN-eviction-bounds-opaque-CDN-entries-by-a-quota-derived-working-set-cap--oldest-first--TASK-14-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-opaque-onFetch-puts-past-the-cap-evict-LRU-via-in-memory-index-without-rescanning-the-cache--TASK-14-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-Content-Encoding-compressed-responses-are-sized-by-decoded-blob-bytes--not-encoded-Content-Length--TASK-14-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-entries-with-Content-Length-over-100-MB-are-evicted-at-startup-and-never-retained--TASK-14-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-Disabled-mode-passes-through-to-network-instead-of-serving-cached-app-files--TASK-42-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-client-routes-hit-precached----html-cache-entries--TASK-42-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-persisted-SW-mode-survives-a-worker-restart-without-re-sending-setMode--TASK-42-EU-1-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-CheckUpdate-joins-an-already-in-flight-checkCache-instead-of-starting-a-second-download--TASK-40-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-precached-HTML-fetched-via-a-clean-URL-redirect-is-stripped-of-redirected-flag-so-navigation-succeeds--TASK-42-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-offlineOnly-mode-caches-query-versioned-stylesheets-under-cacheLookupKey-and-skips--getupdates-write-through.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-getfile-network-fallback-preserves-redirected-responses-for-non-HTML-fetches--PR--310-low-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-API-trace-fetch-rejection-settles-cleanly-without-wedging-the-worker--PR--310-low-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-downloadAllFiles-bounds-concurrent-precache-fetches-below-the-HTTP-1-1-connection-cap--PR--310-low-.png
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-downloadAllFiles-aborts-and-writes-no-marker-when-a-precache-response-fails-mid-body.png
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  |chromium| service.test.ts > non-GET and Range requests bypass the CDN cache (TASK-14 / EU-3)
+Error: timed out waiting for bypass-test cached after 2032 ms
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-non-GET-and-Range-requests-bypass-the-CDN-cache--TASK-14---EU-3-.png
+
+ ❯ until service.test.ts:206:10
+    204|     }
+    205|    }
+    206|    throw new Error(`timed out waiting for ${what} after ${elapsed} ms$…
+       |          ^
+    207|   }
+    208|   await new Promise((res) => setTimeout(res, 50));
+ ❯ service.test.ts:1079:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  |chromium| service.test.ts > self-level message clearCdnCache clears both cdn and swStorage (TASK-14)
+Error: timed out waiting for self-clear cached and saved after 3045 ms
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-self-level-message-clearCdnCache-clears-both-cdn-and-swStorage--TASK-14-.png
+
+ ❯ until service.test.ts:206:10
+    204|     }
+    205|    }
+    206|    throw new Error(`timed out waiting for ${what} after ${elapsed} ms$…
+       |          ^
+    207|   }
+    208|   await new Promise((res) => setTimeout(res, 50));
+ ❯ service.test.ts:1219:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  |chromium| service.test.ts > Disabled mode detects updates without downloading precache files, and later enabling still precaches (TASK-42)
+AssertionError: expected true to be false // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-Disabled-mode-detects-updates-without-downloading-precache-files--and-later-enabling-still-precaches--TASK-42-.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+ ❯ service.test.ts:1712:63
+    1710|    () => portDiagnosis(port, messages, controller),
+    1711|   );
+    1712|   expect(messages.find((m) => m.code === "updates")!.updates).toBe(fal…
+       |                                                               ^
+    1713|   expect((await (await fetch("/__test/sw-updates?count=1")).json()).fi…
+    1714|   expect(await markerText()).toBeUndefined();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  |chromium| service.test.ts > Disabled mode persists its update baseline across worker restarts (TASK-42)
+AssertionError: expected true to be false // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-Disabled-mode-persists-its-update-baseline-across-worker-restarts--TASK-42-.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+ ❯ service.test.ts:1770:65
+    1768|   () => portDiagnosis(p1.port, p1.messages, w1.controller),
+    1769|  );
+    1770|  expect(p1.messages.find((m) => m.code === "updates")!.updates).toBe(f…
+       |                                                                 ^
+    1771|  expect(await markerText()).toBeUndefined();
+    1772|  p1.port.close();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed | 307 passed (308)
+      Tests  18 failed | 3271 passed (3289)
+   Start at  11:18:21
+   Duration  96.65s (tests 87%, import 7%, worker 6%, setup 1%)
+
