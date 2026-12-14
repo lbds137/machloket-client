@@ -45,6 +45,7 @@ test("the nav shows each section header with its leaves in order", async ({page,
 		"Account settings",
 		"Privacy",
 		"Connections",
+		"Authorized Apps",
 		"Manage sessions",
 		"Account deletion",
 	]);
