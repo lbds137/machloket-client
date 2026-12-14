@@ -1,10 +1,10 @@
 ---
 id: TASK-122
 title: 'Reaction tooltip: stale FIXME on the reaction-users limit (message.ts ~2292)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-24T14:32:00Z'
-updated_date: '2026-11-24T18:24:00Z'
+updated_date: '2026-12-14T16:23:00Z'
 labels:
   - cleanup
 dependencies: []
@@ -23,3 +23,9 @@ From machloket-server (11-24, its TASK-165 closed obsolete in PR #268): the fork
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-24 (Source: Deck's client+server coupling survey for Lila, 2026-11-24.) The survey reads the server as honouring limit (its reactions route ~159-175), so the client-side splice at message.ts ~2292 can be deleted, not just its FIXME. Re-verify against the server source at unit time.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed in PR #326 (84a69379). Replaced stale FIXME on Message.updateReactions tooltip cap with a non-fork Spacebar server guard comment and switched users.splice(0, 3) to users.slice(0, 3).
+<!-- SECTION:FINAL_SUMMARY:END -->
