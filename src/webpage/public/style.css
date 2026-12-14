@@ -3993,15 +3993,80 @@ span.instanceStatus {
 	transform: scale(0.95);
 }
 
-/* A GIF embed's looping video: no click action, so no pointer. Its box clips (overflow), so
-   the focus ring is drawn inside it. */
+/* A GIF embed's looping video: its box clips (overflow), so the dual focus halo paints inside
+   .messageimgdiv::after on top of the media (inset box-shadow on replaced video/img elements
+   would paint behind the frame). */
 .gifvEmbed {
 	display: block;
 	max-width: 100%;
 	height: auto;
 }
-.gifvEmbed:focus-visible {
+
+/* Dual black+white inset halo on .messageimgdiv::after guarantees >= 4.58:1 contrast against any
+   arbitrary GIF/video frame pixel (WCAG 1.4.11 >= 3:1); transparent outline preserves focus
+   visibility in forced-colors / Windows High Contrast mode. */
+.messageimgdiv > .gifvEmbed:focus-visible,
+.messageimgdiv > .messageimg:focus-visible {
+	outline: 2px solid transparent;
 	outline-offset: -2px;
+	box-shadow: none;
+}
+.messageimgdiv:has(> .gifvEmbed:focus-visible, > .messageimg:focus-visible)::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	pointer-events: none;
+	box-shadow:
+		inset 0 0 0 2px #000000,
+		inset 0 0 0 4px #ffffff;
+}
+
+/* Standalone animated <img> outside a clipping .messageimgdiv keeps the same black+white dual
+   ring via outline + outer box-shadow. */
+img.animatedGif:focus-visible {
+	outline: 2px solid #ffffff;
+	outline-offset: -2px;
+	box-shadow: 0 0 0 2px #000000;
+}
+
+/* Per-GIF pause/play control for autoplaying GIFs (WCAG 2.2.2): persistent (not hover-only),
+   28px target (>= 24px), dark scrim + white icon clears >= 9.2:1 over pure white and 21:1 over
+   pure black frames, and dual focus halo stays inside the 6px margin from .messageimgdiv's clip. */
+.gifPauseBtn {
+	position: absolute;
+	bottom: 6px;
+	left: 6px;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	min-width: 28px;
+	min-height: 28px;
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, 0.35);
+	border-radius: 50%;
+	background: rgba(0, 0, 0, 0.72);
+	cursor: pointer;
+}
+.gifPauseBtn:hover {
+	background: rgba(0, 0, 0, 0.88);
+}
+.gifPauseBtn:active:enabled {
+	border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.gifPauseBtn:focus-visible {
+	outline: 2px solid #ffffff;
+	outline-offset: 2px;
+	box-shadow: 0 0 0 2px #000000;
+}
+.gifPauseBtn > span {
+	display: block;
+	width: 14px;
+	height: 14px;
+	background-color: #ffffff;
 }
 
 .attachments .messageimg {

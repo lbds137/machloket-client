@@ -430,3 +430,59 @@ it("subtext reads quieter than the body text, and its links keep the link colour
 	expect(getComputedStyle(small).color).toBe(themeColor("--primary-text-soft"));
 	expect(getComputedStyle(small.querySelector("a")!).color).toBe(themeColor("--link"));
 });
+
+// TASK-221: GIF focus rings sit over arbitrary media frames (pure black to pure white). A dual
+// high-contrast halo guarantees >= 3:1 WCAG 1.4.11 contrast against any pixel luminance, and the
+// per-GIF pause button keeps >= 24px target size and >= 4.5:1 icon contrast over both extremes.
+it("GIF focus halo and pause button hold contrast over arbitrary black-to-white frames", () => {
+	// 1. Clipped .messageimgdiv focus halo paints both a dark and light inset ring on ::after.
+	expect(style).toMatch(
+		/\.messageimgdiv:has\(\s*>\s*\.gifvEmbed:focus-visible,\s*>\s*\.messageimg:focus-visible\s*\)::after/,
+	);
+	const haloRule = style.match(
+		/\.messageimgdiv:has\(\s*>\s*\.gifvEmbed:focus-visible,\s*>\s*\.messageimg:focus-visible\s*\)::after\s*\{([^}]*)\}/,
+	)?.[1];
+	expect(haloRule).toBeTruthy();
+	expect(haloRule).toContain("#000000");
+	expect(haloRule).toContain("#ffffff");
+	// Check luminance math: against every sRGB grey from #000 to #fff, max(contrast(c,#000), contrast(c,#fff)) >= 4.5.
+	for (let step = 0; step <= 255; step += 15) {
+		const frame = `rgb(${step}, ${step}, ${step})`;
+		const best = Math.max(contrast(frame, "rgb(0, 0, 0)"), contrast(frame, "rgb(255, 255, 255)"));
+		expect(best, `frame ${frame}`).toBeGreaterThanOrEqual(4.5);
+	}
+
+	// 1b. Standalone animated <img> outside .messageimgdiv keeps the same black+white dual ring.
+	const standaloneRule = style.match(/img\.animatedGif:focus-visible\s*\{([^}]*)\}/)?.[1];
+	expect(standaloneRule).toBeTruthy();
+	expect(standaloneRule).toContain("#000000");
+	expect(standaloneRule).toContain("#ffffff");
+
+	// 2. Per-GIF pause button meets >= 24px target size and >= 4.5:1 icon contrast over black & white frames in both Dark and Light themes.
+	for (const theme of ["Dark", "Light"]) {
+		document.body.className = theme + "-theme";
+		const wrap = document.createElement("div");
+		wrap.className = "messageimgdiv";
+		const btn = document.createElement("button");
+		btn.type = "button";
+		btn.className = "gifPauseBtn";
+		const icon = document.createElement("span");
+		icon.className = "svg-pause";
+		btn.append(icon);
+		wrap.append(btn);
+		document.body.append(wrap);
+
+		const btnStyle = getComputedStyle(btn);
+		expect(parseFloat(btnStyle.width), `${theme} width`).toBeGreaterThanOrEqual(24);
+		expect(parseFloat(btnStyle.height), `${theme} height`).toBeGreaterThanOrEqual(24);
+		const iconBg = getComputedStyle(icon).backgroundColor;
+		for (const frame of ["rgb(0, 0, 0)", "rgb(255, 255, 255)"]) {
+			const composited = over(btnStyle.backgroundColor, frame);
+			expect(
+				contrast(iconBg, composited),
+				`${theme} pause icon on ${frame}`,
+			).toBeGreaterThanOrEqual(4.5);
+		}
+		wrap.remove();
+	}
+});

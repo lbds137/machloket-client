@@ -264,9 +264,8 @@ export class Discovery {
 		if (guild.icon) {
 			const fallbackSrc = this.info.cdn + "/embed/avatars/3.png";
 			onImgBroken(img, () => {
+				if (img.isPendingSource()) return;
 				if (img.src === new URL(fallbackSrc, location.href).href) return;
-				// Same as the avatar fallback: a loaded fallback is not a broken image.
-				img.addEventListener("load", () => img.classList.remove("error"), {once: true});
 				img.setSrcs(fallbackSrc);
 			});
 		}

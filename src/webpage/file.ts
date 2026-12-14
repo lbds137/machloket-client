@@ -4,6 +4,7 @@ import {ImagesDisplay} from "./disimg.js";
 import {makePlayBox, MediaPlayer} from "./media.js";
 import {I18n} from "./i18n.js";
 import {createImg} from "./utils/utils.js";
+import {createGifPauseButton} from "./utils/gifPlayback.js";
 import {attachmentUrl, CDN_LINK_MARGIN_MS} from "./utils/netUtils.js";
 import {getSensitiveContentSync} from "./utils/sensitiveContent.js";
 class File {
@@ -126,8 +127,16 @@ class File {
 				div.style.maxWidth = 96 * 3 + "px";
 				div.style.maxHeight = 96 * 3 + "px";
 			}
-			img.isAnimated().then((animated) => {
-				if (!animated || !this.owner || fullScreen) return;
+			img.isAnimated().then(async (animated) => {
+				if (!animated || fullScreen) return;
+				const mode = await img.getAnimateMode();
+				if (mode === "always" && img.parentNode === div) {
+					const pauseControl = createGifPauseButton((paused) =>
+						img.setPaused(paused, (actual) => pauseControl.setPaused(actual)),
+					);
+					img.after(pauseControl.button);
+				}
+				if (!this.owner) return;
 				const url = new URL(this.url).origin + new URL(this.url).pathname;
 				const span = document.createElement("span");
 				// Same star as an embedded gif's: filled only when it's already a favorite.

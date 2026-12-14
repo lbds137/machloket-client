@@ -11,6 +11,7 @@ import {CDNParams} from "./utils/cdnParams.js";
 import {acceptInvite} from "./utils/acceptInvite.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {DEFAULT_ANIMATE_GIFS, getPreferences} from "./utils/storage/userPreferences.js";
+import {createGifPauseButton, effectiveAnimateMode} from "./utils/gifPlayback.js";
 
 /** The hosts that serve YouTube's embeddable player. */
 const YOUTUBE_PLAYER_HOSTS = new Set([
@@ -52,14 +53,87 @@ function httpSrc(src: unknown) {
 	return url.username || url.password ? undefined : url.href;
 }
 
-/** Starts and stops a GIF's video as the "Play GIFs" setting says: always, on hover or keyboard
- * focus (never hover alone), or never (the still stays). */
-export function applyGifPlayback(video: HTMLVideoElement, mode: string) {
+export type GifPlaybackHandle = {
+	toggle: () => void;
+	setPaused: (paused: boolean) => void;
+	cleanup: () => void;
+};
+
+let sharedGifObserver: IntersectionObserver | undefined;
+let sharedGifObserverCtor: typeof IntersectionObserver | undefined;
+const gifObserverCallbacks = new WeakMap<Element, (entry: IntersectionObserverEntry) => void>();
+
+function getGifObserver(): IntersectionObserver | undefined {
+	if (typeof IntersectionObserver !== "function") return undefined;
+	if (!sharedGifObserver || sharedGifObserverCtor !== IntersectionObserver) {
+		sharedGifObserverCtor = IntersectionObserver;
+		sharedGifObserver = new IntersectionObserver((entries) => {
+			for (const entry of entries) {
+				gifObserverCallbacks.get(entry.target)?.(entry);
+			}
+		});
+	}
+	return sharedGifObserver;
+}
+
+/** Starts and stops a GIF's video as the "Play GIFs" setting (and OS `prefers-reduced-motion`)
+ * says: always (with offscreen IntersectionObserver pause + user pause toggle), on hover or
+ * keyboard focus (never hover alone), or never (the still stays). */
+export function applyGifPlayback(
+	video: HTMLVideoElement,
+	mode: string,
+	onUserPauseChange?: (paused: boolean) => void,
+): GifPlaybackHandle {
 	const play = () => void video.play().catch(() => {});
-	if (mode === "always") {
-		video.autoplay = true;
-		play();
-	} else if (mode === "hover") {
+	const effective = effectiveAnimateMode(mode);
+	if (effective === "always") {
+		let userPaused = false;
+		let inView = true;
+		let wasConnected = false;
+		const observer = getGifObserver();
+		const sync = () => {
+			const shouldPlay = !userPaused && inView;
+			video.autoplay = shouldPlay;
+			if (shouldPlay) play();
+			else video.pause();
+		};
+		const setPaused = (paused: boolean) => {
+			if (userPaused === paused) return;
+			userPaused = paused;
+			sync();
+			onUserPauseChange?.(paused);
+		};
+		const toggle = () => setPaused(!userPaused);
+		sync();
+		video.addEventListener("click", toggle);
+		if (observer) {
+			gifObserverCallbacks.set(video, (entry) => {
+				if (!video.isConnected) {
+					if (wasConnected) {
+						video.autoplay = false;
+						video.pause();
+						observer.unobserve(video);
+						gifObserverCallbacks.delete(video);
+					}
+					return;
+				}
+				wasConnected = true;
+				inView = entry.isIntersecting;
+				sync();
+			});
+			observer.observe(video);
+		}
+		return {
+			toggle,
+			setPaused,
+			cleanup: () => {
+				observer?.unobserve(video);
+				gifObserverCallbacks.delete(video);
+				video.removeEventListener("click", toggle);
+				video.pause();
+			},
+		};
+	} else if (effective === "hover") {
 		video.tabIndex = 0;
 		// Either one keeps it playing: leaving with the pointer doesn't stop a focused GIF.
 		let hovered = false;
@@ -68,16 +142,29 @@ export function applyGifPlayback(video: HTMLVideoElement, mode: string) {
 			if (hovered || focused) play();
 			else video.pause();
 		};
-		const on = (type: string, set: () => void) =>
-			video.addEventListener(type, () => {
+		const listeners: Array<[string, EventListener]> = [];
+		const on = (type: string, set: () => void) => {
+			const fn: EventListener = () => {
 				set();
 				update();
-			});
+			};
+			listeners.push([type, fn]);
+			video.addEventListener(type, fn);
+		};
 		on("mouseenter", () => (hovered = true));
 		on("mouseleave", () => (hovered = false));
 		on("focus", () => (focused = true));
 		on("blur", () => (focused = false));
+		return {
+			toggle: () => {},
+			setPaused: () => {},
+			cleanup: () => {
+				for (const [type, fn] of listeners) video.removeEventListener(type, fn);
+				video.pause();
+			},
+		};
 	}
+	return {toggle: () => {}, setPaused: () => {}, cleanup: () => {}};
 }
 
 /** Each stored account's wellknown, read straight from the store: no fold and no Specialuser
@@ -401,11 +488,19 @@ class Embed {
 				onBroken();
 			});
 		}
-		img.isAnimated().then((animated) => {
+		img.isAnimated().then(async (animated) => {
+			if (!animated || img.parentNode !== div) return;
+			const mode = await img.getAnimateMode();
+			if (img.parentNode !== div) return;
+			if (mode === "always") {
+				const pauseControl = createGifPauseButton((paused) =>
+					img.setPaused(paused, (actual) => pauseControl.setPaused(actual)),
+				);
+				img.after(pauseControl.button);
+			}
 			// A favourite GIF is kept with its size: without one there's no star to offer.
 			const {width: picWidth, height: picHeight} = pic;
-			if (!animated || !this.owner || !width || !picWidth || !picHeight) return;
-			if (img.parentNode !== div) return;
+			if (!this.owner || !width || !picWidth || !picHeight) return;
 			// Keyed by the original's address; a proxy-only picture has only its proxy's.
 			const original = new URL(httpSrc(pic.url) ?? src);
 			const url = original.origin + original.pathname;
@@ -673,9 +768,11 @@ class Embed {
 		video.preload = pic ? "none" : "metadata";
 		const width = fittedWidth(this.json.video) ?? fittedWidth(pic);
 		if (width) video.style.width = width + "px";
+		let cleanupPlayback: (() => void) | undefined;
 		video.addEventListener(
 			"error",
 			() => {
+				cleanupPlayback?.();
 				if (pic) {
 					div.replaceChildren();
 					this.fillImage(div, fallbackToLink);
@@ -690,7 +787,16 @@ class Embed {
 		Embed.gifPlaybackMode()
 			.catch(() => DEFAULT_ANIMATE_GIFS)
 			.then((mode) => {
-				if (video.parentNode === div) applyGifPlayback(video, mode);
+				if (video.parentNode !== div) return;
+				if (effectiveAnimateMode(mode) === "always") {
+					let handle: GifPlaybackHandle | undefined;
+					const pauseControl = createGifPauseButton((paused) => handle?.setPaused(paused));
+					handle = applyGifPlayback(video, mode, (paused) => pauseControl.setPaused(paused));
+					cleanupPlayback = handle.cleanup;
+					video.after(pauseControl.button);
+				} else {
+					cleanupPlayback = applyGifPlayback(video, mode).cleanup;
+				}
 			});
 		div.append(video);
 		return div;

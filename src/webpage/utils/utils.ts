@@ -5,6 +5,7 @@ import {messageFrom, messageTo} from "./serviceType.js";
 import {isLoopback, trimTrailingSlashes} from "./netUtils";
 import {getLocalSettings, ServiceWorkerMode, setLocalSettings} from "./storage/localSettings";
 import {getPreferences} from "./storage/userPreferences";
+import {animatePrefs, effectiveAnimateMode} from "./gifPlayback.js";
 import {getDeveloperSettings} from "./storage/devSettings";
 import {readItem, saveAccounts, writeAccounts} from "./storage/settingOverlay";
 import {isStoreRefusal, trySetItem} from "./storage/trySetItem";
@@ -3950,7 +3951,7 @@ async function isAnimated(src: string) {
 		src.includes("avatar-decoration-presets")
 	);
 }
-const staticImgMap = new Map<string, string | Promise<string>>();
+const staticImgMap = new Map<string, string | Promise<string | undefined>>();
 export async function removeAni(elm: HTMLElement, time = 500) {
 	elm.classList.add("removeElm");
 	const ani = elm.getAnimations();
@@ -3961,8 +3962,11 @@ export async function removeAni(elm: HTMLElement, time = 500) {
 	if (document.contains(elm)) elm.remove();
 }
 export type safeImg = HTMLImageElement & {
-	setSrcs: (nsrc: string, nstaticsrc: string | void) => void;
+	setSrcs: (nsrc: string, nstaticsrc?: string | void) => void;
 	isAnimated: () => Promise<boolean>;
+	getAnimateMode: () => Promise<string>;
+	setPaused: (paused: boolean, onStateChange?: (paused: boolean) => void) => void;
+	isPendingSource: () => boolean;
 };
 export function createImg(
 	src: string | undefined,
@@ -3970,85 +3974,223 @@ export function createImg(
 	elm: HTMLElement | void,
 	type: "gif" | "icon" = "gif",
 ): safeImg {
-	const aniOpt = getPreferences().then((prefs) => {
-		return (
-			(type === "gif" ? prefs.animateGifs : prefs.animateIcons) ||
-			("hover" as "hover") ||
-			"always" ||
-			"never"
-		);
-	});
+	const aniOpt = animatePrefs.getMode(type).then(effectiveAnimateMode);
 	const img = document.createElement("img");
 	img.loading = "lazy";
 	img.decoding = "async";
 	img.addEventListener("error", () => {
 		img.classList.add("error");
 	});
-	elm ||= img;
-	if (src) {
-		isAnimated(src).then(async (animated) => {
-			if (animated) {
-				img.crossOrigin = "anonymous";
-			}
-			img.src = (await aniOpt) !== "always" ? staticsrc || src || "" : src || "";
-		});
-	}
-	img.onload = async () => {
-		if ((await aniOpt) === "always") return;
-		if (!src) return;
-		if ((await isAnimated(src)) && !staticsrc) {
-			let s = staticImgMap.get(src);
-			if (s) {
-				staticsrc = await s;
-			} else {
-				staticImgMap.set(
-					src,
-					new Promise(async (res) => {
-						try {
-							const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
-							const ctx = c.getContext("2d");
-							if (!ctx) return res(src ?? "");
-							ctx.drawImage(img, 0, 0);
-							const blob = await c.convertToBlob();
-							res(URL.createObjectURL(blob));
-						} catch {
-							res(src ?? "");
-						}
-					}),
-				);
-				staticsrc = (await staticImgMap.get(src)) as string;
-			}
-			img.src = staticsrc;
+	// createImg owns the error class: any successful load clears it so callers don't need
+	// per-site once-only load listeners that linger if a fallback also fails.
+	img.addEventListener("load", () => {
+		img.classList.remove("error");
+	});
+	const target = elm || img;
+	let rev = 0;
+	let committedRev = 0;
+	let committedSrc: string | undefined;
+	let pendingNext = false;
+	let hovered = false;
+	let focused = false;
+	let userPaused = false;
+	let ownsTabIndex = false;
+	let onPauseSync: ((paused: boolean) => void) | undefined;
+
+	const isShowingSrc = (expectedSrc: string): boolean => {
+		try {
+			const expectedAbs = new URL(expectedSrc, location.href).href;
+			if (img.src !== expectedAbs) return false;
+			if (img.currentSrc && img.currentSrc !== expectedAbs) return false;
+			return true;
+		} catch {
+			return img.src === expectedSrc;
 		}
 	};
-	elm.addEventListener("mouseover", async () => {
-		if ((await aniOpt) === "never") return;
-		if (img.src !== src && src) {
-			img.src = src;
+
+	const wantsStill = (mode: string): boolean =>
+		(mode !== "always" || userPaused) && !(mode === "hover" && (hovered || focused));
+
+	const captureStaticSrc = async (targetSrc: string): Promise<string | undefined> => {
+		const cached = staticImgMap.get(targetSrc);
+		if (cached) return await cached;
+		if (
+			!img.complete ||
+			img.naturalWidth === 0 ||
+			img.naturalHeight === 0 ||
+			!isShowingSrc(targetSrc)
+		) {
+			return undefined;
 		}
-	});
-	elm.addEventListener("mouseleave", async () => {
-		if (staticsrc && (await aniOpt) !== "always") {
-			img.src = staticsrc;
+		const promise = (async (): Promise<string | undefined> => {
+			try {
+				const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+				const ctx = c.getContext("2d");
+				if (!ctx) return undefined;
+				ctx.drawImage(img, 0, 0);
+				const blob = await c.convertToBlob();
+				return URL.createObjectURL(blob);
+			} catch {
+				return undefined;
+			}
+		})();
+		staticImgMap.set(targetSrc, promise);
+		const result = await promise;
+		if (!result && staticImgMap.get(targetSrc) === promise) {
+			staticImgMap.delete(targetSrc);
+		}
+		return result;
+	};
+
+	const syncFocusability = (animated: boolean, mode: string) => {
+		if (animated && mode === "hover") {
+			if (target.tabIndex < 0 && img.tabIndex < 0) {
+				img.tabIndex = 0;
+				ownsTabIndex = true;
+			}
+		} else if (ownsTabIndex) {
+			img.removeAttribute("tabindex");
+			ownsTabIndex = false;
+		}
+	};
+
+	const applySrc = (nsrc: string | undefined, nstaticsrc: string | void, isUpdate: boolean) => {
+		const myRev = ++rev;
+		src = nsrc;
+		staticsrc = nstaticsrc;
+		pendingNext = isUpdate && Boolean(nsrc);
+		if (!nsrc) {
+			committedRev = myRev;
+			committedSrc = undefined;
+			img.classList.remove("animatedGif");
+			syncFocusability(false, "never");
+			return;
+		}
+		void (async () => {
+			const [animated, mode] = await Promise.all([isAnimated(nsrc), aniOpt]);
+			if (myRev !== rev) return;
+			pendingNext = false;
+			committedRev = myRev;
+			committedSrc = nsrc;
+			if (animated) {
+				img.crossOrigin = "anonymous";
+				img.classList.add("animatedGif");
+			} else {
+				img.removeAttribute("crossorigin");
+				img.classList.remove("animatedGif");
+			}
+			syncFocusability(animated, mode);
+			img.src = wantsStill(mode) ? staticsrc || nsrc : nsrc;
+		})();
+	};
+
+	applySrc(src, staticsrc, false);
+
+	img.addEventListener("load", async () => {
+		const myRev = rev;
+		const mySrc = src;
+		if (committedRev !== myRev || committedSrc !== mySrc || !mySrc || !isShowingSrc(mySrc)) return;
+		const mode = await aniOpt;
+		if (myRev !== rev || committedRev !== myRev || !isShowingSrc(mySrc)) return;
+		if (mode === "always" && !userPaused) return;
+		if ((await isAnimated(mySrc)) && !staticsrc) {
+			if (myRev !== rev || committedRev !== myRev || !isShowingSrc(mySrc)) return;
+			const captured = await captureStaticSrc(mySrc);
+			if (myRev !== rev || committedRev !== myRev) return;
+			if (!captured) {
+				if (mode === "always" && userPaused) {
+					userPaused = false;
+					onPauseSync?.(false);
+				}
+				return;
+			}
+			staticsrc = captured;
+			if (wantsStill(mode) && !isShowingSrc(staticsrc)) {
+				img.src = staticsrc;
+			}
 		}
 	});
 
-	return Object.assign(img, {
-		setSrcs: (nsrc: string, nstaticsrc: string | void) => {
-			src = nsrc;
-			staticsrc = nstaticsrc;
-			if (src) {
-				isAnimated(src).then(async (animated) => {
-					if (animated) {
-						img.crossOrigin = "anonymous";
-					}
-					img.src = (await aniOpt) !== "always" ? staticsrc || src || "" : src || "";
-				});
+	const syncInteraction = async () => {
+		const myRev = rev;
+		const mySrc = committedSrc;
+		if (committedRev !== myRev || !mySrc) return;
+		const mode = await aniOpt;
+		if (myRev !== rev || committedRev !== myRev) return;
+		if (mode === "hover") {
+			if (hovered || focused) {
+				if (!isShowingSrc(mySrc)) img.src = mySrc;
+			} else if (staticsrc && !isShowingSrc(staticsrc)) {
+				img.src = staticsrc;
 			}
+		}
+	};
+
+	target.addEventListener("mouseover", () => {
+		hovered = true;
+		void syncInteraction();
+	});
+	target.addEventListener("mouseleave", () => {
+		hovered = false;
+		void syncInteraction();
+	});
+	const onFocus = () => {
+		focused = true;
+		void syncInteraction();
+	};
+	const onBlur = (e: FocusEvent) => {
+		if (e.relatedTarget instanceof Node && target.contains(e.relatedTarget)) return;
+		focused = false;
+		void syncInteraction();
+	};
+	target.addEventListener("focus", onFocus);
+	target.addEventListener("focusin", onFocus);
+	target.addEventListener("blur", onBlur);
+	target.addEventListener("focusout", onBlur);
+
+	return Object.assign(img, {
+		setSrcs: (nsrc: string, nstaticsrc?: string | void) => {
+			applySrc(nsrc, nstaticsrc, true);
 		},
 		isAnimated: async () => {
 			return !!(src && (await isAnimated(src)));
 		},
+		getAnimateMode: () => aniOpt,
+		setPaused: (paused: boolean, onStateChange?: (paused: boolean) => void) => {
+			if (onStateChange) onPauseSync = onStateChange;
+			userPaused = paused;
+			const myRev = rev;
+			const mySrc = committedSrc;
+			if (committedRev !== myRev || !mySrc) return;
+			void (async () => {
+				const mode = await aniOpt;
+				if (myRev !== rev || committedRev !== myRev || mode !== "always") return;
+				if (paused) {
+					if (!staticsrc) {
+						if (
+							!img.complete ||
+							img.naturalWidth === 0 ||
+							img.naturalHeight === 0 ||
+							!isShowingSrc(mySrc)
+						) {
+							return;
+						}
+						const captured = await captureStaticSrc(mySrc);
+						if (myRev !== rev || committedRev !== myRev || !userPaused) return;
+						if (!captured) {
+							userPaused = false;
+							onPauseSync?.(false);
+							return;
+						}
+						staticsrc = captured;
+					}
+					if (staticsrc && !isShowingSrc(staticsrc)) img.src = staticsrc;
+				} else if (!isShowingSrc(mySrc)) {
+					img.src = mySrc;
+				}
+			})();
+		},
+		isPendingSource: () => pendingNext,
 	});
 }
 
