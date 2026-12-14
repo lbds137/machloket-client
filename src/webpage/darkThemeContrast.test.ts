@@ -485,4 +485,31 @@ it("GIF focus halo and pause button hold contrast over arbitrary black-to-white 
 		}
 		wrap.remove();
 	}
+
+	// 3. Unrevealed spoiler overlay (.fSpoil) stacks above .gifPauseBtn and .gifPauseBtn[hidden] is display:none.
+	document.body.className = "Dark-theme";
+	const spoilerWrap = document.createElement("div");
+	spoilerWrap.className = "messageimgdiv";
+	spoilerWrap.style.width = "200px";
+	spoilerWrap.style.height = "150px";
+	const spoilerBtn = document.createElement("button");
+	spoilerBtn.type = "button";
+	spoilerBtn.className = "gifPauseBtn";
+	const spoiler = document.createElement("div");
+	spoiler.className = "fSpoil";
+	spoilerWrap.append(spoilerBtn, spoiler);
+	document.body.append(spoilerWrap);
+	try {
+		expect(Number(getComputedStyle(spoiler).zIndex)).toBeGreaterThan(
+			Number(getComputedStyle(spoilerBtn).zIndex),
+		);
+		const rect = spoilerBtn.getBoundingClientRect();
+		const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+		expect(hit).toBe(spoiler);
+
+		spoilerBtn.hidden = true;
+		expect(getComputedStyle(spoilerBtn).display).toBe("none");
+	} finally {
+		spoilerWrap.remove();
+	}
 });

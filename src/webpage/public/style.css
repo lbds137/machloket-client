@@ -4001,6 +4001,9 @@ span.instanceStatus {
 	max-width: 100%;
 	height: auto;
 }
+.gifvEmbed.gifvClickable {
+	cursor: pointer;
+}
 
 /* Dual black+white inset halo on .messageimgdiv::after guarantees >= 4.58:1 contrast against any
    arbitrary GIF/video frame pixel (WCAG 1.4.11 >= 3:1); transparent outline preserves focus
@@ -4050,6 +4053,9 @@ img.animatedGif:focus-visible {
 	border-radius: 50%;
 	background: rgba(0, 0, 0, 0.72);
 	cursor: pointer;
+}
+.gifPauseBtn[hidden] {
+	display: none;
 }
 .gifPauseBtn:hover {
 	background: rgba(0, 0, 0, 0.88);
@@ -4289,6 +4295,7 @@ img.animatedGif:focus-visible {
 .fSpoil {
 	position: absolute;
 	top: 0;
+	z-index: 3;
 	width: 100%;
 	height: 100%;
 	backdrop-filter: blur(20px);

@@ -35,27 +35,27 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-it("TASK-221: animated createImg in 'hover' mode is keyboard-focusable and animates on focus/blur", async () => {
+it("TASK-221: animated createImg with focusableOnHover in 'hover' mode is keyboard-focusable and animates on focusin/focusout", async () => {
 	stubReducedMotion(false);
 	vi.spyOn(animatePrefs, "getMode").mockResolvedValue("hover");
 
 	const anim = "https://cdn.example/cat.gif";
 	const still = "https://cdn.example/cat.png";
-	const img = createImg(anim, still);
+	const img = createImg(anim, still, undefined, "gif", true);
 
 	await vi.waitFor(() => expect(img.src).toBe(still));
 	expect(img.tabIndex).toBe(0);
 	expect(img.classList.contains("animatedGif")).toBe(true);
 
 	// Focusing starts animation; blurring returns to the still.
-	img.dispatchEvent(new FocusEvent("focus"));
+	img.dispatchEvent(new FocusEvent("focusin"));
 	await vi.waitFor(() => expect(img.src).toBe(anim));
 
-	img.dispatchEvent(new FocusEvent("blur"));
+	img.dispatchEvent(new FocusEvent("focusout"));
 	await vi.waitFor(() => expect(img.src).toBe(still));
 
-	// Pointer leave does not stop a focused GIF, and blur does not stop a hovered GIF.
-	img.dispatchEvent(new FocusEvent("focus"));
+	// Pointer leave does not stop a focused GIF, and focusout does not stop a hovered GIF.
+	img.dispatchEvent(new FocusEvent("focusin"));
 	await vi.waitFor(() => expect(img.src).toBe(anim));
 	img.dispatchEvent(new Event("mouseover"));
 	img.dispatchEvent(new Event("mouseleave"));
@@ -63,7 +63,7 @@ it("TASK-221: animated createImg in 'hover' mode is keyboard-focusable and anima
 	expect(img.src).toBe(anim);
 
 	img.dispatchEvent(new Event("mouseover"));
-	img.dispatchEvent(new FocusEvent("blur"));
+	img.dispatchEvent(new FocusEvent("focusout"));
 	await Promise.resolve();
 	expect(img.src).toBe(anim);
 
@@ -75,7 +75,7 @@ it("TASK-221: static createImg does not add a keyboard tab stop in 'hover' mode"
 	stubReducedMotion(false);
 	vi.spyOn(animatePrefs, "getMode").mockResolvedValue("hover");
 
-	const img = createImg("https://cdn.example/photo.png");
+	const img = createImg("https://cdn.example/photo.png", undefined, undefined, "gif", true);
 	await vi.waitFor(() => expect(img.src).toBe("https://cdn.example/photo.png"));
 	expect(img.tabIndex).toBe(-1);
 	expect(img.classList.contains("animatedGif")).toBe(false);
@@ -88,9 +88,9 @@ it("TASK-221: animated createImg with a container elm animates on focusin/focuso
 	const anim = "https://cdn.example/a_avatar.gif";
 	const still = "https://cdn.example/a_avatar.png";
 
-	// Non-focusable wrapper (e.g. .messageimgdiv in file.ts): img gets tabIndex 0 and focusin animates it.
+	// Non-focusable wrapper (e.g. .messageimgdiv in file.ts): img gets tabIndex 0 when opt-in.
 	const wrapper = document.createElement("div");
-	const img = createImg(anim, still, wrapper);
+	const img = createImg(anim, still, wrapper, "gif", true);
 	wrapper.append(img);
 
 	await vi.waitFor(() => expect(img.src).toBe(still));
@@ -105,7 +105,7 @@ it("TASK-221: animated createImg with a container elm animates on focusin/focuso
 	// Already-focusable container (e.g. a button/row): img does NOT add a redundant nested tab stop.
 	const focusable = document.createElement("div");
 	focusable.tabIndex = 0;
-	const img2 = createImg(anim, still, focusable);
+	const img2 = createImg(anim, still, focusable, "gif", true);
 	focusable.append(img2);
 
 	await vi.waitFor(() => expect(img2.src).toBe(still));
@@ -124,15 +124,15 @@ it("TASK-221: OS prefers-reduced-motion makes 'Play GIFs: always' behave as 'on 
 
 	const anim = "https://cdn.example/party.gif";
 	const still = "https://cdn.example/party.png";
-	const img = createImg(anim, still);
+	const img = createImg(anim, still, undefined, "gif", true);
 
 	await vi.waitFor(() => expect(img.src).toBe(still));
 	expect(img.tabIndex).toBe(0);
 
-	img.dispatchEvent(new FocusEvent("focus"));
+	img.dispatchEvent(new FocusEvent("focusin"));
 	await vi.waitFor(() => expect(img.src).toBe(anim));
 
-	img.dispatchEvent(new FocusEvent("blur"));
+	img.dispatchEvent(new FocusEvent("focusout"));
 	await vi.waitFor(() => expect(img.src).toBe(still));
 });
 
@@ -185,7 +185,7 @@ it("TASK-221: an animated image embed in 'always' mode renders a per-GIF pause/p
 	expect(btn.getAttribute("aria-label")).toBe(I18n.media.pauseGif());
 });
 
-it("TASK-221: an animated file attachment in 'always' mode places its pause button before any spoiler overlay", async () => {
+it("TASK-221: an animated file attachment in 'always' mode hides its pause button until the spoiler overlay is revealed", async () => {
 	stubReducedMotion(false);
 	vi.spyOn(animatePrefs, "getMode").mockResolvedValue("always");
 
@@ -207,12 +207,32 @@ it("TASK-221: an animated file attachment in 'always' mode places its pause butt
 		if (!found) throw new Error("no pause button yet");
 		return found;
 	});
-	const spoiler = div.querySelector(".fSpoil");
+	const spoiler = div.querySelector<HTMLElement>(".fSpoil");
 	expect(spoiler).not.toBeNull();
-	// Pause button must precede the spoiler overlay in DOM order so the spoiler covers it.
-	expect(Boolean(btn.compareDocumentPosition(spoiler!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
-		true,
-	);
+	// Hidden (out of visual and Tab order) while the spoiler is unrevealed.
+	expect(btn.hidden).toBe(true);
+
+	// Revealing the spoiler removes .fSpoil and reveals the pause control.
+	spoiler!.click();
+	expect(div.querySelector(".fSpoil")).toBeNull();
+	expect(btn.hidden).toBe(false);
+});
+
+it("TASK-221: User.buildpfp with an animated avatar in 'hover' mode adds no extra keyboard tab stop", async () => {
+	stubReducedMotion(false);
+	vi.spyOn(animatePrefs, "getMode").mockResolvedValue("hover");
+
+	const user = Object.assign(Object.create(User.prototype), {
+		id: "222",
+		avatar: "a_animatedhash",
+		webhook: false,
+		owner: {info: {cdn: "https://cdn.test"}},
+	}) as InstanceType<typeof User>;
+	const wrapper = user.buildpfp(undefined, undefined);
+	const pfp = wrapper.querySelector<HTMLImageElement>("img.pfp")!;
+	await vi.waitFor(() => expect(pfp.src).toContain("a_animatedhash"));
+	expect(pfp.tabIndex).toBe(-1);
+	expect(pfp.hasAttribute("tabindex")).toBe(false);
 });
 
 it("TASK-80: createImg clears its error class on every successful load", () => {
@@ -385,4 +405,51 @@ it("TASK-80: a late load or hover while setSrcs is pending never captures or ove
 
 	await vi.waitFor(() => expect(img.src).toBe(srcB));
 	expect(img.isPendingSource()).toBe(false);
+});
+
+it("TASK-221: setPaused(true) before load freezes once loaded, and reverts if load errors", async () => {
+	stubReducedMotion(false);
+	vi.spyOn(animatePrefs, "getMode").mockResolvedValue("always");
+
+	// Path 1: paused before load -> load arrives -> captures and swaps to blob still.
+	vi.spyOn(OffscreenCanvasRenderingContext2D.prototype, "drawImage").mockImplementation(() => {});
+	vi.spyOn(OffscreenCanvas.prototype, "convertToBlob").mockResolvedValue(
+		new Blob(["frame"], {type: "image/png"}),
+	);
+	const anim1 = "https://cdn.example/prepause-load.gif";
+	const img1 = createImg(anim1);
+	await vi.waitFor(() => expect(img1.src).toBe(anim1));
+
+	let loaded = false;
+	Object.defineProperty(img1, "complete", {configurable: true, get: () => loaded});
+	Object.defineProperty(img1, "naturalWidth", {configurable: true, get: () => (loaded ? 16 : 0)});
+	Object.defineProperty(img1, "naturalHeight", {configurable: true, get: () => (loaded ? 16 : 0)});
+
+	const changes1: boolean[] = [];
+	img1.setPaused(true, (p) => changes1.push(p));
+	await Promise.resolve();
+	expect(img1.src).toBe(anim1);
+
+	loaded = true;
+	img1.dispatchEvent(new Event("load"));
+	await vi.waitFor(() => expect(img1.src.startsWith("blob:")).toBe(true));
+	expect(changes1).toEqual([]);
+
+	// Path 2: paused before load -> error fires instead -> reverts pause state.
+	const anim2 = "https://cdn.example/prepause-error.gif";
+	const img2 = createImg(anim2);
+	await vi.waitFor(() => expect(img2.src).toBe(anim2));
+	Object.defineProperty(img2, "complete", {configurable: true, get: () => false});
+	const changes2: boolean[] = [];
+	img2.setPaused(true, (p) => changes2.push(p));
+	img2.dispatchEvent(new Event("error"));
+	expect(changes2).toEqual([false]);
+});
+
+it("TASK-80: createImg refuses unsafe URL schemes", async () => {
+	stubReducedMotion(false);
+	vi.spyOn(animatePrefs, "getMode").mockResolvedValue("hover");
+	const img = createImg("javascript:alert(1)");
+	await new Promise((r) => setTimeout(r, 20));
+	expect(img.getAttribute("src")).toBeNull();
 });

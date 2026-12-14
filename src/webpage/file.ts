@@ -42,7 +42,7 @@ class File {
 		return "";
 	}
 	getHTML(temp: boolean = false, fullScreen = false, OSpoiler = false): HTMLElement {
-		function makeSpoilerHTML(): HTMLElement {
+		function makeSpoilerHTML(onReveal?: () => void): HTMLElement {
 			const spoil = document.createElement("div");
 			spoil.classList.add("fSpoil");
 			spoil.tabIndex = 0;
@@ -50,12 +50,16 @@ class File {
 			const stext = document.createElement("span");
 			stext.textContent = I18n.spoiler();
 			spoil.append(stext);
-			spoil.onclick = () => spoil.remove();
+			const reveal = () => {
+				spoil.remove();
+				onReveal?.();
+			};
+			spoil.onclick = reveal;
 			spoil.onkeydown = (e) => {
 				if (e.key === "Enter" || e.key === " ") {
 					e.preventDefault();
 					e.stopPropagation();
-					spoil.remove();
+					reveal();
 				}
 			};
 			return spoil;
@@ -91,7 +95,9 @@ class File {
 
 		if (this.content_type.startsWith("image/")) {
 			const div = document.createElement("div");
-			const img = createImg(src, undefined, div);
+			const img = createImg(src, undefined, div, "gif", !fullScreen);
+			let spoilerRevealed = spoilerAction !== "blur" || fullScreen;
+			let pauseButton: HTMLButtonElement | undefined;
 			img.style.height = "auto";
 			if (!fullScreen) {
 				img.classList.add("messageimg");
@@ -134,7 +140,9 @@ class File {
 					const pauseControl = createGifPauseButton((paused) =>
 						img.setPaused(paused, (actual) => pauseControl.setPaused(actual)),
 					);
-					img.after(pauseControl.button);
+					pauseButton = pauseControl.button;
+					if (!spoilerRevealed) pauseButton.hidden = true;
+					img.after(pauseButton);
 				}
 				if (!this.owner) return;
 				const url = new URL(this.url).origin + new URL(this.url).pathname;
@@ -163,7 +171,12 @@ class File {
 			});
 			if (!fullScreen) {
 				if (spoilerAction === "blur") {
-					div.append(makeSpoilerHTML());
+					div.append(
+						makeSpoilerHTML(() => {
+							spoilerRevealed = true;
+							if (pauseButton) pauseButton.hidden = false;
+						}),
+					);
 				}
 			}
 			return div;
