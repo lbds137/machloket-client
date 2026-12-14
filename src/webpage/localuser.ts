@@ -5273,11 +5273,16 @@ class Localuser {
 				SW.setMode(ServiceWorkerModeValues[e]);
 			};
 			update.addButtonInput("", I18n.localuser.CheckUpdate(), async () => {
-				const update = await SW.checkUpdates();
-				const text = update ? I18n.localuser.updatesYay() : I18n.localuser.noUpdates();
+				const result = await SW.checkUpdates();
+				const text =
+					result === "updated"
+						? I18n.localuser.updatesYay()
+						: result === "timedOut"
+							? I18n.localuser.updateCheckTimedOut()
+							: I18n.localuser.noUpdates();
 				const d = new Dialog("");
 				d.options.addTitle(text);
-				if (update) {
+				if (result === "updated") {
 					d.options.addButtonInput("", I18n.localuser.refreshPage(), () => {
 						window.location.reload();
 					});
