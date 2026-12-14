@@ -4,7 +4,7 @@ title: History-slice rider pack
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-20T02:38:00Z'
+updated_date: '2026-12-14T16:33:00Z'
 labels:
   - deferred
 dependencies: []
@@ -22,3 +22,9 @@ ordinal: 670
 (e) putmessages first page: allthewayup is set before an unguarded build loop — a short page that throws part-way leaves a partial page posing as the whole history. Trigger: next first-page touch.
 (f) An unbuildable message now fails forever as retry-later (older history stays unreachable, every scroll refetches) — skip/placeholder follow-up. Trigger: a report of unreachable history.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Added 2026-12-14 (carried from closed TASK-44): (g) An empty channel's refused first send leaves topid = the fake id because Message.deleteEvent() clears lastmessage/lastmessageid (src/webpage/message.ts:1192-1200) without resetting topid (self-heals on the next real messageCreate when !this.lastmessageid at src/webpage/channel.ts:4971-4973).
+<!-- SECTION:NOTES:END -->
