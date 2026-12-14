@@ -569,9 +569,10 @@ class Localuser {
 		this.serverurls = this.userinfo.serverurls;
 		this.initialized = false;
 		this.info = this.serverurls;
+		this.refreshHost = new URL(this.info.cdn).host;
 		SW.postMessage({
 			code: "canRefresh",
-			host: new URL(this.info.cdn).host,
+			host: this.refreshHost,
 		});
 		this.refreshURLListener = async (e) => {
 			SW.postMessage({
@@ -824,9 +825,15 @@ class Localuser {
 		}
 	}
 	swapped = false;
+	private refreshHost?: string;
 	private refreshURLListener!: Parameters<typeof SW.captureEvent<"refreshURL">>[1];
 	uncaptureRefreshURL(): void {
 		SW.uncaptureEvent("refreshURL", this.refreshURLListener);
+		if (this.refreshHost) {
+			const host = this.refreshHost;
+			this.refreshHost = undefined;
+			void SW.postMessage({code: "cantRefresh", host});
+		}
 	}
 	/** READY's `auth_token` replaces a header account's token. A cookie account keeps none: its
 	 * session is the cookie, and a stored token would put one back in page script's reach. */

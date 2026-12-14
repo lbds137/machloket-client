@@ -6,10 +6,11 @@ await import("./localuser");
 const {SW} = await import("./utils/utils");
 
 afterEach(async () => {
-	// Undo the test-only /getupdates and CDN overrides first, so a worker the next test activates
-	// fetches the plain fallback answer again.
+	// Undo the test-only /getupdates, CDN, and trace overrides first, so a worker the next test
+	// activates fetches the plain fallback answer again.
 	await fetch("/__test/sw-updates");
 	await fetch("/__test/sw-cdn");
+	await fetch("/__test/sw-trace?reset=1");
 	for (const registration of await navigator.serviceWorker.getRegistrations()) {
 		await registration.unregister();
 	}
@@ -107,7 +108,12 @@ async function setUpdates(
 	body: string,
 	type = "text/plain",
 	status = 200,
-	opts: {files?: string; filesFail?: boolean} = {},
+	opts: {
+		files?: string;
+		filesFail?: boolean;
+		filesDelayMs?: number;
+		redirectAppHtml?: boolean;
+	} = {},
 ) {
 	const params = new URLSearchParams({body, type, status: String(status)});
 	if (opts.files !== undefined) {
@@ -115,6 +121,12 @@ async function setUpdates(
 	}
 	if (opts.filesFail) {
 		params.set("filesFail", "1");
+	}
+	if (opts.filesDelayMs !== undefined) {
+		params.set("filesDelayMs", String(opts.filesDelayMs));
+	}
+	if (opts.redirectAppHtml) {
+		params.set("redirectAppHtml", "1");
 	}
 	const res = await fetch(`/__test/sw-updates?${params}`);
 	expect(res.ok).toBe(true);
@@ -148,7 +160,13 @@ async function cachingWorker(opts: {failingUpdates?: boolean} = {}): Promise<{
 
 function connectPort(controller: ServiceWorker) {
 	const mc = new MessageChannel();
-	const messages: {code: string; updates?: boolean; count?: number; url?: string}[] = [];
+	const messages: {
+		code: string;
+		updates?: boolean;
+		count?: number;
+		url?: string;
+		trace?: string[];
+	}[] = [];
 	controller.postMessage({code: "port", port: mc.port2}, [mc.port2]);
 	mc.port1.onmessage = (e) => messages.push(e.data);
 	return {port: mc.port1, messages};
@@ -357,11 +375,14 @@ it("with updates unavailable, the cached app shell is bypassed for network", asy
 		);
 		await (
 			await caches.open("cache")
-		).put("/app", new Response("<html>stale shell</html>", {headers: {"x-usw1": "cache-hit"}}));
+		).put(
+			"/app.html",
+			new Response("<html>stale shell</html>", {headers: {"x-usw1": "cache-hit"}}),
+		);
 		const res = await frame.contentWindow!.fetch("/channels/test");
 		expect(res.headers.get("x-usw1")).toBeNull();
 	} finally {
-		controller.postMessage({data: "false", code: "setMode"});
+		controller.postMessage({data: "disabled", code: "setMode"});
 		frame.remove();
 	}
 }, 20000);
@@ -596,7 +617,7 @@ it("clearCdnCache over the port clears both the cdn cache and swStorage (TASK-14
 	}
 }, 20000);
 
-it("pruneCdnCache evicts oldest entries past 100 MB by req.url/Content-Length and prunes swStorage (TASK-14)", async () => {
+it("startup CDN eviction evicts oldest entries past 100 MB by req.url/Content-Length and prunes swStorage (TASK-14)", async () => {
 	await clearAllCaches();
 	const oldestKey = `${location.origin}/emojis/oldest.png?size=64`;
 	const middleKey = `${location.origin}/emojis/middle.png?size=64`;
@@ -685,7 +706,7 @@ async function withOpaqueProbe<T>(
 	}
 }
 
-it("pruneCdnCache bounds opaque CDN entries by a quota-derived working-set cap, oldest-first (TASK-14)", async () => {
+it("startup CDN eviction bounds opaque CDN entries by a quota-derived working-set cap, oldest-first (TASK-14)", async () => {
 	await clearAllCaches();
 	const altHost = location.hostname === "localhost" ? "127.0.0.1" : "localhost";
 	const cap = await expectedOpaqueCap();
@@ -1182,3 +1203,443 @@ it("self-level message clearCdnCache clears both cdn and swStorage (TASK-14)", a
 		await clearAllCaches();
 	}
 }, 20000);
+
+// --- TASK-42 (EU-1, EU-2, EU-6, Disabled mode, HTML precache keys), TASK-40(a), PR #302 lows ---
+
+it("dev API trace intercept forwards POST once without re-sending and delivers _trace (TASK-42 EU-2)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	port.postMessage({code: "apiUrls", hosts: [location.host]});
+	await pingPort(port, messages);
+	try {
+		const res = await frame.contentWindow!.fetch("/__test/sw-trace-target", {
+			method: "POST",
+			headers: {"Content-Type": "application/json"},
+			body: JSON.stringify({hello: "world"}),
+		});
+		expect(res.status).toBe(200);
+		expect((await res.json()).ok).toBe(true);
+		await until("trace message delivered", () => messages.some((m) => m.code === "trace"), 2000);
+		expect(messages.find((m) => m.code === "trace")!.trace).toEqual(["t1", "t2"]);
+		const countRes = await fetch("/__test/sw-trace");
+		expect((await countRes.json()).hits).toBe(1);
+	} finally {
+		port.postMessage({code: "apiUrls"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("Disabled mode passes through to network instead of serving cached app files (TASK-42)", async () => {
+	await setUpdates("disabled-mode-rev", "text/plain", 200, {files: JSON.stringify({})});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	await seedMarker("disabled-mode-rev");
+	controller.postMessage({data: "disabled", code: "setMode"});
+	await pingPort(port, messages);
+	await (
+		await caches.open("cache")
+	).put("/robots.txt", new Response("stale-cached-body", {headers: {"x-disabled-cache": "hit"}}));
+	try {
+		const res = await frame.contentWindow!.fetch("/robots.txt");
+		expect(res.ok).toBe(true);
+		expect(res.headers.get("x-disabled-cache")).toBeNull();
+	} finally {
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("client routes hit precached /*.html cache entries (TASK-42)", async () => {
+	await setUpdates("precache-routes-rev", "text/plain", 200, {files: JSON.stringify({})});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	await seedMarker("precache-routes-rev");
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
+	const cache = await caches.open("cache");
+	await cache.put("/app.html", new Response("cached-app", {headers: {"x-precache": "app"}}));
+	await cache.put("/index.html", new Response("cached-index", {headers: {"x-precache": "index"}}));
+	await cache.put(
+		"/invite.html",
+		new Response("cached-invite", {headers: {"x-precache": "invite"}}),
+	);
+	await cache.put(
+		"/template.html",
+		new Response("cached-template", {headers: {"x-precache": "template"}}),
+	);
+	try {
+		const appRes = await frame.contentWindow!.fetch("/channels/123/456");
+		const indexRes = await frame.contentWindow!.fetch("/");
+		const inviteRes = await frame.contentWindow!.fetch("/invite/abc");
+		const templateRes = await frame.contentWindow!.fetch("/template/xyz");
+		expect(appRes.headers.get("x-precache")).toBe("app");
+		expect(indexRes.headers.get("x-precache")).toBe("index");
+		expect(inviteRes.headers.get("x-precache")).toBe("invite");
+		expect(templateRes.headers.get("x-precache")).toBe("template");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("persisted SW mode survives a worker restart without re-sending setMode (TASK-42 EU-1)", async () => {
+	await setUpdates("persist-mode-rev", "text/plain", 200, {files: JSON.stringify({})});
+	const {controller: c1, frame: f1} = await cachingWorker();
+	const p1 = connectPort(c1);
+	await seedMarker("persist-mode-rev");
+	c1.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(p1.port, p1.messages);
+	await until(
+		"persisted /mode entry in save cache",
+		async () => {
+			const save = await caches.open("save");
+			const res = await save.match("/mode");
+			return (await res?.text()) === "enabled";
+		},
+		2000,
+	);
+	p1.port.close();
+	f1.remove();
+	for (const registration of await navigator.serviceWorker.getRegistrations()) {
+		await registration.unregister();
+	}
+
+	// Register a fresh worker WITHOUT clearing caches or re-sending setMode.
+	const reg2 = await SW.register();
+	expect(reg2.installing).toBeTruthy();
+	await activated(reg2);
+	const f2 = await controlledFrame();
+	await seedMarker("persist-mode-rev");
+	await (
+		await caches.open("cache")
+	).put("/robots.txt", new Response("persisted-cache", {headers: {"x-persisted-mode": "hit"}}));
+	try {
+		const res = await f2.contentWindow!.fetch("/robots.txt");
+		expect(res.headers.get("x-persisted-mode")).toBe("hit");
+	} finally {
+		f2.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("SW.postMessage stops waiting after a failed SW.start instead of polling forever (TASK-42 EU-6)", async () => {
+	const {getLocalSettings, setLocalSettings, ServiceWorkerMode} =
+		await import("./utils/storage/localSettings");
+	const beforeSettings = getLocalSettings();
+	const beforePort = SW.port;
+	const beforeWorker = SW.worker;
+	const registerSpy = vi.spyOn(SW, "register").mockRejectedValue(new Error("no module sw"));
+	const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+	try {
+		setLocalSettings({...beforeSettings, serviceWorkerMode: ServiceWorkerMode.Enabled});
+		SW.port = undefined;
+		SW.worker = undefined;
+		await SW.start();
+		const outcome = await Promise.race([
+			SW.postMessage({code: "ping"}).then(() => "returned"),
+			new Promise((res) => setTimeout(() => res("still polling"), 500)),
+		]);
+		expect(outcome).toBe("returned");
+	} finally {
+		registerSpy.mockRestore();
+		errorSpy.mockRestore();
+		SW.port = beforePort;
+		SW.worker = beforeWorker;
+		setLocalSettings(beforeSettings);
+	}
+});
+
+it("SW.start resolves promptly when registration exposes no worker (TASK-42 EU-6)", async () => {
+	const {getLocalSettings, setLocalSettings, ServiceWorkerMode} =
+		await import("./utils/storage/localSettings");
+	const beforeSettings = getLocalSettings();
+	const beforePort = SW.port;
+	const beforeWorker = SW.worker;
+	const registerSpy = vi.spyOn(SW, "register").mockResolvedValue({
+		installing: null,
+		waiting: null,
+		active: null,
+	} as ServiceWorkerRegistration);
+	try {
+		setLocalSettings({...beforeSettings, serviceWorkerMode: ServiceWorkerMode.Enabled});
+		SW.port = undefined;
+		SW.worker = undefined;
+		const outcome = await Promise.race([
+			SW.start().then(() => "resolved"),
+			new Promise((res) => setTimeout(() => res("hung"), 500)),
+		]);
+		expect(outcome).toBe("resolved");
+		expect(SW.port).toBeUndefined();
+	} finally {
+		registerSpy.mockRestore();
+		SW.port = beforePort;
+		SW.worker = beforeWorker;
+		setLocalSettings(beforeSettings);
+	}
+});
+
+it("SW.checkUpdates resolves false in default mode and unregisters its listener on reply (TASK-42 EU-6)", async () => {
+	const {getLocalSettings, ServiceWorkerMode} = await import("./utils/storage/localSettings");
+	expect(getLocalSettings().serviceWorkerMode).toBe(ServiceWorkerMode.Unregistered);
+	const beforePort = SW.port;
+	const beforeNeedsUpdate = SW.needsUpdate;
+	const listenersBefore = SW.eventListeners.get("updates")?.size ?? 0;
+	try {
+		SW.port = undefined;
+		SW.needsUpdate = false;
+		const defaultOutcome = await Promise.race([
+			SW.checkUpdates(),
+			new Promise((res) => setTimeout(() => res("hung"), 500)),
+		]);
+		expect(defaultOutcome).toBe(false);
+		expect(SW.eventListeners.get("updates")?.size ?? 0).toBe(listenersBefore);
+
+		// With an active port that answers updates:false, the listener must be removed after reply.
+		const fakePort = {
+			postMessage: () => {
+				queueMicrotask(() => {
+					void SW.handleMessage({code: "updates", updates: false});
+				});
+			},
+		} as unknown as MessagePort;
+		SW.port = fakePort;
+		const liveOutcome = await SW.checkUpdates();
+		expect(liveOutcome).toBe(false);
+		expect(SW.eventListeners.get("updates")?.size ?? 0).toBe(listenersBefore);
+	} finally {
+		SW.port = beforePort;
+		SW.needsUpdate = beforeNeedsUpdate;
+	}
+});
+
+it("SW.isValid resolves false in default mode without leaking a listener (TASK-42 EU-6)", async () => {
+	const {getLocalSettings, ServiceWorkerMode} = await import("./utils/storage/localSettings");
+	expect(getLocalSettings().serviceWorkerMode).toBe(ServiceWorkerMode.Unregistered);
+	const beforePort = SW.port;
+	const listenersBefore = SW.eventListeners.get("isValid")?.size ?? 0;
+	try {
+		SW.port = undefined;
+		const outcome = await Promise.race([
+			SW.isValid(`${location.origin}/channels/@me`),
+			new Promise((res) => setTimeout(() => res("hung"), 500)),
+		]);
+		expect(outcome).toBe(false);
+		expect(SW.eventListeners.get("isValid")?.size ?? 0).toBe(listenersBefore);
+	} finally {
+		SW.port = beforePort;
+	}
+});
+
+it("CheckUpdate joins an already in-flight checkCache instead of starting a second download (TASK-40)", async () => {
+	const {controller, frame} = await cachingWorker({failingUpdates: true});
+	const {port, messages} = connectPort(controller);
+	await setUpdates("concurrent-rev", "text/plain", 200, {
+		files: JSON.stringify({"robots.txt": "x"}),
+		filesDelayMs: 400,
+	});
+	await seedMarker("old-marker");
+	try {
+		const req = frame.contentWindow!.fetch("/robots.txt?trigger=1");
+		await new Promise((r) => setTimeout(r, 120));
+		port.postMessage({code: "CheckUpdate"});
+		await req;
+		await until(
+			"marker updated to concurrent-rev",
+			async () => (await markerText()) === "concurrent-rev",
+		);
+		await new Promise((r) => setTimeout(r, 500));
+		const countRes = await fetch("/__test/sw-updates?count=1");
+		expect((await countRes.json()).filesHits).toBe(1);
+		expect(messages.filter((m) => m.code === "updates" && m.updates === true)).toHaveLength(1);
+	} finally {
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("cantRefresh removes a tab port from rMap without closing the port (PR #302 low)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const p1 = connectPort(controller);
+	const p2 = connectPort(controller);
+	const refreshedTarget = new URL("/emojis/refreshed-cant.png", location.origin).href;
+	let p1RefreshCalls = 0;
+	let p2RefreshCalls = 0;
+	p1.port.onmessage = (e) => {
+		p1.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p1RefreshCalls++;
+			p1.port.postMessage({code: "refreshedUrl", oldurl: e.data.url, url: refreshedTarget});
+		}
+	};
+	p2.port.onmessage = (e) => {
+		p2.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p2RefreshCalls++;
+		}
+	};
+	p1.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p1.port, p1.messages);
+	p2.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p2.port, p2.messages);
+	// Detach p2's refresh capability while leaving p2's port open.
+	p2.port.postMessage({code: "cantRefresh", host: location.host});
+	await pingPort(p2.port, p2.messages);
+
+	try {
+		const start = Date.now();
+		const res = await frame.contentWindow!.fetch("/emojis/404404404404404404.png?ex=1&hm=cant");
+		const elapsed = Date.now() - start;
+		expect(res.status).toBe(200);
+		expect(p2RefreshCalls).toBe(0);
+		expect(p1RefreshCalls).toBe(1);
+		expect(elapsed).toBeLessThan(1200);
+	} finally {
+		p1.port.close();
+		p2.port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("a late refreshedUrl from an already-tried tab whose per-port timer fired is still accepted (PR #302 low)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const p1 = connectPort(controller);
+	const p2 = connectPort(controller);
+	const refreshedTarget = new URL("/emojis/refreshed-late.png", location.origin).href;
+	let p1RefreshCalls = 0;
+	let p2RefreshCalls = 0;
+	p1.port.onmessage = (e) => {
+		p1.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p1RefreshCalls++;
+			// Fallback tab closes immediately after receiving the fallback refreshURL.
+			p1.port.postMessage({code: "close"});
+			p1.port.close();
+		}
+	};
+	p2.port.onmessage = (e) => {
+		p2.messages.push(e.data);
+		if (e.data.code === "refreshURL") {
+			p2RefreshCalls++;
+			// Answer slightly after the 1500 ms per-port timeout, while still inside the 5 s overall budget.
+			setTimeout(() => {
+				p2.port.postMessage({code: "refreshedUrl", oldurl: e.data.url, url: refreshedTarget});
+			}, 1750);
+		}
+	};
+	p1.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p1.port, p1.messages);
+	p2.port.postMessage({code: "canRefresh", host: location.host});
+	await pingPort(p2.port, p2.messages);
+
+	try {
+		const res = await frame.contentWindow!.fetch("/emojis/404404404404404404.png?ex=1&hm=late");
+		expect(res.status).toBe(200);
+		expect(p2RefreshCalls).toBe(1);
+		expect(p1RefreshCalls).toBe(1);
+	} finally {
+		p2.port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("Localuser.uncaptureRefreshURL notifies the SW with cantRefresh once (PR #302 low)", async () => {
+	const {Localuser} = await import("./localuser");
+	const postSpy = vi.spyOn(SW, "postMessage").mockResolvedValue();
+	const fakeUser = Object.create(Localuser.prototype) as InstanceType<typeof Localuser>;
+	(fakeUser as unknown as {refreshHost?: string}).refreshHost = "cdn.example.test";
+	try {
+		fakeUser.uncaptureRefreshURL();
+		fakeUser.uncaptureRefreshURL();
+		expect(postSpy).toHaveBeenCalledTimes(1);
+		expect(postSpy).toHaveBeenCalledWith({code: "cantRefresh", host: "cdn.example.test"});
+	} finally {
+		postSpy.mockRestore();
+	}
+});
+
+it("precached HTML fetched via a clean-URL redirect is stripped of redirected flag so navigation succeeds (TASK-42)", async () => {
+	await setUpdates("redirect-precache-rev", "text/plain", 200, {
+		files: JSON.stringify({"app.html": "app.html"}),
+		redirectAppHtml: true,
+	});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
+	const navFrame = document.createElement("iframe");
+	try {
+		await seedMarker("old-redirect-rev");
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"redirect-precache-rev cached",
+			async () => (await markerText()) === "redirect-precache-rev",
+			5000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		const cached = await (await caches.open("cache")).match("/app.html");
+		expect(cached).toBeTruthy();
+		expect(cached!.redirected).toBe(false);
+
+		// Real browser navigation (`mode: "navigate"`, `redirect: "manual"`) to /channels/...
+		// must load cleanly from the precached /app.html without a redirected-response error.
+		navFrame.src = "/channels/redirect-check";
+		const loaded = new Promise<void>((res) =>
+			navFrame.addEventListener("load", () => res(), {once: true}),
+		);
+		document.body.append(navFrame);
+		await loaded;
+		expect(navFrame.contentDocument?.title).toBe("clean-redirect-shell");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		navFrame.remove();
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("SW.setMode(Unregistered) sends close on the active port before closing it", async () => {
+	const {getLocalSettings, setLocalSettings, ServiceWorkerMode} =
+		await import("./utils/storage/localSettings");
+	const beforeSettings = getLocalSettings();
+	const beforePort = SW.port;
+	const beforeWorker = SW.worker;
+	const beforeRegistration = SW.registration;
+	const events: string[] = [];
+	const fakePort = {
+		postMessage: (msg: unknown) => {
+			events.push(`post:${JSON.stringify(msg)}`);
+		},
+		close: () => {
+			events.push("close");
+		},
+	} as unknown as MessagePort;
+	const fakeWorker = {
+		postMessage: vi.fn(),
+	} as unknown as ServiceWorker;
+	const fakeRegistration = {
+		unregister: vi.fn().mockResolvedValue(true),
+	} as unknown as ServiceWorkerRegistration;
+	try {
+		SW.port = fakePort;
+		SW.worker = fakeWorker;
+		SW.registration = fakeRegistration;
+		SW.setMode(ServiceWorkerMode.Unregistered);
+		expect(events).toEqual(['post:{"code":"close"}', "close"]);
+		expect(SW.port).toBeUndefined();
+		expect(SW.worker).toBeUndefined();
+	} finally {
+		SW.port = beforePort;
+		SW.worker = beforeWorker;
+		SW.registration = beforeRegistration;
+		setLocalSettings(beforeSettings);
+	}
+});

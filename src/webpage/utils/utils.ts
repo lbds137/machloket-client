@@ -4065,6 +4065,8 @@ export class SW {
 	static worker: undefined | ServiceWorker;
 	static registration: ServiceWorkerRegistration;
 	static port?: MessagePort;
+	private static startPromise?: Promise<void>;
+	private static starting = false;
 	static init() {
 		SW.setMode(getLocalSettings().serviceWorkerMode);
 		const port = new MessageChannel();
@@ -4103,16 +4105,24 @@ export class SW {
 		getBulkUsers();
 	}
 	static needsUpdate = false;
-	static async postMessage(message: messageTo) {
-		if (!("serviceWorker" in navigator)) return;
-		// The default mode never starts the worker, so no port will come: don't wait for one.
-		// (A port from a worker started before a switch to that mode still delivers.)
-		if (!this.port && getLocalSettings().serviceWorkerMode == ServiceWorkerMode.Unregistered)
-			return;
-		while (!this.port) {
-			await new Promise((res) => setTimeout(res, 100));
+	private static async deliverMessage(message: messageTo): Promise<boolean> {
+		if (!("serviceWorker" in navigator)) return false;
+		if (!this.port) {
+			// The default mode registers no worker (and switching back to it closes the port),
+			// so no port will arrive: return immediately instead of waiting.
+			if (getLocalSettings().serviceWorkerMode == ServiceWorkerMode.Unregistered) return false;
+			// Wait for an in-flight start() to settle rather than polling forever if registration fails.
+			if (this.startPromise) {
+				await this.startPromise;
+			}
 		}
-		this.port.postMessage(message);
+		const port = this.port;
+		if (!port) return false;
+		port.postMessage(message);
+		return true;
+	}
+	static async postMessage(message: messageTo): Promise<void> {
+		await this.deliverMessage(message);
 	}
 	static eventListeners = new Map<
 		messageFrom["code"],
@@ -4169,23 +4179,45 @@ export class SW {
 
 	static async isValid(url: string): Promise<boolean> {
 		return new Promise((res) => {
-			this.captureEvent("isValid", (e, stop) => {
+			let settled = false;
+			const finish = (valid: boolean) => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
+				this.uncaptureEvent("isValid", listener);
+				res(valid);
+			};
+			const listener = (e: Extract<messageFrom, {code: "isValid"}>) => {
 				if (e.url === url) {
-					res(e.valid);
-					stop();
+					finish(e.valid);
 				}
+			};
+			const timer = setTimeout(() => finish(false), 5_000);
+			this.captureEvent("isValid", listener);
+			void this.deliverMessage({code: "isValid", url}).then((sent) => {
+				if (!sent) finish(false);
 			});
-			this.postMessage({code: "isValid", url});
 		});
 	}
 	static async checkUpdates(): Promise<boolean> {
 		if (this.needsUpdate) return true;
 		return new Promise((res) => {
-			this.captureEvent("updates", (update, remove) => {
-				remove;
-				res(update.updates);
+			let settled = false;
+			const finish = (updates: boolean) => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
+				this.uncaptureEvent("updates", listener);
+				res(updates);
+			};
+			const listener = (update: Extract<messageFrom, {code: "updates"}>) => {
+				finish(update.updates);
+			};
+			const timer = setTimeout(() => finish(false), 60_000);
+			this.captureEvent("updates", listener);
+			void this.deliverMessage({code: "CheckUpdate"}).then((sent) => {
+				if (!sent) finish(false);
 			});
-			this.postMessage({code: "CheckUpdate"});
 		});
 	}
 	/**
@@ -4240,38 +4272,52 @@ export class SW {
 
 		// If it's registered, it handles CDN caching regardless of settings.
 		if (getLocalSettings().serviceWorkerMode == ServiceWorkerMode.Unregistered) return;
-		return new Promise<void>((res) => {
-			SW.register()
-				.then((registration) => {
-					let serviceWorker: ServiceWorker | undefined;
-					if (registration.installing) {
-						serviceWorker = registration.installing;
-						console.log("Service worker: installing");
-					} else if (registration.waiting) {
-						serviceWorker = registration.waiting;
-						console.log("Service worker: waiting");
-					} else if (registration.active) {
-						serviceWorker = registration.active;
-						console.log("Service worker: active");
-					}
-					SW.worker = serviceWorker;
-					SW.registration = registration;
-					SW.init();
-
-					if (serviceWorker) {
-						console.log("Service worker state changed:", serviceWorker.state);
-						serviceWorker.addEventListener("statechange", (_) => {
-							console.log("Service worker state changed:", serviceWorker.state);
-						});
-						res();
-					}
-				})
-				.catch((e) => {
-					// E.g. a browser without module service workers: run without one.
-					console.error("Service worker registration failed:", e);
-					res();
+		this.starting = true;
+		const run = (async () => {
+			try {
+				const registration = await SW.register();
+				// If the user switched back to Unregistered while register() was pending,
+				// abort instead of wiring up a port for a worker they asked to remove.
+				if (getLocalSettings().serviceWorkerMode == ServiceWorkerMode.Unregistered) {
+					SW.worker = undefined;
+					SW.port = undefined;
+					void registration.unregister();
+					return;
+				}
+				let serviceWorker: ServiceWorker | undefined;
+				if (registration.installing) {
+					serviceWorker = registration.installing;
+					console.log("Service worker: installing");
+				} else if (registration.waiting) {
+					serviceWorker = registration.waiting;
+					console.log("Service worker: waiting");
+				} else if (registration.active) {
+					serviceWorker = registration.active;
+					console.log("Service worker: active");
+				}
+				SW.registration = registration;
+				if (!serviceWorker) {
+					SW.worker = undefined;
+					SW.port = undefined;
+					return;
+				}
+				SW.worker = serviceWorker;
+				SW.init();
+				console.log("Service worker state changed:", serviceWorker.state);
+				serviceWorker.addEventListener("statechange", (_) => {
+					console.log("Service worker state changed:", serviceWorker.state);
 				});
-		});
+			} catch (e) {
+				// E.g. a browser without module service workers: run without one.
+				console.error("Service worker registration failed:", e);
+				SW.worker = undefined;
+				SW.port = undefined;
+			} finally {
+				this.starting = false;
+			}
+		})();
+		this.startPromise = run;
+		await run;
 	}
 	static setMode(mode: ServiceWorkerMode) {
 		const localSettings = getLocalSettings();
@@ -4281,8 +4327,15 @@ export class SW {
 			this.worker.postMessage({data: mode, code: "setMode"});
 		}
 
-		if (mode === ServiceWorkerMode.Unregistered)
+		if (mode === ServiceWorkerMode.Unregistered) {
+			this.port?.postMessage({code: "close"});
+			this.port?.close();
+			this.port = undefined;
+			this.worker = undefined;
 			this.registration?.unregister().then((r) => console.log("Service worker unregistered:", r));
+		} else if (!this.worker && !this.starting) {
+			void this.start();
+		}
 	}
 
 	static forceClear() {
