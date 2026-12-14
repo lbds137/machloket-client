@@ -108,6 +108,15 @@ it.each(["{", "42", "{}"])(
 	},
 );
 
+it("TASK-66: getBulkUsers() when userinfos is absent (signed-out full store) does not falsely warn unreadable", () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	localStorage.removeItem("userinfos");
+
+	const result = getBulkUsers();
+	expect(result.users).toEqual({});
+	expect(warn).not.toHaveBeenCalledWith("userinfos store is unreadable, reading as signed out");
+});
+
 it("a refused adduser keeps the account in the session overlay and shows one Dialog", async () => {
 	stubFullLocalStorage();
 

@@ -3,7 +3,7 @@ import {afterEach, beforeEach, expect, it, onTestFinished, vi} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("../../localuser");
-const {getPreferences, ThemeOption, updatePreferences, UserPreferences} =
+const {getPreferences, setPreferences, ThemeOption, updatePreferences, UserPreferences} =
 	await import("./userPreferences.js");
 const {getSensitiveContentSync, setSensitiveContent} = await import("../sensitiveContent.js");
 const {DeveloperSettings, getDeveloperSettings, setDeveloperSettings} =
@@ -248,4 +248,28 @@ it("a Dialog whose show() throws is logged and a later refusal does not retry", 
 	await flushAsyncDialog();
 	expect(dialogTexts()).toEqual([]);
 	expect(showSpy).toHaveBeenCalledTimes(1);
+});
+
+it("TASK-66: setPreferences clears a stale userPreferences overlay entry once a write lands", async () => {
+	const setItemSpy = stubFullStorage();
+	await updatePreferences({theme: ThemeOption.Light});
+	expect((await getPreferences()).theme).toBe(ThemeOption.Light);
+
+	setItemSpy.mockRestore();
+	await setPreferences(new UserPreferences({theme: ThemeOption.Fuzzy}));
+
+	// Directly changing localStorage proves setPreferences cleared the overlay entry.
+	const direct = JSON.stringify(new UserPreferences({theme: ThemeOption.White}));
+	localStorage.setItem("userPreferences", direct);
+	expect(readItem("userPreferences")).toBe(direct);
+	expect((await getPreferences()).theme).toBe(ThemeOption.White);
+});
+
+it("TASK-66: setPreferences updates an already-active userPreferences overlay entry when storage stays full", async () => {
+	stubFullStorage();
+	await updatePreferences({theme: ThemeOption.Light});
+	expect((await getPreferences()).theme).toBe(ThemeOption.Light);
+
+	await setPreferences(new UserPreferences({theme: ThemeOption.Fuzzy}));
+	expect((await getPreferences()).theme).toBe(ThemeOption.Fuzzy);
 });

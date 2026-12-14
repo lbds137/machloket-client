@@ -3,8 +3,14 @@ import {afterEach, expect, it, vi} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("../../localuser");
-const {getPreferences, setPreferences, updatePreferences, UserPreferences, ThemeOption} =
-	await import("./userPreferences.js");
+const {
+	getPreferences,
+	migrateOldPreferences,
+	setPreferences,
+	updatePreferences,
+	UserPreferences,
+	ThemeOption,
+} = await import("./userPreferences.js");
 
 afterEach(() => {
 	localStorage.removeItem("userPreferences");
@@ -145,4 +151,22 @@ it("updatePreferences preserves unknown future keys and keeps prior valid values
 	const read = await getPreferences();
 	expect(read.theme).toBe(ThemeOption.Light);
 	expect(read.accentColor).toBe("#112233");
+});
+
+it("TASK-66: migrateOldPreferences removes legacy userinfos.preferences.volume after migrating it", async () => {
+	const savedUserinfos = localStorage.getItem("userinfos");
+	try {
+		localStorage.setItem(
+			"userinfos",
+			JSON.stringify({currentuser: null, users: {}, preferences: {volume: 40, other: true}}),
+		);
+		await migrateOldPreferences();
+		expect((await getPreferences()).notificationVolume).toBe(40);
+		const after = JSON.parse(localStorage.getItem("userinfos")!);
+		expect(after.preferences.volume).toBeUndefined();
+		expect(after.preferences.other).toBe(true);
+	} finally {
+		if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
+		else localStorage.removeItem("userinfos");
+	}
 });

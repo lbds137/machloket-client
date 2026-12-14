@@ -112,3 +112,45 @@ it("a large value kept on a full store is in the session's accounts too, not onl
 	const session = JSON.parse(readItem("userinfos")!);
 	expect(session.users[user.uid].localuserStore.kept).toEqual({note: large});
 });
+
+it("TASK-66: rolling back a refused large array push leaves no sparse hole or bumped length", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const user = makeUser();
+	user.localuserStore.items = [] as unknown as Record<string, unknown>;
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		if (this === localStorage && value.includes("OVERSIZED")) throw quota();
+		return realSetItem.call(this, key, value);
+	});
+
+	const items = user.localuserStore.items as unknown as string[];
+	items.push("OVERSIZED".padEnd(20_000, "x"));
+
+	expect(items.length).toBe(0);
+	expect(0 in items).toBe(false);
+
+	// A subsequent small push still lands normally at index 0.
+	items.push("small");
+	expect(items.length).toBe(1);
+	expect(items[0]).toBe("small");
+});
+
+it("TASK-66: a large write kept on a completely full store does not run a third updateLocal pass", async () => {
+	const {readItem} = await import("./storage/settingOverlay.js");
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const user = makeUser();
+	user.tryUpdateLocal();
+	const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+		throw quota();
+	});
+
+	const large = "LARGE".padEnd(20_000, "x");
+	user.localuserStore.kept = {note: large};
+
+	// Pass 1: tryUpdateLocal (full) + saveFieldsQuietly (partial) = 2 calls; Pass 2: rollback probe = 1 call.
+	// No 4th call (previously a 3rd updateLocalQuietly ran solely to restore the overlay).
+	expect(setItemSpy).toHaveBeenCalledTimes(3);
+	const session = JSON.parse(readItem("userinfos")!);
+	expect(session.users[user.uid].localuserStore.kept).toEqual({note: large});
+});
