@@ -775,7 +775,9 @@
 		"length": "Length: $1 {{PLURAL:$1|minute|minutes}} and $2 {{PLURAL:$2|second|seconds}}",
 		"loading": "Loading",
 		"moreInfo": "More info",
-		"notFound": "Media could not be found"
+		"notFound": "Media could not be found",
+		"pauseGif": "Pause GIF",
+		"playGif": "Play GIF"
 	},
 	"member": {
 		"ban": "Ban $1 from $2",

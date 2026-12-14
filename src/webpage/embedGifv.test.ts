@@ -821,3 +821,187 @@ it("a throwing embed does not drop the message text or sibling embeds", () => {
 	expect(div.textContent).toContain("still here");
 	expect(div.textContent).toContain("good sibling");
 });
+
+function stubReducedMotion(matches: boolean) {
+	const orig = window.matchMedia.bind(window);
+	return vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
+		if (query === "(prefers-reduced-motion: reduce)") {
+			return {
+				matches,
+				media: query,
+				onchange: null,
+				addEventListener: () => {},
+				removeEventListener: () => {},
+				addListener: () => {},
+				removeListener: () => {},
+				dispatchEvent: () => false,
+			} as MediaQueryList;
+		}
+		return orig(query);
+	});
+}
+
+it("OS prefers-reduced-motion makes 'Play GIFs: always' behave as 'on hover' for gifv videos", () => {
+	stubReducedMotion(true);
+	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+	const video = document.createElement("video");
+
+	applyGifPlayback(video, "always");
+
+	expect(video.autoplay).toBe(false);
+	expect(play).not.toHaveBeenCalled();
+	expect(video.tabIndex).toBe(0);
+
+	video.dispatchEvent(new Event("mouseenter"));
+	expect(play).toHaveBeenCalledTimes(1);
+	video.dispatchEvent(new Event("mouseleave"));
+	expect(pause).toHaveBeenCalledTimes(1);
+
+	video.dispatchEvent(new FocusEvent("focus"));
+	expect(play).toHaveBeenCalledTimes(2);
+	video.dispatchEvent(new FocusEvent("blur"));
+	expect(pause).toHaveBeenCalledTimes(2);
+});
+
+it("an autoplaying gifv in 'always' mode renders an accessible per-GIF pause/play toggle button", async () => {
+	stubReducedMotion(false);
+	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("always");
+
+	const div = embed(gifv).generateHTML();
+	const video = div.querySelector("video")!;
+	// Flush Embed.gifPlaybackMode() microtasks before the fake cdn.example URL errors over the network.
+	await Promise.resolve();
+	await Promise.resolve();
+	const btn = div.querySelector<HTMLButtonElement>("button.gifPauseBtn")!;
+	expect(btn).not.toBeNull();
+
+	expect(btn.type).toBe("button");
+	expect(btn.hasAttribute("aria-pressed")).toBe(false);
+	const pauseLabel = btn.getAttribute("aria-label");
+	expect(pauseLabel).toBe(I18n.media.pauseGif());
+
+	btn.click();
+	expect(pause).toHaveBeenCalledTimes(1);
+	expect(video.autoplay).toBe(false);
+	expect(btn.getAttribute("aria-label")).toBe(I18n.media.playGif());
+
+	const playsBefore = play.mock.calls.length;
+	btn.click();
+	expect(play.mock.calls.length).toBeGreaterThan(playsBefore);
+	expect(btn.getAttribute("aria-label")).toBe(pauseLabel);
+});
+
+it("gifv does not render a pause button in 'hover', 'never', or reduced-motion 'always' modes", async () => {
+	vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	stubReducedMotion(false);
+	for (const mode of ["hover", "never"] as const) {
+		vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue(mode);
+		const div = embed(gifv).generateHTML();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(div.querySelector("button.gifPauseBtn"), `mode=${mode}`).toBeNull();
+	}
+
+	stubReducedMotion(true);
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("always");
+	const reduced = embed(gifv).generateHTML();
+	await vi.waitFor(() => expect(reduced.querySelector("video")?.tabIndex).toBe(0));
+	expect(reduced.querySelector("button.gifPauseBtn")).toBeNull();
+});
+
+it("offscreen gifv videos pause via IntersectionObserver and stay paused if the user paused them", async () => {
+	stubReducedMotion(false);
+	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("always");
+
+	let ioCallback: IntersectionObserverCallback | undefined;
+	const unobserve = vi.fn();
+	const observe = vi.fn();
+	const OrigIO = window.IntersectionObserver;
+	vi.stubGlobal(
+		"IntersectionObserver",
+		class {
+			constructor(cb: IntersectionObserverCallback) {
+				ioCallback = cb;
+			}
+			observe = observe;
+			disconnect = vi.fn();
+			unobserve = unobserve;
+			takeRecords = () => [];
+			root = null;
+			rootMargin = "";
+			thresholds = [0];
+		},
+	);
+
+	const div = embed(gifv).generateHTML();
+	document.body.append(div);
+	try {
+		const video = div.querySelector("video")!;
+		// Flush Embed.gifPlaybackMode() microtasks before the fake cdn.example URL errors over the network.
+		await Promise.resolve();
+		await Promise.resolve();
+		const btn = div.querySelector<HTMLButtonElement>("button.gifPauseBtn")!;
+		expect(btn).not.toBeNull();
+		expect(observe).toHaveBeenCalledWith(video);
+
+		// Scrolling off-screen pauses decoding and disables autoplay until back in view.
+		ioCallback?.(
+			[{target: video, isIntersecting: false} as unknown as IntersectionObserverEntry],
+			{} as IntersectionObserver,
+		);
+		expect(pause).toHaveBeenCalledTimes(1);
+		expect(video.autoplay).toBe(false);
+
+		// Scrolling back into view resumes.
+		const playsBefore = play.mock.calls.length;
+		ioCallback?.(
+			[{target: video, isIntersecting: true} as unknown as IntersectionObserverEntry],
+			{} as IntersectionObserver,
+		);
+		expect(play.mock.calls.length).toBeGreaterThan(playsBefore);
+		expect(video.autoplay).toBe(true);
+
+		// User explicitly pauses -> scrolling out and back in must NOT unpause.
+		btn.click();
+		const playsAfterPause = play.mock.calls.length;
+		ioCallback?.(
+			[{target: video, isIntersecting: false} as unknown as IntersectionObserverEntry],
+			{} as IntersectionObserver,
+		);
+		ioCallback?.(
+			[{target: video, isIntersecting: true} as unknown as IntersectionObserverEntry],
+			{} as IntersectionObserver,
+		);
+		expect(play.mock.calls.length).toBe(playsAfterPause);
+
+		// Video error cleans up the observer and removes the pause button.
+		video.dispatchEvent(new Event("error"));
+		expect(unobserve).toHaveBeenCalledWith(video);
+		expect(div.querySelector("button.gifPauseBtn")).toBeNull();
+	} finally {
+		div.remove();
+		vi.stubGlobal("IntersectionObserver", OrigIO);
+	}
+});
+
+it("applyGifPlayback cleanup() removes hover listeners and stops playback", () => {
+	stubReducedMotion(false);
+	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+	const video = document.createElement("video");
+
+	const handle = applyGifPlayback(video, "hover");
+	video.dispatchEvent(new Event("mouseenter"));
+	expect(play).toHaveBeenCalledTimes(1);
+
+	handle.cleanup();
+	expect(pause).toHaveBeenCalledTimes(1);
+	video.dispatchEvent(new Event("mouseenter"));
+	video.dispatchEvent(new FocusEvent("focus"));
+	expect(play).toHaveBeenCalledTimes(1);
+});

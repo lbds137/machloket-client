@@ -928,10 +928,11 @@ class User extends SnowFlake {
 		pfp.classList.add("pfp");
 		if (!this.webhook) pfp.classList.add("userid:" + this.id);
 		// Every new source (member avatar, userupdate) gets its own fallback; a failing default stops here.
+		// A pending setSrcs (e.g. member avatar queued before the old global avatar's error fires) wins.
 		pfp.addEventListener("error", () => {
+			if (pfp.isPendingSource()) return;
 			const fallbackAbs = new URL(this.defaultAvatarSrc(), location.href).href;
 			if (pfp.src === fallbackAbs) return;
-			pfp.addEventListener("load", () => pfp.classList.remove("error"), {once: true});
 			pfp.setSrcs(this.defaultAvatarSrc());
 		});
 		if (guild) {
