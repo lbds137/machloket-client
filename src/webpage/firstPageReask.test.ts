@@ -101,6 +101,7 @@ function scaffoldedChannel() {
 
 	const localuser = {
 		channelfocus: undefined,
+		clearChannelFocus: () => {},
 		fileExtange: () => {},
 		pageTitle: () => {},
 		getSidePannel: () => {},

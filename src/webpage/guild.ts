@@ -2703,17 +2703,11 @@ class Guild extends SnowFlake {
 		this.noChannel(addstate);
 	}
 	removePrevChannel() {
-		if (this.localuser.channelfocus) {
-			this.localuser.channelfocus.infinite.delete();
-		}
+		this.localuser.clearChannelFocus();
 		if (this !== this.localuser.lookingguild) {
 			this.loadGuild();
 		}
-		if (this.localuser.channelfocus && this.localuser.channelfocus.myhtml) {
-			this.localuser.channelfocus.myhtml.classList.remove("viewChannel");
-		}
 		this.prevchannel = undefined;
-		this.localuser.channelfocus = undefined;
 		Channel.clearScrollWrapLeaks();
 		this.standDownComposer();
 		(document.getElementById("sideDiv") as HTMLElement).innerHTML = "";

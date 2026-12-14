@@ -1,4 +1,4 @@
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -105,4 +105,115 @@ it("gives nothing to the -1 path's placeholder with no id", () => {
 	const placeholder = new Channel(-1, owner);
 
 	expect(placeholder.files).toEqual([]);
+});
+
+it("clearChannelFocus collects once, is re-entrant, and clears focus before collecting", () => {
+	const user = Object.create(Localuser.prototype) as InstanceType<typeof Localuser>;
+	const myhtml = document.createElement("div");
+	myhtml.classList.add("viewChannel");
+	const del = vi.fn(async () => {});
+	let focusDuringCollect: unknown = "unset";
+	const collectBox = vi.fn(() => {
+		focusDuringCollect = user.channelfocus;
+		// Re-entering clearChannelFocus mid-collect must be a no-op.
+		user.clearChannelFocus();
+	});
+	user.channelfocus = {collectBox, myhtml, infinite: {delete: del}} as never;
+
+	user.clearChannelFocus();
+	user.clearChannelFocus();
+
+	expect(focusDuringCollect).toBeUndefined();
+	expect(collectBox).toHaveBeenCalledTimes(1);
+	expect(myhtml.classList.contains("viewChannel")).toBe(false);
+	expect(del).toHaveBeenCalledTimes(1);
+});
+
+it("clearChannelFocus still drops viewChannel and deletes infinite when collectBox throws", () => {
+	const user = Object.create(Localuser.prototype) as InstanceType<typeof Localuser>;
+	const myhtml = document.createElement("div");
+	myhtml.classList.add("viewChannel");
+	const del = vi.fn(async () => {});
+	user.channelfocus = {
+		collectBox: () => {
+			throw new Error("boom");
+		},
+		myhtml,
+		infinite: {delete: del},
+	} as never;
+
+	expect(() => user.clearChannelFocus()).toThrow("boom");
+	expect(user.channelfocus).toBeUndefined();
+	expect(myhtml.classList.contains("viewChannel")).toBe(false);
+	expect(del).toHaveBeenCalledTimes(1);
+});
+
+it("collectBox clears #typebox and markdown.txt, and skips setDraft while curCommand is active", () => {
+	const existing = document.getElementById("typebox");
+	const typebox = document.createElement("div");
+	typebox.id = "typebox";
+	typebox.textContent = "/roll dice:6";
+	const markdown = {txt: "/roll dice:6"};
+	Object.assign(typebox, {markdown});
+	document.body.append(typebox);
+	try {
+		const files = [new Blob(["a"])];
+		const htmls = new WeakMap<Blob, HTMLElement>();
+		const setDraft = vi.fn();
+		const chan = Object.create(Channel.prototype) as InstanceType<typeof Channel>;
+		Object.defineProperty(chan, "localuser", {
+			value: {fileExtange: () => [files, htmls]},
+		});
+		Object.assign(chan, {curCommand: {} as never, setDraft, files: [], htmls: new WeakMap()});
+
+		chan.collectBox();
+
+		expect(chan.files).toBe(files);
+		expect(chan.htmls).toBe(htmls);
+		expect(setDraft).not.toHaveBeenCalled();
+		expect(typebox.textContent).toBe("");
+		expect(markdown.txt).toBe("");
+	} finally {
+		typebox.remove();
+		if (existing) document.body.append(existing);
+	}
+});
+
+it("unload collects the open channel before snapshotting keptFiles", () => {
+	const user = Object.create(Localuser.prototype) as InstanceType<typeof Localuser>;
+	const collected = [new Blob(["from composer"])];
+	const htmls = new WeakMap([[collected[0], document.createElement("div")]]);
+	const order: string[] = [];
+	const channel = {
+		files: [] as Blob[],
+		htmls: new WeakMap<Blob, HTMLElement>(),
+		collectBox: () => {
+			order.push("collectBox");
+			channel.files = collected;
+			channel.htmls = htmls;
+		},
+		infinite: {delete: vi.fn(async () => {})},
+	};
+	Object.assign(user, {
+		channelfocus: channel,
+		channelids: new Map([["c1", channel]]),
+		keptFiles: new Map(),
+		clearPendingUrlGuild: () => {},
+		disconnectComposer: () => {},
+		outoffocus: () => {
+			order.push("outoffocus");
+		},
+		stopHeartbeat: () => {},
+	});
+	const origKeep = user.keepWaitingFiles.bind(user);
+	user.keepWaitingFiles = () => {
+		order.push("keepWaitingFiles");
+		origKeep();
+	};
+
+	user.unload();
+
+	expect(order).toEqual(["collectBox", "keepWaitingFiles", "outoffocus"]);
+	expect(user.channelfocus).toBeUndefined();
+	expect(user.takeKeptFiles("c1")).toEqual([collected, htmls]);
 });

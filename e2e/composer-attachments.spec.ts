@@ -42,6 +42,21 @@ async function attach(page: Page, ...names: string[]) {
 	}, names);
 }
 
+/** Pastes plain text into the composer via markdown.ts's onpaste handler, which updates the box
+ * via boxupdate() without firing an input event — leaving draft persistence to collectBox(). */
+async function pasteText(page: Page, text: string) {
+	await page.locator("#typebox").click();
+	await page.evaluate((text) => {
+		const box = document.getElementById("typebox")!;
+		const data = new DataTransfer();
+		data.setData("text/plain", text);
+		box.dispatchEvent(
+			new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}),
+		);
+	}, text);
+	await expect(page.locator("#typebox")).toHaveText(text);
+}
+
 async function awayAndBack(page: Page) {
 	await channelRow(page, OTHER_CHANNEL.name).click();
 	await expect(page.locator("#channelname")).toHaveText("#" + OTHER_CHANNEL.name);
@@ -226,6 +241,7 @@ async function otherServerAndBack(page: Page, otherServer: Locator) {
 	await otherServer.click();
 	await expect(page.locator("#channelname")).toHaveText("#" + OTHER_CHANNEL.name);
 	await expect(thumbnails(page)).toHaveCount(0);
+	await expect(page.locator("#typebox")).toHaveText("");
 	await mockServer(page).click();
 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
 }
@@ -340,6 +356,167 @@ test("files and text waiting in the composer survive a trip to the home page", a
 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
 
 	await expect(page.locator("#typebox")).toHaveText("a draft");
+	await expect(thumbnails(page)).toHaveCount(1);
+	expect(await sendAndReadFiles(page)).toEqual(["one.txt"]);
+});
+
+/** Adds a second server with no channels, so clicking it runs loadGuild + removePrevChannel + noChannel. */
+async function addEmptyServer(page: Page, mockInstance: MockInstanceHandle) {
+	const guild = "1200000000000000106";
+	mockInstance.sendGatewayEvent({
+		op: 0,
+		t: "GUILD_CREATE",
+		d: {
+			...MOCK_GUILD,
+			id: guild,
+			properties: {...MOCK_GUILD.properties, id: guild, name: "Empty Place", icon: null},
+			roles: MOCK_GUILD.roles.map((role) => ({...role, id: guild, guild_id: guild})),
+			channels: [],
+		},
+	});
+	const emptyServer = page.locator("#servers .blankserver", {hasText: "EP"});
+	await expect(emptyServer).toBeVisible();
+	return {guild, locator: emptyServer};
+}
+
+test("leaving to the home page clears the attachment strip and keeps a pasted draft (loadGuild + removePrevChannel)", async ({
+	page,
+}) => {
+	await loginAndOpenChannel(page);
+	await attach(page, "one.txt");
+	await pasteText(page, "pasted draft");
+
+	await page.locator("#servers .home").first().click();
+	await expect(page).toHaveURL(/\/channels\/@me/);
+	await expect(thumbnails(page)).toHaveCount(0);
+	await expect(page.locator("#typebox")).toHaveText("");
+
+	await mockServer(page).click();
+	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+	await expect(page.locator("#typebox")).toHaveText("pasted draft");
+	await expect(thumbnails(page)).toHaveCount(1);
+	expect(await sendAndReadFiles(page)).toEqual(["one.txt"]);
+});
+
+test("leaving to an empty server clears the attachment strip and keeps a pasted draft (loadGuild + removePrevChannel)", async ({
+	page,
+	mockInstance,
+}) => {
+	await loginAndOpenChannel(page);
+	const emptyServer = await addEmptyServer(page, mockInstance);
+	await attach(page, "one.txt");
+	await pasteText(page, "pasted draft");
+
+	await emptyServer.locator.click();
+	await expect(page).toHaveURL(new RegExp(`/channels/${emptyServer.guild}$`));
+	await expect(thumbnails(page)).toHaveCount(0);
+	await expect(page.locator("#typebox")).toHaveText("");
+
+	await mockServer(page).click();
+	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+	await expect(page.locator("#typebox")).toHaveText("pasted draft");
+	await expect(thumbnails(page)).toHaveCount(1);
+	expect(await sendAndReadFiles(page)).toEqual(["one.txt"]);
+});
+
+test("leaving a DM for the Friends list clears the attachment strip and keeps a pasted draft (same-guild removePrevChannel)", async ({
+	page,
+	mockInstance,
+}) => {
+	await loginAndOpenChannel(page);
+	const dmId = "1200000000000000299";
+	mockInstance.sendGatewayEvent({
+		op: 0,
+		t: "CHANNEL_CREATE",
+		d: {
+			id: dmId,
+			type: 1,
+			recipients: [
+				{
+					id: "1200000000000000099",
+					username: "peer",
+					discriminator: "0001",
+					avatar: null,
+				},
+			],
+			last_message_id: null,
+		},
+	});
+	await page.locator("#servers .home").first().click();
+	await expect(page).toHaveURL(/\/channels\/@me/);
+	const dmRow = page.locator("#channels .liststyle", {hasText: "peer"});
+	await dmRow.click();
+	await expect(page.locator("#channelname")).toHaveText("peer");
+
+	await attach(page, "dm.txt");
+	await pasteText(page, "dm pasted draft");
+
+	await page.locator("#channels .friendsbutton").click();
+	await expect(page).toHaveURL(/\/channels\/@me$/);
+	await expect(thumbnails(page)).toHaveCount(0);
+	await expect(page.locator("#typebox")).toHaveText("");
+
+	await dmRow.click();
+	await expect(page.locator("#channelname")).toHaveText("peer");
+	await expect(page.locator("#typebox")).toHaveText("dm pasted draft");
+	await expect(thumbnails(page)).toHaveCount(1);
+});
+
+test("switching to another server keeps a pasted draft (Localuser.loadGuild)", async ({
+	page,
+	mockInstance,
+}) => {
+	await loginAndOpenChannel(page);
+	const otherServer = await addOtherServer(page, mockInstance);
+	await attach(page, "one.txt");
+	await pasteText(page, "pasted draft");
+
+	await otherServerAndBack(page, otherServer);
+
+	await expect(page.locator("#typebox")).toHaveText("pasted draft");
+	await expect(thumbnails(page)).toHaveCount(1);
+	expect(await sendAndReadFiles(page)).toEqual(["one.txt"]);
+});
+
+test("a fast-retry session-drop reconnect keeps waiting files and a pasted draft (Localuser.gottenReady)", async ({
+	page,
+	mockInstance,
+}) => {
+	await loginAndOpenChannel(page);
+	await attach(page, "one.txt");
+	await pasteText(page, "pasted draft");
+
+	// 4009 drops the session on the fast-retry path (no unload()), entering gottenReady() directly.
+	const identifies = () =>
+		mockInstance.gatewayFrames.fromApp.filter((f) => (f as {op?: number}).op === 2).length;
+	const before = identifies();
+	mockInstance.closeGateway(4009);
+	await expect.poll(identifies, {timeout: 15_000}).toBeGreaterThan(before);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/);
+	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+
+	await expect(page.locator("#typebox")).toHaveText("pasted draft");
+	await expect(thumbnails(page)).toHaveCount(1);
+	expect(await sendAndReadFiles(page)).toEqual(["one.txt"]);
+});
+
+test("an op 9 invalid-session reconnect keeps waiting files and a pasted draft (Localuser.outoffocus)", async ({
+	page,
+	mockInstance,
+}) => {
+	await loginAndOpenChannel(page);
+	await attach(page, "one.txt");
+	await pasteText(page, "pasted draft");
+
+	const identifies = () =>
+		mockInstance.gatewayFrames.fromApp.filter((f) => (f as {op?: number}).op === 2).length;
+	const before = identifies();
+	mockInstance.sendGatewayEvent({op: 9, d: false});
+	await expect.poll(identifies, {timeout: 15_000}).toBeGreaterThan(before);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/);
+	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+
+	await expect(page.locator("#typebox")).toHaveText("pasted draft");
 	await expect(thumbnails(page)).toHaveCount(1);
 	expect(await sendAndReadFiles(page)).toEqual(["one.txt"]);
 });

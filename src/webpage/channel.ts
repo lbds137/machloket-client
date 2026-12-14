@@ -2362,12 +2362,26 @@ class Channel extends SnowFlake {
 		return true;
 	}
 	collectBox() {
-		const typebox = document.getElementById("typebox") as CustomHTMLDivElement;
-		const [files, html] = this.localuser.fileExtange([], new WeakMap<Blob, HTMLElement>());
-		this.files = files;
-		this.htmls = html;
-		this.setDraft(MarkDown.gatherBoxText(typebox));
-		typebox.textContent = "";
+		const typebox = document.getElementById("typebox") as CustomHTMLDivElement | null;
+		if (typeof this.localuser?.fileExtange === "function") {
+			const exchanged = this.localuser.fileExtange([], new WeakMap<Blob, HTMLElement>());
+			if (exchanged) {
+				this.files = exchanged[0];
+				this.htmls = exchanged[1];
+			}
+		}
+		if (typebox) {
+			// Matches index.ts's syncCurrentDraft: slash-command chips in #typebox are owned by
+			// curCommand and re-rendered on return, so they must not overwrite the text draft.
+			if (!this.curCommand) {
+				this.setDraft(MarkDown.gatherBoxText(typebox));
+			}
+			typebox.textContent = "";
+			if (typebox.markdown) {
+				// Keep MarkDown.rawString in step with the cleared DOM (mdBox's updateSend reads it).
+				typebox.markdown.txt = "";
+			}
+		}
 	}
 	curCommand?: Command;
 	curWatch = () => {};
@@ -3233,8 +3247,11 @@ class Channel extends SnowFlake {
 				"viewChannel",
 			);
 		}
-		if (this.localuser.channelfocus) {
-			this.localuser.channelfocus.collectBox();
+		const prev = this.localuser.channelfocus;
+		if (prev === this) {
+			prev.collectBox();
+		} else {
+			this.localuser.clearChannelFocus();
 		}
 		const typebox = document.getElementById("typebox") as CustomHTMLDivElement;
 		typebox.markdown.boxEnabled = !this.curCommand;
@@ -3351,21 +3368,15 @@ class Channel extends SnowFlake {
 			this.guild.loadGuild();
 		}
 
-		if (this.localuser.channelfocus && this.localuser.channelfocus.myhtml) {
-			this.localuser.channelfocus.myhtml.classList.remove("viewChannel");
-		}
 		if (this.myhtml) {
 			this.myhtml.classList.add("viewChannel");
 		}
-		if (this.localuser.channelfocus && this.localuser.channelfocus !== this) {
-			this.localuser.channelfocus.infinite.delete();
-
-			if (this.localuser.channelfocus.isThread() && !this.localuser.channelfocus.member) {
-				const prev = this.localuser.channelfocus;
+		if (prev && prev !== this) {
+			if (prev.isThread() && !prev.member) {
 				this.localuser.channelfocus = this;
 				prev.parent?.createguildHTML();
 			}
-		} else if (this.localuser.channelfocus === this && !aroundMessage && !this.isForum()) {
+		} else if (prev === this && !aroundMessage && !this.isForum()) {
 			// While the skeleton is up the build in flight does its own focus when it finishes.
 			const building = document.getElementById("loadingdiv")?.classList.contains("loading");
 			if (this.lastmessageid && !building)
