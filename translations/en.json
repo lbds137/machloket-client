@@ -851,6 +851,44 @@
 	"notiVolume": "Notification volume:",
 	"notifyBannerEnable": "Enable",
 	"notifyBannerText": "Don't miss messages — enable notifications",
+	"oauth2": {
+		"accountLabel": "Signed in as",
+		"appIconAlt": "$1 icon",
+		"authorize": "Authorize",
+		"authorizeTitle": "$1 wants to access your account",
+		"authorizing": "Authorizing…",
+		"cancel": "Cancel",
+		"cancelling": "Cancelling…",
+		"heading": "Authorize application",
+		"invalidResponse": "The instance returned an unexpected authorization response.",
+		"loading": "Loading application details…",
+		"pickAccount": "Choose an account",
+		"redirectNotice": "Once you authorize, you will be redirected to $1",
+		"scopeUnknown": "Grant the $1 scope",
+		"scopes": {
+			"email": {
+				"desc": "Access your email address",
+				"title": "Email address"
+			},
+			"guilds": {
+				"desc": "Know what servers you're in",
+				"title": "Servers"
+			},
+			"identify": {
+				"desc": "Access your username, avatar, and banner",
+				"title": "Basic profile"
+			},
+			"openid": {
+				"desc": "Verify your identity with this application",
+				"title": "OpenID sign-in"
+			}
+		},
+		"scopesHeading": "This will allow $1 to:",
+		"signInButton": "Log in to continue",
+		"signInPrompt": "Log in to an account on this instance to review and authorize this application.",
+		"switchAccount": "Switch account",
+		"unsupportedResponseType": "This authorization request uses an unsupported response type."
+	},
 	"otherAt": "$1 at $2",
 	"permissions": {
 		"descriptions": {

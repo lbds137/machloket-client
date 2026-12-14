@@ -41,6 +41,8 @@
  * - POST /api/v9/interactions                       -> 204 No Content
  * - GET  /api/v9/invites/:code                      -> MOCK_INVITE (the invite page's preview)
  * - POST /api/v9/invites/:code                      -> {guild: {id}} (acceptInvite's join)
+ * - GET  /api/v9/oauth2/authorize                   -> code-flow consent prompt (or 400 on bad client_id/redirect_uri)
+ * - POST /api/v9/oauth2/authorize                   -> {location} with ?code= on authorize:true, ?error=access_denied on authorize:false
  * - GET  /api/v9/channels/:channelId                -> a fixture channel, else 404 10003
  * - GET  /api/v9/users/@me/export                   -> MOCK_USER_EXPORT (attachment download)
  * - *    /api/v9/users/@me/mfa/recovery             -> 404 (no hold pending)
@@ -106,6 +108,9 @@ export const MOCK_BLOCKED_MESSAGE_B_ID = "1200000000000000298";
 export const MOCK_BLOCKED_MESSAGE_A_ID = "1200000000000000297";
 export const MOCK_FORWARD_MESSAGE_ID = "1200000000000000296";
 export const MOCK_BLOCKED_USER_ID = "1200000000000000003";
+export const MOCK_OAUTH2_CLIENT_ID = "1200000000000000900";
+export const MOCK_OAUTH2_APP_NAME = "Mock OAuth App";
+export const MOCK_OAUTH2_REDIRECT_URI = `${MOCK_INSTANCE_ORIGIN}/oauth2-e2e-callback`;
 
 // 1x1 transparent PNG so default avatar requests (/embed/avatars/*.png, guild.ts member icons) settle 200.
 const TRANSPARENT_PNG = Buffer.from(
@@ -1837,6 +1842,98 @@ export async function mountMockInstance(
 			}
 			if (method === "POST" && /^\/api\/v9\/invites\/[^/]+$/.test(pathname)) {
 				return fulfillJson({guild: {id: MOCK_GUILD_ID}});
+			}
+
+			// 16b. OAuth2 authorization code consent prompt + decision (src/webpage/oauth2/auth.ts).
+			if ((method === "GET" || method === "POST") && pathname === "/api/v9/oauth2/authorize") {
+				if (searchParams.get("response_type") !== "code") {
+					return fulfillJson(
+						{
+							code: 50035,
+							message: "Invalid Form Body",
+							errors: {
+								response_type: {
+									_errors: [
+										{
+											code: "UNSUPPORTED_RESPONSE_TYPE",
+											message: "Only response_type=code is supported",
+										},
+									],
+								},
+							},
+						},
+						400,
+					);
+				}
+				if (searchParams.get("client_id") !== MOCK_OAUTH2_CLIENT_ID) {
+					return fulfillJson(
+						{
+							code: 50035,
+							message: "Invalid Form Body",
+							errors: {
+								client_id: {
+									_errors: [{code: "INVALID_CLIENT", message: "Unknown application"}],
+								},
+							},
+						},
+						400,
+					);
+				}
+				const redirectUri = searchParams.get("redirect_uri");
+				if (redirectUri !== MOCK_OAUTH2_REDIRECT_URI) {
+					return fulfillJson(
+						{
+							code: 50035,
+							message: "Invalid Form Body",
+							errors: {
+								redirect_uri: {
+									_errors: [{code: "INVALID_REDIRECT_URI", message: "Unregistered redirect_uri"}],
+								},
+							},
+						},
+						400,
+					);
+				}
+				const state = searchParams.get("state");
+				if (method === "GET") {
+					const scopes = (searchParams.get("scope") ?? "").trim().split(/\s+/).filter(Boolean);
+					return fulfillJson({
+						guilds: [],
+						user: {
+							id: MOCK_USER.id,
+							username: MOCK_USER.username,
+							avatar: MOCK_USER.avatar,
+							discriminator: MOCK_USER.discriminator,
+							public_flags: MOCK_USER.public_flags ?? 0,
+						},
+						application: {
+							id: MOCK_OAUTH2_CLIENT_ID,
+							name: MOCK_OAUTH2_APP_NAME,
+							icon: null,
+							description: "A test OAuth2 application.",
+							bot_public: true,
+							bot_require_code_grant: false,
+						},
+						bot: null,
+						scopes,
+						redirect_uri: MOCK_OAUTH2_REDIRECT_URI,
+						...(state ? {state} : {}),
+						public_client: false,
+						authorized: false,
+					});
+				}
+				const decision = (parsedBody as {authorize?: unknown} | undefined)?.authorize;
+				if (typeof decision !== "boolean") {
+					return fulfillJson({code: 50035, message: "Invalid Form Body"}, 400);
+				}
+				const target = new URL(MOCK_OAUTH2_REDIRECT_URI);
+				if (decision) {
+					target.searchParams.set("code", "e2e-mock-code");
+				} else {
+					target.searchParams.set("error", "access_denied");
+				}
+				if (state) target.searchParams.set("state", state);
+				return fulfillJson({location: target.toString()});
 			}
 
 			// 18. A single channel (guild.ts goToThread fetches an id it doesn't know): the
