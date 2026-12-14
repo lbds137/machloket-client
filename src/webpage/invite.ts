@@ -5,6 +5,7 @@ import {onImgBroken} from "./utils/imgFallback.js";
 import {
 	accountEndedElsewhere,
 	getBulkUsers,
+	isUsableAccount,
 	persistAccountSwitch,
 	Specialuser,
 } from "./utils/utils.js";
@@ -52,7 +53,7 @@ if (window.location.pathname.startsWith("/invite"))
 		for (const key in users.users) {
 			if (Object.prototype.hasOwnProperty.call(users.users, key)) {
 				const user: Specialuser = users.users[key];
-				if (sameInstance(user.serverurls.wellknown, well)) {
+				if (isUsableAccount(user) && sameInstance(user.serverurls.wellknown, well)) {
 					joinable.push(user);
 				}
 			}
@@ -67,7 +68,7 @@ if (window.location.pathname.startsWith("/invite"))
 				for (const key in users.users) {
 					if (Object.prototype.hasOwnProperty.call(users.users, key)) {
 						const user: Specialuser = users.users[key];
-						if (sameApi(user.serverurls.api, out.api)) {
+						if (isUsableAccount(user) && sameApi(user.serverurls.api, out.api)) {
 							joinable.push(user);
 						}
 					}
@@ -102,7 +103,8 @@ if (window.location.pathname.startsWith("/invite"))
 				// A dead invite is a 404 (code 10006); any other failure says nothing about the
 				// invite, so the page keeps its Accept.
 				if (response?.status === 404) return null;
-				// No name came back: a generic heading above the failure.
+				// Deliberately status-only on this pre-auth landing page: `?instance=` is link-author
+				// controlled, so an untrusted server's refusal body is not rendered verbatim here.
 				showMessage(I18n.requestFailed(response ? "HTTP " + response.status : "offline"));
 				return undefined;
 			})
@@ -155,10 +157,13 @@ if (window.location.pathname.startsWith("/invite"))
 				return guildjson;
 			});
 
-		// One predicate for "this stored account can take this invite": the sameInstance match,
-		// or — when the invite's instance resolved only by api (the fallback above) — the
-		// sameApi match. The switcher must offer exactly the accounts that are joinable.
+		// Switcher filter: logged-in accounts matching sameInstance, or — when the invite's
+		// instance resolved only by api (the fallback above) — matching sameApi. Unlike `joinable`
+		// (which uses `isUsableAccount`), accounts tombstoned after page load stay selectable here
+		// so the click handler below can show the D8 item 4 notice instead of silently dropping
+		// the row.
 		function matchesInvite(user: Specialuser): boolean {
+			if (user.loggedin === false) return false;
 			return (
 				sameInstance(user.serverurls.wellknown, well) ||
 				(urls !== undefined && sameApi(user.serverurls.api, urls.api))

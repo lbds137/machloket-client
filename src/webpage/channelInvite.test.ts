@@ -40,7 +40,7 @@ it("a refused invite says why instead of showing a dead link", async () => {
 
 	const link = await openInvite();
 
-	expect(link.textContent).toBe("Missing Permissions");
+	expect(link.textContent).toBe(I18n.requestFailed("Missing Permissions"));
 });
 
 it("an invite that never reached the server says so", async () => {

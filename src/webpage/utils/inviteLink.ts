@@ -31,7 +31,7 @@ export async function showNewInvite(
 	const json = (await res.json().catch(() => null)) as {code?: unknown; message?: unknown} | null;
 	// A refusal (no invite permission) has no code: say why, not ".../invite/undefined".
 	if (typeof json?.code !== "string") {
-		link.textContent = serverReason(json) ?? I18n.requestFailed("HTTP " + res.status);
+		link.textContent = I18n.requestFailed(serverReason(json) ?? "HTTP " + res.status);
 		return;
 	}
 	link.textContent = inviteUrl(json.code, wellknown);

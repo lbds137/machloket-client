@@ -625,7 +625,13 @@ describe("context-menu commands (types 2 and 3)", () => {
 		);
 		const {channel, message, command} = contextCommand(3);
 
-		await expect(command.submitContext(message.id, channel as never)).resolves.toBe(false);
+		const {I18n} = await import("../i18n");
+		await I18n.done;
+		const anchor = document.createElement("div");
+		await expect(command.submitContext(message.id, channel as never, anchor)).resolves.toBe(false);
+		expect(anchor.querySelector(".commandError")?.textContent).toBe(
+			I18n.requestFailed("Unknown target"),
+		);
 	});
 });
 

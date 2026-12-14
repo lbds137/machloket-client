@@ -120,7 +120,7 @@ it("discovery: a list that stays refused shows an error instead of a broken page
 			calls++ === 0 ? limited() : new Response("oops", {status: 500}),
 		);
 
-		await expect.poll(() => scrollWrap.textContent).toContain(I18n.requestFailed("500"));
+		await expect.poll(() => scrollWrap.textContent).toContain(I18n.requestFailed("HTTP 500"));
 
 		expect(asked).toHaveLength(2);
 		expect(scrollWrap.textContent).not.toContain(I18n.guild.loadingDiscovery());
@@ -154,7 +154,7 @@ it("discovery: a refused first page offers Try again, and a good answer then ren
 	);
 
 	await expect.poll(() => buttonLabels(scrollWrap)).toContain(I18n.tryAgain());
-	expect(scrollWrap.textContent).toContain(I18n.requestFailed("500"));
+	expect(scrollWrap.textContent).toContain(I18n.requestFailed("HTTP 500"));
 	expect(buttonLabels(scrollWrap)).not.toContain(I18n.search.back());
 	expect(asked).toHaveLength(1);
 
@@ -162,7 +162,7 @@ it("discovery: a refused first page offers Try again, and a good answer then ren
 
 	await expect.poll(() => scrollWrap.querySelectorAll(".discovery-guild").length).toBe(1);
 	expect(asked).toHaveLength(2);
-	expect(scrollWrap.textContent).not.toContain(I18n.requestFailed("500"));
+	expect(scrollWrap.textContent).not.toContain(I18n.requestFailed("HTTP 500"));
 });
 
 // RED: at HEAD page 1's Next/Back survive a failed page 2 but are dead (their `switching`
@@ -267,7 +267,7 @@ it("discovery: Back works from the error state", async () => {
 
 		await expect.poll(() => scrollWrap.querySelectorAll(".discovery-guild").length).toBe(50);
 		expect(scrollWrap.textContent).toContain("b49");
-		expect(scrollWrap.textContent).not.toContain(I18n.requestFailed("500"));
+		expect(scrollWrap.textContent).not.toContain(I18n.requestFailed("HTTP 500"));
 		expect(asked).toHaveLength(4);
 		const urls = listUrls(spy);
 		expect(urls[2]).toContain("offset=100");
@@ -293,12 +293,12 @@ it("discovery: Try again can fail again, and then succeed", async () => {
 		buttonLabelled(scrollWrap, I18n.tryAgain()).click();
 		await expect.poll(() => asked.length).toBe(3);
 		await expect.poll(() => buttonLabels(scrollWrap)).toContain(I18n.tryAgain());
-		expect(scrollWrap.textContent).toContain(I18n.requestFailed("500"));
+		expect(scrollWrap.textContent).toContain(I18n.requestFailed("HTTP 500"));
 
 		buttonLabelled(scrollWrap, I18n.tryAgain()).click();
 
 		await expect.poll(() => scrollWrap.querySelectorAll(".discovery-guild").length).toBe(50);
-		expect(scrollWrap.textContent).not.toContain(I18n.requestFailed("500"));
+		expect(scrollWrap.textContent).not.toContain(I18n.requestFailed("HTTP 500"));
 		expect(asked).toHaveLength(4);
 		const page2 = listUrls(spy).filter((url) => url.includes("offset=50"));
 		expect(page2).toHaveLength(3);

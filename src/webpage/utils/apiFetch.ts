@@ -13,7 +13,7 @@ import {armRateLimit, readBodyBounded} from "./rateLimitWindows.js";
 /** Default budget (30 s) for authorized API calls. `timeoutMs: 0` opts out (large uploads). */
 export const API_TIMEOUT_MS = 30_000;
 
-export type ApiRequestInit = RequestInit & {timeoutMs?: number};
+export type ApiRequestInit = RequestInit & {timeoutMs?: number; headersTimeoutMs?: number};
 
 const PRE_AUTH_PATH =
 	/(?:^|\/)(?:ping|instances\.json|\.well-known|policies\/instance|auth\/(?:login|register|forgot|reset|mfa|logout))(?:\/|$)/;
@@ -105,13 +105,23 @@ export function claimEndedAccountRoute(uid: string, owner?: object): number | un
 	return activeAccountGen;
 }
 
+export type LoginRoute = "scheduled" | "already" | "on-login";
+
 /** Schedules this page's single `/login` navigation (shared across the 401 path, ended-account
- * routing, `/channels` boot refusal, and the switcher's late refusal). Never cleared except by
- * `resetUnauthorizedNavForTests`: `pageNav.go` leaves the page, so the mark dies with it. */
-export function routeToLoginOnce(): void {
-	if (loginNavScheduled) return;
+ * routing, `/channels` boot refusal, and the switcher's late refusal). Skips when already on
+ * `/login` (or `/login.html`) so a 401 there never reloads the sign-in screen in a loop, and
+ * rolls back `loginNavScheduled` if `pageNav.go` throws. */
+export function routeToLoginOnce(): LoginRoute {
+	if (loginNavScheduled) return "already";
+	if (/^\/login(?:\.html)?(?:\/|$)/.test(window.location.pathname)) return "on-login";
 	loginNavScheduled = true;
-	pageNav.go("/login");
+	try {
+		pageNav.go("/login");
+	} catch (error) {
+		loginNavScheduled = false;
+		throw error;
+	}
+	return "scheduled";
 }
 
 /** Routes to /login on a claimed ticket, unless the registration changed since the claim (a
@@ -285,7 +295,14 @@ export function probeUnauthorized(
 					unauthorizedPending.delete(key);
 					return;
 				}
-				routeToLoginOnce();
+				try {
+					if (routeToLoginOnce() === "on-login") {
+						unauthorizedPending.delete(key);
+					}
+				} catch (error) {
+					unauthorizedPending.delete(key);
+					console.warn("machloket: 401 navigation failed:", error);
+				}
 			});
 			return "dead";
 		} catch (error) {
@@ -349,63 +366,110 @@ export function guardCredential(input: RequestInfo | URL, init: RequestInit): Re
 	return {...init, headers, credentials: "omit"};
 }
 
-/** `fetch` with `redirect: "error"`, a 30 s timeout (`timeoutMs: 0` opts out), the account
- * credential only on the account's own API origin (guardCredential), and 401 invalidation +
- * debounced /login routing for post-auth token-bearing endpoints. */
+/** Combines `signals` into one `AbortSignal`, using `AbortSignal.any` when present and a
+ * forwarding controller otherwise (pre-Safari 17.4 / Firefox 124 / Chrome 116). On the fallback
+ * path, `detach(sig)` drops a temporary signal's listener once it can no longer fire (e.g., a
+ * headers-only timer cleared on settle) while keeping other listeners active for body reads;
+ * under `AbortSignal.any` `detach` is a no-op because the cleared timer never fires. */
+function combineSignals(signals: AbortSignal[]): {
+	signal: AbortSignal;
+	detach: (sig: AbortSignal) => void;
+} {
+	if (signals.length === 1) {
+		return {signal: signals[0], detach: () => {}};
+	}
+	if (AbortSignal.any) {
+		return {signal: AbortSignal.any(signals), detach: () => {}};
+	}
+	const controller = new AbortController();
+	const listeners = new Map<AbortSignal, () => void>();
+	const removeAll = () => {
+		for (const [sig, fn] of listeners) sig.removeEventListener("abort", fn);
+		listeners.clear();
+	};
+	for (const sig of signals) {
+		if (sig.aborted) {
+			removeAll();
+			controller.abort(sig.reason);
+			return {signal: controller.signal, detach: () => {}};
+		}
+		const onAbort = () => {
+			removeAll();
+			controller.abort(sig.reason);
+		};
+		listeners.set(sig, onAbort);
+		sig.addEventListener("abort", onAbort, {once: true});
+	}
+	return {
+		signal: controller.signal,
+		detach: (sig: AbortSignal) => {
+			const fn = listeners.get(sig);
+			if (fn) {
+				sig.removeEventListener("abort", fn);
+				listeners.delete(sig);
+			}
+		},
+	};
+}
+
+/** `fetch` with `redirect: "error"`, a 30 s timeout covering headers and body reads
+ * (`timeoutMs: 0` opts out for large uploads or streaming downloads), an optional headers-only
+ * timeout (`headersTimeoutMs`, cleared as soon as `fetch` settles so large responses still
+ * stream), the account credential only on the account's own API origin (guardCredential), and
+ * 401 invalidation + debounced /login routing for post-auth token-bearing endpoints. */
 export async function apiFetch(
 	input: RequestInfo | URL,
 	init?: ApiRequestInit,
-	options?: {timeoutMs?: number},
+	options?: {timeoutMs?: number; headersTimeoutMs?: number},
 ): Promise<Response> {
-	const {timeoutMs: initTimeoutMs, signal: initSignal, ...restInit} = init ?? {};
+	const {
+		timeoutMs: initTimeoutMs,
+		headersTimeoutMs: initHeadersTimeoutMs,
+		signal: initSignal,
+		...restInit
+	} = init ?? {};
 	const timeoutMs = options?.timeoutMs ?? initTimeoutMs ?? API_TIMEOUT_MS;
+	const headersTimeoutMs = options?.headersTimeoutMs ?? initHeadersTimeoutMs ?? 0;
 	// What goes out. The 401 path below reads the caller's own restInit: the account tag lives
 	// on its headers object, and a stripped copy is untagged.
 	const sendInit = guardCredential(input, restInit);
-	if (timeoutMs <= 0) {
+	if (timeoutMs <= 0 && headersTimeoutMs <= 0) {
 		// Untimed (an upload): the caller's own signal, if any, is fetch's own problem.
 		const res = await fetch(input, {...sendInit, redirect: "error", signal: initSignal});
 		if (res.status === 401) handleUnauthorized(input, restInit);
 		if (res.status === 429) await armRateLimitFrom429(input, res, restInit.method);
 		return res;
 	}
-	const timeoutSignal = AbortSignal.timeout(timeoutMs);
-	let signal: AbortSignal;
-	if (!initSignal) {
-		signal = timeoutSignal;
-	} else if (AbortSignal.any) {
-		signal = AbortSignal.any([initSignal, timeoutSignal]);
-	} else {
-		// AbortSignal.any is missing before Safari 17.4 / Firefox 124 / Chrome 116: forward both
-		// signals, each with its own reason, onto a local controller. As on the .any path, the
-		// forwarding outlives the headers (a streamed body read still cancels); the listener
-		// pair drops when either signal fires, so within the budget at the latest.
-		const controller = new AbortController();
-		const onCallerAbort = () => {
-			timeoutSignal.removeEventListener("abort", onTimeoutAbort);
-			controller.abort(initSignal.reason);
-		};
-		const onTimeoutAbort = () => {
-			initSignal.removeEventListener("abort", onCallerAbort);
-			controller.abort(timeoutSignal.reason);
-		};
-		if (initSignal.aborted) {
-			onCallerAbort();
-		} else {
-			initSignal.addEventListener("abort", onCallerAbort, {once: true});
-			timeoutSignal.addEventListener("abort", onTimeoutAbort, {once: true});
-		}
-		signal = controller.signal;
+
+	const signals: AbortSignal[] = [];
+	if (initSignal) signals.push(initSignal);
+	const timeoutSignal = timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
+	if (timeoutSignal) signals.push(timeoutSignal);
+
+	let headersController: AbortController | undefined;
+	let headersTimer: ReturnType<typeof setTimeout> | undefined;
+	if (headersTimeoutMs > 0 && (timeoutMs <= 0 || headersTimeoutMs < timeoutMs)) {
+		const ctrl = new AbortController();
+		headersController = ctrl;
+		signals.push(ctrl.signal);
+		headersTimer = setTimeout(() => {
+			ctrl.abort(new DOMException("offline", "TimeoutError"));
+		}, headersTimeoutMs);
 	}
+
+	const {signal, detach} = combineSignals(signals);
 
 	let res: Response;
 	try {
 		res = await fetch(input, {...sendInit, redirect: "error", signal});
 	} catch (error) {
-		if (timeoutSignal.aborted) {
+		if (!initSignal?.aborted && (timeoutSignal?.aborted || headersController?.signal.aborted)) {
 			throw new DOMException("offline", "TimeoutError");
 		}
 		throw error;
+	} finally {
+		if (headersTimer !== undefined) clearTimeout(headersTimer);
+		if (headersController) detach(headersController.signal);
 	}
 
 	if (res.status === 401) {

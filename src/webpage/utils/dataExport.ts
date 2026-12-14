@@ -1,6 +1,6 @@
 import {I18n} from "../i18n.js";
 import {refusalText} from "./refusalText.js";
-import {apiFetch} from "./apiFetch.js";
+import {API_TIMEOUT_MS, apiFetch} from "./apiFetch.js";
 
 export function fallbackExportFilename(userId: string, now: Date = new Date()): string {
 	const year = String(now.getFullYear());
@@ -30,8 +30,13 @@ export async function exportUserData(
 	userId: string,
 ): Promise<string | null> {
 	const url = api.replace(/\/+$/, "") + "/users/@me/export";
-	// Untimed: the budget would cut a large export whose blob is read after the headers arrive.
-	const res = await apiFetch(url, {headers, timeoutMs: 0}).catch(() => undefined);
+	// Headers-only budget: a silent server fails within 30 s, while the cleared timer lets a
+	// large export blob finish streaming after headers arrive.
+	const res = await apiFetch(url, {
+		headers,
+		timeoutMs: 0,
+		headersTimeoutMs: API_TIMEOUT_MS,
+	}).catch(() => undefined);
 	if (!res?.ok) {
 		return I18n.localuser.exportFailed(await refusalText(res));
 	}

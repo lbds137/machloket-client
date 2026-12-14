@@ -2,7 +2,7 @@ import {I18n} from "./i18n.js";
 import {pageNav} from "./utils/netUtils.js";
 import {templateSkim} from "./jsontypes.js";
 import {getapiurls, getDefaultInstanceUrl, instancefetch} from "./utils/utils.js";
-import {getBulkUsers, Specialuser} from "./utils/utils.js";
+import {accountEndedElsewhere, getBulkUsers, isUsableAccount, Specialuser} from "./utils/utils.js";
 import {sameApi, sameInstance} from "./utils/instanceMatch.js";
 import {refusalText} from "./utils/refusalText.js";
 import {instanceUnreachableText} from "./utils/instanceUnreachable.js";
@@ -44,7 +44,7 @@ if (window.location.pathname.startsWith("/template"))
 		for (const key in users.users) {
 			if (Object.prototype.hasOwnProperty.call(users.users, key)) {
 				const user: Specialuser = users.users[key];
-				if (sameInstance(user.serverurls.wellknown, well)) {
+				if (isUsableAccount(user) && sameInstance(user.serverurls.wellknown, well)) {
 					joinable.push(user);
 				}
 			}
@@ -59,7 +59,7 @@ if (window.location.pathname.startsWith("/template"))
 				for (const key in users.users) {
 					if (Object.prototype.hasOwnProperty.call(users.users, key)) {
 						const user: Specialuser = users.users[key];
-						if (sameApi(user.serverurls.api, out.api)) {
+						if (isUsableAccount(user) && sameApi(user.serverurls.api, out.api)) {
 							joinable.push(user);
 						}
 					}
@@ -132,6 +132,10 @@ if (window.location.pathname.startsWith("/template"))
 				table.append(userinfo);
 
 				userinfo.addEventListener("click", () => {
+					if (accountEndedElsewhere(user)) {
+						alert(I18n.accountEndedElsewhere(user.username ?? user.email));
+						return;
+					}
 					const search = new URLSearchParams();
 					search.set("templateID", code);
 					sessionStorage.setItem("currentuser", user.uid);

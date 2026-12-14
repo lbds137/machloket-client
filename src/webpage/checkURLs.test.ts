@@ -50,12 +50,12 @@ describe("checkURLs", () => {
 	});
 
 	it("the Yes answer settles when the well-known's urls can't be rebuilt", async () => {
-		// A well-known without a cdn base url: Yes rebuilds every url, and `new URL(undefined)` throws.
+		// A well-known with an unparseable cdn base url: Yes rebuilds every url, and `new URL(...)` throws.
 		captureRequests(`${WELLKNOWN}/.well-known/spacebar/client`, () =>
 			Response.json({
 				api: {baseUrl: "http://127.0.0.1:3001"},
 				gateway: {baseUrl: "ws://127.0.0.1:3001"},
-				cdn: {},
+				cdn: {baseUrl: "not-a-url"},
 			}),
 		);
 		const result = getapiurls(WELLKNOWN);
