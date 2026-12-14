@@ -4,7 +4,7 @@ title: 'U-api rider pack: 401 routing, refusal renderer, probes, timeout clear'
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-14T06:22:00Z'
+updated_date: '2026-12-14T06:28:00Z'
 labels:
   - u-api
   - deferred
@@ -59,6 +59,6 @@ Review riders from the #160-#163 rounds, none blocking. Fold into the 2c-2f unit
   - (l) apiFetch.ts:57-59, 229-231, 284-287 per-credential latchKey + active-account re-check.
   - (n) bot.ts uses untagged headers so accountOf(init) is undefined and never starts a probe.
 - Remaining open on TASK-2:
-  - (a) `?goback=` + (e) 401 UX decision: switch to another valid stored account vs keep a return URL (`?goback=`) vs plain `/login` (needs owner product/UX call).
+  - (a) `?goback=` + (e) 401 UX **RULING (Lila 2026-12-14):** Route confirmed 401 to `/login?goback=<current path>` (keep user on sign-in, never silently switch accounts); `(e)` auto-switch declined. Ready to implement.
   - (c) Real-server probes against machloket-server (e2e-real): Form.doFetch login redirects; wrong-password-401 shape on delete/disable/TOTP-verify.
 <!-- SECTION:NOTES:END -->
