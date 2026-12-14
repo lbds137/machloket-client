@@ -1,10 +1,10 @@
 ---
 id: TASK-68
 title: Drain rider pack (C/P families)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:21:00Z'
-updated_date: '2026-12-09T05:04:00Z'
+updated_date: '2026-12-14T08:34:00Z'
 labels:
   - deferred
 dependencies: []
@@ -32,3 +32,9 @@ Ultrareview 2026-12-05 (main 26903abe), code-read confirmed: R11 re-found (embed
 
 PR #280 (3df1b14c, 2026-12-06): landed R10 (embed color 0..0xffffff validation, missing component arrays/media/accent_color/option guards, per-embed/component try/catch isolation, poll-result fields guard) and embed/component R11 (generateLink/generateArticle httpSrc + refreshIfNeeded fallback, ErrorElm integer 1..20 range check). Remaining: C7, C6-client, C10, R11 markdown mouseup drag-select (markdown.ts bracket rule already uses indexOf), P10, P11.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Completed all remaining actionable riders in PR #314 (merge d43eb18d): C10 (numeric invite max_age, string[] poll answer_ids), C6-client (Message.giveData reactions normalization honoring explicit me, user_ids fallback, and MESSAGE_UPDATE prior me preservation; instance config {} / member counts tolerance verified already covered in instancePing.test.ts and settingsGetRefusals.test.ts), R11 remaining (masked markdown link localuser + onclick/onauxclick/keyboard/spoiler/drag-select activation), P10 (UserPreferences per-field validation/coercion, non-object JSON guard, unknown-key and valid-sibling preservation), and P11 (24h instance ping TTL + fetchedAt + synchronous cached ping/loading title + stale fallback). R10 and earlier R11 embed/component pieces landed previously in PR #280. C7 (acceptInvite already-a-member stable error code) verified still blocked on machloket-server (Member.ts throws code-less 400) and split into TASK-239.
+<!-- SECTION:FINAL_SUMMARY:END -->
