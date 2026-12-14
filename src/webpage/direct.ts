@@ -590,9 +590,9 @@ class Group extends Channel {
 		if (span) span.textContent = this.name;
 		// Same guard as Channel.updateChannel: an omitted owner_id is no ownership change.
 		if (json.owner_id !== undefined) {
-			this.owner_id = json.owner_id;
+			this.owner_id = json.owner_id ?? undefined;
 		}
-		this.icon = json.icon;
+		this.icon = json.icon ?? undefined;
 		this.refreshGroupIcons();
 		// Ownership moves with this same event (an owner's leave crowns the lowest remaining
 		// recipient), so the owner-only UI redraws like addRec/removeRec do.
@@ -606,9 +606,9 @@ class Group extends Channel {
 	constructor(json: dirrectjson, owner: Direct) {
 		super(-1, owner, json.id);
 
-		this.icon = json.icon;
+		this.icon = json.icon ?? undefined;
 		this.type = json.type;
-		this.owner_id = json.owner_id;
+		this.owner_id = json.owner_id ?? undefined;
 
 		json.recipients = json.recipients.filter((_) => _.id !== this.localuser.user.id);
 		const userSet = new Set(json.recipients.map((user) => new User(user, this.localuser)));

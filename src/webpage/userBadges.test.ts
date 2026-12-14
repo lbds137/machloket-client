@@ -106,3 +106,34 @@ it("a failed load doesn't cancel a newer one started after new badge ids", async
 
 	expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it("a PublicUser constructed without badge_ids does not refetch on USER_UPDATE with empty badge_ids", async () => {
+	const {Localuser} = await import("./localuser");
+	const fetch = vi
+		.spyOn(globalThis, "fetch")
+		.mockImplementation(async () => Response.json({badges: []}));
+	const owner = Object.assign(Object.create(Localuser.prototype), {
+		info: {api: "http://badge.test/api/v9"},
+		headers: {},
+		badges: new Map(),
+		userMap: new Map(),
+		guilds: [],
+	}) as InstanceType<typeof Localuser>;
+	const user = new User(
+		{
+			id: "u3",
+			username: "bob",
+			discriminator: "0001",
+			avatar: null,
+			public_flags: 1,
+		} as never,
+		owner,
+		true,
+	);
+
+	await user.getBadges();
+	user.userupdate({id: "u3", badge_ids: []} as never);
+	await user.getBadges();
+
+	expect(fetch).toHaveBeenCalledTimes(1);
+});

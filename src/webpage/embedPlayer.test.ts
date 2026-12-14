@@ -52,3 +52,18 @@ it("with no size on either, the player is left to its default box", () => {
 	expect(player.style.width).toBe("");
 	expect(player.style.aspectRatio).toBe("");
 });
+
+it("an article thumbnail with width but no height scales without producing NaNpx", () => {
+	const refreshIfNeeded = vi.fn(async (url: string) => url);
+	const owner = {channel: {guild: {localuser: {refreshIfNeeded}}}};
+	const json = {
+		type: "article",
+		title: "post",
+		url: "https://example.test/post",
+		thumbnail: {url: "https://i.example/thumb.jpg", width: 800},
+	};
+	const html = new Embed(json as unknown as Args[0], owner as unknown as Args[1]).generateHTML();
+	const img = html.querySelector<HTMLImageElement>("img")!;
+
+	expect(img.style.width).toBe("384px");
+});

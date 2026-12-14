@@ -32,10 +32,10 @@ function getWebhookApiRoot(api: string) {
 	}
 }
 
-function normalizeWebhookUrl(hook: webhookType, api: string) {
+function normalizeWebhookUrl(hook: webhookType, api: string): string | undefined {
 	const root = getWebhookApiRoot(api);
 	if (!hook.url) {
-		return `${root}/webhooks/${hook.id}/${hook.token}`;
+		return hook.token ? `${root}/webhooks/${hook.id}/${hook.token}` : undefined;
 	}
 	try {
 		const url = new URL(hook.url, api);
@@ -44,14 +44,16 @@ function normalizeWebhookUrl(hook: webhookType, api: string) {
 			url.pathname = path;
 			return url.toString();
 		}
-		if (/\/webhooks\/[^/]+\/[^/]+$/.test(path)) {
+		const match = /\/webhooks\/[^/]+\/[^/]+$/.exec(path);
+		if (match) {
 			const rootUrl = new URL(root);
 			rootUrl.pathname =
-				rootUrl.pathname.replace(/\/+$/, "") + `/webhooks/${hook.id}/${hook.token}`;
+				rootUrl.pathname.replace(/\/+$/, "") +
+				(hook.token ? `/webhooks/${hook.id}/${hook.token}` : match[0]);
 			return rootUrl.toString();
 		}
 	} catch {}
-	return `${root}/webhooks/${hook.id}/${hook.token}`;
+	return hook.token ? `${root}/webhooks/${hook.id}/${hook.token}` : undefined;
 }
 
 async function webhookMenu(
@@ -161,8 +163,9 @@ async function webhookMenu(
 		const namePlate = document.createElement("div");
 		namePlate.classList.add("flexttb");
 
+		const hookName = hook.name ?? "";
 		const name = document.createElement("b");
-		name.textContent = hook.name;
+		name.textContent = hookName;
 
 		const createdAt = document.createElement("span");
 		createdAt.textContent = I18n.webhooks.createdAt(
@@ -193,7 +196,7 @@ async function webhookMenu(
 
 		div.onclick = () => {
 			const form = webhooks.addSubForm(
-				hook.name,
+				hookName,
 				() => {
 					regenArea();
 				},
@@ -205,7 +208,7 @@ async function webhookMenu(
 					headers: guild.headers,
 				},
 			);
-			form.addTextInput(I18n.webhooks.name(), "name", {initText: hook.name});
+			form.addTextInput(I18n.webhooks.name(), "name", {initText: hookName});
 			form.addFileInput(I18n.webhooks.avatar(), "avatar", {clear: true});
 
 			form.addSelect(
@@ -218,24 +221,33 @@ async function webhookMenu(
 				moveChannels.map((_) => _.id),
 			);
 
-			form.addMDText(new MarkDown(I18n.webhooks.token(hook.token), undefined));
-			form.addMDText(new MarkDown(I18n.webhooks.url(hook.url), undefined));
+			if (hook.token) {
+				form.addMDText(new MarkDown(I18n.webhooks.token(hook.token), undefined));
+			}
+			if (hook.url) {
+				form.addMDText(new MarkDown(I18n.webhooks.url(hook.url), undefined));
+			}
 			form.addText(I18n.webhooks.type(typeText));
-			form.addButtonInput("", I18n.webhooks.copyURL(), () => {
-				navigator.clipboard.writeText(hook.url);
-			});
+			if (hook.url) {
+				const url = hook.url;
+				form.addButtonInput("", I18n.webhooks.copyURL(), () => {
+					navigator.clipboard.writeText(url);
+				});
+			}
 
-			form.addText(I18n.webhooks.createdBy());
+			if (hook.user) {
+				form.addText(I18n.webhooks.createdBy());
 
-			try {
-				const user = new User(hook.user, guild.localuser);
-				const div = user.createWidget(guild);
-				form.addHTMLArea(div);
-			} catch {}
+				try {
+					const user = new User(hook.user, guild.localuser);
+					const div = user.createWidget(guild);
+					form.addHTMLArea(div);
+				} catch {}
+			}
 			form.addButtonInput("", I18n.webhooks.deleteWebhook(), () => {
 				const d = new Dialog("areYouSureDelete");
 				const opt = d.options;
-				opt.addTitle(I18n.webhooks.areYouSureDelete(hook.name));
+				opt.addTitle(I18n.webhooks.areYouSureDelete(hookName));
 				const opt2 = opt.addOptions("", {ltr: true});
 				opt2.addButtonInput("", I18n.yes(), async () => {
 					const res = await apiFetch(guild.info.api + "/webhooks/" + hook.id, {

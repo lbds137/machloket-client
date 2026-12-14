@@ -132,7 +132,7 @@ export async function makeInviteMenu(inviteMenu: Options, guild: Guild, url: str
 		const used = document.createElement("span");
 		used.classList.add("inviteUsed");
 		const maxTxt = invite.max_uses ? "/" + invite.max_uses : "";
-		used.textContent = invite.uses + maxTxt;
+		used.textContent = (invite.uses ?? 0) + maxTxt;
 
 		// Discord's list shape has a `channel` object and no `channel_id`.
 		const channelId = invite.channel?.id ?? invite.channel_id;
@@ -151,16 +151,20 @@ export async function makeInviteMenu(inviteMenu: Options, guild: Guild, url: str
 
 			opt.addMDText(new MarkDown(inviteUrl(invite.code, guild.info.wellknown), undefined));
 
-			opt.addText(I18n.invite.used(invite.uses + (invite.max_uses ? "/" + invite.max_uses : "")));
-			if (invite.max_uses !== 0) opt.addText(I18n.invite.maxUses(invite.max_uses + ""));
+			opt.addText(
+				I18n.invite.used((invite.uses ?? 0) + (invite.max_uses ? "/" + invite.max_uses : "")),
+			);
+			if (invite.max_uses) opt.addText(I18n.invite.maxUses(invite.max_uses + ""));
 
 			if (channel) {
 				opt.addText(I18n.invite.forChannel(channel.name));
 			}
 
-			opt.addText(
-				I18n.invite.createdAt(new Date(invite.created_at).toLocaleDateString(I18n.locale)),
-			);
+			if (invite.created_at) {
+				opt.addText(
+					I18n.invite.createdAt(new Date(invite.created_at).toLocaleDateString(I18n.locale)),
+				);
+			}
 
 			let expires = I18n.invite.never();
 			if (invite.expires_at) {
@@ -199,7 +203,10 @@ export async function makeInviteMenu(inviteMenu: Options, guild: Guild, url: str
 	async function loadArr() {
 		const stopped = await streamList<invitejson>(url, guild.headers, (inv) => invsArr.push(inv));
 		// A list cut short still shows the invites that arrived, above the line saying why.
-		invsArr.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
+		invsArr.sort(
+			(a, b) =>
+				(b.created_at ? +new Date(b.created_at) : 0) - (a.created_at ? +new Date(a.created_at) : 0),
+		);
 		renderInvites(false);
 		failure.show(stopped);
 	}
@@ -364,7 +371,7 @@ class Guild extends SnowFlake {
 	roles!: Role[];
 	roleids!: Map<string, Role>;
 	prevchannel: Channel | undefined;
-	banner!: string;
+	banner: string | null = null;
 	message_notifications!: number;
 	headchannels!: Channel[];
 	position!: number;
@@ -859,14 +866,17 @@ class Guild extends SnowFlake {
 	}
 	private applyEntryFields(
 		obj: welcomeScreen["welcome_channels"][number],
-		fields: {emoji_id?: string; emoji_name?: string},
+		fields: {emoji_id?: string | null; emoji_name?: string | null},
 	) {
 		obj.emoji_id = fields.emoji_id;
 		obj.emoji_name = fields.emoji_name;
 	}
 	/** The reverse of entryEmoji: an Emoji rendering a stored entry's fields (undefined →
 	 * the empty slot). */
-	private entryToEmoji(fields: {emoji_id?: string; emoji_name?: string}): Emoji | undefined {
+	private entryToEmoji(fields: {
+		emoji_id?: string | null;
+		emoji_name?: string | null;
+	}): Emoji | undefined {
 		if (fields.emoji_id) {
 			return new Emoji(
 				{
@@ -958,7 +968,7 @@ class Guild extends SnowFlake {
 	 * them; returns the description the server holds. */
 	private async saveWelcomeEdits(
 		screen: welcomeScreen,
-		saved: string,
+		saved: string | null | undefined,
 		savedRows: Map<string, string>,
 	) {
 		if (await this.saveWelcomeScreen(screen)) {
@@ -1500,7 +1510,7 @@ class Guild extends SnowFlake {
 							welcomeScreen.description = desc;
 						},
 						{
-							initText: welcomeScreen.description,
+							initText: welcomeScreen.description ?? "",
 						},
 					);
 					const welcome = (obj: welcomeScreen["welcome_channels"][number]) => {
@@ -1677,7 +1687,7 @@ class Guild extends SnowFlake {
 					initText: temp.name,
 				});
 				form.addMDInput(I18n.guild.templateDesc(), "description", {
-					initText: temp.description,
+					initText: temp.description ?? "",
 				});
 				// A deleted creator arrives with a null creator_id: no lookup, no created-by row.
 				if (temp.creator_id) {
@@ -1754,7 +1764,7 @@ class Guild extends SnowFlake {
 		});
 		{
 			com.addMDInput(I18n.guild["description:"](), "description", {
-				initText: this.properties.description,
+				initText: this.properties.description ?? "",
 			});
 		}
 		{
@@ -2782,8 +2792,8 @@ class Guild extends SnowFlake {
 		}
 		// A channel someone else created is not a reorder: sortchannels keeps the top level in
 		// server-position order without writing positions back (calculateReorder PATCHes).
-		// Children of a category keep their arrival order: their sort can't take a thread's
-		// missing position.
+		// Children of a category keep their arrival order: threads carry no distinct server
+		// position.
 		this.sortchannels();
 		return thischannel;
 	}

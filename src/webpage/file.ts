@@ -22,7 +22,7 @@ class File {
 		this.owner = owner;
 		this.id = fileJSON.id;
 		this.filename = fileJSON.filename;
-		this.content_type = fileJSON.content_type;
+		this.content_type = fileJSON.content_type ?? "";
 		if (!this.content_type || this.content_type === "application/octet-stream") {
 			this.content_type = this.guessContentType(fileJSON.filename);
 		}

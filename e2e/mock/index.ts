@@ -347,7 +347,7 @@ export const MOCK_EVERYONE_ROLE: rolesjson = {
 
 // src/webpage/channel.ts (Channel constructor) & (createguildHTML button.channelbutton)
 // src/webpage/jsontypes.ts (channeljson)
-export const MOCK_CHANNEL: channeljson = {
+export const MOCK_CHANNEL: channeljson & {name: string} = {
 	member: {
 		id: MOCK_USER_ID,
 		user_id: MOCK_USER_ID,
@@ -380,7 +380,7 @@ export const MOCK_CHANNEL: channeljson = {
 // A channel @everyone can't view (VIEW_CHANNEL = 1 << 10 denied): a deep link to it must
 // land in the guild's visible fallback, never focus it.
 export const MOCK_HIDDEN_CHANNEL_ID = "1200000000000000201";
-export const MOCK_HIDDEN_CHANNEL: channeljson = {
+export const MOCK_HIDDEN_CHANNEL: channeljson & {name: string} = {
 	...MOCK_CHANNEL,
 	id: MOCK_HIDDEN_CHANNEL_ID,
 	name: "staff",
@@ -392,7 +392,7 @@ export const MOCK_HIDDEN_CHANNEL: channeljson = {
 // An 18+ channel for the sensitive-content settings (S4): the mock account has
 // nsfw_allowed: true, so the gate's ask/block/show variants are all reachable.
 export const MOCK_NSFW_CHANNEL_ID = "1200000000000000202";
-export const MOCK_NSFW_CHANNEL: channeljson = {
+export const MOCK_NSFW_CHANNEL: channeljson & {name: string} = {
 	...MOCK_CHANNEL,
 	id: MOCK_NSFW_CHANNEL_ID,
 	name: "after-dark",
@@ -403,7 +403,7 @@ export const MOCK_NSFW_CHANNEL: channeljson = {
 
 // Served only to a spec asking through `extraChannels`, so the sidebar the screenshot pins see
 // stays as it is.
-export const MOCK_VOICE_CHANNEL: channeljson = {
+export const MOCK_VOICE_CHANNEL: channeljson & {name: string} = {
 	...MOCK_CHANNEL,
 	id: "1200000000000000203",
 	name: "hangout",
@@ -411,7 +411,7 @@ export const MOCK_VOICE_CHANNEL: channeljson = {
 	topic: "",
 	position: 3,
 };
-export const MOCK_FORUM_CHANNEL: channeljson = {
+export const MOCK_FORUM_CHANNEL: channeljson & {name: string} = {
 	...MOCK_CHANNEL,
 	id: "1200000000000000204",
 	name: "questions",
@@ -420,7 +420,7 @@ export const MOCK_FORUM_CHANNEL: channeljson = {
 	position: 4,
 };
 export const MOCK_ARCHIVED_THREAD_ID = "1200000000000000207";
-export const MOCK_ARCHIVED_THREAD: channeljson = {
+export const MOCK_ARCHIVED_THREAD: channeljson & {name: string} = {
 	...MOCK_CHANNEL,
 	id: MOCK_ARCHIVED_THREAD_ID,
 	name: "archived-thread",
@@ -473,7 +473,7 @@ export const MOCK_GUILD: guildjson = {
 		explicit_content_filter: 0,
 		default_message_notifications: 0,
 		mfa_level: 0,
-		vanity_url_code: 0,
+		vanity_url_code: null,
 		premium_tier: 0,
 		premium_progress_bar_enabled: false,
 		system_channel_flags: 0,
@@ -1076,7 +1076,7 @@ export const MOCK_READY_FRAME: readyjson = {
 			animate_stickers: 0,
 			contact_sync_enabled: false,
 			convert_emoticons: true,
-			custom_status: "",
+			custom_status: null,
 			default_guilds_restricted: false,
 			detect_platform_accounts: true,
 			developer_mode: false,

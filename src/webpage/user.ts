@@ -8,6 +8,7 @@ import {
 	ConnectionJson,
 	highMemberJSON,
 	presencejson,
+	PublicConnectedAccount,
 	relationJson,
 	userjson,
 	webhookInfo,
@@ -125,16 +126,16 @@ class User extends SnowFlake {
 	bio!: MarkDown;
 	discriminator: string = "";
 	pronouns?: string;
-	bot!: boolean;
-	public_flags!: number;
+	bot: boolean = false;
+	public_flags: number = 0;
 	webhook?: webhookInfo;
-	accent_color!: number;
+	accent_color?: number | null;
 	banner: string | undefined;
 	hypotheticalbanner!: boolean;
-	premium_since!: string;
-	premium_type!: number;
+	premium_since?: string | null;
+	premium_type?: number | null;
 	theme_colors: [number, number] | null = null;
-	badge_ids!: string[];
+	badge_ids: string[] = [];
 	members: WeakMap<Guild, Member | undefined | Promise<Member | undefined>> = new WeakMap();
 	status!: string;
 	avatar_decoration_data?: {
@@ -1121,7 +1122,7 @@ class User extends SnowFlake {
 					continue;
 				case "accent_color":
 					if (val === null || (typeof val === "number" && Number.isFinite(val))) {
-						(this as any).accent_color = val;
+						this.accent_color = val;
 					}
 					continue;
 				case "public_flags":
@@ -1371,11 +1372,7 @@ class User extends SnowFlake {
 		const raw = typeof this.id === "string" ? this.id.replace("#clone", "") : "";
 		let int = 0;
 		if (/^\d+$/.test(raw)) {
-			try {
-				int = Number((BigInt(raw) >> 22n) % 6n);
-			} catch {
-				int = 0;
-			}
+			int = Number((BigInt(raw) >> 22n) % 6n);
 		}
 		return `${this.info.cdn}/embed/avatars/${int}.png`;
 	}
@@ -1401,7 +1398,7 @@ class User extends SnowFlake {
 		return badges;
 	}
 	/** The profile with its mutual guilds and friends, or the line saying why there is none: a
-	 * refused or hidden profile, no answer, or an answer without the mutual-guilds list. */
+	 * refused or hidden profile, no answer, or an answer without profile data. */
 	async highInfo(): Promise<highMemberJSON | string> {
 		const res = await apiFetch(
 			this.info.api +
@@ -1417,7 +1414,13 @@ class User extends SnowFlake {
 					.catch(() => null)) as highMemberJSON | null)
 			: null;
 		// Cloning before json() leaves the body for refusalText when an OK answer isn't usable.
-		if (!payload || !Array.isArray(payload.mutual_guilds)) return refusalText(res);
+		const hasProfile =
+			payload !== null &&
+			typeof payload === "object" &&
+			(Array.isArray(payload.mutual_guilds) ||
+				(payload.user !== null && typeof payload.user === "object"));
+		if (!hasProfile) return refusalText(res);
+		if (!Array.isArray(payload.mutual_guilds)) payload.mutual_guilds = [];
 		if (!Array.isArray(payload.connected_accounts)) payload.connected_accounts = [];
 		return payload;
 	}
@@ -1439,7 +1442,7 @@ class User extends SnowFlake {
 			this.nameChange();
 		}
 	}
-	static getLink(con: ConnectionJson): string | void {
+	static getLink(con: ConnectionJson | PublicConnectedAccount): string | void {
 		switch (con.type) {
 			case "steam": {
 				if (typeof con.external_id !== "string" || !con.external_id) return;

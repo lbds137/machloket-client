@@ -94,7 +94,7 @@ if (window.location.pathname.startsWith("/template"))
 				if (typeof (json as templateSkim | null)?.name === "string") {
 					const template = json as templateSkim;
 					title.textContent = I18n.useTemplate(template.name);
-					description.textContent = template.description;
+					description.textContent = template.description ?? "";
 					return;
 				}
 				// No template to name (refused, no answer, a 200 that isn't the template's JSON):

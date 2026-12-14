@@ -122,7 +122,7 @@ class Member extends SnowFlake {
 	bio?: string;
 	hypotheticalpfp = false;
 	hypotheticalbanner = false;
-	accent_color?: number;
+	accent_color?: number | null;
 	get headers() {
 		return this.owner.headers;
 	}

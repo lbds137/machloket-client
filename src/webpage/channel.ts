@@ -938,7 +938,7 @@ class Channel extends SnowFlake {
 	totalMessageSent?: number;
 	availableTags: Tag[] = [];
 	flags!: number;
-	defaultAutoArchiveDuration!: number;
+	defaultAutoArchiveDuration?: number | null;
 
 	constructor(json: channeljson | -1, owner: Guild, id: string = json === -1 ? "" : json.id) {
 		super(id);
@@ -966,25 +966,25 @@ class Channel extends SnowFlake {
 		this.availableTags = json.available_tags?.map((tag) => new Tag(tag, this)) || [];
 		this.messageCount = json.message_count;
 		this.totalMessageSent = json.total_message_sent;
-		this.owner_id = json.owner_id;
+		this.owner_id = json.owner_id ?? undefined;
 		this.member = json.member;
 		this.rate_limit_per_user = json.rate_limit_per_user || 0;
 		this.editing;
 		this.type = json.type;
 
-		this.name = json.name;
+		this.name = json.name ?? "";
 		if (json.parent_id) {
 			this.parent_id = json.parent_id;
 		}
 		this.parent = undefined;
 		this.children = [];
-		this.icon = json.icon;
-		this.guild_id = json.guild_id;
+		this.icon = json.icon ?? undefined;
+		this.guild_id = json.guild_id ?? owner.id;
 		this.setOverwrites(json.permission_overwrites);
 
-		this.topic = json.topic;
-		this.nsfw = json.nsfw;
-		this.position = json.position;
+		this.topic = json.topic ?? "";
+		this.nsfw = Boolean(json.nsfw);
+		this.position = json.position ?? 0;
 		this.lastreadmessageid = undefined;
 		if (json.last_message_id) {
 			this.setLastMessageId(json.last_message_id);
@@ -1100,10 +1100,14 @@ class Channel extends SnowFlake {
 	}
 	readStateInfo(json: readyjson["d"]["read_state"]["entries"][0]) {
 		const next = this.messages.get(this.idToNext.get(this.lastreadmessageid as string) as string);
-		this.lastreadmessageid = isNaN(+json.last_message_id) ? "0" : json.last_message_id;
-		this.mentions = json.mention_count;
-		this.mentions ??= 0;
-		this.lastpin = json.last_pin_timestamp;
+		this.lastreadmessageid =
+			typeof json.last_message_id === "string" &&
+			json.last_message_id !== "" &&
+			!isNaN(+json.last_message_id)
+				? json.last_message_id
+				: "0";
+		this.mentions = json.mention_count ?? 0;
+		this.lastpin = json.last_pin_timestamp ?? "";
 		if (next) {
 			next.generateMessage();
 		}
@@ -2071,7 +2075,7 @@ class Channel extends SnowFlake {
 			this.makeBig(box);
 		};
 		this.boxMap.set(user.id, box);
-		if (user.accent_color != undefined) {
+		if (typeof user.accent_color === "number" && Number.isFinite(user.accent_color)) {
 			box.style.setProperty(
 				"--accent_color",
 				`#${user.accent_color.toString(16).padStart(6, "0")}`,
@@ -2079,7 +2083,7 @@ class Channel extends SnowFlake {
 		}
 		memb.then((_) => {
 			if (!_) return;
-			if (_.accent_color !== undefined) {
+			if (typeof _.accent_color === "number" && Number.isFinite(_.accent_color)) {
 				box.style.setProperty("--accent_color", `#${_.accent_color.toString(16).padStart(6, "0")}`);
 			}
 		});
@@ -4033,18 +4037,22 @@ class Channel extends SnowFlake {
 	updateChannel(json: channeljson) {
 		this.type = json.type;
 		if (json.flags !== undefined) this.flags = json.flags;
-		this.name = json.name;
-		this.position = json.position;
+		if (json.name !== undefined) this.name = json.name ?? "";
+		if (json.position !== undefined) this.position = json.position;
 		// owner_id is optional in channeljson: an event that omits it carries no ownership
 		// change, and the group-DM crown and owner-only menu read this field.
 		if (json.owner_id !== undefined) {
-			this.owner_id = json.owner_id;
+			this.owner_id = json.owner_id ?? undefined;
 		}
-		this.icon = json.icon;
-		this.defaultAutoArchiveDuration = json.default_auto_archive_duration;
+		this.icon = json.icon ?? undefined;
+		if (json.default_auto_archive_duration !== undefined) {
+			this.defaultAutoArchiveDuration = json.default_auto_archive_duration;
+		}
 		this.renderIcon();
 		const wasArchived = !!this.threadData?.archived;
-		this.threadData = json.thread_metadata;
+		if (json.thread_metadata !== undefined) {
+			this.threadData = json.thread_metadata;
+		}
 		// Pills drawn before the flip carry its look (.reactionClosed). The map is the client's
 		// one, every channel's messages in it.
 		if (wasArchived !== !!this.threadData?.archived) {
@@ -4052,7 +4060,9 @@ class Channel extends SnowFlake {
 				if (message.channel === this && message.reactions.length) message.updateReactions();
 			}
 		}
-		this.rate_limit_per_user = json.rate_limit_per_user || 0;
+		if (json.rate_limit_per_user !== undefined) {
+			this.rate_limit_per_user = json.rate_limit_per_user || 0;
+		}
 		this.appliedTags = json.applied_tags || this.appliedTags;
 		this.availableTags =
 			json.available_tags?.map((tag) => new Tag(tag, this)) || this.availableTags;
@@ -4061,7 +4071,7 @@ class Channel extends SnowFlake {
 
 		const span = this.nameSpan.deref();
 		if (span) span.textContent = this.name;
-		const parent = this.localuser.channelids.get(json.parent_id);
+		const parent = json.parent_id ? this.localuser.channelids.get(json.parent_id) : undefined;
 		if (parent) {
 			this.parent = parent;
 			this.parent_id = parent.id;
@@ -4070,36 +4080,38 @@ class Channel extends SnowFlake {
 			this.parent_id = undefined;
 		}
 
-		this.guild_id = json.guild_id;
-		const oldover = this.permission_overwrites;
-		this.setOverwrites(json.permission_overwrites);
-		const nchange = [...new Set<string>().union(oldover).difference(this.permission_overwrites)];
-		const pchange = [...new Set<string>().union(this.permission_overwrites).difference(oldover)];
-		for (const thing of nchange) {
-			const role = this.guild.roleids.get(thing);
-			if (role) {
-				this.croleUpdate(role, new Permissions("0"), false);
-			} else {
-				const user = this.localuser.getUser(thing);
-				user.then((_) => {
-					if (_) this.croleUpdate(_, new Permissions("0"), false);
-				});
+		if (json.guild_id !== undefined) this.guild_id = json.guild_id;
+		if (json.permission_overwrites !== undefined) {
+			const oldover = this.permission_overwrites;
+			this.setOverwrites(json.permission_overwrites);
+			const nchange = [...new Set<string>().union(oldover).difference(this.permission_overwrites)];
+			const pchange = [...new Set<string>().union(this.permission_overwrites).difference(oldover)];
+			for (const thing of nchange) {
+				const role = this.guild.roleids.get(thing);
+				if (role) {
+					this.croleUpdate(role, new Permissions("0"), false);
+				} else {
+					const user = this.localuser.getUser(thing);
+					user.then((_) => {
+						if (_) this.croleUpdate(_, new Permissions("0"), false);
+					});
+				}
+			}
+			for (const thing of pchange) {
+				const role = this.guild.roleids.get(thing);
+				const perms = this.permission_overwrites.get(thing);
+				if (role && perms) {
+					this.croleUpdate(role, perms, true);
+				} else if (perms) {
+					const user = this.localuser.getUser(thing);
+					user.then((_) => {
+						if (_) this.croleUpdate(_, perms, true);
+					});
+				}
 			}
 		}
-		for (const thing of pchange) {
-			const role = this.guild.roleids.get(thing);
-			const perms = this.permission_overwrites.get(thing);
-			if (role && perms) {
-				this.croleUpdate(role, perms, true);
-			} else if (perms) {
-				const user = this.localuser.getUser(thing);
-				user.then((_) => {
-					if (_) this.croleUpdate(_, perms, true);
-				});
-			}
-		}
-		this.topic = json.topic;
-		this.nsfw = json.nsfw;
+		if (json.topic !== undefined) this.topic = json.topic ?? "";
+		if (json.nsfw !== undefined) this.nsfw = json.nsfw;
 		this.fireEvents();
 	}
 	croleUpdate: (role: Role | User, perm: Permissions, added: boolean) => unknown = () => {};
@@ -4938,13 +4950,16 @@ class Channel extends SnowFlake {
 			console.error("Duped message?");
 			return;
 		}
-		this.nonces.add(messagep.d.nonce);
-		setTimeout(
-			() => {
-				this.nonces.delete(messagep.d.nonce);
-			},
-			1000 * 60 * 5,
-		);
+		if (messagep.d.nonce != null) {
+			const nonce = String(messagep.d.nonce);
+			this.nonces.add(nonce);
+			setTimeout(
+				() => {
+					this.nonces.delete(nonce);
+				},
+				1000 * 60 * 5,
+			);
+		}
 
 		if (!this.lastmessageid) {
 			this.topid = messagep.d.id;

@@ -18,3 +18,23 @@ it("a channel update in the guild on screen redraws its sidebar", () => {
 	expect(guild.updateChannel).toHaveBeenCalled();
 	expect(loadGuild).toHaveBeenCalledWith("g1", true);
 });
+
+it("a channel update omitting guild_id routes through channelids to its guild instead of @me", () => {
+	const guild = {id: "g1", updateChannel: vi.fn()};
+	const dmGuild = {id: "@me", updateChannel: vi.fn()};
+	const user = Object.assign(Object.create(Localuser.prototype), {
+		guildids: new Map([
+			["g1", guild],
+			["@me", dmGuild],
+		]),
+		channelids: new Map([["c1", {guild}]]),
+		lookingguild: guild,
+	});
+	const loadGuild = vi.spyOn(user, "loadGuild").mockImplementation(() => undefined);
+
+	user.updateChannel({id: "c1", type: 0, position: 7} as never);
+
+	expect(guild.updateChannel).toHaveBeenCalled();
+	expect(dmGuild.updateChannel).not.toHaveBeenCalled();
+	expect(loadGuild).toHaveBeenCalledWith("g1", true);
+});
