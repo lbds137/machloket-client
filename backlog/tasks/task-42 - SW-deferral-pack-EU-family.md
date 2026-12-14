@@ -4,7 +4,7 @@ title: SW deferral pack (EU family)
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-13T21:54:00Z'
+updated_date: '2026-12-14T03:41:00Z'
 labels:
   - sw
   - deferred
@@ -35,4 +35,6 @@ Owner ruling 2026-11-19 (ask tool): daily phone use runs a PRODUCTION build, not
 Ultrareview 2026-12-05 (main 26903abe), code-read confirmed: re-found EU-2 (service.ts ~403-408: respondWith after await fetch; the throw is swallowed and the page re-sends, so API POSTs double — duplicate messages/actions while interceptApiTraces is on; fix: respondWith(fetch(...).then(r => {inspect r.clone(); return r;}))) and EU-3 (~388-390 putInCache with no f.ok check; a 403/404/5xx stays pinned across reloads). Query-less key's size-param half filed as TASK-219.
 
 Partial: EU-3 (skip caching non-OK / 206 CDN responses) landed in PR #302 (merged 2026-12-13 as 4beea506 + a228b95d, head 940493be); remaining TASK-42 items stay open. Notes from PR #302 review: (a) EU-3 applies only to readable responses — opaque (no-cors) cross-origin error responses expose status 0 and remain cached; (b) the 64-entry opaque cap may churn on emoji-heavy no-cors views (revisit e.g. per-host CORS opt-in so readable images share the 100 MB budget).
+
+Partial: EU-1 (persisted SW mode across idle worker termination via Cache Storage `/mode` with generation guard), EU-2 (synchronous `onFetch` + non-double-POST API trace intercept), EU-6 (`SW.postMessage` awaiting `startPromise`, workerless `start()`, `checkUpdates`/`isValid` settling cleanly without listener leaks, `setMode(Unregistered)` posting `close`), `"Disabled"` fail-closed mode normalization, and `/*.html` precache lookup keys (+ clean-URL redirect cleanup) landed in PR #310 (merged 2026-12-13 as `25858302`, head `5e57cabd`). Already resolved prior to PR #310: `downloadAllFiles` awaiting `cachePath`/`putInCache`, `SW.setMode(Unregistered)` null-safe guard, `onFetch` CDN rejection handling, and the dev-server-vs-build ruling (2026-11-19: phone runs production build). Remaining open in TASK-42: (1) ~46 MB precache size on disk (measured `du -sh dist/webpage/*`: `40M` `emoji/`, `4.9M` `assets/`) regardless of mode — phone data cost; (2) `npm audit` build-time highs (trigger: next dependency bump, or at once if dev server is exposed beyond LAN).
 <!-- SECTION:NOTES:END -->
