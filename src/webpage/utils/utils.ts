@@ -4061,6 +4061,8 @@ async function checkInstance(instance: string): Promise<InstanceInfo | undefined
 }
 export {checkInstance};
 
+export type UpdateCheckResult = "updated" | "upToDate" | "timedOut";
+
 export class SW {
 	static worker: undefined | ServiceWorker;
 	static registration: ServiceWorkerRegistration;
@@ -4199,24 +4201,24 @@ export class SW {
 			});
 		});
 	}
-	static async checkUpdates(): Promise<boolean> {
-		if (this.needsUpdate) return true;
+	static async checkUpdates(): Promise<UpdateCheckResult> {
+		if (this.needsUpdate) return "updated";
 		return new Promise((res) => {
 			let settled = false;
-			const finish = (updates: boolean) => {
+			const finish = (result: UpdateCheckResult) => {
 				if (settled) return;
 				settled = true;
 				clearTimeout(timer);
 				this.uncaptureEvent("updates", listener);
-				res(updates);
+				res(result);
 			};
 			const listener = (update: Extract<messageFrom, {code: "updates"}>) => {
-				finish(update.updates);
+				finish(update.updates ? "updated" : "upToDate");
 			};
-			const timer = setTimeout(() => finish(false), 60_000);
+			const timer = setTimeout(() => finish("timedOut"), 60_000);
 			this.captureEvent("updates", listener);
 			void this.deliverMessage({code: "CheckUpdate"}).then((sent) => {
-				if (!sent) finish(false);
+				if (!sent) finish("upToDate");
 			});
 		});
 	}

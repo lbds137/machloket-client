@@ -12,6 +12,7 @@ import {
 } from "fs";
 import {execSync} from "child_process";
 import {mergeInstanceLists} from "./src/webpage/utils/instanceOverlay.ts";
+import {prunePrecacheTree} from "./src/webpage/utils/precacheManifest.ts";
 import {sourceUrl} from "./src/webpage/utils/sourceOffer.ts";
 import {printTestTree} from "./e2e/testTree.ts";
 import {
@@ -229,12 +230,9 @@ function generateBuildFiles() {
 	}
 
 	// The service worker precaches every file listed here on each update (service.ts,
-	// downloadAllFiles). Written last so it lists the files above too. The host's own config
-	// files aren't app files (Pages doesn't serve them).
-	const files = fileTree(distDir);
-	delete files["_headers"];
-	delete files["_redirects"];
-	files["files.json"] = "files.json";
+	// downloadAllFiles). Written last so it lists the files above too, pruned of optional
+	// large packs (emoji fonts, landing art), host config, and SW metadata (TASK-42).
+	const files = prunePrecacheTree(fileTree(distDir));
 	writeFileSync(resolve(distDir, "files.json"), JSON.stringify(files));
 
 	const serviceWorker = resolve(distDir, "service.js");
@@ -275,14 +273,70 @@ const buildPlugin = () => ({
 			let swUpdatesOverride;
 			let swFilesHits = 0;
 			let swTraceHits = 0;
+			let swTraceFailHits = 0;
+			let swPrecacheInFlight = 0;
+			let swPrecacheMaxConcurrent = 0;
+			let swPrecacheStarted = 0;
 			server.middlewares.use((req, res, next) => {
 				const url = new URL(req.url || "/", "http://localhost");
+				if (url.pathname === "/__test/sw-precache-probe") {
+					if (url.searchParams.has("reset")) {
+						swPrecacheInFlight = 0;
+						swPrecacheMaxConcurrent = 0;
+						swPrecacheStarted = 0;
+					}
+					res.setHeader("Content-Type", "application/json");
+					res.end(
+						JSON.stringify({
+							ok: true,
+							maxConcurrent: swPrecacheMaxConcurrent,
+							started: swPrecacheStarted,
+						}),
+					);
+					return;
+				}
+				if (url.pathname.startsWith("/__test/sw-precache-probe/")) {
+					const leaf = url.pathname.slice("/__test/sw-precache-probe/".length);
+					if (leaf.startsWith("trunc-")) {
+						res.writeHead(200, {"Content-Type": "text/plain", "Content-Length": "1000"});
+						res.write("partial");
+						setTimeout(() => res.socket?.destroy(), 20);
+						return;
+					}
+					swPrecacheStarted++;
+					swPrecacheInFlight++;
+					if (swPrecacheInFlight > swPrecacheMaxConcurrent) {
+						swPrecacheMaxConcurrent = swPrecacheInFlight;
+					}
+					let done = false;
+					const finish = () => {
+						if (done) return;
+						done = true;
+						swPrecacheInFlight = Math.max(0, swPrecacheInFlight - 1);
+					};
+					res.on("close", finish);
+					setTimeout(() => {
+						if (!res.writableEnded) {
+							res.statusCode = 200;
+							res.setHeader("Content-Type", "text/plain");
+							res.end(`probe:${leaf}`);
+						}
+						finish();
+					}, 80);
+					return;
+				}
 				if (url.pathname === "/__test/sw-trace") {
 					if (url.searchParams.has("reset")) {
 						swTraceHits = 0;
+						swTraceFailHits = 0;
 					}
 					res.setHeader("Content-Type", "application/json");
-					res.end(JSON.stringify({ok: true, hits: swTraceHits}));
+					res.end(JSON.stringify({ok: true, hits: swTraceHits, failHits: swTraceFailHits}));
+					return;
+				}
+				if (url.pathname === "/__test/sw-trace-fail") {
+					swTraceFailHits++;
+					res.socket?.destroy();
 					return;
 				}
 				if (url.pathname === "/__test/sw-trace-target") {
@@ -315,6 +369,18 @@ const buildPlugin = () => ({
 								};
 					res.setHeader("Content-Type", "application/json");
 					res.end(JSON.stringify({ok: true, set: swUpdatesOverride ?? null}));
+					return;
+				}
+				if (url.pathname === "/__test/sw-redirect") {
+					if (!url.searchParams.has("target")) {
+						res.statusCode = 302;
+						res.setHeader("Location", "/__test/sw-redirect?target=1");
+						res.end();
+						return;
+					}
+					res.statusCode = 200;
+					res.setHeader("Content-Type", "text/plain");
+					res.end("redirect-target-body");
 					return;
 				}
 				if (url.pathname === "/app.html" && swUpdatesOverride?.redirectAppHtml) {

@@ -14,6 +14,14 @@ async function deleteoldcache() {
 }
 type files = {[key: string]: string | files};
 const UPDATE_FETCH_TIMEOUT_MS = 15_000;
+// Precache downloads use bounded concurrency (below Chromium's 6-connection HTTP/1.1 per-host
+// cap) and a separate body budget after headers arrive (TTFB still fails fast at
+// UPDATE_FETCH_TIMEOUT_MS): compressed responses without usable Content-Length get the 60 s
+// floor, while larger known-length responses scale up to 180 s on slow links.
+const PRECACHE_CONCURRENCY = 4;
+const PRECACHE_BODY_TIMEOUT_MIN_MS = 60_000;
+const PRECACHE_BODY_TIMEOUT_MAX_MS = 180_000;
+const PRECACHE_MIN_BYTES_PER_SEC = 16_000;
 async function getAllFiles() {
 	const files = await fetch(new URL("/files.json", self.location.origin).href, {
 		cache: "no-store",
@@ -22,31 +30,81 @@ async function getAllFiles() {
 	const json: files = await files.json();
 	return json;
 }
-async function downloadAllFiles() {
-	async function cachePath(path: string, json: files) {
-		await Promise.all(
-			Object.entries(json).map(async ([name, thing]) => {
-				if (typeof thing === "string") {
-					const lpath = path + "/" + name;
-					if (lpath.endsWith(".map") && !dev) {
-						return;
-					}
-					const res = await fetch(lpath, {
-						signal: AbortSignal.timeout(UPDATE_FETCH_TIMEOUT_MS),
-					});
-					// Awaited so the marker write cannot outrun the cache writes, and ok-guarded:
-					// a 404/500 for a listed file must not be cached as that file's shell.
-					if (res.ok) await putInCache(new URL(lpath, self.location.origin), res);
-				} else {
-					await cachePath(path + "/" + name, thing);
-				}
-			}),
-		);
+function collectFilePaths(path: string, json: files, out: string[] = []): string[] {
+	for (const [name, thing] of Object.entries(json)) {
+		const lpath = path + "/" + name;
+		if (typeof thing === "string") {
+			if (lpath.endsWith(".map") && !dev) {
+				continue;
+			}
+			out.push(lpath);
+		} else if (thing && typeof thing === "object") {
+			collectFilePaths(lpath, thing, out);
+		}
 	}
-
+	return out;
+}
+async function downloadPrecacheFile(lpath: string, batchSignal: AbortSignal): Promise<void> {
+	const targetUrl = new URL(lpath, self.location.origin);
+	if (targetUrl.origin !== self.location.origin) return;
+	if (batchSignal.aborted) {
+		throw batchSignal.reason ?? new DOMException("Precache aborted", "AbortError");
+	}
+	const ac = new AbortController();
+	const onBatchAbort = () => ac.abort(batchSignal.reason);
+	batchSignal.addEventListener("abort", onBatchAbort, {once: true});
+	let timer = setTimeout(() => ac.abort(), UPDATE_FETCH_TIMEOUT_MS);
+	try {
+		const res = await fetch(lpath, {signal: ac.signal});
+		clearTimeout(timer);
+		// Awaited so the marker write cannot outrun the cache writes, and ok-guarded:
+		// a 404/500 for a listed file must not be cached as that file's shell.
+		if (!res.ok) {
+			void res.body?.cancel().catch(() => undefined);
+			return;
+		}
+		const contentLength = parseContentLength(res);
+		const scaledMs =
+			contentLength !== undefined
+				? Math.ceil((contentLength / PRECACHE_MIN_BYTES_PER_SEC) * 1000)
+				: PRECACHE_BODY_TIMEOUT_MIN_MS;
+		const bodyTimeoutMs = Math.max(
+			PRECACHE_BODY_TIMEOUT_MIN_MS,
+			Math.min(PRECACHE_BODY_TIMEOUT_MAX_MS, scaledMs),
+		);
+		timer = setTimeout(() => ac.abort(), bodyTimeoutMs);
+		await putInCache(targetUrl, res, false, undefined, true);
+		if (ac.signal.aborted) {
+			throw ac.signal.reason ?? new DOMException("Precache body timeout", "AbortError");
+		}
+	} finally {
+		clearTimeout(timer);
+		batchSignal.removeEventListener("abort", onBatchAbort);
+	}
+}
+async function downloadAllFiles() {
 	const json = await getAllFiles();
-
-	await cachePath("", json);
+	const paths = collectFilePaths("", json);
+	const batchAc = new AbortController();
+	let nextIndex = 0;
+	const workerCount = Math.min(PRECACHE_CONCURRENCY, paths.length);
+	const results = await Promise.allSettled(
+		Array.from({length: workerCount}, async () => {
+			while (!batchAc.signal.aborted && nextIndex < paths.length) {
+				const lpath = paths[nextIndex++];
+				try {
+					await downloadPrecacheFile(lpath, batchAc.signal);
+				} catch (e) {
+					batchAc.abort(e);
+					throw e;
+				}
+			}
+		}),
+	);
+	const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+	if (failed) {
+		throw failed.reason;
+	}
 }
 // Navigation requests carry redirect: "manual", so responding with a redirected Response
 // (e.g. a clean-URL host 308-redirecting /app.html -> /app during precache) causes a browser
@@ -64,6 +122,7 @@ const APP_CACHE_NAME = "cache";
 const STORAGE_CACHE_NAME = "save";
 const STORAGE_CACHE_KEY = "/save";
 const MODE_CACHE_KEY = "/mode";
+const DISABLED_REV_KEY = "/disabled-rev";
 const CDN_MAX_BYTES = 100_000_000;
 // Chromium pads each opaque Cache Storage entry by ~6–7 MB against origin quota (side-channel
 // mitigation), while Chromium Incognito / ephemeral contexts enforce ~500–950 MB despite reporting
@@ -540,14 +599,21 @@ async function putInCache(
 	response: Response,
 	cdn = false,
 	expectedGen?: number,
+	rethrow = false,
 ): Promise<void> {
 	const url = new URL(request, self.location.href);
 	if (!cdn) {
 		try {
 			const cache = await caches.open(APP_CACHE_NAME);
-			await cache.put(url, cleanRedirectedResponse(response));
+			// Only precached /*.html shells need redirected stripped (for clean-URL hosts like
+			// /app.html -> /app); non-HTML redirects keep their final response URL intact.
+			const storable = url.pathname.endsWith(".html")
+				? cleanRedirectedResponse(response)
+				: response;
+			await cache.put(url, storable);
 		} catch (error) {
 			console.error(error);
+			if (rethrow) throw error;
 		}
 		return;
 	}
@@ -662,6 +728,10 @@ async function putInCache(
 }
 
 let lastcache: string;
+// Tracks the last /getupdates revision seen in Disabled mode separately from the precache
+// marker in "cache", so Disabled mode detects deploys without downloading files.json or
+// falsely marking an uncached build as precached if the user later enables caching.
+let lastDisabledRev: string | undefined;
 if (!notificationsOnly) {
 	self.addEventListener("activate", async () => {
 		console.log("Service Worker activated");
@@ -687,6 +757,9 @@ function sendAll(message: messageFrom) {
 }
 let inFlightCheck: Promise<boolean> | undefined;
 async function checkCache(): Promise<boolean> {
+	if (!modeLoaded) {
+		await ensureModeLoaded();
+	}
 	// Share one in-flight check so a manual CheckUpdate during a getfile-driven download
 	// joins it instead of starting a second concurrent deleteoldcache + downloadAllFiles pass.
 	if (inFlightCheck) {
@@ -731,6 +804,33 @@ async function checkCache(): Promise<boolean> {
 				updatesUnavailable = true;
 				return false;
 			}
+			if (enabled === "disabled") {
+				// Disabled mode keeps update notifications and worker takeover working without
+				// precaching app files or writing the precache marker in "cache". The baseline
+				// is persisted in "save" so worker restarts neither miss deploys nor repeat old ones.
+				const persisted = await readDisabledRev();
+				const baseline = lastDisabledRev ?? persisted ?? lastcache;
+				if (baseline === undefined) {
+					lastDisabledRev = text;
+					await persistDisabledRev(text);
+					return false;
+				}
+				if (baseline !== text) {
+					lastDisabledRev = text;
+					await persistDisabledRev(text);
+					tryToClose();
+					sendAll({
+						code: "updates",
+						updates: true,
+					});
+					return true;
+				}
+				lastDisabledRev = text;
+				if (persisted === undefined) {
+					await persistDisabledRev(text);
+				}
+				return false;
+			}
 			if (lastcache !== text) {
 				// Order matters: the marker ("/getupdates" in the cache) is the "an update is
 				// ready" signal for clients, so it is stored only once the new build is actually
@@ -750,6 +850,8 @@ async function checkCache(): Promise<boolean> {
 				}
 				await putInCache("/getupdates", data);
 				lastcache = text;
+				lastDisabledRev = text;
+				await persistDisabledRev(text);
 				tryToClose();
 				sendAll({
 					code: "updates",
@@ -832,6 +934,23 @@ async function persistSwMode(mode: SwCacheMode, gen: number): Promise<void> {
 		console.error(e);
 	}
 }
+async function readDisabledRev(): Promise<string | undefined> {
+	try {
+		const cache = await caches.open(STORAGE_CACHE_NAME);
+		const res = await cache.match(DISABLED_REV_KEY);
+		return res ? await res.text() : undefined;
+	} catch {
+		return undefined;
+	}
+}
+async function persistDisabledRev(rev: string): Promise<void> {
+	try {
+		const cache = await caches.open(STORAGE_CACHE_NAME);
+		await cache.put(DISABLED_REV_KEY, new Response(rev));
+	} catch (e) {
+		console.error(e);
+	}
+}
 let offline = false;
 function toPathNoDefault(url: string) {
 	const Url = new URL(url);
@@ -907,9 +1026,12 @@ async function getfile(req: Request): Promise<Response> {
 			// An "online" offlineOnly client dying without its cached shell serves nobody:
 			// last resort is the very cache the flag says not to trust.
 			if (samedomain(req.url) && enabled === "offlineOnly") {
-				const cached = await caches.match(cacheLookupKey(req));
+				const offlineKey = cacheLookupKey(req);
+				const cached = await caches.match(offlineKey);
 				if (cached) {
-					return cleanRedirectedResponse(cached);
+					return req.mode === "navigate" || offlineKey.endsWith(".html")
+						? cleanRedirectedResponse(cached)
+						: cached;
 				}
 			}
 			throw e;
@@ -920,8 +1042,14 @@ async function getfile(req: Request): Promise<Response> {
 			} else {
 				registerFailure();
 			}
-			if (enabled === "offlineOnly" && response.ok) {
-				putInCache(toPath(req.url), response.clone());
+			const reqPath = toPath(req.url);
+			if (
+				enabled === "offlineOnly" &&
+				response.ok &&
+				reqPath !== "/getupdates" &&
+				reqPath !== "/files.json"
+			) {
+				putInCache(cacheLookupKey(req), response.clone());
 			}
 		}
 		return response;
@@ -933,14 +1061,18 @@ async function getfile(req: Request): Promise<Response> {
 		return response;
 	}
 	const cacheKey = cacheLookupKey(req);
+	// Narrow redirected-flag cleanup to navigations and /*.html keys so non-HTML redirects
+	// (e.g. a directory or asset redirect) keep their final response URL intact.
+	const needsCleanRedirect = req.mode === "navigate" || cacheKey.endsWith(".html");
 	if (!updatesUnavailable) {
 		const responseFromCache = await caches.match(cacheKey);
 		if (responseFromCache) {
-			return cleanRedirectedResponse(responseFromCache);
+			return needsCleanRedirect ? cleanRedirectedResponse(responseFromCache) : responseFromCache;
 		}
 	}
 	try {
-		const responseFromNetwork = cleanRedirectedResponse(await fetch(req.url));
+		const fetched = await fetch(req.url);
+		const responseFromNetwork = needsCleanRedirect ? cleanRedirectedResponse(fetched) : fetched;
 		if (responseFromNetwork.ok) {
 			await putInCache(cacheKey, responseFromNetwork.clone());
 		}
@@ -951,7 +1083,7 @@ async function getfile(req: Request): Promise<Response> {
 		// stops the normal cache-first path above. Only when that fails too: a 503 naming
 		// the failure (an empty 200 would be an empty module served offline).
 		const cached = await caches.match(cacheKey).catch(() => undefined);
-		if (cached) return cleanRedirectedResponse(cached);
+		if (cached) return needsCleanRedirect ? cleanRedirectedResponse(cached) : cached;
 		return new Response("service worker: origin fetch failed", {status: 503});
 	}
 }
@@ -1208,9 +1340,9 @@ function onFetch(e: Event) {
 					}
 					return response;
 				},
-				(err) => {
+				() => {
 					finishTrace();
-					throw err;
+					return Response.error();
 				},
 			),
 		);
@@ -1397,6 +1529,7 @@ function listenToPort(port: MessagePort) {
 				break;
 			}
 			case "refreshedUrl": {
+				// Match per answering port so replies from tabs that weren't asked are ignored.
 				const waiters = promURLMap.get(data.oldurl);
 				if (waiters) {
 					for (const waiter of [...waiters]) {
@@ -1418,8 +1551,18 @@ self.addEventListener("message", (message) => {
 	switch (data.code) {
 		case "setMode": {
 			const gen = ++modeGen;
+			const prev = enabled;
 			enabled = normalizeSwMode(data.data);
 			modeLoaded = true;
+			// Leaving Disabled mode allows the next fetch to precache immediately instead of
+			// waiting out a 30-minute guard armed by a Disabled-mode update check.
+			if (prev === "disabled" && enabled !== "disabled") {
+				checkedrecently = false;
+				if (guardTimer !== undefined) {
+					clearTimeout(guardTimer);
+					guardTimer = undefined;
+				}
+			}
 			const saved = persistSwMode(enabled, gen);
 			const ext = message as unknown as ExtendableMessageEvent;
 			if (typeof ext.waitUntil === "function") {

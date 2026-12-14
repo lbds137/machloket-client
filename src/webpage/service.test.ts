@@ -11,6 +11,7 @@ afterEach(async () => {
 	await fetch("/__test/sw-updates");
 	await fetch("/__test/sw-cdn");
 	await fetch("/__test/sw-trace?reset=1");
+	await fetch("/__test/sw-precache-probe?reset=1");
 	for (const registration of await navigator.serviceWorker.getRegistrations()) {
 		await registration.unregister();
 	}
@@ -149,8 +150,8 @@ async function cachingWorker(opts: {failingUpdates?: boolean} = {}): Promise<{
 	const registration = await SW.register();
 	await activated(registration);
 	const frame = await controlledFrame();
-	// The activate-time check fetched /getupdates and (when it saw a real payload) wrote a
-	// marker; let it settle, then the test seeds its own cache state.
+	// The activate-time check fetched /getupdates (in Disabled mode by default, which records
+	// the initial revision without writing "cache"); let it settle before the test seeds state.
 	await new Promise((res) => setTimeout(res, 2000));
 	for (const name of await caches.keys()) await caches.delete(name);
 	const controller = frame.contentWindow!.navigator.serviceWorker.controller;
@@ -264,7 +265,9 @@ async function controlledFrame() {
 
 it("collapses a burst of requests into one update check: one updates:true, one marker write", async () => {
 	const {controller, frame} = await cachingWorker({failingUpdates: true});
-	const {messages} = connectPort(controller);
+	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
 	// The files override makes the update's download succeed (/robots.txt is served 200 by
 	// the vitest server): since the no-marker-on-failed-download fix, a download whose
 	// /files.json fails never reaches the marker write, and `until` below could not settle.
@@ -281,7 +284,10 @@ it("collapses a burst of requests into one update check: one updates:true, one m
 		await new Promise((res) => setTimeout(res, 300));
 		expect(messages.filter((m) => m.code === "updates" && m.updates === true)).toHaveLength(1);
 	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
 		frame.remove();
+		await clearAllCaches();
 	}
 }, 20000);
 
@@ -289,6 +295,8 @@ it("a CheckUpdate against an up-to-date marker answers updates:false", async () 
 	await setUpdates("junk-marker");
 	const {controller, frame} = await cachingWorker();
 	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
 		port.postMessage({code: "CheckUpdate"});
@@ -301,7 +309,10 @@ it("a CheckUpdate against an up-to-date marker answers updates:false", async () 
 		expect(messages.some((m) => m.code === "updates" && m.updates === true)).toBe(false);
 		expect(messages.find((m) => m.code === "updates")!.updates).toBe(false);
 	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
 		frame.remove();
+		await clearAllCaches();
 	}
 }, 20000);
 
@@ -311,6 +322,8 @@ it("an index.html answer for /getupdates is not an update: the marker survives",
 	await setUpdates("<html>fallback</html>", "text/html");
 	const {controller, frame} = await cachingWorker();
 	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
 		port.postMessage({code: "CheckUpdate"});
@@ -318,7 +331,10 @@ it("an index.html answer for /getupdates is not an update: the marker survives",
 		expect(messages.some((m) => m.code === "updates" && m.updates === true)).toBe(false);
 		expect(await markerText()).toBe("junk-marker");
 	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
 		frame.remove();
+		await clearAllCaches();
 	}
 }, 20000);
 
@@ -327,6 +343,8 @@ it("a non-ok /getupdates answer is not an update: the marker survives", async ()
 	await setUpdates("gone", "text/plain", 404);
 	const {controller, frame} = await cachingWorker();
 	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
 		port.postMessage({code: "CheckUpdate"});
@@ -334,7 +352,10 @@ it("a non-ok /getupdates answer is not an update: the marker survives", async ()
 		expect(messages.some((m) => m.code === "updates" && m.updates === true)).toBe(false);
 		expect(await markerText()).toBe("junk-marker");
 	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
 		frame.remove();
+		await clearAllCaches();
 	}
 }, 20000);
 
@@ -394,6 +415,8 @@ it("a failed /files.json download writes no marker and broadcasts nothing", asyn
 	await setUpdates("round1-rev", "text/plain", 200, {filesFail: true});
 	const {controller, frame} = await cachingWorker();
 	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
 		port.postMessage({code: "CheckUpdate"});
@@ -404,7 +427,10 @@ it("a failed /files.json download writes no marker and broadcasts nothing", asyn
 		// revision was never written as the marker.
 		expect(await markerText()).not.toBe("round1-rev");
 	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
 		frame.remove();
+		await clearAllCaches();
 	}
 }, 20000);
 
@@ -415,6 +441,8 @@ it("the updates broadcast does not precede the download's cache writes", async (
 	await setUpdates("round1-rev-b", "text/plain", 200, {files: JSON.stringify({"robots.txt": "x"})});
 	const {controller, frame} = await cachingWorker();
 	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
 		port.postMessage({code: "CheckUpdate"});
@@ -426,7 +454,10 @@ it("the updates broadcast does not precede the download's cache writes", async (
 		);
 		expect(await (await caches.open("cache")).match("/robots.txt")).not.toBeNull();
 	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
 		frame.remove();
+		await clearAllCaches();
 	}
 }, 20000);
 
@@ -1383,7 +1414,7 @@ it("SW.start resolves promptly when registration exposes no worker (TASK-42 EU-6
 	}
 });
 
-it("SW.checkUpdates resolves false in default mode and unregisters its listener on reply (TASK-42 EU-6)", async () => {
+it("SW.checkUpdates resolves upToDate in default mode and unregisters its listener on reply (TASK-42 EU-6)", async () => {
 	const {getLocalSettings, ServiceWorkerMode} = await import("./utils/storage/localSettings");
 	expect(getLocalSettings().serviceWorkerMode).toBe(ServiceWorkerMode.Unregistered);
 	const beforePort = SW.port;
@@ -1396,7 +1427,7 @@ it("SW.checkUpdates resolves false in default mode and unregisters its listener 
 			SW.checkUpdates(),
 			new Promise((res) => setTimeout(() => res("hung"), 500)),
 		]);
-		expect(defaultOutcome).toBe(false);
+		expect(defaultOutcome).toBe("upToDate");
 		expect(SW.eventListeners.get("updates")?.size ?? 0).toBe(listenersBefore);
 
 		// With an active port that answers updates:false, the listener must be removed after reply.
@@ -1409,7 +1440,18 @@ it("SW.checkUpdates resolves false in default mode and unregisters its listener 
 		} as unknown as MessagePort;
 		SW.port = fakePort;
 		const liveOutcome = await SW.checkUpdates();
-		expect(liveOutcome).toBe(false);
+		expect(liveOutcome).toBe("upToDate");
+		expect(SW.eventListeners.get("updates")?.size ?? 0).toBe(listenersBefore);
+
+		// And updates:true resolves "updated".
+		SW.port = {
+			postMessage: () => {
+				queueMicrotask(() => {
+					void SW.handleMessage({code: "updates", updates: true});
+				});
+			},
+		} as unknown as MessagePort;
+		expect(await SW.checkUpdates()).toBe("updated");
 		expect(SW.eventListeners.get("updates")?.size ?? 0).toBe(listenersBefore);
 	} finally {
 		SW.port = beforePort;
@@ -1438,6 +1480,8 @@ it("SW.isValid resolves false in default mode without leaking a listener (TASK-4
 it("CheckUpdate joins an already in-flight checkCache instead of starting a second download (TASK-40)", async () => {
 	const {controller, frame} = await cachingWorker({failingUpdates: true});
 	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
 	await setUpdates("concurrent-rev", "text/plain", 200, {
 		files: JSON.stringify({"robots.txt": "x"}),
 		filesDelayMs: 400,
@@ -1457,6 +1501,7 @@ it("CheckUpdate joins an already in-flight checkCache instead of starting a seco
 		expect((await countRes.json()).filesHits).toBe(1);
 		expect(messages.filter((m) => m.code === "updates" && m.updates === true)).toHaveLength(1);
 	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
 		port.close();
 		frame.remove();
 		await clearAllCaches();
@@ -1643,3 +1688,410 @@ it("SW.setMode(Unregistered) sends close on the active port before closing it", 
 		setLocalSettings(beforeSettings);
 	}
 });
+
+// --- TASK-42 remaining (Disabled-mode precache gating, offlineOnly key) + PR #310 carried lows ---
+
+it("Disabled mode detects updates without downloading precache files, and later enabling still precaches (TASK-42)", async () => {
+	await setUpdates("disabled-rev-1", "text/plain", 200, {
+		files: JSON.stringify({"robots.txt": "robots.txt"}),
+	});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "disabled", code: "setMode"});
+	await pingPort(port, messages);
+	try {
+		// Same revision as first sighting: CheckUpdate reports false, no files.json fetch or marker.
+		await frame.contentWindow!.fetch("/robots.txt?disabled-check=1");
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"Disabled CheckUpdate reply (same rev)",
+			() => messages.some((m) => m.code === "updates"),
+			3000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		expect(messages.find((m) => m.code === "updates")!.updates).toBe(false);
+		expect((await (await fetch("/__test/sw-updates?count=1")).json()).filesHits).toBe(0);
+		expect(await markerText()).toBeUndefined();
+
+		// New revision deploys while Disabled: updates:true fires with zero precache downloads.
+		const beforeCount = messages.length;
+		await setUpdates("disabled-rev-2", "text/plain", 200, {
+			files: JSON.stringify({"robots.txt": "robots.txt"}),
+		});
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"Disabled CheckUpdate reply (new rev)",
+			() => messages.slice(beforeCount).some((m) => m.code === "updates" && m.updates === true),
+			3000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		expect((await (await fetch("/__test/sw-updates?count=1")).json()).filesHits).toBe(0);
+		expect(await markerText()).toBeUndefined();
+
+		// Switching to Enabled on disabled-rev-2 must still precache it (marker was not written)
+		// and sync /disabled-rev on the precache path.
+		await (await caches.open("save")).delete("/disabled-rev");
+		controller.postMessage({data: "enabled", code: "setMode"});
+		await pingPort(port, messages);
+		await frame.contentWindow!.fetch("/robots.txt?after-enable=1");
+		await until(
+			"marker written after enabling",
+			async () => (await markerText()) === "disabled-rev-2",
+			3000,
+		);
+		expect((await (await fetch("/__test/sw-updates?count=1")).json()).filesHits).toBe(1);
+		const savedDisabledRev = await (await caches.open("save")).match("/disabled-rev");
+		expect(await savedDisabledRev?.text()).toBe("disabled-rev-2");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("Disabled mode persists its update baseline across worker restarts (TASK-42)", async () => {
+	await clearAllCaches();
+	await setUpdates("disabled-restart-1", "text/plain", 200, {
+		files: JSON.stringify({"robots.txt": "robots.txt"}),
+	});
+	// Worker 1: first sighting in Disabled mode records baseline without precaching.
+	const w1 = await cachingWorker();
+	const p1 = connectPort(w1.controller);
+	w1.controller.postMessage({data: "disabled", code: "setMode"});
+	await pingPort(p1.port, p1.messages);
+	p1.port.postMessage({code: "CheckUpdate"});
+	await until(
+		"Disabled baseline CheckUpdate reply",
+		() => p1.messages.some((m) => m.code === "updates"),
+		3000,
+		() => portDiagnosis(p1.port, p1.messages, w1.controller),
+	);
+	expect(p1.messages.find((m) => m.code === "updates")!.updates).toBe(false);
+	expect(await markerText()).toBeUndefined();
+	p1.port.close();
+	w1.frame.remove();
+	for (const registration of await navigator.serviceWorker.getRegistrations()) {
+		await registration.unregister();
+	}
+
+	// Worker 2: restart keeping "save", fail activate check so our CheckUpdate is the first
+	// successful check after restart, and deploy disabled-restart-2.
+	await setUpdates("err", "text/plain", 500);
+	const reg2 = await SW.register();
+	await activated(reg2);
+	await new Promise((r) => setTimeout(r, 150));
+	const f2 = await controlledFrame();
+	const c2 = f2.contentWindow!.navigator.serviceWorker.controller!;
+	const p2 = connectPort(c2);
+	try {
+		await setUpdates("disabled-restart-2", "text/plain", 200, {
+			files: JSON.stringify({"robots.txt": "robots.txt"}),
+		});
+		p2.port.postMessage({code: "CheckUpdate"});
+		await until(
+			"Disabled CheckUpdate detects deploy across restart",
+			() => p2.messages.some((m) => m.code === "updates"),
+			3000,
+			() => portDiagnosis(p2.port, p2.messages, c2),
+		);
+		expect(p2.messages.find((m) => m.code === "updates")!.updates).toBe(true);
+		expect((await (await fetch("/__test/sw-updates?count=1")).json()).filesHits).toBe(0);
+		expect(await markerText()).toBeUndefined();
+	} finally {
+		p2.port.close();
+		f2.remove();
+	}
+	for (const registration of await navigator.serviceWorker.getRegistrations()) {
+		await registration.unregister();
+	}
+
+	// Worker 3: seed a stale "cache" marker (e.g. user who upgraded from HEAD or switched from
+	// Enabled to Disabled); restarting on the already-reported disabled-restart-2 must NOT
+	// re-fire updates:true.
+	await seedMarker("stale-precache-rev");
+	await setUpdates("err", "text/plain", 500);
+	const reg3 = await SW.register();
+	await activated(reg3);
+	await new Promise((r) => setTimeout(r, 150));
+	const f3 = await controlledFrame();
+	const c3 = f3.contentWindow!.navigator.serviceWorker.controller!;
+	const p3 = connectPort(c3);
+	try {
+		await setUpdates("disabled-restart-2", "text/plain", 200, {
+			files: JSON.stringify({"robots.txt": "robots.txt"}),
+		});
+		p3.port.postMessage({code: "CheckUpdate"});
+		await until(
+			"Disabled CheckUpdate does not repeat after restart",
+			() => p3.messages.some((m) => m.code === "updates"),
+			3000,
+			() => portDiagnosis(p3.port, p3.messages, c3),
+		);
+		expect(p3.messages.find((m) => m.code === "updates")!.updates).toBe(false);
+	} finally {
+		p3.port.close();
+		f3.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("offlineOnly mode caches query-versioned stylesheets under cacheLookupKey and skips /getupdates write-through", async () => {
+	await setUpdates("offline-css-rev", "text/plain", 200, {files: JSON.stringify({})});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	await seedMarker("offline-css-rev");
+	controller.postMessage({data: "offlineOnly", code: "setMode"});
+	await pingPort(port, messages);
+	try {
+		const res = await frame.contentWindow!.fetch("/style.css?v=offline-pin-1");
+		expect(res.ok).toBe(true);
+		await until(
+			"versioned style.css cached under full query key",
+			async () => Boolean(await (await caches.open("cache")).match("/style.css?v=offline-pin-1")),
+			2000,
+		);
+		// Wait briefly for the getfile-triggered checkCache (matching marker) to arm checkedrecently,
+		// then delete /getupdates from cache and fetch it directly from the page: the offlineOnly
+		// write-through must NOT populate the /getupdates marker key.
+		await new Promise((r) => setTimeout(r, 200));
+		const cache = await caches.open("cache");
+		await cache.delete("/getupdates");
+		const probe = await frame.contentWindow!.fetch("/getupdates");
+		expect(probe.ok).toBe(true);
+		await new Promise((r) => setTimeout(r, 200));
+		expect(await markerText()).toBeUndefined();
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("getfile network fallback preserves redirected responses for non-HTML fetches (PR #310 low)", async () => {
+	await setUpdates("non-html-redirect-rev", "text/plain", 200, {files: JSON.stringify({})});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	await seedMarker("non-html-redirect-rev");
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
+	try {
+		const res = await frame.contentWindow!.fetch("/__test/sw-redirect");
+		expect(res.status).toBe(200);
+		expect(await res.text()).toBe("redirect-target-body");
+		expect(res.redirected).toBe(true);
+		expect(new URL(res.url).searchParams.get("target")).toBe("1");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("SW.checkUpdates returns a distinct timedOut result when the worker does not answer in time (PR #310 low)", async () => {
+	const beforePort = SW.port;
+	const beforeNeedsUpdate = SW.needsUpdate;
+	const listenersBefore = SW.eventListeners.get("updates")?.size ?? 0;
+	vi.useFakeTimers();
+	try {
+		SW.needsUpdate = false;
+		// Silent port: never sends an `updates` reply so the safety timeout fires.
+		SW.port = {postMessage: vi.fn()} as unknown as MessagePort;
+		const pending = SW.checkUpdates();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(await pending).toBe("timedOut");
+		expect(SW.eventListeners.get("updates")?.size ?? 0).toBe(listenersBefore);
+	} finally {
+		vi.useRealTimers();
+		SW.port = beforePort;
+		SW.needsUpdate = beforeNeedsUpdate;
+	}
+});
+
+it("SW.setMode(non-Unregistered) triggers SW.start once and skips re-entry while starting (PR #310 low)", async () => {
+	const {getLocalSettings, setLocalSettings, ServiceWorkerMode} =
+		await import("./utils/storage/localSettings");
+	const beforeSettings = getLocalSettings();
+	const beforePort = SW.port;
+	const beforeWorker = SW.worker;
+	const beforeRegistration = SW.registration;
+	let resolveRegister!: (reg: ServiceWorkerRegistration) => void;
+	const registerSpy = vi.spyOn(SW, "register").mockImplementation(
+		() =>
+			new Promise<ServiceWorkerRegistration>((res) => {
+				resolveRegister = res;
+			}),
+	);
+	try {
+		SW.port = undefined;
+		SW.worker = undefined;
+		SW.setMode(ServiceWorkerMode.Enabled);
+		SW.setMode(ServiceWorkerMode.OfflineOnly);
+		expect(registerSpy).toHaveBeenCalledTimes(1);
+		resolveRegister({
+			installing: null,
+			waiting: null,
+			active: null,
+		} as ServiceWorkerRegistration);
+		await Promise.resolve();
+		await Promise.resolve();
+	} finally {
+		registerSpy.mockRestore();
+		SW.port = beforePort;
+		SW.worker = beforeWorker;
+		SW.registration = beforeRegistration;
+		setLocalSettings(beforeSettings);
+	}
+});
+
+it("SW.start aborts and unregisters when mode flips to Unregistered mid-register (PR #310 low)", async () => {
+	const {getLocalSettings, setLocalSettings, ServiceWorkerMode} =
+		await import("./utils/storage/localSettings");
+	const beforeSettings = getLocalSettings();
+	const beforePort = SW.port;
+	const beforeWorker = SW.worker;
+	let resolveRegister!: (reg: ServiceWorkerRegistration) => void;
+	const unregister = vi.fn().mockResolvedValue(true);
+	const registerSpy = vi.spyOn(SW, "register").mockImplementation(
+		() =>
+			new Promise<ServiceWorkerRegistration>((res) => {
+				resolveRegister = res;
+			}),
+	);
+	try {
+		setLocalSettings({...beforeSettings, serviceWorkerMode: ServiceWorkerMode.Enabled});
+		SW.port = undefined;
+		SW.worker = undefined;
+		const startPromise = SW.start();
+		// Flip back to Unregistered while register() is still pending.
+		setLocalSettings({...beforeSettings, serviceWorkerMode: ServiceWorkerMode.Unregistered});
+		resolveRegister({
+			installing: null,
+			waiting: null,
+			active: {postMessage: vi.fn(), state: "activated", addEventListener: vi.fn()},
+			unregister,
+		} as unknown as ServiceWorkerRegistration);
+		await startPromise;
+		expect(unregister).toHaveBeenCalledTimes(1);
+		expect(SW.worker).toBeUndefined();
+		expect(SW.port).toBeUndefined();
+	} finally {
+		registerSpy.mockRestore();
+		SW.port = beforePort;
+		SW.worker = beforeWorker;
+		setLocalSettings(beforeSettings);
+	}
+});
+
+it("API-trace fetch rejection settles cleanly without wedging the worker (PR #310 low)", async () => {
+	await setUpdates("trace-reject-rev", "text/plain", 200, {files: JSON.stringify({})});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	await seedMarker("trace-reject-rev");
+	// Control: in enabled mode without apiUrls, a GET to a failing same-origin URL enters
+	// getfile() and returns a 503 fallback response rather than rejecting.
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
+	try {
+		const control = await frame.contentWindow!.fetch("/__test/sw-trace-fail").then(
+			(res) => `status:${res.status}`,
+			() => "rejected" as const,
+		);
+		expect(control).toBe("status:503");
+
+		// With apiUrls set, the same GET enters the apiHosts trace branch and rejects cleanly.
+		port.postMessage({code: "apiUrls", hosts: [location.host]});
+		await pingPort(port, messages);
+		const outcome = await Promise.race([
+			frame.contentWindow!.fetch("/__test/sw-trace-fail").then(
+				(res) => `status:${res.status}`,
+				() => "rejected" as const,
+			),
+			new Promise((res) => setTimeout(() => res("timeout"), 5000)),
+		]);
+		expect(outcome).toBe("rejected");
+		const traceStats = await (await fetch("/__test/sw-trace")).json();
+		expect(traceStats.failHits).toBeGreaterThanOrEqual(2);
+		// Worker must still be alive and responsive after the rejected trace fetch.
+		expect(await pingPort(port, messages)).toBeGreaterThanOrEqual(1);
+	} finally {
+		port.postMessage({code: "apiUrls"});
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("downloadAllFiles bounds concurrent precache fetches below the HTTP/1.1 connection cap (PR #310 low)", async () => {
+	const probes: Record<string, string> = {};
+	for (let i = 0; i < 10; i++) {
+		probes[`ok-${i}`] = `ok-${i}`;
+	}
+	const manifest = {__test: {"sw-precache-probe": probes}};
+	await setUpdates("bounded-batch-rev", "text/plain", 200, {files: JSON.stringify(manifest)});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
+	await seedMarker("old-batch-rev");
+	try {
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"bounded-batch-rev broadcast",
+			() => messages.some((m) => m.code === "updates" && m.updates === true),
+			5000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		const probeStats = await (await fetch("/__test/sw-precache-probe")).json();
+		expect(probeStats.started).toBe(10);
+		expect(probeStats.maxConcurrent).toBeGreaterThanOrEqual(2);
+		// Strictly below Chromium's 6-connection HTTP/1.1 per-host cap so unbounded fetches fail.
+		expect(probeStats.maxConcurrent).toBeLessThanOrEqual(4);
+		const cache = await caches.open("cache");
+		for (let i = 0; i < 10; i++) {
+			expect(await cache.match(`/__test/sw-precache-probe/ok-${i}`)).not.toBeNull();
+		}
+		expect(await markerText()).toBe("bounded-batch-rev");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("downloadAllFiles aborts and writes no marker when a precache response fails mid-body", async () => {
+	const manifest = {
+		__test: {
+			"sw-precache-probe": {
+				"trunc-1": "trunc-1",
+				"ok-after": "ok-after",
+			},
+		},
+	};
+	await setUpdates("trunc-precache-rev", "text/plain", 200, {files: JSON.stringify(manifest)});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
+	await seedMarker("old-trunc-rev");
+	try {
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"CheckUpdate settles false after mid-body failure",
+			() => messages.some((m) => m.code === "updates"),
+			5000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		expect(messages.some((m) => m.code === "updates" && m.updates === true)).toBe(false);
+		expect(await markerText()).not.toBe("trunc-precache-rev");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
