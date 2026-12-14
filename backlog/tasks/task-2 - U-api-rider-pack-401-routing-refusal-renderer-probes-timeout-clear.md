@@ -4,7 +4,7 @@ title: 'U-api rider pack: 401 routing, refusal renderer, probes, timeout clear'
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-14T01:27:00Z'
+updated_date: '2026-12-14T06:22:00Z'
 labels:
   - u-api
   - deferred
@@ -42,4 +42,23 @@ Review riders from the #160-#163 rounds, none blocking. Fold into the 2c-2f unit
 (p) Style: discoveryJson returns Promise<any>; narrow to Promise<unknown> at its three callers.
 
 (f) partial: src/webpage/oauth2/auth.ts logged-out & ended-elsewhere account filtering landed in PR #308 (25bc4013, 2026-12-13, TASK-237); src/webpage/invite.ts and src/webpage/templatePage.ts remain.
+
+2026-12-14 — PR #312 (9a454c48, head 5b0c438e) landed the remaining code/test riders and closed out already-shipped items:
+- Landed in PR #312:
+  - (a) partial: routeToLoginOnce() skips when already on /login or /login.html (returns LoginRoute "scheduled" | "already" | "on-login") and rolls back loginNavScheduled on throw.
+  - (b): discovery.ts, inviteLink.ts, and interactions/commands.ts unified on refusalText / I18n.requestFailed; invite.ts:106 documented as status-only (?instance= link-author controlled); message.ts:2583 already used showRefusal.
+  - (d)/(m): added headersTimeoutMs to ApiRequestInit/apiFetch (cleared in finally on headers settle) and wired it into exportUserData (timeoutMs: 0, headersTimeoutMs: API_TIMEOUT_MS); normal timeoutMs intentionally keeps covering body reads (pinned by apiFetch.test.ts:763).
+  - (f): completed on invite.ts and templatePage.ts via shared isUsableAccount() in utils.ts + templatePage ended-elsewhere click guard.
+  - (j): probeUnauthorized navigation microtask wrapped in try/catch, releasing unauthorizedPending on "on-login" or throw.
+  - (o)/(p): discoveryJson narrowed to Promise<unknown> with runtime validation in getApiUrlsV2/getApiUrlsV1 + fake-timer hang/fallback pins for both getApiUrlsV1 discoveryJson sites.
+- Audited and confirmed ALREADY SHIPPED on main before PR #312:
+  - (g) channel.ts:4399-4401 upload PUT redirect:"error" caveat documented.
+  - (h) apiFetch.ts:45-50, 131-135 comments updated for per-credential Map latch.
+  - (i) utils.ts:3293-3374 invalidateAccount flips all live instances & saves once via last instance (rekeyGuard.test.ts:774-1007).
+  - (k) utils.ts:955-957 Specialuser.logout treats 401 as ended and skips retries/dialog; apiFetch.ts:19 exempts /auth/logout.
+  - (l) apiFetch.ts:57-59, 229-231, 284-287 per-credential latchKey + active-account re-check.
+  - (n) bot.ts uses untagged headers so accountOf(init) is undefined and never starts a probe.
+- Remaining open on TASK-2:
+  - (a) `?goback=` + (e) 401 UX decision: switch to another valid stored account vs keep a return URL (`?goback=`) vs plain `/login` (needs owner product/UX call).
+  - (c) Real-server probes against machloket-server (e2e-real): Form.doFetch login redirects; wrong-password-401 shape on delete/disable/TOTP-verify.
 <!-- SECTION:NOTES:END -->
