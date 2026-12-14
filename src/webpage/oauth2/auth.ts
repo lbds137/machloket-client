@@ -549,18 +549,32 @@ async function showCodeAuthorize(
 		{signal},
 	);
 
+	window.addEventListener(
+		"pageshow",
+		(event) => {
+			if (!event.persisted || signal.aborted) return;
+			submitting = false;
+			setBusy(false, true);
+			void loadPromptFor(activeUser);
+		},
+		{signal},
+	);
+
 	await loadPromptFor(activeUser);
 }
 
 async function showBotInvite(well: string, params: URLSearchParams, signal: AbortSignal) {
 	const {joinable, urls} = await resolveInstanceAndAccounts(well);
+	if (signal.aborted) return;
 	if (!urls) {
 		// The bot's instance can't be found (unreachable, or not an instance): the page says what
 		// failed, and with no urls the rest below does nothing (the button stays hidden).
 		await showNoInstance(() => instanceUnreachableText(well), false);
+		if (signal.aborted) return;
 	}
 
 	await I18n.done;
+	if (signal.aborted) return;
 	function showGuilds(user: Specialuser) {
 		if (!urls) return;
 		fetchBotInvite(urls.api, user, window.location.search).then((json) => {
@@ -657,6 +671,7 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 	}
 	if (user && urls) {
 		fetchBotInvite(urls.api, user, window.location.search).then((json) => {
+			if (signal.aborted) return;
 			const title = document.getElementById("invitename");
 			// No invite to show (an unknown bot, an expired login…): say why in its place.
 			if (typeof json === "string") {

@@ -1,4 +1,5 @@
 import {Guild} from "./guild.js";
+import {mountAuthorizedApps} from "./oauth2/authorizedApps.js";
 import {foldIntentFlags, intentShown, INTENT_LIMITED_BITS, isFlagsValue} from "./intentFlags.js";
 import type {IntentName} from "./intentFlags.js";
 import {bumpCommandRecency} from "./commandRecency.js";
@@ -5095,6 +5096,17 @@ class Localuser {
 			connections.addHTMLArea(connectionContainer);
 			connections.addHR();
 			connections.addHTMLArea(actConDivCont);
+		}
+
+		{
+			const authorizedApps = settings.addButton(I18n.oauth2.authorizedAppsTitle(), {
+				noSubmit: true,
+			});
+			mountAuthorizedApps(authorizedApps, {
+				api: this.info.api,
+				cdn: this.info.cdn ?? "",
+				headers: () => this.headers,
+			});
 		}
 
 		{

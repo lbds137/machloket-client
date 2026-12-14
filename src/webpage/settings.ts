@@ -1768,6 +1768,10 @@ class Options implements OptionsElement<void> {
 		return this.container.deref() ?? this.detached;
 	}
 	vsmaller = false;
+	private readonly renderListeners: Array<() => void> = [];
+	addRenderListener(fn: () => void) {
+		this.renderListeners.push(fn);
+	}
 	constructor(
 		name: string,
 		owner: Buttons | Options | Form | Float,
@@ -2089,6 +2093,7 @@ class Options implements OptionsElement<void> {
 		container.classList.add(this.ltr ? "flexltr" : "flexttb", "flexspace");
 		this.generateContainer();
 		div.append(container);
+		for (const listener of this.renderListeners) listener();
 		return div;
 	}
 

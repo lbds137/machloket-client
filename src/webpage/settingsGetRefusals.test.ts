@@ -83,6 +83,7 @@ function stubUserSettings() {
 	// The sessions section is fetched during the build; unstubbed, fetchSessions hands the
 	// builder its refusal string and the pane dies half-built (see sessionList.test.ts).
 	captureRequests(API + "/auth/sessions", () => Response.json({user_sessions: []}));
+	captureRequests(API + "/oauth2/tokens", () => Response.json([]));
 }
 
 /** Records each settings button's callback by label, keeping the real button working. */

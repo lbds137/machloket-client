@@ -89,7 +89,7 @@ it("safeOAuthRedirect allows only absolute http(s) URLs and returns the normaliz
 	}
 });
 
-it("redirectMatchesTarget enforces the displayed redirect_uri origin and pathname", () => {
+it("redirectMatchesTarget enforces the displayed redirect_uri origin, pathname, and existing query params", () => {
 	expect(
 		redirectMatchesTarget(
 			"https://app.example/callback?code=abc&state=1",
@@ -97,10 +97,34 @@ it("redirectMatchesTarget enforces the displayed redirect_uri origin and pathnam
 		),
 	).toBe(true);
 	expect(
+		redirectMatchesTarget(
+			"https://app.example/callback?tenant=alpha&tag=1&tag=2&code=abc",
+			"https://app.example/callback?tenant=alpha&tag=1&tag=2",
+		),
+	).toBe(true);
+	expect(
+		redirectMatchesTarget(
+			"https://app.example/callback?tenant=beta&code=abc",
+			"https://app.example/callback?tenant=alpha",
+		),
+	).toBe(false);
+	expect(
+		redirectMatchesTarget(
+			"https://app.example/callback?tag=1&code=abc",
+			"https://app.example/callback?tag=1&tag=1",
+		),
+	).toBe(false);
+	expect(
 		redirectMatchesTarget("https://evil.example/callback?code=abc", "https://app.example/callback"),
 	).toBe(false);
 	expect(
 		redirectMatchesTarget("https://app.example/other?code=abc", "https://app.example/callback"),
+	).toBe(false);
+	expect(
+		redirectMatchesTarget(
+			"https://user@app.example/callback?code=abc",
+			"https://app.example/callback",
+		),
 	).toBe(false);
 });
 
