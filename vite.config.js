@@ -273,10 +273,33 @@ const buildPlugin = () => ({
 		// build register nothing, and prod serves the real file.
 		if (process.env.VITEST) {
 			let swUpdatesOverride;
+			let swFilesHits = 0;
+			let swTraceHits = 0;
 			server.middlewares.use((req, res, next) => {
 				const url = new URL(req.url || "/", "http://localhost");
+				if (url.pathname === "/__test/sw-trace") {
+					if (url.searchParams.has("reset")) {
+						swTraceHits = 0;
+					}
+					res.setHeader("Content-Type", "application/json");
+					res.end(JSON.stringify({ok: true, hits: swTraceHits}));
+					return;
+				}
+				if (url.pathname === "/__test/sw-trace-target") {
+					swTraceHits++;
+					res.statusCode = 200;
+					res.setHeader("Content-Type", "application/json");
+					res.end(JSON.stringify({ok: true, hit: swTraceHits, _trace: ["t1", "t2"]}));
+					return;
+				}
 				if (url.pathname === "/__test/sw-updates") {
+					if (url.searchParams.has("count")) {
+						res.setHeader("Content-Type", "application/json");
+						res.end(JSON.stringify({ok: true, filesHits: swFilesHits}));
+						return;
+					}
 					const body = url.searchParams.get("body");
+					swFilesHits = 0;
 					swUpdatesOverride =
 						body === null
 							? undefined
@@ -287,9 +310,23 @@ const buildPlugin = () => ({
 									fail: url.searchParams.has("fail"),
 									files: url.searchParams.has("files") ? url.searchParams.get("files") : undefined,
 									filesFail: url.searchParams.has("filesFail"),
+									filesDelayMs: Number.parseInt(url.searchParams.get("filesDelayMs") || "0", 10),
+									redirectAppHtml: url.searchParams.has("redirectAppHtml"),
 								};
 					res.setHeader("Content-Type", "application/json");
 					res.end(JSON.stringify({ok: true, set: swUpdatesOverride ?? null}));
+					return;
+				}
+				if (url.pathname === "/app.html" && swUpdatesOverride?.redirectAppHtml) {
+					if (!url.searchParams.has("clean")) {
+						res.statusCode = 302;
+						res.setHeader("Location", "/app.html?clean=1");
+						res.end();
+						return;
+					}
+					res.statusCode = 200;
+					res.setHeader("Content-Type", "text/html");
+					res.end("<!doctype html><title>clean-redirect-shell</title>");
 					return;
 				}
 				if (url.pathname === "/files.json" && swUpdatesOverride) {
@@ -301,9 +338,17 @@ const buildPlugin = () => ({
 						return;
 					}
 					if (swUpdatesOverride.files !== undefined) {
-						res.statusCode = 200;
-						res.setHeader("Content-Type", "application/json");
-						res.end(swUpdatesOverride.files);
+						swFilesHits++;
+						const sendFiles = () => {
+							res.statusCode = 200;
+							res.setHeader("Content-Type", "application/json");
+							res.end(swUpdatesOverride.files);
+						};
+						if (swUpdatesOverride.filesDelayMs > 0) {
+							setTimeout(sendFiles, swUpdatesOverride.filesDelayMs);
+						} else {
+							sendFiles();
+						}
 						return;
 					}
 				}

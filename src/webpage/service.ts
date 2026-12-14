@@ -13,8 +13,12 @@ async function deleteoldcache() {
 	await caches.delete("cache");
 }
 type files = {[key: string]: string | files};
+const UPDATE_FETCH_TIMEOUT_MS = 15_000;
 async function getAllFiles() {
-	const files = await fetch(new URL("/files.json", self.location.origin).href, {cache: "no-store"});
+	const files = await fetch(new URL("/files.json", self.location.origin).href, {
+		cache: "no-store",
+		signal: AbortSignal.timeout(UPDATE_FETCH_TIMEOUT_MS),
+	});
 	const json: files = await files.json();
 	return json;
 }
@@ -27,7 +31,9 @@ async function downloadAllFiles() {
 					if (lpath.endsWith(".map") && !dev) {
 						return;
 					}
-					const res = await fetch(lpath);
+					const res = await fetch(lpath, {
+						signal: AbortSignal.timeout(UPDATE_FETCH_TIMEOUT_MS),
+					});
 					// Awaited so the marker write cannot outrun the cache writes, and ok-guarded:
 					// a 404/500 for a listed file must not be cached as that file's shell.
 					if (res.ok) await putInCache(new URL(lpath, self.location.origin), res);
@@ -42,10 +48,22 @@ async function downloadAllFiles() {
 
 	await cachePath("", json);
 }
+// Navigation requests carry redirect: "manual", so responding with a redirected Response
+// (e.g. a clean-URL host 308-redirecting /app.html -> /app during precache) causes a browser
+// network error. Re-wrap redirected responses without the flag before caching or returning.
+function cleanRedirectedResponse(res: Response): Response {
+	if (!res.redirected) return res;
+	return new Response(res.body, {
+		status: res.status,
+		statusText: res.statusText,
+		headers: res.headers,
+	});
+}
 const CDN_CACHE_NAME = "cdn";
 const APP_CACHE_NAME = "cache";
 const STORAGE_CACHE_NAME = "save";
 const STORAGE_CACHE_KEY = "/save";
+const MODE_CACHE_KEY = "/mode";
 const CDN_MAX_BYTES = 100_000_000;
 // Chromium pads each opaque Cache Storage entry by ~6–7 MB against origin quota (side-channel
 // mitigation), while Chromium Incognito / ephemeral contexts enforce ~500–950 MB despite reporting
@@ -415,6 +433,9 @@ async function evictCdnOverBudgetNow(c: Cache, gen: number): Promise<boolean> {
 	return evictCdnToLimitsNow(c, gen, cdnMaxOpaqueEntries, CDN_MAX_BYTES);
 }
 
+// Runs once per worker startup (Chromium may stop idle workers after ~30 s, so each wake
+// scans cdn entries once to rebuild the O(1) in-memory LRU index; persisting per-key sizes
+// in /save would avoid the per-wake match/blob scan if wake latency ever becomes noticeable).
 async function rebuildCdnIndexNow(gen: number): Promise<void> {
 	if (gen !== cdnStorageGen) return;
 	try {
@@ -524,7 +545,7 @@ async function putInCache(
 	if (!cdn) {
 		try {
 			const cache = await caches.open(APP_CACHE_NAME);
-			await cache.put(url, response);
+			await cache.put(url, cleanRedirectedResponse(response));
 		} catch (error) {
 			console.error(error);
 		}
@@ -602,6 +623,8 @@ async function putInCache(
 			} catch (error) {
 				void response.body?.cancel().catch(() => undefined);
 				if (isQuotaExceededError(error)) {
+					// Halving (or zeroing) cdnMaxOpaqueEntries persists for the rest of this worker
+					// lifetime until clearCdnCache() or a worker restart recomputes the cap.
 					if (cdnOpaqueKeys.size > 0) {
 						cdnMaxOpaqueEntries = Math.floor(cdnOpaqueKeys.size / 2);
 						await evictCdnOverBudgetNow(cache, gen);
@@ -662,7 +685,13 @@ function sendAll(message: messageFrom) {
 		port.postMessage(message);
 	}
 }
-async function checkCache() {
+let inFlightCheck: Promise<boolean> | undefined;
+async function checkCache(): Promise<boolean> {
+	// Share one in-flight check so a manual CheckUpdate during a getfile-driven download
+	// joins it instead of starting a second concurrent deleteoldcache + downloadAllFiles pass.
+	if (inFlightCheck) {
+		return inFlightCheck;
+	}
 	// Set before any await: getfile calls checkCache unawaited, so without an entry guard
 	// every request of a burst fired its own /getupdates fetch. Reset 30 minutes later, or
 	// right away if this check fails.
@@ -679,61 +708,72 @@ async function checkCache() {
 		},
 		1000 * 60 * 30,
 	);
-	try {
-		const cache = await caches.open("cache");
-		const promise = await cache.match("/getupdates");
-		if (promise) {
-			lastcache = await promise.text();
-		}
-		const data = await fetch("/getupdates", {cache: "no-store"});
-		if (!data.ok) return false;
-		const text = await data.clone().text();
-		// The SPA fallback answering /getupdates with index.html is not an update: treating it
-		// as one would pin that HTML as the app shell in every cache. Mark updates
-		// unavailable for this session so getfile stops trusting the cache instead.
-		if (
-			data.headers.get("content-type")?.includes("text/html") ||
-			text.trimStart().startsWith("<")
-		) {
-			updatesUnavailable = true;
-			return false;
-		}
-		if (lastcache !== text) {
-			// Order matters: the marker ("/getupdates" in the cache) is the "an update is
-			// ready" signal for clients, so it is stored only once the new build is actually
-			// cached — otherwise a crash between them loses the marker (and the update).
-			await deleteoldcache();
-			try {
-				await downloadAllFiles();
-			} catch (e) {
-				// A failed download writes no marker and broadcasts nothing: the marker is the
-				// "an update is ready" signal, and clients acting on it would find a cache the
-				// failed pass already emptied. checkedrecently deliberately stays set — a reset
-				// would re-run delete+download on every request of a burst against a permanently
-				// broken server; the retry happens at the next 30-minute window or a manual
-				// CheckUpdate (which resets the guard itself).
-				console.error("could not pre-warm the cache", e);
+	const run = (async (): Promise<boolean> => {
+		try {
+			const cache = await caches.open("cache");
+			const promise = await cache.match("/getupdates");
+			if (promise) {
+				lastcache = await promise.text();
+			}
+			const data = await fetch("/getupdates", {
+				cache: "no-store",
+				signal: AbortSignal.timeout(UPDATE_FETCH_TIMEOUT_MS),
+			});
+			if (!data.ok) return false;
+			const text = await data.clone().text();
+			// The SPA fallback answering /getupdates with index.html is not an update: treating it
+			// as one would pin that HTML as the app shell in every cache. Mark updates
+			// unavailable for this session so getfile stops trusting the cache instead.
+			if (
+				data.headers.get("content-type")?.includes("text/html") ||
+				text.trimStart().startsWith("<")
+			) {
+				updatesUnavailable = true;
 				return false;
 			}
-			await putInCache("/getupdates", data);
-			lastcache = text;
-			tryToClose();
-			sendAll({
-				code: "updates",
-				updates: true,
-			});
-			return true;
+			if (lastcache !== text) {
+				// Order matters: the marker ("/getupdates" in the cache) is the "an update is
+				// ready" signal for clients, so it is stored only once the new build is actually
+				// cached — otherwise a crash between them loses the marker (and the update).
+				await deleteoldcache();
+				try {
+					await downloadAllFiles();
+				} catch (e) {
+					// A failed download writes no marker and broadcasts nothing: the marker is the
+					// "an update is ready" signal, and clients acting on it would find a cache the
+					// failed pass already emptied. checkedrecently deliberately stays set — a reset
+					// would re-run delete+download on every request of a burst against a permanently
+					// broken server; the retry happens at the next 30-minute window or a manual
+					// CheckUpdate (which resets the guard itself).
+					console.error("could not pre-warm the cache", e);
+					return false;
+				}
+				await putInCache("/getupdates", data);
+				lastcache = text;
+				tryToClose();
+				sendAll({
+					code: "updates",
+					updates: true,
+				});
+				return true;
+			}
+			return false;
+		} catch (e) {
+			// A transient failure must not block update checks for the next 30 minutes.
+			console.error("update check failed", e);
+			checkedrecently = false;
+			if (guardTimer !== undefined) {
+				clearTimeout(guardTimer);
+			}
+			return false;
 		}
-		return false;
-	} catch (e) {
-		// A transient failure must not block update checks for the next 30 minutes.
-		console.error("update check failed", e);
-		checkedrecently = false;
-		if (guardTimer !== undefined) {
-			clearTimeout(guardTimer);
+	})().finally(() => {
+		if (inFlightCheck === run) {
+			inFlightCheck = undefined;
 		}
-		return false;
-	}
+	});
+	inFlightCheck = run;
+	return run;
 }
 var checkedrecently = false;
 // Handle for the 30-minute guard reset scheduled in checkCache: a new check cancels the
@@ -749,20 +789,62 @@ function samedomain(url: string | URL) {
 	return new URL(url).origin === self.origin;
 }
 
-let enabled = "false";
+type SwCacheMode = "disabled" | "offlineOnly" | "enabled";
+function normalizeSwMode(raw: unknown): SwCacheMode {
+	if (raw === "enabled" || raw === "offlineOnly") return raw;
+	// Fail-safe: "disabled", "unregistered", legacy "false", or any unknown value passes through.
+	return "disabled";
+}
+let enabled: SwCacheMode = "disabled";
+let modeLoaded = false;
+let modeGen = 0;
+let modeLoadPromise: Promise<void> | undefined;
+async function ensureModeLoaded(): Promise<void> {
+	if (modeLoaded) return;
+	if (!modeLoadPromise) {
+		const gen = modeGen;
+		modeLoadPromise = (async () => {
+			try {
+				const cache = await caches.open(STORAGE_CACHE_NAME);
+				const res = await cache.match(MODE_CACHE_KEY);
+				const text = res ? await res.text() : undefined;
+				if (gen === modeGen && text !== undefined) {
+					enabled = normalizeSwMode(text.trim());
+				}
+			} catch {
+				// Start with the fail-safe default if Cache Storage read fails.
+			} finally {
+				if (gen === modeGen) {
+					modeLoaded = true;
+				}
+				modeLoadPromise = undefined;
+			}
+		})();
+	}
+	await modeLoadPromise;
+}
+async function persistSwMode(mode: SwCacheMode, gen: number): Promise<void> {
+	try {
+		const cache = await caches.open(STORAGE_CACHE_NAME);
+		if (gen !== modeGen) return;
+		await cache.put(MODE_CACHE_KEY, new Response(mode));
+	} catch (e) {
+		console.error(e);
+	}
+}
 let offline = false;
 function toPathNoDefault(url: string) {
 	const Url = new URL(url);
 	let html: string | undefined = undefined;
 	const path = Url.pathname;
 	if (path.startsWith("/channels")) {
-		html = "./app";
+		html = "/app.html";
 	} else if (path.startsWith("/invite/") || path === "/invite") {
-		html = "./invite";
+		html = "/invite.html";
 	} else if (path.startsWith("/template/") || path === "/template") {
-		html = "./template";
+		html = "/template.html";
 	} else if (path === "/") {
-		html = "./index";
+		html = "/index.html";
 	}
 	return html;
 }
@@ -806,8 +888,13 @@ function registerSuccess() {
 	offlineSince = 0;
 }
 async function getfile(req: Request): Promise<Response> {
+	await ensureModeLoaded();
 	checkCache();
-	if (!samedomain(req.url) || enabled === "false" || (enabled === "offlineOnly" && !isOffline())) {
+	if (
+		!samedomain(req.url) ||
+		enabled === "disabled" ||
+		(enabled === "offlineOnly" && !isOffline())
+	) {
 		let response: Response;
 		try {
 			response = await fetch(req.clone());
@@ -822,7 +909,7 @@ async function getfile(req: Request): Promise<Response> {
 			if (samedomain(req.url) && enabled === "offlineOnly") {
 				const cached = await caches.match(cacheLookupKey(req));
 				if (cached) {
-					return cached;
+					return cleanRedirectedResponse(cached);
 				}
 			}
 			throw e;
@@ -849,11 +936,11 @@ async function getfile(req: Request): Promise<Response> {
 	if (!updatesUnavailable) {
 		const responseFromCache = await caches.match(cacheKey);
 		if (responseFromCache) {
-			return responseFromCache;
+			return cleanRedirectedResponse(responseFromCache);
 		}
 	}
 	try {
-		const responseFromNetwork = await fetch(req.url);
+		const responseFromNetwork = cleanRedirectedResponse(await fetch(req.url));
 		if (responseFromNetwork.ok) {
 			await putInCache(cacheKey, responseFromNetwork.clone());
 		}
@@ -864,12 +951,13 @@ async function getfile(req: Request): Promise<Response> {
 		// stops the normal cache-first path above. Only when that fails too: a 503 naming
 		// the failure (an empty 200 would be an empty module served offline).
 		const cached = await caches.match(cacheKey).catch(() => undefined);
-		if (cached) return cached;
+		if (cached) return cleanRedirectedResponse(cached);
 		return new Response("service worker: origin fetch failed", {status: 503});
 	}
 }
 interface PendingRefresh {
 	port: MessagePort;
+	host: string;
 	onPortClosed: () => void;
 	resolve: (url: string | undefined) => void;
 }
@@ -919,6 +1007,7 @@ function refreshUrl(
 	let settled = false;
 	const promise = new Promise<string | undefined>((resolve) => {
 		const tried = new Set<MessagePort>();
+		const pendingWaiters = new Set<PendingRefresh>();
 		let activeWaiter: PendingRefresh | undefined;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let attemptTimer: ReturnType<typeof setTimeout> | undefined;
@@ -939,10 +1028,11 @@ function refreshUrl(
 				clearTimeout(timer);
 				timer = undefined;
 			}
-			if (activeWaiter) {
-				removePendingRefresh(urlStr, activeWaiter);
-				activeWaiter = undefined;
+			for (const waiter of pendingWaiters) {
+				removePendingRefresh(urlStr, waiter);
 			}
+			pendingWaiters.clear();
+			activeWaiter = undefined;
 			resolve(result);
 		};
 
@@ -953,16 +1043,26 @@ function refreshUrl(
 				tried.add(candidate);
 				const waiter: PendingRefresh = {
 					port: candidate,
+					host,
 					onPortClosed: () => {
+						pendingWaiters.delete(waiter);
 						if (activeWaiter === waiter) {
 							clearAttemptTimer();
 							activeWaiter = undefined;
-							dispatchTo(getRefreshPort(host, tried));
+							const next = getRefreshPort(host, tried);
+							if (next) {
+								dispatchTo(next);
+							} else if (pendingWaiters.size === 0) {
+								finish(undefined);
+							}
+						} else if (!activeWaiter && pendingWaiters.size === 0) {
+							finish(undefined);
 						}
 					},
 					resolve: (freshUrl) => finish(freshUrl),
 				};
 				activeWaiter = waiter;
+				pendingWaiters.add(waiter);
 				addPendingRefresh(urlStr, waiter);
 				try {
 					candidate.postMessage({
@@ -974,19 +1074,23 @@ function refreshUrl(
 						if (settled || activeWaiter !== waiter) return;
 						const next = getRefreshPort(host, tried);
 						if (!next) return;
-						removePendingRefresh(urlStr, waiter);
+						// Keep the timed-out waiter registered in promURLMap until finish() settles
+						// so a late refreshedUrl from this tab is still accepted.
 						activeWaiter = undefined;
 						dispatchTo(next);
 					}, REFRESH_PORT_TIMEOUT_MS);
 					return;
 				} catch {
+					pendingWaiters.delete(waiter);
 					removePendingRefresh(urlStr, waiter);
 					activeWaiter = undefined;
 					removePort(candidate);
 					candidate = getRefreshPort(host, tried);
 				}
 			}
-			finish(undefined);
+			if (pendingWaiters.size === 0) {
+				finish(undefined);
+			}
 		};
 
 		timer = setTimeout(() => finish(undefined), timeoutMs);
@@ -997,7 +1101,9 @@ function refreshUrl(
 	}
 	return promise;
 }
-async function onFetch(e: Event) {
+// Synchronous on purpose: event.respondWith() must be called before the fetch listener yields,
+// otherwise the browser ignores it and re-sends the request (EU-2).
+function onFetch(e: Event) {
 	const event = e as FetchEvent;
 	const host = URL.canParse(event.request.url) && new URL(event.request.url).host;
 	let req = event.request;
@@ -1069,23 +1175,45 @@ async function onFetch(e: Event) {
 	}
 
 	if (apiHosts?.has(host || "")) {
-		try {
-			const response = await fetch(req.clone());
-			try {
-				event.respondWith(response.clone());
-			} catch {}
-
-			const json = await response.json();
-			if (json._trace) {
-				sendAll({
-					code: "trace",
-					trace: json._trace,
-				});
-			}
-		} catch (e) {
-			console.error(e);
-			//Wasn't meant to be ig lol
-		}
+		let finishTrace!: () => void;
+		const traceDone = new Promise<void>((resolve) => {
+			finishTrace = resolve;
+		});
+		event.waitUntil(traceDone);
+		event.respondWith(
+			fetch(req).then(
+				(response) => {
+					const ct = response.headers.get("content-type");
+					if (
+						response.type !== "opaque" &&
+						response.status !== 204 &&
+						response.status !== 304 &&
+						(!ct || ct.includes("json"))
+					) {
+						const clone = response.clone();
+						clone
+							.json()
+							.then((json) => {
+								if (json && typeof json === "object" && Array.isArray(json._trace)) {
+									sendAll({
+										code: "trace",
+										trace: json._trace,
+									});
+								}
+							})
+							.catch(() => undefined)
+							.finally(finishTrace);
+					} else {
+						finishTrace();
+					}
+					return response;
+				},
+				(err) => {
+					finishTrace();
+					throw err;
+				},
+			),
+		);
 		return;
 	}
 
@@ -1143,6 +1271,31 @@ let dev = false;
 let apiHosts: Set<string> | void;
 const rMap = new Map<string, Set<MessagePort>>();
 
+function removePortForHost(port: MessagePort, host: string) {
+	const hostPorts = rMap.get(host);
+	if (hostPorts) {
+		hostPorts.delete(port);
+		if (hostPorts.size === 0) {
+			rMap.delete(host);
+		}
+	}
+	const affected: PendingRefresh[] = [];
+	for (const [urlStr, waiters] of promURLMap) {
+		for (const waiter of waiters) {
+			if (waiter.port === port && waiter.host === host) {
+				waiters.delete(waiter);
+				affected.push(waiter);
+			}
+		}
+		if (waiters.size === 0) {
+			promURLMap.delete(urlStr);
+		}
+	}
+	for (const waiter of affected) {
+		waiter.onPortClosed();
+	}
+}
+
 function removePort(port: MessagePort) {
 	ports.delete(port);
 	for (const [host, hostPorts] of rMap) {
@@ -1192,7 +1345,9 @@ function listenToPort(port: MessagePort) {
 				break;
 			}
 			case "CheckUpdate": {
-				checkedrecently = false;
+				if (!inFlightCheck) {
+					checkedrecently = false;
+				}
 				if (!(await checkCache())) {
 					sendMessage({
 						code: "updates",
@@ -1237,12 +1392,17 @@ function listenToPort(port: MessagePort) {
 				hostPorts.add(port);
 				break;
 			}
+			case "cantRefresh": {
+				removePortForHost(port, data.host);
+				break;
+			}
 			case "refreshedUrl": {
 				const waiters = promURLMap.get(data.oldurl);
 				if (waiters) {
-					promURLMap.delete(data.oldurl);
 					for (const waiter of [...waiters]) {
-						waiter.resolve(data.url);
+						if (waiter.port === port) {
+							waiter.resolve(data.url);
+						}
 					}
 				}
 				break;
@@ -1256,9 +1416,17 @@ function listenToPort(port: MessagePort) {
 self.addEventListener("message", (message) => {
 	const data = message.data;
 	switch (data.code) {
-		case "setMode":
-			enabled = data.data;
+		case "setMode": {
+			const gen = ++modeGen;
+			enabled = normalizeSwMode(data.data);
+			modeLoaded = true;
+			const saved = persistSwMode(enabled, gen);
+			const ext = message as unknown as ExtendableMessageEvent;
+			if (typeof ext.waitUntil === "function") {
+				ext.waitUntil(saved);
+			}
 			break;
+		}
 		case "ForceClear":
 			deleteoldcache();
 			break;

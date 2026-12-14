@@ -31,6 +31,10 @@ export type messageTo =
 			host: string;
 	  }
 	| {
+			code: "cantRefresh";
+			host: string;
+	  }
+	| {
 			code: "refreshedUrl";
 			oldurl: string;
 			url: string;
