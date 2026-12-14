@@ -107,16 +107,32 @@ export function claimEndedAccountRoute(uid: string, owner?: object): number | un
 
 export type LoginRoute = "scheduled" | "already" | "on-login";
 
+const RETURNABLE_LOGIN_PATH = /^\/(?:channels|invite|template|oauth2|audio)(?:\/|$)/;
+
+/** The `/login` target for the current page: preserves returnable app routes (with query and
+ * fragment) in `?goback=` so signing back in lands where the user was (TASK-2(a)), while omitting
+ * `?goback=` on bare `/channels` or `/channels/@me` (already `postLoginRedirect`'s default) and on
+ * non-app, auth, or error routes (`/`, `/register`, `/reset`, `/404`). */
+function loginTargetUrl(): string {
+	const {pathname, search, hash} = window.location;
+	if (!RETURNABLE_LOGIN_PATH.test(pathname)) return "/login";
+	const trimmed = pathname.replace(/\/+$/, "");
+	if ((trimmed === "/channels" || trimmed === "/channels/@me") && !search && !hash) {
+		return "/login";
+	}
+	return "/login?" + new URLSearchParams({goback: pathname + search + hash}).toString();
+}
+
 /** Schedules this page's single `/login` navigation (shared across the 401 path, ended-account
- * routing, `/channels` boot refusal, and the switcher's late refusal). Skips when already on
- * `/login` (or `/login.html`) so a 401 there never reloads the sign-in screen in a loop, and
- * rolls back `loginNavScheduled` if `pageNav.go` throws. */
+ * routing, `/channels` boot refusal, and the switcher's late refusal), preserving returnable app
+ * paths in `?goback=`. Skips when already on `/login` (or `/login.html`) so a 401 there never
+ * reloads the sign-in screen in a loop, and rolls back `loginNavScheduled` if `pageNav.go` throws. */
 export function routeToLoginOnce(): LoginRoute {
 	if (loginNavScheduled) return "already";
 	if (/^\/login(?:\.html)?(?:\/|$)/.test(window.location.pathname)) return "on-login";
 	loginNavScheduled = true;
 	try {
-		pageNav.go("/login");
+		pageNav.go(loginTargetUrl());
 	} catch (error) {
 		loginNavScheduled = false;
 		throw error;
@@ -297,6 +313,9 @@ export function probeUnauthorized(
 				}
 				try {
 					if (routeToLoginOnce() === "on-login") {
+						// Release so a /login page that stays loaded does not pin the entry; bounded
+						// because invalidateAccount already flipped loggedin=false above, so any later
+						// re-probe on this credential returns false there and stops.
 						unauthorizedPending.delete(key);
 					}
 				} catch (error) {
@@ -369,8 +388,10 @@ export function guardCredential(input: RequestInfo | URL, init: RequestInit): Re
 /** Combines `signals` into one `AbortSignal`, using `AbortSignal.any` when present and a
  * forwarding controller otherwise (pre-Safari 17.4 / Firefox 124 / Chrome 116). On the fallback
  * path, `detach(sig)` drops a temporary signal's listener once it can no longer fire (e.g., a
- * headers-only timer cleared on settle) while keeping other listeners active for body reads;
- * under `AbortSignal.any` `detach` is a no-op because the cleared timer never fires. */
+ * headers-only timer cleared on settle) while keeping other listeners active for body reads
+ * (when `timeoutMs: 0`, a long-lived caller `initSignal` keeps its listener until abort or GC so
+ * streaming body reads stay cancellable); under `AbortSignal.any` `detach` is a no-op because the
+ * cleared timer never fires. */
 function combineSignals(signals: AbortSignal[]): {
 	signal: AbortSignal;
 	detach: (sig: AbortSignal) => void;

@@ -100,10 +100,14 @@ if (window.location.pathname.startsWith("/template"))
 				// No template to name (refused, no answer, a 200 that isn't the template's JSON):
 				// a generic heading rather than an untitled card.
 				title.textContent = I18n.templateHeading();
-				// Signed out, a refusal is expected and the button leads to sign-in: no reason shown.
+				// Signed out, `?instance=` is link-author controlled and a refusal (e.g. 401) is expected
+				// because Spacebar requires a token here: neither /invite nor /template renders an
+				// untrusted server's refusal body when signed out (/invite shows status-only because
+				// invites are public; here the button already leads to sign-in, so leave description empty).
 				if (response && !response.ok && !joinable[0]) return;
-				// Otherwise the body says why: no answer at all (not an unhandled rejection), the
-				// instance's refusal, or the status of an answer that isn't the template.
+				// Signed in (`joinable[0]` is a user-trusted instance), offline, or an unexpected 200
+				// without `name` (a 200 already controls `template.name`/`description` as plain text):
+				// report why via refusalText.
 				description.textContent = await refusalText(response);
 			});
 

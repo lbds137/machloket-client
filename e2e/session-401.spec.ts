@@ -154,3 +154,55 @@ test("a send refused because the session died routes to /login", async ({page}) 
 	expect(probes.length).toBe(1);
 	expect(probes[0]).toBeTruthy();
 });
+
+// TASK-2(a): confirmed 401 on a guild channel carries ?goback=<current path> to /login, and
+// signing back in returns straight to that channel instead of /channels/@me.
+test("a confirmed 401 routes to /login?goback=<current channel> and re-login returns there", async ({
+	page,
+}) => {
+	await loginAndOpenChannel(page);
+	const channelPath = new URL(page.url()).pathname;
+	expect(channelPath).toMatch(/^\/channels\/\d+\/\d+$/);
+
+	await page.route("**/api/v9/channels/*/messages", async (route) => {
+		if (route.request().method() !== "POST") return route.fallback();
+		await route.fulfill({status: 401, json: {message: "401: Unauthorized", code: 0}});
+	});
+	await page.route("**/api/v9/users/@me", async (route) => {
+		await route.fulfill({status: 401, json: {message: "401: Unauthorized", code: 0}});
+	});
+
+	await page.locator("#typebox").click();
+	await page.keyboard.type("trigger 401 goback");
+	await page.locator("#mobileSend").tap();
+
+	await expect(page).toHaveURL(/\/login\?/);
+	const loginUrl = new URL(page.url());
+	expect(loginUrl.pathname).toBe("/login");
+	expect(loginUrl.searchParams.get("goback")).toBe(channelPath);
+
+	// Restore working API responses, then complete sign-in on /login?goback=...
+	await page.unroute("**/api/v9/channels/*/messages");
+	await page.unroute("**/api/v9/users/@me");
+
+	const loginForm = page.locator(".FormSettings", {
+		has: page.getByRole("button", {name: "Login", exact: true}),
+	});
+	const loginSubmit = loginForm.getByRole("button", {name: "Login", exact: true});
+	await expect(loginSubmit).toBeEnabled();
+	await loginForm
+		.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
+		.locator("input")
+		.fill("testuser@example.test");
+	await loginForm
+		.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
+		.locator("input")
+		.fill("e2e-mock-password");
+	await loginSubmit.click();
+
+	await expect(page).toHaveURL(
+		new RegExp(channelPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"),
+	);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await expect(page.locator("#channelname")).toHaveText("#general");
+});

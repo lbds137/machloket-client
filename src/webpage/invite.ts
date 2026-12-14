@@ -103,8 +103,9 @@ if (window.location.pathname.startsWith("/invite"))
 				// A dead invite is a 404 (code 10006); any other failure says nothing about the
 				// invite, so the page keeps its Accept.
 				if (response?.status === 404) return null;
-				// Deliberately status-only on this pre-auth landing page: `?instance=` is link-author
-				// controlled, so an untrusted server's refusal body is not rendered verbatim here.
+				// Deliberately status-only on this always-unauthenticated landing page: `?instance=` is
+				// link-author controlled, so an untrusted server's error body is not rendered verbatim
+				// here (unlike /template when signed in on a user-trusted instance).
 				showMessage(I18n.requestFailed(response ? "HTTP " + response.status : "offline"));
 				return undefined;
 			})

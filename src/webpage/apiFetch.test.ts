@@ -42,8 +42,10 @@ await I18n.done;
 
 const API = "http://apifetch.test/api/v9";
 const savedUserinfos = localStorage.getItem("userinfos");
+const savedLocation = window.location.pathname + window.location.search + window.location.hash;
 
 beforeEach(() => {
+	history.replaceState(null, "", savedLocation);
 	if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
 	else localStorage.removeItem("userinfos");
 	sessionStorage.removeItem("currentuser");
@@ -3012,6 +3014,104 @@ describe("TASK-2 U-api riders", () => {
 				writable: true,
 			});
 			vi.useRealTimers();
+		}
+	});
+
+	it("confirmed 401 on a deep channel path routes to /login?goback=<current path> and round-trips through postLoginRedirect", async () => {
+		const {postLoginRedirect} = await import("./utils/netUtils");
+		const beforePath = window.location.pathname + window.location.search + window.location.hash;
+		const deepPath = "/channels/111/222?focus=3#msg-4";
+		history.replaceState(null, "", deepPath);
+		try {
+			const nav = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+			const user = adduser({
+				serverurls,
+				email: "goback-401@example.test",
+				token: "fake-goback-token",
+				loggedin: true,
+			});
+			captureRequests(API + "/users/@me/settings", unauthorized);
+			recordRequests(API + "/users/@me", unauthorized);
+
+			await apiFetch(API + "/users/@me/settings", {
+				method: "PATCH",
+				headers: buildAccountHeaders(user),
+				body: "{}",
+			});
+
+			await vi.waitFor(() => expect(nav).toHaveBeenCalledTimes(1));
+			const dest = nav.mock.calls[0][0];
+			const parsed = new URL(dest, window.location.origin);
+			expect(parsed.pathname).toBe("/login");
+			expect(parsed.searchParams.get("goback")).toBe(deepPath);
+			expect(postLoginRedirect(parsed.searchParams.get("goback"))).toBe(
+				window.location.origin + deepPath,
+			);
+		} finally {
+			history.replaceState(null, "", beforePath);
+		}
+	});
+
+	it("routeToLoginOnce preserves ?goback= on returnable app routes and omits it on default/auth/error routes", async () => {
+		const {claimEndedAccountRoute, noteActiveAccount, routeEndedAccountToLogin, routeToLoginOnce} =
+			await import("./utils/apiFetch");
+		const beforePath = window.location.pathname + window.location.search + window.location.hash;
+		try {
+			const nav = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+
+			for (const path of [
+				"/channels/@me/333",
+				"/channels/@me?templateID=abc",
+				"/channels/@me#section",
+				"/invite/abc?instance=https%3A%2F%2Fchat.test",
+				"/template/abc?instance=https%3A%2F%2Fchat.test",
+				"/oauth2/authorize?client_id=1&response_type=code",
+				"/audio/",
+			]) {
+				resetUnauthorizedNavForTests();
+				nav.mockClear();
+				history.replaceState(null, "", path);
+				expect(routeToLoginOnce()).toBe("scheduled");
+				expect(nav).toHaveBeenCalledTimes(1);
+				const parsed = new URL(nav.mock.calls[0][0], window.location.origin);
+				expect(parsed.pathname).toBe("/login");
+				expect(parsed.searchParams.get("goback")).toBe(path);
+			}
+
+			for (const path of [
+				"/channels",
+				"/channels/",
+				"/channels/@me",
+				"/channels/@me/",
+				"/channels/@me//",
+				"/channelsfoo",
+				"/",
+				"/register",
+				"/register.html",
+				"/reset",
+				"/reset.html",
+				"/404",
+			]) {
+				resetUnauthorizedNavForTests();
+				nav.mockClear();
+				history.replaceState(null, "", path);
+				expect(routeToLoginOnce()).toBe("scheduled");
+				expect(nav).toHaveBeenCalledWith("/login");
+			}
+
+			// Ended-account routing (D8 cross-tab logout) shares routeToLoginOnce and carries goback too.
+			resetUnauthorizedNavForTests();
+			nav.mockClear();
+			history.replaceState(null, "", "/channels/111/222");
+			noteActiveAccount("acct-d8");
+			const ticket = claimEndedAccountRoute("acct-d8");
+			routeEndedAccountToLogin(ticket);
+			expect(nav).toHaveBeenCalledTimes(1);
+			const d8Parsed = new URL(nav.mock.calls[0][0], window.location.origin);
+			expect(d8Parsed.pathname).toBe("/login");
+			expect(d8Parsed.searchParams.get("goback")).toBe("/channels/111/222");
+		} finally {
+			history.replaceState(null, "", beforePath);
 		}
 	});
 });

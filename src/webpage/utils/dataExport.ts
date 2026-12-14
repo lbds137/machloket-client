@@ -30,8 +30,9 @@ export async function exportUserData(
 	userId: string,
 ): Promise<string | null> {
 	const url = api.replace(/\/+$/, "") + "/users/@me/export";
-	// Headers-only budget: a silent server fails within 30 s, while the cleared timer lets a
-	// large export blob finish streaming after headers arrive.
+	// Headers-only budget: the server streams the opening JSON and metadata before querying the
+	// DB, so HTTP 200 headers flush immediately; 30 s guards only an unresponsive server while the
+	// cleared timer lets a large export blob finish streaming after headers arrive.
 	const res = await apiFetch(url, {
 		headers,
 		timeoutMs: 0,
