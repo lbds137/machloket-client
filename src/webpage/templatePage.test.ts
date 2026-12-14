@@ -279,3 +279,114 @@ it("a template link whose path code climbs out of /guilds/templates/ sends no re
 	);
 	expect(getComputedStyle(document.getElementById("usetemplate")!).visibility).toBe("hidden");
 });
+
+it("a stored account marked logged out is excluded from the button label, template request, and account picker", async () => {
+	const {accountUidOf} = await import("./utils/accountHeaders");
+	const {pageNav} = await import("./utils/netUtils");
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const tags: (string | undefined)[] = [];
+	const baseFetch = globalThis.fetch;
+	const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+		const url = input instanceof Request ? input.url : String(input);
+		if (url.endsWith("/api/v9/guilds/templates/abc")) tags.push(accountUidOf(init));
+		return baseFetch(input, init);
+	});
+	onTestFinished(() => {
+		fetchSpy.mockRestore();
+		go.mockRestore();
+		document.querySelectorAll("dialog.accountSwitcher").forEach((d) => d.remove());
+	});
+
+	const {use} = await openTemplate(
+		() => Response.json({name: "Book club", description: "Reading together"}),
+		(wellknown) => {
+			const origin = new URL(wellknown).origin;
+			const email = "ghost@templatepage.test";
+			localStorage.setItem(
+				"userinfos",
+				JSON.stringify({
+					users: {
+						[email + wellknown]: {
+							email,
+							username: "ghost",
+							token: "dead-tok",
+							loggedin: false,
+							serverurls: {
+								wellknown,
+								api: origin + "/api/v9",
+								cdn: origin + "/cdn",
+								gateway: "ws://templatepage.test/gateway",
+							},
+						},
+					},
+					currentuser: null,
+				}),
+			);
+		},
+	);
+
+	expect(use.textContent).toBe(I18n.htmlPages.noAccount());
+	expect(tags).toEqual([undefined]);
+
+	use.click();
+	expect(go).toHaveBeenCalledWith(expect.stringMatching(/^\/login\?/));
+	expect(document.querySelectorAll("dialog.accountSwitcher .userinfo")).toHaveLength(0);
+});
+
+it("when a live account and a logged-out account share the instance, only the live account is sent and listed", async () => {
+	const {accountUidOf} = await import("./utils/accountHeaders");
+	const tags: (string | undefined)[] = [];
+	const baseFetch = globalThis.fetch;
+	const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+		const url = input instanceof Request ? input.url : String(input);
+		if (url.endsWith("/api/v9/guilds/templates/abc")) tags.push(accountUidOf(init));
+		return baseFetch(input, init);
+	});
+	onTestFinished(() => {
+		fetchSpy.mockRestore();
+		document.querySelectorAll("dialog.accountSwitcher").forEach((d) => d.remove());
+	});
+
+	const {use} = await openTemplate(
+		() => Response.json({name: "Book club", description: "Reading together"}),
+		(wellknown) => {
+			const origin = new URL(wellknown).origin;
+			const urls = {
+				wellknown,
+				api: origin + "/api/v9",
+				cdn: origin + "/cdn",
+				gateway: "ws://templatepage.test/gateway",
+			};
+			localStorage.setItem(
+				"userinfos",
+				JSON.stringify({
+					users: {
+						["ghost@templatepage.test" + wellknown]: {
+							email: "ghost@templatepage.test",
+							username: "ghost",
+							token: "dead-tok",
+							loggedin: false,
+							serverurls: urls,
+						},
+						["live@templatepage.test" + wellknown]: {
+							email: "live@templatepage.test",
+							username: "liveuser",
+							token: "live-tok",
+							loggedin: true,
+							serverurls: urls,
+						},
+					},
+					currentuser: null,
+				}),
+			);
+		},
+	);
+
+	expect(use.textContent).toBe(I18n.useTemplateButton());
+	expect(tags).toEqual(["live@templatepage.test" + getDefaultInstanceUrl()]);
+
+	use.click();
+	const rows = document.querySelectorAll("dialog.accountSwitcher .userinfo");
+	expect(rows).toHaveLength(1);
+	expect(rows[0].textContent).toContain("liveuser");
+});

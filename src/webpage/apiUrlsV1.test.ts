@@ -42,4 +42,97 @@ describe("getApiUrlsV1 with a typed address", () => {
 		const expected = "http://example.org:8080/.well-known/spacebar";
 		expect(await firstRequest("http://example.org:8080", expected)).toBe(expected);
 	});
+
+	it("aborts and falls back within API_TIMEOUT_MS when /.well-known/spacebar hangs", async () => {
+		const {API_TIMEOUT_MS} = await import("./utils/apiFetch");
+		vi.useFakeTimers();
+		try {
+			const seen: string[] = [];
+			vi.spyOn(globalThis, "fetch").mockImplementation(
+				(input: RequestInfo | URL, init?: RequestInit) => {
+					const url = String(input instanceof Request ? input.url : input);
+					seen.push(url);
+					if (url.endsWith("/.well-known/spacebar")) {
+						return new Promise<Response>((_, rej) => {
+							init?.signal?.addEventListener("abort", () =>
+								rej(new DOMException("aborted", "AbortError")),
+							);
+						});
+					}
+					return Promise.resolve(new Response("not found", {status: 404}));
+				},
+			);
+
+			let outcome: {verdict: string; urls?: unknown} = {verdict: "unsettled"};
+			void getApiUrlsV1("https://v1-wk-hang.test").then(
+				(urls) => (outcome = {verdict: "settled", urls}),
+				() => (outcome = {verdict: "error"}),
+			);
+
+			await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 5_000);
+			expect(outcome.verdict).toBe("settled");
+			expect(outcome.urls).toBeNull();
+			expect(seen.some((u) => u.includes("/policies/instance/domains"))).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("aborts and returns null within API_TIMEOUT_MS when /policies/instance/domains hangs", async () => {
+		const {API_TIMEOUT_MS} = await import("./utils/apiFetch");
+		vi.useFakeTimers();
+		try {
+			let domainsRequested = false;
+			vi.spyOn(globalThis, "fetch").mockImplementation(
+				(input: RequestInfo | URL, init?: RequestInit) => {
+					const url = String(input instanceof Request ? input.url : input);
+					if (url.endsWith("/.well-known/spacebar")) {
+						return Promise.resolve(Response.json({api: "https://v1-dom-hang.test/api"}));
+					}
+					if (url.endsWith("/policies/instance/domains")) {
+						domainsRequested = true;
+						return new Promise<Response>((_, rej) => {
+							init?.signal?.addEventListener("abort", () =>
+								rej(new DOMException("aborted", "AbortError")),
+							);
+						});
+					}
+					return Promise.resolve(new Response("not found", {status: 404}));
+				},
+			);
+
+			let outcome: {verdict: string; urls?: unknown} = {verdict: "unsettled"};
+			void getApiUrlsV1("https://v1-dom-hang.test").then(
+				(urls) => (outcome = {verdict: "settled", urls}),
+				() => (outcome = {verdict: "error"}),
+			);
+
+			// Let /.well-known/spacebar's Response.json() settle so the /policies/instance/domains
+			// discoveryJson call arms its timer before advancing the full budget.
+			for (let i = 0; i < 10 && !domainsRequested; i++) {
+				await vi.advanceTimersByTimeAsync(1);
+			}
+			expect(domainsRequested).toBe(true);
+			await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 5_000);
+			expect(outcome.verdict).toBe("settled");
+			expect(outcome.urls).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("rejects non-string discoveryJson fields cleanly instead of stringifying undefined", async () => {
+		const {getApiUrlsV2} = await import("./utils/utils");
+		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+			Response.json({api: {baseUrl: 123}, gateway: {baseUrl: null}, cdn: {}}),
+		);
+		expect(await getApiUrlsV2("https://bad-v2-shape.test")).toBeNull();
+
+		vi.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(Response.json({api: "https://bad-v1-shape.test/api"}))
+			.mockResolvedValueOnce(
+				Response.json({apiEndpoint: "https://bad-v1-shape.test/api", gateway: 42, cdn: null}),
+			);
+		expect(await getApiUrlsV1("https://bad-v1-shape.test")).toBeNull();
+	});
 });

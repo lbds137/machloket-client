@@ -8,7 +8,7 @@ import {SnowFlake} from "../snowflake.js";
 import {wireGuildId} from "./compontents.js";
 import {removeAni} from "../utils/utils.js";
 import {fetchRetryOnce} from "../utils/rateLimit.js";
-import {rejectedProperty, serverReason} from "../utils/refusalText.js";
+import {refusalText, rejectedProperty, serverReason} from "../utils/refusalText.js";
 
 /** How long a keystroke waits before its autocomplete ask goes out: a client-chosen
  * responsiveness number, not a Discord-derived one. A newer input cancels the pending send. */
@@ -878,21 +878,17 @@ export class Command extends SnowFlake {
 				// The command was not accepted: keep it exactly as it was, so the user sees the
 				// failure and a retry resends the same payload (a lost POST used to clear the
 				// composer as if the command had been sent).
-				let message = `${res.status}`;
-				try {
-					const body = (await res.json()) as {
-						message?: string;
-						_ajvErrors?: unknown;
-					};
-					// The enforcement validator names the offending field; showing it turns
-					// a bare "Invalid Form Body" into something actionable.
-					const extra = rejectedProperty(body._ajvErrors);
-					const reason = (extra ? body.message : undefined) ?? serverReason(body);
-					if (reason) message = `${res.status}: ${reason}`;
-					if (extra) message += ` (${extra})`;
-				} catch {
-					// A non-JSON body (a bare proxy error page) keeps the bare status.
-				}
+				const body = (await res.json().catch(() => null)) as {
+					message?: unknown;
+					_ajvErrors?: unknown;
+				} | null;
+				// The enforcement validator names the offending field; showing it turns
+				// a bare "Invalid Form Body" into something actionable.
+				const extra = rejectedProperty(body?._ajvErrors);
+				const fieldMessage = typeof body?.message === "string" ? body.message : undefined;
+				const reason = (extra ? fieldMessage : undefined) ?? serverReason(body);
+				const why = reason ? (extra ? `${reason} (${extra})` : reason) : "HTTP " + res.status;
+				const message = I18n.requestFailed(why);
 				// The nonce will never resolve now; drop it from both gates — the modal
 				// suppression Set and the command-status channel map — so a late
 				// INTERACTION_FAILURE can't stack "did not respond" on the real error.
@@ -981,14 +977,7 @@ export class Command extends SnowFlake {
 				}),
 			});
 			if (!res.ok) {
-				let message = `${res.status}`;
-				try {
-					const body = await res.json();
-					const reason = serverReason(body);
-					if (reason) message = `${res.status}: ${reason}`;
-				} catch {
-					// A non-JSON body keeps the bare status.
-				}
+				const message = await refusalText(res);
 				this.localuser.forgetCommandNonce(nonce);
 				const error = document.createElement("span");
 				error.classList.add("commandError");
