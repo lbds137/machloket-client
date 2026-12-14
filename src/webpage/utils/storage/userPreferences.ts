@@ -35,10 +35,85 @@ export const ThemeOptionValues = [
 export type ContentAction = "show" | "blur" | "block";
 export const ContentActionValues: ContentAction[] = ["show", "blur", "block"];
 
+function isNotificationSoundConfig(value: unknown): value is NotificationSoundConfig {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+	const s = value as Record<string, unknown>;
+	if (typeof s.name !== "string" || s.name.length === 0) return false;
+	if (s.type === "single") {
+		return typeof s.path === "string";
+	}
+	if (s.type === "multiple") {
+		return Array.isArray(s.paths) && s.paths.every((p) => typeof p === "string");
+	}
+	if (s.type === "segments") {
+		return (
+			typeof s.path === "string" &&
+			Array.isArray(s.segments) &&
+			s.segments.every(
+				(seg) =>
+					Array.isArray(seg) &&
+					seg.length === 2 &&
+					typeof seg[0] === "number" &&
+					Number.isFinite(seg[0]) &&
+					typeof seg[1] === "number" &&
+					Number.isFinite(seg[1]),
+			)
+		);
+	}
+	return false;
+}
+
+function applyValidPreferences(target: UserPreferences, raw: Record<string, unknown>): void {
+	if (typeof raw.version === "number" && Number.isFinite(raw.version) && raw.version >= 1) {
+		target.version = raw.version;
+	}
+	if (typeof raw.locale === "string" && raw.locale.length > 0) {
+		target.locale = raw.locale;
+	}
+	if (AnimateTristateValues.includes(raw.animateIcons as AnimateTristateValue)) {
+		target.animateIcons = raw.animateIcons as AnimateTristateValue;
+	}
+	if (AnimateTristateValues.includes(raw.animateGifs as AnimateTristateValue)) {
+		target.animateGifs = raw.animateGifs as AnimateTristateValue;
+	}
+	if (typeof raw.renderJoinAvatars === "boolean") {
+		target.renderJoinAvatars = raw.renderJoinAvatars;
+	}
+	if (ThemeOptionValues.includes(raw.theme as ThemeOption)) {
+		target.theme = raw.theme as ThemeOption;
+	}
+	if (typeof raw.accentColor === "string" && raw.accentColor.trim().length > 0) {
+		target.accentColor = raw.accentColor;
+	}
+	if (Object.prototype.hasOwnProperty.call(raw, "emojiFont")) {
+		if (typeof raw.emojiFont === "string") {
+			target.emojiFont = raw.emojiFont;
+		} else if (raw.emojiFont === undefined) {
+			target.emojiFont = undefined;
+		}
+	}
+	if (ContentActionValues.includes(raw.spoilerAction as ContentAction)) {
+		target.spoilerAction = raw.spoilerAction as ContentAction;
+	}
+	if (ContentActionValues.includes(raw.nsfwAction as ContentAction)) {
+		target.nsfwAction = raw.nsfwAction as ContentAction;
+	}
+	if (typeof raw.notificationSound === "string" && raw.notificationSound.length > 0) {
+		target.notificationSound = raw.notificationSound;
+	}
+	if (typeof raw.notificationVolume === "number" && Number.isFinite(raw.notificationVolume)) {
+		target.notificationVolume = Math.max(0, Math.min(100, raw.notificationVolume));
+	}
+	if (Array.isArray(raw.customNotificationSounds)) {
+		target.customNotificationSounds =
+			raw.customNotificationSounds.filter(isNotificationSoundConfig);
+	}
+}
+
 export class UserPreferences {
 	/** Bump when a stored-shape change needs a migration; getPreferences will be the hook
 	 * that reads it (nothing does yet). Stores written before this field existed read as
-	 * the default via Object.assign leaving it untouched. */
+	 * the default via per-field validation leaving it untouched. */
 	version: number = 1;
 
 	locale: string = navigator.language || "en";
@@ -58,19 +133,30 @@ export class UserPreferences {
 	customNotificationSounds: NotificationSoundConfig[] = [];
 
 	constructor(init?: Partial<UserPreferences>) {
-		Object.assign(this, init);
+		if (!init || typeof init !== "object" || Array.isArray(init)) return;
+		applyValidPreferences(this, init as Record<string, unknown>);
 	}
 }
 
-function readPreferences(): UserPreferences {
+function readRawPreferences(): Record<string, unknown> | null {
 	try {
-		return new UserPreferences(JSON.parse(readItem("userPreferences") || "{}"));
+		const parsed: unknown = JSON.parse(readItem("userPreferences") || "{}");
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+			console.warn("userPreferences store is malformed, using defaults", parsed);
+			return null;
+		}
+		return parsed as Record<string, unknown>;
 	} catch (error) {
 		// i18n awaits this at module load: a corrupt store must not kill boot. Defaults win;
 		// the next setPreferences overwrites the bad payload.
 		console.warn("userPreferences store is malformed, using defaults", error);
-		return new UserPreferences();
+		return null;
 	}
+}
+
+function readPreferences(): UserPreferences {
+	const raw = readRawPreferences();
+	return raw ? new UserPreferences(raw as Partial<UserPreferences>) : new UserPreferences();
 }
 
 export async function getPreferences(): Promise<UserPreferences> {
@@ -83,9 +169,19 @@ export async function setPreferences(prefs: UserPreferences): Promise<void> {
 
 export async function updatePreferences(patch: Partial<UserPreferences>): Promise<void> {
 	// The read and write stay in one tick because Options.submit runs handlers synchronously.
-	const prefs = readPreferences();
-	Object.assign(prefs, patch);
-	saveSetting("userPreferences", JSON.stringify(prefs));
+	const raw = readRawPreferences();
+	const prefs = raw ? new UserPreferences(raw as Partial<UserPreferences>) : new UserPreferences();
+	applyValidPreferences(prefs, patch as Record<string, unknown>);
+	const merged: Record<string, unknown> = {};
+	if (raw) {
+		for (const key of Object.keys(raw)) {
+			if (key !== "__proto__" && key !== "constructor" && key !== "prototype") {
+				merged[key] = raw[key];
+			}
+		}
+	}
+	Object.assign(merged, prefs);
+	saveSetting("userPreferences", JSON.stringify(merged));
 }
 
 //region Migration from untyped storage
@@ -144,7 +240,7 @@ async function migrateOldPreferences(): Promise<void> {
 	}
 
 	if (migratedKeys.length === 0 && !volumeChanged) return;
-	if (trySetItem("userPreferences", JSON.stringify(prefs))) {
+	if (trySetItem("userPreferences", JSON.stringify(new UserPreferences(prefs)))) {
 		for (const key of migratedKeys) localStorage.removeItem(key);
 	}
 }

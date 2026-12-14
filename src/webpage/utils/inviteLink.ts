@@ -18,7 +18,7 @@ export async function showNewInvite(
 			flags: 0,
 			target_type: null,
 			target_user_id: null,
-			max_age: options.max_age + "",
+			max_age: options.max_age,
 			max_uses: options.max_uses,
 			// Discord's temporary membership (kicked on going offline) isn't a use limit.
 			temporary: false,

@@ -7785,6 +7785,7 @@ class Localuser {
 			});
 		}
 	}
+	static readonly INSTANCE_PING_TTL_MS = 24 * 60 * 60 * 1000;
 	async pingEndpoint() {
 		// An unreadable store isn't overwritten with just the cache: the ping is still used.
 		// This early read only feeds the cache check below — a stale read there costs at most
@@ -7794,29 +7795,41 @@ class Localuser {
 		const instances = (cachedInfo?.instances ?? {}) as Record<string, any>;
 		const wellknown = this.info.wellknown;
 		// Only a real ping is kept (an error body kept here once was never asked for again).
-		const isPing = (json: unknown) =>
+		const isPing = (
+			json: unknown,
+		): json is {instance: {name: string; [key: string]: unknown}; fetchedAt?: unknown} =>
 			typeof (json as {instance?: {name?: unknown}} | null)?.instance?.name === "string";
-		if (!isPing(instances[wellknown])) {
+		if (isPing(instances[wellknown])) {
+			this.instancePing = instances[wellknown].instance;
+		}
+		// Set the loading title synchronously before any network await so a slow/stale ping
+		// refresh cannot overwrite a channel title that loaded while /ping was in flight.
+		this.pageTitle(I18n.loading());
+		const now = Date.now();
+		const isFreshPing = (json: unknown) =>
+			isPing(json) &&
+			typeof json.fetchedAt === "number" &&
+			Number.isFinite(json.fetchedAt) &&
+			now >= json.fetchedAt &&
+			now - json.fetchedAt < Localuser.INSTANCE_PING_TTL_MS;
+		if (!isFreshPing(instances[wellknown])) {
 			const pingRes = await pingResponse(this.info.api);
 			const pingJSON: unknown = pingRes?.ok ? await pingRes.json().catch(() => null) : null;
 			if (isPing(pingJSON)) {
+				const stamped = {...pingJSON, fetchedAt: Date.now()};
 				// The write's read happens after the awaits: whatever landed during the
 				// round-trip stands; only the instances field is added on top of it.
 				const userInfo = readStoredAccounts();
 				if (userInfo) {
 					const freshInstances = (userInfo.instances ?? {}) as Record<string, any>;
-					freshInstances[wellknown] = pingJSON;
+					freshInstances[wellknown] = stamped;
 					userInfo.instances = freshInstances;
 					saveAccounts(JSON.stringify(userInfo));
 				}
-				instances[wellknown] = pingJSON;
+				instances[wellknown] = stamped;
+				this.instancePing = stamped.instance;
 			}
 		}
-		if (isPing(instances[wellknown])) {
-			this.instancePing = instances[wellknown].instance;
-		}
-
-		this.pageTitle(I18n.loading());
 	}
 	pageTitle(channelName = "", guildName = "") {
 		(document.getElementById("channelname") as HTMLSpanElement).textContent = channelName;

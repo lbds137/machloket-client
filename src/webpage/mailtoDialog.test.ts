@@ -11,7 +11,7 @@ await I18n.done;
 function dialogTextFor(href: string) {
 	const a = document.createElement("a");
 	MarkDown.safeLink(a, href);
-	a.dispatchEvent(new MouseEvent("mouseup", {button: 0, bubbles: true}));
+	a.dispatchEvent(new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}));
 	return document.querySelector(".background")?.textContent ?? "(no dialog)";
 }
 

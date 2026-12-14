@@ -775,8 +775,31 @@ class Message extends SnowFlake {
 				try {
 					this.components = new Components(messagejson.components, this);
 				} catch (err) {
+					this.components = undefined;
 					console.error("[Message] failed to construct components", err);
 				}
+				continue;
+			} else if (thing === "reactions") {
+				const selfId = this.localuser?.user?.id;
+				const prev = this.reactions;
+				const raw = messagejson.reactions;
+				this.reactions = Array.isArray(raw)
+					? raw
+							.filter((r): r is NonNullable<typeof r> =>
+								Boolean(r && typeof r === "object" && r.emoji),
+							)
+							.map((r) => {
+								let me: boolean;
+								if (typeof r.me === "boolean") {
+									me = r.me;
+								} else if (Array.isArray(r.user_ids) && selfId) {
+									me = r.user_ids.includes(selfId);
+								} else {
+									me = Boolean(prev.find((p) => sameReactionEmoji(p.emoji, r.emoji))?.me);
+								}
+								return {count: r.count, emoji: r.emoji, me};
+							})
+					: [];
 				continue;
 			} else if (thing === "thread" && messagejson.thread) {
 				let thread = this.localuser.channelids.get(messagejson.thread.id);
@@ -1983,7 +2006,8 @@ class Message extends SnowFlake {
 								answer_ids: [...r.values()]
 									.filter((_) => _.me_voted)
 									.map(({id}) => id)
-									.filter((_) => _),
+									.filter((_) => _)
+									.map((id) => String(id)),
 							}),
 						},
 					).catch(() => undefined);

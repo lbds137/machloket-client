@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 await import("./localuser");
 const {Message} = await import("./message");
+const {Components} = await import("./interactions/compontents");
 const {messageIn} = await import("./test/interactionFixture");
 
 type TestMessage = InstanceType<typeof Message>;
@@ -8,7 +9,10 @@ type TestMessage = InstanceType<typeof Message>;
 /** A fixture message with its localuser's own user set (render paths read it). */
 function message(fields: Record<string, unknown>) {
 	const {channel} = messageIn("@me");
-	(channel.localuser as {user: unknown}).user = {id: "me"};
+	Object.assign(channel.localuser, {user: {id: "me"}, userMap: new Map()});
+	(channel as unknown as {infinite: {snapBottom: () => () => void}}).infinite = {
+		snapBottom: () => () => {},
+	};
 	return Object.assign(Object.create(Message.prototype), {
 		mentions: new Set<string>(),
 		id: "500",
@@ -180,6 +184,93 @@ describe("single-choice polls", () => {
 		expect(checks(div)).toEqual([true, true]);
 		expect(document.body.textContent).not.toContain("Missing Permissions");
 		div.remove();
+	});
+
+	it("submits poll answer_ids as strings matching the server schema (TASK-68 C10)", async () => {
+		const fetchSpy = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValue(new Response(null, {status: 204}));
+		const {div} = pollMessage([]);
+
+		(div.querySelector(".answerArea") as HTMLElement).click();
+		(div.querySelector(".pollBody button") as HTMLButtonElement).click();
+
+		await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledOnce());
+		const body = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)) as {answer_ids: unknown[]};
+		expect(body).toEqual({answer_ids: ["1"]});
+		div.remove();
+	});
+});
+
+describe("giveData reaction normalization (TASK-68 C6)", () => {
+	it("derives me from user_ids when a stock server omits me", () => {
+		const m = message({});
+		m.giveData({
+			id: "500",
+			author: {id: "300", username: "Someone"},
+			content: "hi",
+			reactions: [
+				{count: 2, emoji: {name: "🔥"}, user_ids: ["other", "me"]},
+				{count: 1, emoji: {name: "🎉"}, user_ids: ["other"]},
+			],
+		} as never);
+
+		expect(m.reactions.map((r) => r.me)).toEqual([true, false]);
+	});
+
+	it("preserves prior me across a MESSAGE_UPDATE carrying publicReactions without me or user_ids", () => {
+		const m = message({
+			reactions: [
+				{count: 2, emoji: {name: "🔥"}, me: true},
+				{count: 1, emoji: {name: "🎉"}, me: false},
+			],
+		});
+		m.giveData({
+			id: "500",
+			author: {id: "300", username: "Someone"},
+			content: "edited",
+			reactions: [
+				{count: 2, emoji: {name: "🔥"}},
+				{count: 1, emoji: {name: "🎉"}},
+			],
+		} as never);
+
+		expect(m.reactions.map((r) => r.me)).toEqual([true, false]);
+	});
+
+	it("honours explicit me: false even when prior me was true", () => {
+		const m = message({
+			reactions: [{count: 1, emoji: {name: "🔥"}, me: true}],
+		});
+		m.giveData({
+			id: "500",
+			author: {id: "300", username: "Someone"},
+			content: "edited",
+			reactions: [{count: 1, emoji: {name: "🔥"}, me: false}],
+		} as never);
+
+		expect(m.reactions[0].me).toBe(false);
+	});
+});
+
+describe("giveData components error isolation (#280 low 4)", () => {
+	it("clears stale components when a throwing edit fails to construct Components", () => {
+		const stale = Object.create(Components.prototype) as InstanceType<typeof Components>;
+		const m = message({components: stale});
+		vi.spyOn(Components.prototype, "toComp").mockImplementationOnce(() => {
+			throw new Error("bad component");
+		});
+		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		m.giveData({
+			id: "500",
+			author: {id: "300", username: "Someone"},
+			content: "edited",
+			components: [{type: 1}],
+		} as never);
+
+		expect(m.components).toBeUndefined();
+		expect(errSpy).toHaveBeenCalled();
 	});
 });
 
