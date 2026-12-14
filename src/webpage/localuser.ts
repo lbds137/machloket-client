@@ -644,7 +644,10 @@ class Localuser {
 		this.errorBackoff = 0;
 		this.fastRetryAfterGood = false;
 		this.clearPendingUrlGuild();
-		// Not every rebuild unloads first (a retried close identifies straight away).
+		// Collect the open channel's draft and attachment strip before snapshotting waiting files
+		// and rebuilding the guilds (not every rebuild unloads first: a retried close identifies
+		// straight away).
+		this.clearChannelFocus();
 		this.keepWaitingFiles();
 		this.channelids.clear();
 		this.inrelation.clear();
@@ -691,11 +694,7 @@ class Localuser {
 			this.adoptReadyToken(ready.d.auth_token);
 
 		this.applySavedStatus(this.ready.d.user_settings.status);
-		if (this.channelfocus) {
-			void this.channelfocus.infinite.delete();
-		}
 		Channel.clearScrollWrapLeaks();
-		this.channelfocus = undefined;
 		this.lookingguild = undefined;
 		this.guildhtml = new Map();
 		const members: {[key: string]: memberjson} = {};
@@ -773,16 +772,29 @@ class Localuser {
 			});
 	}
 	inrelation = new Set<User>();
+	/** Releases the focused channel cleanly: collects its composer files and draft back onto it,
+	 * drops its sidebar highlight and infinite scroller, and clears `channelfocus`. Clearing the
+	 * field first makes nested calls (e.g. removePrevChannel -> loadGuild) a safe no-op. */
+	clearChannelFocus(): void {
+		const prev = this.channelfocus;
+		if (!prev) return;
+		this.channelfocus = undefined;
+		try {
+			if (typeof prev.collectBox === "function") {
+				prev.collectBox();
+			}
+		} finally {
+			prev.myhtml?.classList.remove("viewChannel");
+			void prev.infinite?.delete?.()?.catch?.(console.error);
+		}
+	}
 	outoffocus(): void {
 		const servers = document.getElementById("servers") as HTMLDivElement;
 		servers.innerHTML = "";
 		const channels = document.getElementById("channels") as HTMLDivElement;
 		channels.innerHTML = "";
-		if (this.channelfocus) {
-			this.channelfocus.infinite.delete();
-		}
+		this.clearChannelFocus();
 		this.lookingguild = undefined;
-		this.channelfocus = undefined;
 	}
 	giveMessage(m: messagejson) {
 		const c = this.channelids.get(m.channel_id);
@@ -810,6 +822,7 @@ class Localuser {
 		}
 	}
 	unload(): void {
+		this.clearChannelFocus();
 		this.keepWaitingFiles();
 		this.initialized = false;
 		this.clearPendingUrlGuild();
@@ -2812,9 +2825,8 @@ class Localuser {
 		if (!forceReload && this.lookingguild === guild) {
 			return guild;
 		}
-		if (this.channelfocus && this.lookingguild !== guild) {
-			this.channelfocus.infinite.delete();
-			this.channelfocus = undefined;
+		if (this.lookingguild !== guild) {
+			this.clearChannelFocus();
 		}
 		if (this.lookingguild) {
 			this.lookingguild.html.classList.remove("serveropen");
