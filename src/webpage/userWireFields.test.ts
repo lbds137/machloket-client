@@ -40,6 +40,9 @@ it("the constructor path lands wire-only @me fields too", async () => {
 	}) as InstanceType<typeof Localuser>;
 	const user = new User({id: "u9", nsfw_allowed: null} as never, owner, true);
 	expect(user.nsfw_allowed).toBe(null);
+
+	const bad = new User({id: "u10", nsfw_allowed: "true"} as never, owner, true);
+	expect(bad.nsfw_allowed).toBeUndefined();
 });
 
 it("userupdate accepts true, false and null for nsfw_allowed and drops other values", () => {

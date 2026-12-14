@@ -11,7 +11,7 @@ import {
 
 // The files waiting in the composer belong to a channel: they leave with it and come back with it,
 // and each thumbnail's own controls keep acting on the list that gets sent.
-const OTHER_CHANNEL: channeljson = {
+const OTHER_CHANNEL: channeljson & {name: string} = {
 	...MOCK_CHANNEL,
 	id: "1200000000000000205",
 	name: "elsewhere",

@@ -829,3 +829,40 @@ it("defaultAvatarSrc falls back to index 0 for non-numeric ids instead of throwi
 		`http://cdn.test/embed/avatars/${expected}.png`,
 	);
 });
+
+it("an OpenAPI UserProfileResponse omitting optional mutual_guilds still renders connected accounts", async () => {
+	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
+	window.addEventListener("unhandledrejection", unhandled);
+	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
+	onTestFinished(() =>
+		document.querySelectorAll("dialog, .PopUp, .background").forEach((e) => e.remove()),
+	);
+	captureRequests("http://profile.test/api/v9/connections", () =>
+		Response.json({github: {enabled: true}}),
+	);
+	const profile = await openMutualGuilds(() =>
+		Response.json({
+			user: {
+				id: bob.id,
+				username: bob.username,
+				discriminator: bob.discriminator,
+				avatar: null,
+				public_flags: 0,
+				bot: false,
+				premium_type: 0,
+			},
+			user_profile: {pronouns: ""},
+			badges: [],
+			connected_accounts: [{type: "github", name: "octocat"}],
+			premium_since: null,
+			premium_type: 0,
+			profile_themes_experiment_bucket: 0,
+		}),
+	);
+
+	clickTab(profile, I18n.profile.userInfo());
+	await vi.waitFor(() => expect(profile.querySelectorAll(".conProfDiv")).toHaveLength(1));
+	expect(profile.querySelector(".conProfDiv")?.textContent).toContain("octocat");
+	expect(profile.textContent).not.toContain(I18n.requestFailed("HTTP 200"));
+	expect(unhandled).not.toHaveBeenCalled();
+});

@@ -168,3 +168,63 @@ it("a listed webhook formats its creation date with I18n.locale", async () => {
 		I18n.webhooks.createdAt(new Intl.DateTimeFormat("en-GB").format(stamp)),
 	);
 });
+
+it("a WebhookResponse without token/url and with null name/user renders without undefined leaks", async () => {
+	captureRequests(LIST, () =>
+		Response.json([
+			{
+				id: "1553128655016763450",
+				name: null,
+				avatar: null,
+				type: 2,
+				channel_id: "c1",
+				application_id: null,
+				user: null,
+			},
+		]),
+	);
+
+	openPane();
+	await vi.waitFor(() => expect(document.querySelector(".webhookArea")).not.toBeNull());
+
+	(document.querySelector(".webhookArea") as HTMLElement).click();
+	const text = document.body.textContent ?? "";
+	expect(text).not.toContain("undefined");
+	expect(text).not.toContain(I18n.webhooks.createdBy());
+});
+
+it("a prefixed webhook url without a separate token field does not duplicate the prefix", async () => {
+	const prefixedApi = "http://hooks.test/prefix";
+	const prefixedList = prefixedApi + "/api/v9/guilds/g1/webhooks";
+	captureRequests(prefixedList, () =>
+		Response.json([
+			{
+				id: "1553128655016763450",
+				name: "Prefixed Hook",
+				type: 1,
+				channel_id: "c1",
+				url: "http://hooks.test/prefix/webhooks/1553128655016763450/tok123",
+			},
+		]),
+	);
+
+	const localuser = Object.assign(Object.create(Localuser.prototype), {
+		info: {api: prefixedApi, cdn: "http://hooks.test"},
+		headers: {Authorization: "t"},
+	});
+	const guild = Object.assign(Object.create(Guild.prototype), {
+		id: "g1",
+		channels: [{id: "c1", name: "general", type: 0, hasPermission: () => true}],
+		headers: {Authorization: "t"},
+		owner: localuser,
+	});
+	const pane = new Settings("").addButton("Webhooks");
+	document.body.append(pane.generateHTML());
+	void webhookMenu(guild, prefixedList, pane);
+	await vi.waitFor(() => expect(document.querySelector(".webhookArea")).not.toBeNull());
+
+	(document.querySelector(".webhookArea") as HTMLElement).click();
+	const text = document.body.textContent ?? "";
+	expect(text).toContain("http://hooks.test/prefix/api/v9/webhooks/1553128655016763450/tok123");
+	expect(text).not.toContain("/prefix/api/v9/prefix/");
+});

@@ -31,7 +31,7 @@ class Sticker extends SnowFlake {
 		this.type = json.type;
 		this.format_type = json.format_type;
 		this.owner = owner;
-		this.tags = json.tags;
+		this.tags = json.tags ?? "";
 		this.description = json.description || "";
 	}
 	getHTML(): HTMLElement {

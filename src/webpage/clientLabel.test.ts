@@ -21,4 +21,9 @@ describe("the client label decoded from a message nonce", () => {
 	it("leaves unknown client heads unlabeled", () => {
 		expect(getClientLabelFromNonce(nonceFor("somethingelse-abc"))).toBeUndefined();
 	});
+
+	it("handles numeric wire nonces (10-digit Fermi and longer numbers) without throwing", () => {
+		expect(getClientLabelFromNonce(1234567890 as unknown as string)).toBe("Fermi");
+		expect(getClientLabelFromNonce(12345678901 as unknown as string)).toBeUndefined();
+	});
 });

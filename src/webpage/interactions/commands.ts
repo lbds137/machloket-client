@@ -149,7 +149,7 @@ export class Command extends SnowFlake {
 		super(command.id);
 		this.rawJson = Object.freeze(structuredClone(command));
 		this.owner = owner;
-		this.type = command.type;
+		this.type = command.type ?? 1;
 		this.applicationId = command.application_id;
 		this.name = command.name;
 		this.nameLocalizations = command.name_localizations || {};
@@ -162,7 +162,7 @@ export class Command extends SnowFlake {
 		};
 		command.options ||= [];
 		this.options = command.options.map((_) => Option.toOption(_, this));
-		this.nsfw = command.nsfw;
+		this.nsfw = Boolean(command.nsfw);
 		this.gpr = command.global_popularity_rank || 0;
 		this.version = command.version;
 		this.handler = command.handler || 1;

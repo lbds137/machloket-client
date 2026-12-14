@@ -74,3 +74,35 @@ it("an invite preview answer without a guild falls back to the plain link", asyn
 
 	await expectLinkFallback(html);
 });
+
+it("an OpenAPI InviteResponse uses approximate_member_count and omits null channel name", async () => {
+	const html = await renderInvite(() =>
+		Response.json({
+			code: "abc",
+			type: 0,
+			expires_at: null,
+			approximate_member_count: 42,
+			channel: {id: "c1", name: null, type: 0},
+			guild: {
+				id: "g1",
+				name: "Wonderland",
+				icon: null,
+				description: null,
+				banner: null,
+				splash: null,
+				verification_level: 0,
+				features: [],
+				vanity_url_code: null,
+				premium_tier: 0,
+				nsfw: false,
+				nsfw_level: 0,
+			},
+		}),
+	);
+
+	await vi.waitFor(() => expect(html.querySelector(".subtext")).not.toBeNull());
+	const subtext = html.querySelector(".subtext")!.textContent ?? "";
+	expect(subtext).toContain("42");
+	expect(subtext).not.toContain("null");
+	expect(subtext).not.toContain("#");
+});

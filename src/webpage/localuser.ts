@@ -2199,12 +2199,14 @@ class Localuser {
 	}
 
 	updateChannel(json: channeljson): void {
-		const guild = this.guildids.get(json.guild_id || "@me");
+		const guild =
+			(json.guild_id ? this.guildids.get(json.guild_id) : this.channelids.get(json.id)?.guild) ??
+			this.guildids.get("@me");
 		if (guild) {
 			guild.updateChannel(json);
 			// Forced: the guild is already open, so a plain load would skip the redraw.
-			if (json.guild_id === this.lookingguild?.id) {
-				this.loadGuild(json.guild_id, true);
+			if (guild.id === this.lookingguild?.id) {
+				this.loadGuild(guild.id, true);
 			}
 		}
 	}

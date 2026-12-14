@@ -128,16 +128,18 @@ function isSafeClientName(name: string): boolean {
 	return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
 }
 
-export function getClientLabelFromNonce(nonce?: string): string | undefined {
-	if (!nonce) return undefined;
-	if (/^\d{1,10}$/.test(nonce)) {
+export function getClientLabelFromNonce(nonce?: string | number | null): string | undefined {
+	if (nonce == null) return undefined;
+	const text = String(nonce);
+	if (!text) return undefined;
+	if (/^\d{1,10}$/.test(text)) {
 		return "Fermi";
 	}
-	if (nonce.startsWith("pax-")) {
+	if (text.startsWith("pax-")) {
 		return "Pax";
 	}
 
-	const decoded = decodeBase64Safe(nonce);
+	const decoded = decodeBase64Safe(text);
 	if (!decoded) return undefined;
 
 	const parts = decoded.split("|");
@@ -849,6 +851,10 @@ class Message extends SnowFlake {
 				}
 				continue;
 			} else if (thing === "mention_roles") continue;
+			else if (thing === "nonce") {
+				this.nonce = messagejson.nonce == null ? "" : String(messagejson.nonce);
+				continue;
+			}
 			if (!assignableKey(this, thing)) continue;
 			(this as any)[thing] = (messagejson as any)[thing];
 		}
@@ -2025,7 +2031,7 @@ class Message extends SnowFlake {
 				if (!this.poll.results) this.poll.results = {is_finalized: false, answer_counts: []};
 				const r = new Map((this.poll.results?.answer_counts ?? []).map((_) => [_.id, _] as const));
 				const question = document.createElement("h3");
-				question.textContent = this.poll.question.text;
+				question.textContent = this.poll.question.text ?? "";
 				pollbody.append(question);
 				let ccount = [...r.values()].reduce((e, l) => e + +l.me_voted, 0);
 				// A vote already cast shows the results, single-choice included (as on reload).
@@ -2041,7 +2047,7 @@ class Message extends SnowFlake {
 					const aarea = document.createElement("div");
 					aarea.classList.add("flexltr", "answerArea");
 					const span = document.createElement("span");
-					span.textContent = a.poll_media.text;
+					span.textContent = a.poll_media.text ?? "";
 					const check = document.createElement("input");
 					check.type = "checkbox";
 					check.disabled = expired;

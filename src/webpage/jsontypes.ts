@@ -1,6 +1,13 @@
 import type {ModalCreateEvent} from "./interactions/modal.js";
 import type {MfaRecoveryUpdate} from "./recoveryBanner.js";
 
+export interface CustomStatus {
+	emoji_id?: string | null;
+	emoji_name?: string | null;
+	expires_at?: number | string | null;
+	text?: string | null;
+}
+
 interface readyjson {
 	op: 0;
 	t: "READY";
@@ -10,28 +17,30 @@ interface readyjson {
 		v: number;
 		user: mainuserjson;
 		user_settings: {
-			index: number;
+			index: string | number;
 			afk_timeout: number;
 			allow_accessibility_detection: boolean;
 			animate_emoji: boolean;
 			animate_stickers: number;
 			contact_sync_enabled: boolean;
 			convert_emoticons: boolean;
-			custom_status: string;
+			custom_status: CustomStatus | null;
 			default_guilds_restricted: boolean;
 			detect_platform_accounts: boolean;
 			developer_mode: boolean;
 			disable_games_tab: boolean;
 			enable_tts_command: boolean;
-			explicit_content_filter: 0;
-			friend_discovery_flags: 0;
+			explicit_content_filter: number;
+			friend_discovery_flags: number;
 			friend_source_flags: {
-				all: boolean;
-			}; //might be missing things here
+				all?: boolean;
+				mutual_friends?: boolean;
+				mutual_guilds?: boolean;
+			} | null;
 			gateway_connected: boolean;
 			gif_auto_play: boolean;
 			guild_folders: guildFolder[];
-			guild_positions: []; //need an example of this not empty
+			guild_positions?: string[];
 			inline_attachment_media: boolean;
 			inline_embed_media: boolean;
 			locale: string;
@@ -39,7 +48,7 @@ interface readyjson {
 			native_phone_integration_enabled: boolean;
 			render_embeds: boolean;
 			render_reactions: boolean;
-			restricted_guilds: []; //need an example of this not empty
+			restricted_guilds?: string[];
 			show_current_game: boolean;
 			status: string;
 			stream_notifications_enabled: boolean;
@@ -91,9 +100,9 @@ interface readyjson {
 export interface readStateEntry {
 	id: string;
 	channel_id: string;
-	last_message_id: string;
-	last_pin_timestamp: string;
-	mention_count: number; //in theory, the server doesn't actually send this as far as I'm aware
+	last_message_id?: string | null;
+	last_pin_timestamp?: string | null;
+	mention_count?: number;
 }
 export interface sessionJson {
 	active: boolean;
@@ -276,28 +285,29 @@ export interface commandOptionJson {
 }
 export interface commandJson {
 	id: string;
-	type: 1 | 2 | 3 | 4;
+	type?: 1 | 2 | 3 | 4;
 	application_id: string;
 	guild_id?: null | string;
 	name: string;
-	name_localized?: string;
+	name_localized?: string | null;
 	name_localizations?: null | {[key: string]: string};
 	description: string;
+	description_localized?: string | null;
 	description_localizations?: null | {[key: string]: string};
 	options?: commandOptionJson[];
 	default_member_permissions?: null | string;
-	dm_permission: boolean;
+	dm_permission?: boolean;
 	permissions?: null | {
 		user?: boolean;
 		roles?: {[key: string]: boolean};
 		channels?: {[key: string]: boolean};
 	};
-	nsfw: boolean;
+	nsfw?: boolean;
 	integration_types?: null | number[];
-	global_popularity_rank: number;
+	global_popularity_rank?: number;
 	contexts?: null | number[];
 	version: string;
-	handler: 0 | 1 | 2 | 3; //0 really shouldn't be here, but it's a bug and should be treated like 1.
+	handler?: 0 | 1 | 2 | 3; //0 really shouldn't be here, but it's a bug and should be treated like 1.
 }
 
 interface readySuplemental {
@@ -347,7 +357,7 @@ interface templateSkim {
 	id: string;
 	code: string;
 	name: string;
-	description: string;
+	description?: string | null;
 	usage_count: null | number;
 	/** Null once the template's creator is deleted server-side. */
 	creator_id: null | string;
@@ -359,7 +369,7 @@ interface templateSkim {
 		afk_channel_id: null | string;
 		afk_timeout: number;
 		default_message_notifications: number;
-		description: null | "string";
+		description: null | string;
 		explicit_content_filter: number;
 		features: string[];
 		icon: null | string;
@@ -386,10 +396,10 @@ interface addInfoBan {
 type mainuserjson = userjson & {
 	flags: number;
 	mfa_enabled?: boolean;
-	email?: string;
-	phone?: string;
+	email?: string | null;
+	phone?: string | null;
 	verified: boolean;
-	nsfw_allowed: boolean | null;
+	nsfw_allowed?: boolean | null;
 	premium: boolean;
 	purchased_flags: number;
 	premium_usage_flags: number;
@@ -399,17 +409,19 @@ type userjson = {
 	username: string;
 	discriminator: string;
 	id: string;
-	public_flags: number;
-	avatar: string | null;
-	accent_color: number;
-	banner?: string;
-	bio: string;
-	bot: boolean;
-	premium_since: string;
-	premium_type: number;
-	theme_colors: [number, number] | null;
-	pronouns?: string;
-	badge_ids: string[];
+	global_name?: string | null;
+	public_flags?: number;
+	avatar?: string | null;
+	accent_color?: number | null;
+	banner?: string | null;
+	bio?: string | null;
+	bot?: boolean;
+	system?: boolean;
+	premium_since?: string | null;
+	premium_type?: number | null;
+	theme_colors?: [number, number] | null;
+	pronouns?: string | null;
+	badge_ids?: string[] | null;
 	webhook?: webhookInfo;
 	uid?: string;
 	avatar_decoration_data?: {
@@ -420,38 +432,80 @@ type userjson = {
 		colors?: number[];
 		font_id?: number;
 		effect_id?: number;
-	};
+	} | null;
 };
 type memberjson = {
 	index?: number;
-	bio?: string;
+	bio?: string | null;
 	id: string;
 	user: userjson | null;
 	guild_id: string;
-	avatar?: string;
-	banner?: string;
-	guild: {
+	avatar?: string | null;
+	banner?: string | null;
+	accent_color?: number | null;
+	pronouns?: string | null;
+	theme_colors?: [number, number] | null;
+	guild?: {
 		id: string;
 	} | null;
 	presence?: presencejson;
-	nick?: string;
+	nick?: string | null;
 	roles: string[];
 	joined_at: string;
-	premium_since: string;
+	premium_since?: string | number | null;
 	deaf: boolean;
 	mute: boolean;
 	pending: boolean;
-	communication_disabled_until?: string;
-	last_message_id?: boolean; //What???
+	communication_disabled_until?: string | null;
+	last_message_id?: string | null;
 };
-export type highMemberJSON = mainuserjson & {
+export interface ProfileBadge {
+	id: string;
+	description: string;
+	icon: string;
+	link?: string;
+}
+export interface ProfileMetadataResponse {
+	pronouns?: string;
+	bio?: string;
+	banner?: string | null;
+	accent_color?: number | null;
+	theme_colors?: [number, number] | null;
+}
+export interface PublicConnectedAccount {
+	id?: string;
+	external_id?: string;
+	name: string;
+	type: string;
+	verified?: boolean;
+	metadata?: {
+		created_at?: string | number;
+		[key: string]: unknown;
+	};
+}
+/** OpenAPI `UserProfileResponse` returned by `GET /users/:id/profile`. */
+export interface UserProfileResponse {
+	user?: userjson;
+	user_profile?: ProfileMetadataResponse;
+	badges?: ProfileBadge[];
+	connected_accounts: (PublicConnectedAccount | ConnectionJson)[];
+	mutual_guilds?: {
+		id: string;
+		nick?: null | string;
+	}[];
+	mutual_friends?: userjson[];
+	guild_member?: memberjson;
+	guild_member_profile?: ProfileMetadataResponse & {guild_id: string};
+	premium_since?: string | null;
+	premium_guild_since?: string | null;
+	premium_type?: number;
+	profile_themes_experiment_bucket?: number;
+}
+export type highMemberJSON = UserProfileResponse & {
 	mutual_guilds: {
 		id: string;
-		nick: null | string;
+		nick?: null | string;
 	}[];
-	//Only reason this is optional is due to the fact that this is really new and I want to make sure the type checker checks this for me :3
-	mutual_friends?: userjson[];
-	connected_accounts: ConnectionJson[];
 };
 type emojijson = {
 	name: string;
@@ -460,7 +514,7 @@ type emojijson = {
 	emoji?: string;
 };
 interface pollMedia {
-	text: string;
+	text?: string;
 	emoji?: emojijson;
 }
 export interface creatPollJSON {
@@ -480,7 +534,7 @@ export interface polljson {
 	}[];
 	expiry: string;
 	allow_multiselect?: boolean;
-	layout_type: 1;
+	layout_type?: number;
 	results?: {
 		is_finalized: boolean;
 		answer_counts: {
@@ -492,13 +546,13 @@ export interface polljson {
 }
 type emojipjson = emojijson & {
 	available: boolean;
-	guild_id: string;
+	guild_id?: string | null;
 	/** Null once the emoji's uploader is deleted server-side. */
-	user_id: null | string;
+	user_id?: null | string;
 	managed: boolean;
 	require_colons: boolean;
 	roles: string[];
-	groups: null; //TODO figure out what this means lol
+	groups?: string[] | null;
 };
 
 type guildjson = {
@@ -516,39 +570,39 @@ type guildjson = {
 	properties: {
 		region: string | null;
 		name: string;
-		description: string;
-		icon: string;
-		splash: string;
-		banner: string;
+		description: string | null;
+		icon: string | null;
+		splash: string | null;
+		banner: string | null;
 		features: string[];
 		preferred_locale: string;
 		owner_id: string;
-		application_id: string;
-		afk_channel_id: string;
+		application_id: string | null;
+		afk_channel_id: string | null;
 		afk_timeout: number;
 		member_count: number;
-		system_channel_id: string;
+		system_channel_id: string | null;
 		verification_level: number;
 		explicit_content_filter: number;
 		default_message_notifications: number;
 		mfa_level: number;
-		vanity_url_code: number;
+		vanity_url_code: string | null;
 		premium_tier: number;
 		premium_progress_bar_enabled: boolean;
 		system_channel_flags: number;
-		discovery_splash: string;
-		rules_channel_id: string;
-		public_updates_channel_id: string;
+		discovery_splash: string | null;
+		rules_channel_id: string | null;
+		public_updates_channel_id: string | null;
 		max_video_channel_users: number;
 		max_members: number;
 		nsfw_level: number;
 		hub_type: null;
 		home_header: null;
 		id: string;
-		latest_onboarding_question_id: string;
+		latest_onboarding_question_id?: string | null;
 		max_stage_video_channel_users: number;
 		nsfw: boolean;
-		safety_alerts_channel_id: string;
+		safety_alerts_channel_id: string | null;
 		welcome_screen?: welcomeScreen;
 	};
 	// Guild onboarding (join-time prompts) is unimplemented: the Spacebar fork serves no
@@ -562,21 +616,21 @@ type guildjson = {
 };
 export interface welcomeScreen {
 	enabled: boolean;
-	description: string;
+	description?: string | null;
 	welcome_channels: {
 		description: string;
-		emoji_id?: string;
-		emoji_name?: string;
+		emoji_id?: string | null;
+		emoji_name?: string | null;
 		channel_id: string;
 	}[];
 }
 interface stickerJson {
 	id: string;
 	name: string;
-	tags: string;
+	tags?: string;
 	type: number;
 	format_type: number;
-	description?: string;
+	description?: string | null;
 	guild_id?: string;
 }
 type extendedProperties = guildjson["properties"] & {
@@ -619,33 +673,33 @@ type channeljson = {
 	applied_tags?: string[];
 	available_tags?: tagjson[];
 	total_message_sent?: number;
-	member: threadMember;
+	member?: threadMember;
 	id: string;
 	rate_limit_per_user?: number;
-	owner_id?: string;
-	created_at: string;
-	name: string;
-	icon: string;
+	owner_id?: string | null;
+	created_at?: string;
+	name?: string | null;
+	icon?: string | null;
 	type: number;
-	last_message_id: string;
-	guild_id: string;
-	parent_id: string;
-	last_pin_timestamp: string;
-	default_auto_archive_duration: number;
+	last_message_id?: string | null;
+	guild_id?: string;
+	parent_id?: string | null;
+	last_pin_timestamp?: string | null;
+	default_auto_archive_duration?: number | null;
 	thread_metadata?: threadMetadata;
-	permission_overwrites: {
+	permission_overwrites?: {
 		id: string;
 		type: OverwriteType;
 		allow: string;
 		deny: string;
 	}[];
-	video_quality_mode: null;
-	nsfw: boolean;
-	topic: string;
-	retention_policy_id: string;
-	flags: number;
-	default_thread_rate_limit_per_user: number;
-	position: number;
+	video_quality_mode?: number | null;
+	nsfw?: boolean;
+	topic?: string | null;
+	retention_policy_id?: string | null;
+	flags?: number;
+	default_thread_rate_limit_per_user?: number | null;
+	position?: number;
 };
 export interface emojiSource {
 	type: "GUILD" | "APPLICATION";
@@ -653,9 +707,9 @@ export interface emojiSource {
 		id: string;
 		name: string;
 		icon: string | null;
-		description?: string;
+		description?: string | null;
 		features: string[];
-		nsfw: boolean;
+		nsfw?: boolean;
 	};
 	application?: {
 		id: string;
@@ -664,7 +718,7 @@ export interface emojiSource {
 }
 type rolesjson = {
 	id: string;
-	guild_id: string;
+	guild_id?: string;
 	color: number;
 	hoist: boolean;
 	managed: boolean;
@@ -672,9 +726,9 @@ type rolesjson = {
 	name: string;
 	permissions: string;
 	position: number;
-	icon: string;
-	unicode_emoji: string;
-	flags: number;
+	icon?: string | null;
+	unicode_emoji?: string | null;
+	flags?: number;
 	colors?: {
 		primary_color: number;
 		secondary_color?: number | null;
@@ -683,26 +737,26 @@ type rolesjson = {
 };
 type dirrectjson = {
 	id: string;
-	flags: number;
+	flags?: number;
 	name?: string | null;
-	icon?: string;
-	last_message_id: string;
+	icon?: string | null;
+	last_message_id?: string | null;
 	type: number;
 	recipients: userjson[];
-	is_spam: boolean;
-	owner_id?: string;
+	is_spam?: boolean;
+	owner_id?: string | null;
 };
 type webhookType = {
 	application_id: null | string;
 	avatar: null | string;
-	channel_id: string;
-	guild_id: string;
+	channel_id: null | string;
+	guild_id?: null | string;
 	id: string;
-	name: string;
+	name: null | string;
 	type: 1 | 2 | 3;
-	user: userjson;
-	token: string;
-	url: string;
+	user?: userjson | null;
+	token?: string;
+	url?: string;
 };
 type webhookInfo = {
 	/** A deleted webhook's message keeps a stand-in embed that drops id and
@@ -845,7 +899,7 @@ export type component =
 type messagejson = {
 	id: string;
 	channel_id: string;
-	guild_id: string;
+	guild_id?: string;
 	author: userjson;
 	member?: memberjson;
 	content: string;
@@ -853,8 +907,8 @@ type messagejson = {
 	edited_timestamp: string | null;
 	tts: boolean;
 	mention_everyone: boolean;
-	mentions: []; //need examples to fix
-	mention_roles?: []; //need examples to fix
+	mentions: userjson[];
+	mention_roles?: string[];
 	attachments: filejson[];
 	embeds: embedjson[];
 	components?: component[] | null; //TODO remove this once spacebar fixes the null bug
@@ -883,7 +937,7 @@ type messagejson = {
 		name?: string;
 		user: userjson;
 	};
-	nonce: string;
+	nonce?: string | number | null;
 	pinned: boolean;
 	flags?: number;
 	type: number;
@@ -899,7 +953,7 @@ type messagejson = {
 		type?: number;
 	};
 	message_snapshots?: {message: messageSnapshotJson}[];
-	referenced_message?: messagejson;
+	referenced_message?: messagejson | null;
 	poll?: polljson;
 };
 
@@ -930,7 +984,7 @@ export interface threadMetadata {
 type filejson = {
 	id: string;
 	filename: string;
-	content_type: string;
+	content_type?: string;
 	width?: number;
 	height?: number;
 	proxy_url?: string;
@@ -938,9 +992,9 @@ type filejson = {
 	size: number;
 };
 type embedjson = {
-	type: string | null;
+	type?: string | null;
 	color?: number;
-	author: {
+	author?: {
 		icon_url?: string;
 		proxy_icon_url?: string;
 		name?: string;
@@ -953,7 +1007,7 @@ type embedjson = {
 	fields?: {
 		name: string;
 		value: string;
-		inline: boolean;
+		inline?: boolean;
 	}[];
 	footer?: {
 		icon_url?: string;
@@ -963,22 +1017,23 @@ type embedjson = {
 	};
 	image?: {
 		proxy_url?: string;
-		url: string;
+		url?: string;
 		width?: number;
 		height?: number;
 	};
 	timestamp?: string;
-	thumbnail: {
-		proxy_url: string;
-		url: string;
-		width: number;
-		height: number;
+	thumbnail?: {
+		proxy_url?: string;
+		url?: string;
+		width?: number;
+		height?: number;
 	};
-	provider: {
-		name: string;
+	provider?: {
+		name?: string;
+		url?: string;
 	};
 	video?: {
-		url: string;
+		url?: string;
 		width?: number | null;
 		height?: number | null;
 		proxy_url?: string;
@@ -988,27 +1043,49 @@ type embedjson = {
 		code: string;
 	};
 };
+export interface InviteGuild {
+	id: string;
+	name: string;
+	icon: string | null;
+	description?: string | null;
+	banner?: string | null;
+	splash?: string | null;
+	discovery_splash?: string | null;
+	verification_level?: number;
+	features?: string[];
+	vanity_url_code?: string | null;
+	premium_subscription_count?: number;
+	premium_tier?: number;
+	nsfw?: boolean;
+	nsfw_level?: number;
+	member_count?: number;
+}
 type invitejson = {
 	code: string;
-	temporary: boolean;
-	uses: number;
-	max_uses: number;
-	max_age: number;
-	created_at: string;
+	type?: number;
+	temporary?: boolean;
+	uses?: number;
+	max_uses?: number;
+	max_age?: number;
+	created_at?: string;
 	expires_at: string | null;
 	/** The older answers' ids; Discord's shapes carry `guild` and `channel` objects instead (an
 	 * older list row has no `channel`). */
 	guild_id?: string;
 	channel_id?: string;
-	inviter_id: string;
-	target_user_id: string | null;
-	target_user_type: string | null;
-	vanity_url: string | null;
-	flags: number;
-	guild: guildjson["properties"];
-	channel: channeljson;
+	inviter_id?: string | null;
+	target_user_id?: string | null;
+	target_user_type?: number | null;
+	target_type?: number;
+	target_user?: userjson | null;
+	vanity_url?: boolean | null;
+	flags?: number;
+	approximate_member_count?: number;
+	approximate_presence_count?: number;
+	guild?: InviteGuild;
+	channel?: channeljson | null;
 	/** Left out for an invite no one made (system, vanity). */
-	inviter?: userjson;
+	inviter?: userjson | null;
 };
 type presencejson = {
 	status: string;
@@ -1578,7 +1655,8 @@ export interface ConnectionJson {
 	metadata_visibility: number;
 	two_way_link: boolean;
 	metadata?: {
-		created_at: "2020-09-10T23:37:05.000+00:00";
+		created_at?: string | number;
+		[key: string]: unknown;
 	};
 }
 

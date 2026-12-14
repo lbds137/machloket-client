@@ -615,23 +615,32 @@ class Embed {
 			} else {
 				[json, info] = this.invcache;
 			}
-			if (json.guild.banner) {
+			const rawGuild = json.guild;
+			const channel = json.channel;
+			if (!rawGuild || !channel) {
+				div.classList.remove("embed", "inviteEmbed", "flexttb");
+				div.append(this.generateLink());
+				return;
+			}
+			if (rawGuild.banner) {
 				const banner = document.createElement("img");
 				banner.src =
 					info.cdn +
 					"/banners/" +
-					json.guild.id +
+					rawGuild.id +
 					"/" +
-					json.guild.banner +
+					rawGuild.banner +
 					".png" +
 					new CDNParams({expectedSize: 256});
 				banner.classList.add("banner");
 				div.append(banner);
 				onImgBroken(banner, () => banner.remove());
 			}
-			const guild: invitejson["guild"] & {info?: {cdn: string}} = json.guild;
+			const guild: NonNullable<invitejson["guild"]> & {info?: {cdn: string}} = rawGuild;
 			guild.info = info;
-			const icon = Guild.generateGuildIcon(guild as invitejson["guild"] & {info: {cdn: string}});
+			const icon = Guild.generateGuildIcon(
+				guild as NonNullable<invitejson["guild"]> & {info: {cdn: string}},
+			);
 			const iconrow = document.createElement("div");
 			iconrow.classList.add("flexltr");
 			iconrow.append(icon);
@@ -643,9 +652,15 @@ class Embed {
 				guildinfo.append(name);
 
 				const members = document.createElement("span");
-				const count = guild.member_count?.toLocaleString(I18n.locale);
-				members.innerText =
-					"#" + json.channel.name + (count !== undefined ? " • " + I18n.invite.members(count) : "");
+				const rawCount = json.approximate_member_count ?? guild.member_count;
+				const count =
+					typeof rawCount === "number" && Number.isFinite(rawCount)
+						? rawCount.toLocaleString(I18n.locale)
+						: undefined;
+				const parts: string[] = [];
+				if (channel.name) parts.push("#" + channel.name);
+				if (count !== undefined) parts.push(I18n.invite.members(count));
+				members.innerText = parts.join(" • ");
 				guildinfo.append(members);
 				members.classList.add("subtext");
 				iconrow.append(guildinfo);
@@ -811,7 +826,7 @@ class Embed {
 
 		const div = document.createElement("div");
 		div.classList.add("embed");
-		if (this.json.provider) {
+		if (this.json.provider?.name) {
 			const provider = document.createElement("p");
 			provider.classList.add("provider");
 			provider.textContent = this.json.provider.name;
@@ -838,16 +853,19 @@ class Embed {
 				let scale = 1;
 				const inch = 96;
 				scale = Math.max(scale, thumbW / inch / 4);
-				scale = Math.max(scale, thumbH / inch / 3);
+				if (thumbH) {
+					scale = Math.max(scale, thumbH / inch / 3);
+					thumbH /= scale;
+				}
 				thumbW /= scale;
-				thumbH /= scale;
 				img.style.width = thumbW + "px";
 			}
 			img.classList.add("bigembedimg");
-			if (this.json.video) {
+			if (this.json.video?.url) {
 				img.onclick = async () => {
-					if (this.json.video) {
-						const src = youtubeEmbedSrc(this.json.video.url);
+					const video = this.json.video;
+					if (video?.url) {
+						const src = youtubeEmbedSrc(video.url);
 						if (!src) return;
 						img.remove();
 						const iframe = document.createElement("iframe");
@@ -858,7 +876,7 @@ class Embed {
 						iframe.referrerPolicy = "strict-origin-when-cross-origin";
 						// The poster's shape isn't the video's: a 4:3 poster would letterbox a 16:9 video.
 						// Both sides come from one source: a video missing one falls back to the poster's pair.
-						const size = [this.json.video, thumbnail].find((m) => m.width && m.height);
+						const size = [video, thumbnail].find((m) => m.width && m.height);
 						if (size) {
 							iframe.style.width = size.width + "px";
 							// Not a fixed height: a narrow screen caps the width, and the video keeps its shape.

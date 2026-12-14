@@ -93,3 +93,18 @@ it("an invite's details format created_at and expires_at with I18n.locale", asyn
 		I18n.invite.expires(new Date("2026-11-05T00:00:00Z").toLocaleDateString("en-GB")),
 	);
 });
+
+it("an invite omitting optional uses, max_uses, and created_at renders without undefined leaks", async () => {
+	const {card, open, menu} = await openInvite({
+		code: "min",
+		channel: {id: "c1", name: "general", type: 0},
+	});
+
+	expect(card.querySelector(".inviteUsed")?.textContent).toBe("0");
+
+	open();
+	const details = menu.generateHTML();
+	const texts = [...details.querySelectorAll(".optionElement > span")].map((s) => s.textContent);
+	expect(texts.join("\n")).not.toContain("undefined");
+	expect(texts.join("\n")).not.toContain("Invalid Date");
+});
