@@ -11,7 +11,8 @@ export function prefersReducedMotion(): boolean {
 }
 
 /** OS `prefers-reduced-motion: reduce` makes `"always"` behave as `"hover"` — GIFs stay still
- * until hovered or keyboard-focused — for both `gifv` videos and animated images. */
+ * until hovered or keyboard-focused — for both `gifv` videos and animated images. Sampled when
+ * each media element is built; live OS toggles take effect when messages re-render. */
 export function effectiveAnimateMode(mode: string): string {
 	return mode === "always" && prefersReducedMotion() ? "hover" : mode;
 }

@@ -880,6 +880,7 @@ it("an autoplaying gifv in 'always' mode renders an accessible per-GIF pause/pla
 
 	expect(btn.type).toBe("button");
 	expect(btn.hasAttribute("aria-pressed")).toBe(false);
+	expect(video.classList.contains("gifvClickable")).toBe(true);
 	const pauseLabel = btn.getAttribute("aria-label");
 	expect(pauseLabel).toBe(I18n.media.pauseGif());
 

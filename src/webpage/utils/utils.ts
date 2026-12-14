@@ -3952,6 +3952,17 @@ async function isAnimated(src: string) {
 	);
 }
 const staticImgMap = new Map<string, string | Promise<string | undefined>>();
+
+/** Validates an image URL before assigning it to `img.src`: resolves relative paths against
+ * `location.href` and admits only http(s) and blob URLs. */
+function safeImgUrl(raw: string): string | null {
+	if (!URL.canParse(raw, location.href)) return null;
+	const parsed = new URL(raw, location.href);
+	return parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "blob:"
+		? parsed.href
+		: null;
+}
+
 export async function removeAni(elm: HTMLElement, time = 500) {
 	elm.classList.add("removeElm");
 	const ani = elm.getAnimations();
@@ -3973,19 +3984,12 @@ export function createImg(
 	staticsrc: string | void,
 	elm: HTMLElement | void,
 	type: "gif" | "icon" = "gif",
+	focusableOnHover = false,
 ): safeImg {
 	const aniOpt = animatePrefs.getMode(type).then(effectiveAnimateMode);
 	const img = document.createElement("img");
 	img.loading = "lazy";
 	img.decoding = "async";
-	img.addEventListener("error", () => {
-		img.classList.add("error");
-	});
-	// createImg owns the error class: any successful load clears it so callers don't need
-	// per-site once-only load listeners that linger if a fallback also fails.
-	img.addEventListener("load", () => {
-		img.classList.remove("error");
-	});
 	const target = elm || img;
 	let rev = 0;
 	let committedRev = 0;
@@ -3997,15 +4001,30 @@ export function createImg(
 	let ownsTabIndex = false;
 	let onPauseSync: ((paused: boolean) => void) | undefined;
 
-	const isShowingSrc = (expectedSrc: string): boolean => {
-		try {
-			const expectedAbs = new URL(expectedSrc, location.href).href;
-			if (img.src !== expectedAbs) return false;
-			if (img.currentSrc && img.currentSrc !== expectedAbs) return false;
-			return true;
-		} catch {
-			return img.src === expectedSrc;
+	img.addEventListener("error", () => {
+		img.classList.add("error");
+		if (userPaused && !staticsrc && !pendingNext) {
+			userPaused = false;
+			onPauseSync?.(false);
 		}
+	});
+	// createImg owns the error class: any successful load clears it so callers don't need
+	// per-site once-only load listeners that linger if a fallback also fails.
+	img.addEventListener("load", () => {
+		img.classList.remove("error");
+	});
+
+	const setImgSrc = (raw: string) => {
+		const safe = safeImgUrl(raw);
+		if (safe && img.src !== safe) img.src = safe;
+	};
+
+	const isShowingSrc = (expectedSrc: string): boolean => {
+		const expectedAbs = safeImgUrl(expectedSrc);
+		if (!expectedAbs) return false;
+		if (img.src !== expectedAbs) return false;
+		if (img.currentSrc && img.currentSrc !== expectedAbs) return false;
+		return true;
 	};
 
 	const wantsStill = (mode: string): boolean =>
@@ -4043,8 +4062,11 @@ export function createImg(
 	};
 
 	const syncFocusability = (animated: boolean, mode: string) => {
-		if (animated && mode === "hover") {
-			if (target.tabIndex < 0 && img.tabIndex < 0) {
+		if (focusableOnHover && animated && mode === "hover") {
+			const hasFocusableAncestor = Boolean(
+				img.parentElement?.closest("a[href], button, [tabindex]:not([tabindex='-1'])"),
+			);
+			if (target.tabIndex < 0 && img.tabIndex < 0 && !hasFocusableAncestor) {
 				img.tabIndex = 0;
 				ownsTabIndex = true;
 			}
@@ -4080,7 +4102,7 @@ export function createImg(
 				img.classList.remove("animatedGif");
 			}
 			syncFocusability(animated, mode);
-			img.src = wantsStill(mode) ? staticsrc || nsrc : nsrc;
+			setImgSrc(wantsStill(mode) ? staticsrc || nsrc : nsrc);
 		})();
 	};
 
@@ -4106,7 +4128,7 @@ export function createImg(
 			}
 			staticsrc = captured;
 			if (wantsStill(mode) && !isShowingSrc(staticsrc)) {
-				img.src = staticsrc;
+				setImgSrc(staticsrc);
 			}
 		}
 	});
@@ -4119,9 +4141,9 @@ export function createImg(
 		if (myRev !== rev || committedRev !== myRev) return;
 		if (mode === "hover") {
 			if (hovered || focused) {
-				if (!isShowingSrc(mySrc)) img.src = mySrc;
+				if (!isShowingSrc(mySrc)) setImgSrc(mySrc);
 			} else if (staticsrc && !isShowingSrc(staticsrc)) {
-				img.src = staticsrc;
+				setImgSrc(staticsrc);
 			}
 		}
 	};
@@ -4134,19 +4156,17 @@ export function createImg(
 		hovered = false;
 		void syncInteraction();
 	});
-	const onFocus = () => {
+	const onFocusIn = () => {
 		focused = true;
 		void syncInteraction();
 	};
-	const onBlur = (e: FocusEvent) => {
+	const onFocusOut = (e: FocusEvent) => {
 		if (e.relatedTarget instanceof Node && target.contains(e.relatedTarget)) return;
 		focused = false;
 		void syncInteraction();
 	};
-	target.addEventListener("focus", onFocus);
-	target.addEventListener("focusin", onFocus);
-	target.addEventListener("blur", onBlur);
-	target.addEventListener("focusout", onBlur);
+	target.addEventListener("focusin", onFocusIn);
+	target.addEventListener("focusout", onFocusOut);
 
 	return Object.assign(img, {
 		setSrcs: (nsrc: string, nstaticsrc?: string | void) => {
@@ -4184,9 +4204,9 @@ export function createImg(
 						}
 						staticsrc = captured;
 					}
-					if (staticsrc && !isShowingSrc(staticsrc)) img.src = staticsrc;
+					if (staticsrc && !isShowingSrc(staticsrc)) setImgSrc(staticsrc);
 				} else if (!isShowingSrc(mySrc)) {
-					img.src = mySrc;
+					setImgSrc(mySrc);
 				}
 			})();
 		},

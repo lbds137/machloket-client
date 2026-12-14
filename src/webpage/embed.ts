@@ -105,8 +105,10 @@ export function applyGifPlayback(
 		};
 		const toggle = () => setPaused(!userPaused);
 		sync();
+		video.classList.add("gifvClickable");
 		video.addEventListener("click", toggle);
 		if (observer) {
+			// One-way teardown once a mounted video leaves the DOM (messages rebuild DOM on re-entry).
 			gifObserverCallbacks.set(video, (entry) => {
 				if (!video.isConnected) {
 					if (wasConnected) {
@@ -129,6 +131,7 @@ export function applyGifPlayback(
 			cleanup: () => {
 				observer?.unobserve(video);
 				gifObserverCallbacks.delete(video);
+				video.classList.remove("gifvClickable");
 				video.removeEventListener("click", toggle);
 				video.pause();
 			},
@@ -461,7 +464,7 @@ class Embed {
 		const pic = this.picture;
 		if (!pic) return;
 		const src = pic.src;
-		const img = createImg(src);
+		const img = createImg(src, undefined, undefined, "gif", true);
 		img.classList.add("messageimg");
 		img.style.height = "auto";
 		img.onclick = () => {
