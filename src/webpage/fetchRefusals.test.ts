@@ -5,6 +5,7 @@ import {captureRequests} from "./test/setup";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Message} = await import("./message");
+const {Emoji} = await import("./emoji");
 const {Dialog} = await import("./settings");
 const {RoleList} = await import("./role");
 
@@ -54,6 +55,62 @@ it("an offline reaction shows the dialog and isn't saved as a recent emoji", asy
 
 	expect(shown).toHaveBeenCalledOnce();
 	expect(addReactEmoji).not.toHaveBeenCalled();
+});
+
+it("toggling a unicode reaction pill Emoji (no .emoji field) saves its unicode name, not undefined (TASK-47)", async () => {
+	const url = `${API}/channels/c1/messages/m1/reactions/${encodeURIComponent("👍")}/@me`;
+	captureRequests(url, () => new Response(null, {status: 204}));
+	const msg = fakeMessage();
+	const addReactEmoji = vi.spyOn(msg.localuser.favorites, "addReactEmoji");
+
+	// Matches updateReactions() onclick: new Emoji(thing.emoji, this.guild) where thing.emoji = {name: "👍"}
+	await msg.reactionToggle(new Emoji({name: "👍"}));
+
+	expect(addReactEmoji).toHaveBeenCalledWith("👍");
+});
+
+it("quick-react recents button passes the resolved custom Emoji (name:id) instead of bare id (TASK-47)", async () => {
+	const customId = "999999999999999999";
+	const expectedUrl = `${API}/channels/c1/messages/m1/reactions/partyblob:${customId}/@me`;
+	const bareUrl = `${API}/channels/c1/messages/m1/reactions/${customId}/@me`;
+	const sent = captureRequests(expectedUrl, () => new Response(null, {status: 204}));
+	const wrongSent = captureRequests(bareUrl, () => new Response(null, {status: 204}));
+	const msg = fakeMessage();
+	Object.assign(msg, {
+		canAddReaction: () => true,
+		canReply: () => false,
+		canEdit: () => false,
+		canDelete: () => false,
+	});
+	Object.assign(msg.owner.localuser, {
+		info: {api: API, cdn: "http://cdn.test"},
+		guilds: [
+			{
+				emojis: [{id: customId, name: "partyblob", animated: false}],
+			},
+		],
+		favorites: {
+			emojiReactFreq: () => [[customId, 5]],
+			addReactEmoji: vi.fn(),
+		},
+	});
+	const addReactEmoji = vi.spyOn(msg.localuser.favorites, "addReactEmoji");
+	const div = document.createElement("div");
+	div.classList.add("messagediv");
+	msg.div = div;
+	document.body.append(div);
+	try {
+		msg.bindButtonEvent();
+		div.onmouseenter?.(new MouseEvent("mouseenter"));
+		const quickBtn = div.querySelector(".messageButtons button") as HTMLButtonElement | null;
+		expect(quickBtn).not.toBeNull();
+		quickBtn!.click();
+		await vi.waitFor(() => expect(addReactEmoji).toHaveBeenCalledWith(customId));
+		expect(wrongSent).toHaveLength(0);
+		expect(sent).toHaveLength(1);
+	} finally {
+		div.remove();
+	}
 });
 
 it("clicking a reaction again while its request is in flight sends nothing more", async () => {

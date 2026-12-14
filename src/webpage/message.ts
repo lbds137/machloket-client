@@ -630,10 +630,14 @@ class Message extends SnowFlake {
 	 * echo, so a quick second click would resend the same toggle (and stack refusals). */
 	private reactionsInFlight?: Set<string>;
 	async reactionToggle(emoji: string | Emoji) {
-		if (emoji instanceof Emoji && !emoji.id && emoji.emoji) {
-			emoji = emoji.emoji;
-		}
-		const target = typeof emoji === "string" ? {name: emoji} : {name: emoji.name, id: emoji.id};
+		const target =
+			typeof emoji === "string"
+				? {name: emoji}
+				: emoji.id
+					? {name: emoji.name, id: emoji.id}
+					: {name: emoji.emoji || emoji.name};
+		const favKey = target.id || target.name;
+		if (!favKey) return;
 		let remove = !!this.reactions.find((_) => sameReactionEmoji(_.emoji, target))?.me;
 
 		const reactiontxt = reactionPathSegment(target);
@@ -652,9 +656,7 @@ class Message extends SnowFlake {
 			.finally(() => inFlight.delete(reactiontxt));
 		if (!res?.ok) return showRefusal(res);
 		if (!remove) {
-			this.localuser.favorites.addReactEmoji(
-				emoji instanceof Emoji ? emoji.id || (emoji.emoji as string) : emoji,
-			);
+			this.localuser.favorites.addReactEmoji(favKey);
 		}
 	}
 	/** Pins or unpins this message; a refusal says so. */
@@ -791,15 +793,23 @@ class Message extends SnowFlake {
 								Boolean(r && typeof r === "object" && r.emoji),
 							)
 							.map((r) => {
+								// Spacebar can mislabel a custom emoji's id as name (matching updateReactions);
+								// normalize before sameReactionEmoji so prior `me` still matches.
+								const emoji =
+									!r.emoji.id &&
+									typeof r.emoji.name === "string" &&
+									/^\d{17,21}$/.test(r.emoji.name)
+										? {...r.emoji, id: r.emoji.name}
+										: r.emoji;
 								let me: boolean;
 								if (typeof r.me === "boolean") {
 									me = r.me;
 								} else if (Array.isArray(r.user_ids) && selfId) {
 									me = r.user_ids.includes(selfId);
 								} else {
-									me = Boolean(prev.find((p) => sameReactionEmoji(p.emoji, r.emoji))?.me);
+									me = Boolean(prev.find((p) => sameReactionEmoji(p.emoji, emoji))?.me);
 								}
-								return {count: r.count, emoji: r.emoji, me};
+								return {count: Number.isFinite(r.count) ? r.count : 0, emoji, me};
 							})
 					: [];
 				continue;
@@ -2255,14 +2265,16 @@ class Message extends SnowFlake {
 					for (const [emoji] of favs) {
 						addedRec = true;
 						const container = document.createElement("button");
-						if (isNaN(+emoji)) {
-							container.append(emoji);
-						} else {
-							const emj = Emoji.getEmojiFromIDOrString(emoji, this.localuser);
-							container.append(emj.getHTML(false, false));
-						}
+						const reactionTarget: string | Emoji = /^\d+$/.test(emoji)
+							? Emoji.getEmojiFromIDOrString(emoji, this.localuser)
+							: emoji;
+						container.append(
+							typeof reactionTarget === "string"
+								? reactionTarget
+								: reactionTarget.getHTML(false, false),
+						);
 						container.onclick = () => {
-							this.reactionToggle(emoji);
+							this.reactionToggle(reactionTarget);
 						};
 						buttons.append(container);
 					}
@@ -2401,8 +2413,8 @@ class Message extends SnowFlake {
 				const json = await fetchReactionUsers(this, thing.emoji, 3, {retry: false});
 				let build = "";
 				let users = json.map((_) => new User(_, this.localuser));
-				//FIXME this is a spacebar bug, I can't fix this the api ignores limit and just sends everything.
-				users = users.splice(0, 3);
+				// Some Spacebar servers ignore `limit`; cap client-side as a guard.
+				users = users.slice(0, 3);
 				let first = true;
 				for (const user of users) {
 					if (!first) {

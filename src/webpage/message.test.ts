@@ -230,12 +230,33 @@ describe("giveData reaction normalization (TASK-68 C6)", () => {
 			author: {id: "300", username: "Someone"},
 			content: "edited",
 			reactions: [
-				{count: 2, emoji: {name: "🔥"}},
 				{count: 1, emoji: {name: "🎉"}},
+				{count: 2, emoji: {name: "🔥"}},
 			],
 		} as never);
 
-		expect(m.reactions.map((r) => r.me)).toEqual([true, false]);
+		expect(m.reactions.map((r) => r.me)).toEqual([false, true]);
+	});
+
+	it("coerces non-finite reaction counts to 0 and normalizes snowflake emoji.name to emoji.id (#314 low 1)", () => {
+		const snowflake = "123456789012345678";
+		const m = message({
+			reactions: [{count: 1, emoji: {id: snowflake, name: "party"}, me: true}],
+		});
+		m.giveData({
+			id: "500",
+			author: {id: "300", username: "Someone"},
+			content: "edited",
+			reactions: [
+				{count: "oops", emoji: {name: snowflake}},
+				{count: Number.NaN, emoji: {name: "🔥"}, me: false},
+				{count: Number.POSITIVE_INFINITY, emoji: {name: "🎉"}, me: false},
+			],
+		} as never);
+
+		expect(m.reactions.map((r) => r.count)).toEqual([0, 0, 0]);
+		expect(m.reactions[0].emoji.id).toBe(snowflake);
+		expect(m.reactions[0].me).toBe(true);
 	});
 
 	it("honours explicit me: false even when prior me was true", () => {
