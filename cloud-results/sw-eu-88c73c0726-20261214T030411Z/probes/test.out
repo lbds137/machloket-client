@@ -1,0 +1,61 @@
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=88c73c07
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:28:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| rawFetch.test.ts (12 tests | 1 failed) 245ms
+   × the real tree has no raw fetch outside the allowlist 236ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| rawFetch.test.ts > the real tree has no raw fetch outside the allowlist
+AssertionError: expected [ …(4) ] to deeply equal []
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/rawFetch.test.ts/chromium-the-real-tree-has-no-raw-fetch-outside-the-allowlist.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "raw fetch outside the allowlist: ./service.ts:34:24: const res = await fetch(lpath, {",[39m
+[31m+   "raw fetch outside the allowlist: ./service.ts:1184:4: fetch(req).then(",[39m
+[31m+   "allowlist entry ./service.ts \"fetch(lpath)\" covers 0 matches, expected 1",[39m
+[31m+   "allowlist entry ./service.ts \"fetch(req.clone())\" covers 1 matches, expected 2",[39m
+[31m+ ][39m
+
+ ❯ rawFetch.test.ts:371:34
+    369|
+    370| it("the real tree has no raw fetch outside the allowlist", () => {
+    371|  expect(check(sources, ALLOWED)).toEqual([]);
+       |                                  ^
+    372| });
+    373|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 303 passed (304)
+      Tests  1 failed | 3178 passed (3179)
+   Start at  03:14:23
+   Duration  76.06s (tests 87%, worker 6%, import 6%, setup 1%)
+
+rc=1
