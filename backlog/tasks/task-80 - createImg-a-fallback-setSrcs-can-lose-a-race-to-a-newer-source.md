@@ -1,10 +1,10 @@
 ---
 id: TASK-80
 title: 'createImg: a fallback setSrcs can lose a race to a newer source'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-22T23:45:00Z'
-updated_date: '2026-11-23T00:32:00Z'
+updated_date: '2026-12-14T09:58:00Z'
 labels:
   - media
 dependencies: []
@@ -21,5 +21,5 @@ From the PR #174 claude-review (round 1, low) and the council review. setSrcs as
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-PR #174 round-3 review (low): buildpfp and discovery add a once-only 'load' listener that removes the error class before setSrcs(default). If the default also fails, that listener stays until the next successful load. Harmless. When createImg gets its source-revision controller, let it own the error class (clear it on every successful load) and drop these per-site listeners.
+Closed in PR #315 (acf24baf, 2026-12-14): folded into createImg — revision/committed-source guard, centralized .error clearing on load, honest capture-failure handling without caching animated URLs, safeImgUrl scheme guard, and isPendingSource guard in User.buildpfp and Discovery.
 <!-- SECTION:NOTES:END -->

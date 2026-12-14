@@ -3,10 +3,10 @@ id: TASK-221
 title: >-
   GIF playback accessibility: reduced motion, a pause control, keyboard parity
   for animated images
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06T12:38:00Z'
-updated_date: '2026-12-06T13:04:00Z'
+updated_date: '2026-12-14T09:58:00Z'
 labels:
   - a11y
   - embeds
@@ -35,7 +35,5 @@ Whether reduced motion should override an explicit always is a product call: Dis
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-From PR #264 claude-review: (a) in 'always' mode every gifv in loaded history keeps decoding while off screen — weigh an IntersectionObserver pause alongside the reduced-motion work (animated <img> GIFs already behave this way; video decode costs more on low-power devices). (b) 'hover' mode gives every GIF a tab stop (tabIndex 0); weigh the tab-stop count in a GIF-heavy channel when settling keyboard parity.
-
-RULING (Lila 2026-12-06): OS prefers-reduced-motion makes 'Play GIFs: Always' behave as 'on hover' — GIFs stay still until hovered or focused. Applies to gifv videos and animated GIF images alike.
+Closed in PR #315 (acf24baf, 2026-12-14): OS prefers-reduced-motion override for gifv + animated img, persistent 28px per-GIF pause/play controls (WCAG 2.2.2) with spoiler stacking/hidden-until-reveal, shared IntersectionObserver offscreen pause, opt-in keyboard focus parity for message media, and dual black+white focus halos over arbitrary frames.
 <!-- SECTION:NOTES:END -->
