@@ -1,5 +1,10 @@
 import type {NotificationSoundConfig} from "../notificationSound.js";
-import {readItem, saveSetting} from "./settingOverlay.js";
+import {
+	clearSettingOverlay,
+	readItem,
+	saveSetting,
+	updateExistingSettingOverlay,
+} from "./settingOverlay.js";
 import {trySetItem} from "./trySetItem.js";
 
 // Async in order to account for maybe some day Spacebar supporting account data...
@@ -164,7 +169,9 @@ export async function getPreferences(): Promise<UserPreferences> {
 }
 
 export async function setPreferences(prefs: UserPreferences): Promise<void> {
-	trySetItem("userPreferences", JSON.stringify(prefs));
+	const value = JSON.stringify(prefs);
+	if (trySetItem("userPreferences", value)) clearSettingOverlay("userPreferences");
+	else updateExistingSettingOverlay("userPreferences", value);
 }
 
 export async function updatePreferences(patch: Partial<UserPreferences>): Promise<void> {
@@ -188,7 +195,7 @@ export async function updatePreferences(patch: Partial<UserPreferences>): Promis
 // Runs on every boot. It writes only when something changed (a full store refuses the write,
 // and this module is awaited at load, so a throw here stops the app booting), and it drops a
 // legacy key only once its value is saved in userPreferences.
-async function migrateOldPreferences(): Promise<void> {
+export async function migrateOldPreferences(): Promise<void> {
 	const prefs = await getPreferences();
 	const migratedKeys: string[] = [];
 
@@ -223,14 +230,35 @@ async function migrateOldPreferences(): Promise<void> {
 	}
 
 	let volumeChanged = false;
+	let legacyVolumeFound = false;
+	let parsedUserinfos: {preferences?: Record<string, unknown>} | null = null;
 	const userinfosRaw = localStorage.getItem("userinfos");
 	if (userinfosRaw) {
 		try {
-			const userinfos = JSON.parse(userinfosRaw) as {preferences?: {volume?: number}};
-			const oldVolume = userinfos.preferences?.volume;
-			if (oldVolume !== undefined && prefs.notificationVolume === 75 && oldVolume !== 75) {
-				prefs.notificationVolume = oldVolume;
-				volumeChanged = true;
+			const userinfos: unknown = JSON.parse(userinfosRaw);
+			if (
+				userinfos &&
+				typeof userinfos === "object" &&
+				!Array.isArray(userinfos) &&
+				(userinfos as {preferences?: unknown}).preferences &&
+				typeof (userinfos as {preferences?: unknown}).preferences === "object" &&
+				!Array.isArray((userinfos as {preferences?: unknown}).preferences)
+			) {
+				const legacyPrefs = (userinfos as {preferences: Record<string, unknown>}).preferences;
+				if (Object.hasOwn(legacyPrefs, "volume")) {
+					legacyVolumeFound = true;
+					parsedUserinfos = userinfos as {preferences: Record<string, unknown>};
+					const oldVolume = legacyPrefs.volume;
+					if (
+						typeof oldVolume === "number" &&
+						Number.isFinite(oldVolume) &&
+						prefs.notificationVolume === 75 &&
+						oldVolume !== 75
+					) {
+						prefs.notificationVolume = oldVolume;
+						volumeChanged = true;
+					}
+				}
 			}
 			// The legacy userinfos.preferences.notisound maps to "Default" whatever it holds,
 			// which is already the default: nothing to carry over.
@@ -239,9 +267,18 @@ async function migrateOldPreferences(): Promise<void> {
 		}
 	}
 
-	if (migratedKeys.length === 0 && !volumeChanged) return;
-	if (trySetItem("userPreferences", JSON.stringify(new UserPreferences(prefs)))) {
-		for (const key of migratedKeys) localStorage.removeItem(key);
+	if (migratedKeys.length === 0 && !volumeChanged && !legacyVolumeFound) return;
+	let prefsSaved = true;
+	if (migratedKeys.length > 0 || volumeChanged) {
+		prefsSaved = trySetItem("userPreferences", JSON.stringify(new UserPreferences(prefs)));
+		if (prefsSaved) {
+			clearSettingOverlay("userPreferences");
+			for (const key of migratedKeys) localStorage.removeItem(key);
+		}
+	}
+	if (prefsSaved && legacyVolumeFound && parsedUserinfos?.preferences) {
+		delete parsedUserinfos.preferences.volume;
+		trySetItem("userinfos", JSON.stringify(parsedUserinfos));
 	}
 }
 

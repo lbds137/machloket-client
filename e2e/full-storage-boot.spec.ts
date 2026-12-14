@@ -54,7 +54,8 @@ test("a signed-in reload boots with localStorage full", async ({page, mockInstan
 	expect(uncaught).toEqual([]);
 	// A throw the app catches is only logged: every logged error must be a refused write.
 	// Network failures log too (the mock answers the recovery-codes probe 404); they aren't throws.
-	const isNetwork = (text: string) => text.startsWith("Failed to load resource");
+	const isNetwork = (text: string) =>
+		text.startsWith("Failed to load resource: the server responded with a status of 404");
 	expect(
 		consoleErrors.filter((text) => !text.startsWith("QuotaExceededError") && !isNetwork(text)),
 	).toEqual([]);

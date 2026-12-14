@@ -28,7 +28,7 @@ export type Rekeys = Record<string, RekeyEntry>;
 
 /** The most entries the ledger keeps: stale tabs converge or their tab closes, so an entry
  * ages out once its from-key no longer holds the record (design doc D1). */
-const REKEY_CAP = 16;
+export const REKEY_CAP = 16;
 
 function isUrlString(value: unknown): value is string {
 	if (typeof value !== "string") return false;

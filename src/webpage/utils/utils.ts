@@ -7,7 +7,16 @@ import {getLocalSettings, ServiceWorkerMode, setLocalSettings} from "./storage/l
 import {getPreferences} from "./storage/userPreferences";
 import {animatePrefs, effectiveAnimateMode} from "./gifPlayback.js";
 import {getDeveloperSettings} from "./storage/devSettings";
-import {readItem, saveAccounts, writeAccounts} from "./storage/settingOverlay";
+import {
+	isNewerLoginRecord,
+	mintLoginGen,
+	notePartialAccountsWrite,
+	peekAccountOverlay,
+	readItem,
+	restoreAccountOverlay,
+	saveAccounts,
+	writeAccounts,
+} from "./storage/settingOverlay";
 import {isStoreRefusal, trySetItem} from "./storage/trySetItem";
 import {
 	clearRekeyTokensForUid,
@@ -50,6 +59,21 @@ import {
  * store-refusal path its callers already handle, which tryUpdateLocal tells apart from a full
  * store so that no fallback write follows it. */
 const ENDED_ELSEWHERE = "EndedElsewhereError";
+/** Thrown as a DOMException by updateLocal when the stored record at the target key carries a
+ * different `login_gen` minted by a newer `adduser` sign-in (TASK-224): a stale tab from an older
+ * login must not overwrite the fresh login's token or fields. */
+const SESSION_SUPERSEDED = "SessionSupersededError";
+
+/** Whether `stored` holds a record from a strictly newer client login (`login_gen` stamped by
+ * `adduser`) than `incoming` (TASK-224). Same-session READY token rotations share `login_gen` and
+ * return false; pre-upgrade records without `login_gen` return false; an older login never blocks
+ * a newer login's convergence or recovery. */
+function isSupersededByNewerLogin(
+	stored: unknown,
+	incoming: {login_gen?: unknown} | null | undefined,
+): boolean {
+	return isStoredRecord(stored) && isNewerLoginRecord(stored, incoming);
+}
 
 fix();
 const apiDoms = new Set<string>();
@@ -228,9 +252,12 @@ export function readStoredAccounts() {
 	return parseStoredAccounts(readItem("userinfos"));
 }
 export function getBulkInfo(): any {
-	const info = readStoredAccounts();
+	const raw = readItem("userinfos");
+	const info = parseStoredAccounts(raw);
 	if (info) return info;
-	console.warn("userinfos store is unreadable, reading as signed out");
+	if (raw !== null) {
+		console.warn("userinfos store is unreadable, reading as signed out");
+	}
 	return defaultUserInfos();
 }
 /** JSON for a store write. A value JSON can't hold (a BigInt, a cycle) can't be stored either,
@@ -642,8 +669,10 @@ function serialisedLength(value: unknown): number {
 }
 // Runs at module load on every page. It writes only when a default was missing, and a refused
 // write (a full store) is logged, not thrown: a throw here stops the app booting.
-// The deliberate exception to saveAccounts as the one userinfos writer: it fills in defaults on
-// the stored list itself, and a refusal must not put a defaults-only list in the overlay.
+// Deliberate exception to saveAccounts as the one userinfos writer (alongside
+// userPreferences.ts's one-time legacy `userinfos.preferences.volume` cleanup and
+// Specialuser.saveFieldsQuietly's partial-fields fallback): it fills in defaults on the stored
+// list itself, and a refusal must not put a defaults-only list in the overlay.
 export function setDefaults() {
 	getPreferences().then((perfs) =>
 		document.documentElement.style.setProperty("--accent-color", perfs.accentColor),
@@ -1199,10 +1228,25 @@ export class Specialuser {
 		this.tryUpdateLocal();
 	}
 	proxySave(e: Object) {
+		// Array.prototype.push sets `proxy[idx] = val` and then follows up with `proxy.length = newLen`.
+		// When the element set is rolled back and `target.length` restored, skip that follow-up length
+		// write so rolling back a refused push leaves no sparse trailing hole (TASK-66).
+		let rolledBackArrayLength: number | undefined;
 		return new Proxy(e, {
 			set: (target, p, newValue, receiver) => {
+				if (
+					Array.isArray(target) &&
+					p === "length" &&
+					rolledBackArrayLength !== undefined &&
+					newValue === rolledBackArrayLength
+				) {
+					rolledBackArrayLength = undefined;
+					return true;
+				}
+				rolledBackArrayLength = undefined;
 				const had = Object.hasOwn(target, p);
 				const previous = Reflect.get(target, p, receiver) as unknown;
+				const prevLength = Array.isArray(target) ? target.length : -1;
 				const bool = Reflect.set(target, p, newValue, receiver);
 				if (this.tryUpdateLocal()) return bool;
 				// Refused. Boot writes here (a guild's `perminfo ??= {channels: {}}`, the focused
@@ -1211,15 +1255,23 @@ export class Specialuser {
 				// save fails with or without it. A large value that the store takes the account
 				// without is what doesn't fit: drop it, or it sinks every later save.
 				if (serialisedLength(newValue) < PROXY_SAVE_DROP_CHARS) return bool;
+				// Snapshot the overlay before probing rollback so double-refusal restores it
+				// without a third serialise/setItem pass (TASK-66).
+				const savedOverlay = peekAccountOverlay();
 				if (had) Reflect.set(target, p, previous, receiver);
-				else Reflect.deleteProperty(target, p);
+				else {
+					Reflect.deleteProperty(target, p);
+					if (prevLength >= 0 && (target as unknown[]).length > prevLength) {
+						rolledBackArrayLength = (target as unknown[]).length;
+						(target as unknown[]).length = prevLength;
+					}
+				}
 				if (this.updateLocalQuietly()) return bool;
-				// The store refuses even the account without it (full): keep it for this session.
-				// The refused retry left the session overlay (and any pending hand-off) holding
-				// the account without it; write again so they hold what memory holds (refused
-				// too, the write still updates them).
+				// The store refuses even the account without it (full): keep it for this session
+				// and restore the overlay (and any pending hand-off) to hold what memory holds.
+				rolledBackArrayLength = undefined;
 				Reflect.set(target, p, newValue, receiver);
-				this.updateLocalQuietly();
+				restoreAccountOverlay(savedOverlay);
 				return bool;
 			},
 			get: (target, p, receiver) => {
@@ -1393,6 +1445,17 @@ export class Specialuser {
 			);
 			return false;
 		}
+		if (atTarget !== undefined && isSupersededByNewerLogin(atTarget, this.json)) {
+			console.warn(
+				"machloket: re-key ledger target holds a newer login; refusing stale convergence",
+				this.uid,
+				entry.to,
+			);
+			throw new DOMException(
+				"this session was superseded by a newer login; its save is refused",
+				SESSION_SUPERSEDED,
+			);
+		}
 		const adopted = this.adoptMovedInstanceUrls({...entry.serverurls}, {ledger: true});
 		if (adopted) return true;
 		if (this.uid === entry.to) {
@@ -1425,6 +1488,20 @@ export class Specialuser {
 		// The write-path convergence guard (TASK-195 design D2): a save whose key a recorded
 		// re-key moved converges through the full adoption instead of re-adding the stale key.
 		if (this.convergeByRekeyLedger(info)) return;
+		// TASK-224: a stale tab from an older login must not overwrite a newer re-login at this
+		// uid (or at its refused-window store key). Same-session READY token rotations share
+		// `login_gen` and pass through.
+		if (
+			isSupersededByNewerLogin(info.users[this.uid], this.json) ||
+			(this.storeKeyUid !== undefined &&
+				this.storeKeyUid !== this.uid &&
+				isSupersededByNewerLogin(info.users[this.storeKeyUid], this.json))
+		) {
+			throw new DOMException(
+				"this session was superseded by a newer login; its save is refused",
+				SESSION_SUPERSEDED,
+			);
+		}
 		let windowKey: string | undefined;
 		if (this.storeKeyUid !== undefined && this.storeKeyUid !== this.uid) {
 			// A no-overlay refusal (serialiseForStore threw before writeAccounts) left the raw
@@ -1494,7 +1571,7 @@ export class Specialuser {
 			// fault, and it writes nothing at all: the fields fallback reads the RAW store, which
 			// can still hold the record when the removal itself was refused and lives only in
 			// this page's overlay.
-			if (error.name === ENDED_ELSEWHERE) {
+			if (error.name === ENDED_ELSEWHERE || error.name === SESSION_SUPERSEDED) {
 				console.info("machloket:", error.message);
 				return false;
 			}
@@ -1541,6 +1618,8 @@ export class Specialuser {
 				}
 			}
 			if (!info || !saved) return;
+			// TASK-224: never overwrite a newer login's token via the partial-fields fallback.
+			if (isSupersededByNewerLogin(saved, this.json)) return;
 			if (key !== this.uid) {
 				info.users[key] = {
 					...this.toJSON(),
@@ -1550,7 +1629,9 @@ export class Specialuser {
 			} else {
 				info.users[key] = {...this.toJSON(), localuserStore: saved.localuserStore};
 			}
-			localStorage.setItem("userinfos", serialiseForStore(info));
+			const serialised = serialiseForStore(info);
+			localStorage.setItem("userinfos", serialised);
+			notePartialAccountsWrite(serialised);
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
 			console.warn("Account fields (token) could not be saved:", error);
@@ -1605,6 +1686,18 @@ export class Specialuser {
 		const before = readStoredAccounts();
 		if (before && instanceEndedElsewhere(before, oldUid, this.storeKeyUid)) {
 			endAccountEndedElsewhere(this, before);
+			return false;
+		}
+		// TASK-224: a stale session superseded by a newer login at its source or target key must
+		// not move identity or overwrite the fresh login.
+		if (
+			before &&
+			(isSupersededByNewerLogin(before.users[oldUid], this.json) ||
+				(this.storeKeyUid !== undefined &&
+					isSupersededByNewerLogin(before.users[this.storeKeyUid], this.json)) ||
+				(newUid !== oldUid && isSupersededByNewerLogin(before.users[newUid], this.json)))
+		) {
+			console.info("machloket: this session was superseded by a newer login; adoption refused");
 			return false;
 		}
 		const previousUrls = this.json.serverurls;
@@ -1872,6 +1965,7 @@ export class Specialuser {
 			return false;
 		}
 		if (!rekeyAnchorFieldsMatch(anchor, oldRecord)) return false;
+		if (isSupersededByNewerLogin(oldRecord, this.json)) return false;
 		try {
 			delete info.users[oldUid];
 			if (info.currentuser === oldUid) info.currentuser = toUid;
@@ -2431,15 +2525,18 @@ export async function persistAccountSwitch(
 	// first; this is the check for a removal that lands after theirs. The picked key is judged
 	// as the pick's own (its snapshot instance's refused re-key window included, the same rule
 	// as accountEndedElsewhere); the key the walk moved to, at itself.
-	const pickedStoreKey =
-		opts?.picked !== undefined
-			? opts.picked.storeKeyUid
-			: Localuser.users.users[targetUid]?.storeKeyUid;
+	const pickedRecord = opts?.picked ?? Localuser.users.users[targetUid];
+	const pickedStoreKey = pickedRecord?.storeKeyUid;
+	const windowKey =
+		pickedStoreKey !== undefined && pickedStoreKey !== targetUid ? pickedStoreKey : undefined;
 	if (
 		info &&
 		!isStoredRecord(info.users[resolved]) &&
 		(instanceEndedElsewhere(info, targetUid, pickedStoreKey) ||
-			(resolved !== targetUid && endedElsewhere(info, [resolved])))
+			(resolved !== targetUid && endedElsewhere(info, [resolved])) ||
+			(windowKey !== undefined &&
+				pickedRecord !== undefined &&
+				isSupersededByNewerLogin(info.users[windowKey], pickedRecord.json)))
 	) {
 		return {refused: "ended-elsewhere"};
 	}
@@ -2472,10 +2569,12 @@ export async function persistAccountSwitch(
 						// live instance. (No storage event fires for a refused write, so the D3 follower does
 						// not run here.)
 						if (!isStoreRefusal(error)) throw error;
-						console.warn(
-							"machloket: the re-keyed account save was refused; keeping the pointer-only switch",
-							error,
-						);
+						if (error.name !== SESSION_SUPERSEDED) {
+							console.warn(
+								"machloket: the re-keyed account save was refused; keeping the pointer-only switch",
+								error,
+							);
+						}
 						adopted = false;
 					}
 				}
@@ -2508,18 +2607,33 @@ export async function persistAccountSwitch(
 		// picked account, at its own key — bounded to the deliberately picked account, as the
 		// design's step 3 says (R2: no wholesale revert of other tabs' logins, removals or
 		// rekeys; the whole boot snapshot never rides along).
-		const pickedRecord = opts?.picked ?? Localuser.users.users[targetUid];
 		if (pickedRecord !== undefined) {
+			// TASK-226: a refused-window pick moves its record off `storeKeyUid` instead of
+			// duplicating it at `targetUid` while leaving the old store key behind.
+			if (windowKey !== undefined) delete fresh.users[windowKey];
 			fresh.users[targetUid] = pickedRecord;
 			// A live landing at targetUid ends any removal recorded there (the D8 invariant):
 			// e.g. a refused-window pick landing over an older tombstone at its unlanded key.
 			clearTombstones(fresh, [targetUid]);
 		}
 		fresh.currentuser = targetUid;
-		saveAccounts(JSON.stringify(fresh));
+		const landed = saveAccounts(JSON.stringify(fresh));
+		if (landed && pickedRecord !== undefined && windowKey !== undefined) {
+			pickedRecord.storeKeyUid = undefined;
+			syncApiHostCachesAfterMove();
+		}
 	} else {
-		// Unreadable store: nothing to revert, today's whole-snapshot write stands.
-		saveAccounts(JSON.stringify(Localuser.users));
+		// Unreadable store: nothing to revert, write the snapshot with `opts.picked` winning over
+		// any slot impostor in `Localuser.users.users` (D8 slice-2 r4 L-B).
+		const snapshot =
+			opts?.picked !== undefined
+				? {
+						...Localuser.users,
+						currentuser: targetUid,
+						users: {...Localuser.users.users, [targetUid]: opts.picked},
+					}
+				: Localuser.users;
+		saveAccounts(JSON.stringify(snapshot));
 	}
 	sessionStorage.setItem("currentuser", targetUid);
 	// The picked uid: what step 3 wrote, and what the store now holds after the bounded
@@ -2531,6 +2645,9 @@ function keepUnreadableAccounts(raw: string): void {
 }
 export function adduser(user: typeof Specialuser.prototype.json): Specialuser {
 	const suser = new Specialuser(user);
+	// TASK-224: stamp a fresh client login provenance token so stale tabs from an earlier login
+	// of the same uid cannot overwrite this login's token via unconditional present-key saves.
+	suser.json.login_gen = mintLoginGen();
 	let info = readStoredAccounts();
 	const unreadable = info ? null : readItem("userinfos");
 	info ??= defaultUserInfos();

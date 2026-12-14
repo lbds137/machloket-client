@@ -986,7 +986,75 @@ it("step 3 on a readable store for a live refused-window pick lands the caller's
 	expect(result).toBe(pickedUid);
 	const stored = JSON.parse(localStorage.getItem("userinfos")!);
 	expect(stored.users[pickedUid].token).toBe("picked-token");
+	expect(stored.users[liveStoreKey]).toBeUndefined();
 	expect(stored.removals?.[pickedUid]).toBeUndefined();
+	expect(picked.storeKeyUid).toBeUndefined();
+});
+
+it("TASK-226: step 3 keeps storeKeyUid armed when the refused-window switch write is refused", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "winrefuse@example.test";
+	const liveStoreKey = uid(email, "a.winrefuse.test");
+	const pickedUid = uid(email, "b.winrefuse.test");
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[liveStoreKey]: {serverurls: urls("a.winrefuse.test"), email, token: "picked-token"}},
+		}),
+	);
+	const picked = new Specialuser({
+		serverurls: urls("b.winrefuse.test"),
+		email,
+		token: "picked-token",
+	});
+	picked.storeKeyUid = liveStoreKey;
+
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		if (this === localStorage && key === "userinfos") {
+			throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+		}
+		return realSetItem.call(this, key, value);
+	});
+
+	const result = await persistAccountSwitch(pickedUid, {picked});
+	expect(result).toBe(pickedUid);
+	expect(picked.storeKeyUid).toBe(liveStoreKey);
+	// Raw store untouched on refusal.
+	expect(JSON.parse(localStorage.getItem("userinfos")!).users[liveStoreKey]).toBeDefined();
+});
+
+it("D8 L-B: step 3 on an unreadable store writes opts.picked instead of an impostor in Localuser.users", async () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "unreadable@example.test";
+	const pickedUid = uid(email, "unreadable.test");
+	localStorage.setItem("userinfos", "{corrupt");
+
+	const picked = new Specialuser({
+		serverurls: urls("unreadable.test"),
+		email,
+		token: "picked-token",
+	});
+	const impostor = new Specialuser({
+		serverurls: urls("unreadable.test"),
+		email,
+		token: "impostor-token",
+	});
+	Localuser.users.users[pickedUid] = impostor;
+
+	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
+	try {
+		result = await persistAccountSwitch(pickedUid, {picked});
+	} finally {
+		delete Localuser.users.users[pickedUid];
+	}
+
+	expect(result).toBe(pickedUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(stored.users[pickedUid]?.token).toBe("picked-token");
+	expect(stored.currentuser).toBe(pickedUid);
 });
 
 it("uses opts.picked.uid throughout when the picked Specialuser re-keyed before the seam resumed (D8)", async () => {
@@ -1051,4 +1119,47 @@ it("refuses a switch for an already-ended picked Specialuser even after another 
 	expect(result).toEqual({refused: "ended-elsewhere"});
 	expect(localStorage.getItem("userinfos")).toBe(reloginBlob);
 	expect(sessionStorage.getItem("currentuser")).toBeNull();
+});
+
+it("TASK-224: refuses a refused-window pick superseded by a newer login at its store key without mutating Localuser.users.currentuser", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "winsuper@example.test";
+	const storeKey = uid(email, "old.winsuper.test");
+	const pickedUid = uid(email, "new.winsuper.test");
+	const seeded = JSON.stringify({
+		currentuser: storeKey,
+		users: {
+			[storeKey]: {
+				serverurls: urls("old.winsuper.test"),
+				email,
+				token: "fresh-relogin-token",
+				login_gen: "200-fresh",
+			},
+		},
+	});
+	localStorage.setItem("userinfos", seeded);
+	sessionStorage.removeItem("currentuser");
+	const prevCurrent = Localuser.users.currentuser;
+	Localuser.users.currentuser = storeKey;
+
+	const picked = new Specialuser({
+		serverurls: urls("new.winsuper.test"),
+		email,
+		token: "stale-dead-token",
+		login_gen: "100-old",
+	});
+	picked.storeKeyUid = storeKey;
+
+	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
+	try {
+		result = await persistAccountSwitch(pickedUid, {picked});
+		expect(result).toEqual({refused: "ended-elsewhere"});
+		expect(Localuser.users.currentuser).toBe(storeKey);
+		expect(localStorage.getItem("userinfos")).toBe(seeded);
+		expect(sessionStorage.getItem("currentuser")).toBeNull();
+		expect(machloketWarns(warn)).toHaveLength(0);
+	} finally {
+		Localuser.users.currentuser = prevCurrent;
+	}
 });
