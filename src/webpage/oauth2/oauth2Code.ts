@@ -10,22 +10,12 @@ export type OAuth2PromptApplication = {
 	icon: string | null;
 	description: string | null;
 	summary: string | null;
-	type: unknown;
-	hook: boolean;
-	guild_id: string | null;
-	bot_public: boolean;
-	bot_require_code_grant: boolean;
-	verify_key: string;
-	flags: number;
 };
 
 export type OAuth2PromptUser = {
 	id: string;
 	username: string;
 	avatar: string | null;
-	avatar_decoration_data?: unknown;
-	discriminator: string;
-	public_flags: number;
 };
 
 export type OAuth2AuthorizePrompt = {
@@ -34,8 +24,6 @@ export type OAuth2AuthorizePrompt = {
 	scopes: string[];
 	redirect_uri: string;
 	state?: string;
-	public_client: boolean;
-	authorized: boolean;
 };
 
 export type OAuth2CaptchaChallenge = {
@@ -71,15 +59,38 @@ export function safeOAuthRedirect(url: unknown): string | null {
 }
 
 /** Returns true when the server's POST redirect target stays on the same origin and path as
- * the `redirect_uri` displayed to the user on the consent screen (RFC 6749 §4.1.2 only appends
- * query parameters such as `code`, `error`, and `state`). */
+ * the `redirect_uri` displayed to the user on the consent screen and preserves any query
+ * parameters already present on `redirect_uri` (RFC 6749 §4.1.2 only appends query parameters
+ * such as `code`, `error`, and `state`). */
 export function redirectMatchesTarget(location: string, displayedRedirectUri: string): boolean {
 	const safeLocation = safeOAuthRedirect(location);
 	const safeTarget = safeOAuthRedirect(displayedRedirectUri);
 	if (!safeLocation || !safeTarget) return false;
 	const actual = new URL(safeLocation);
 	const expected = new URL(safeTarget);
-	return actual.origin === expected.origin && actual.pathname === expected.pathname;
+	if (
+		actual.origin !== expected.origin ||
+		actual.protocol !== expected.protocol ||
+		actual.host !== expected.host ||
+		actual.username !== expected.username ||
+		actual.password !== expected.password ||
+		actual.pathname !== expected.pathname
+	) {
+		return false;
+	}
+	const seenKeys = new Set<string>();
+	for (const [key] of expected.searchParams) {
+		if (seenKeys.has(key)) continue;
+		seenKeys.add(key);
+		const expectedVals = expected.searchParams.getAll(key);
+		const actualVals = actual.searchParams.getAll(key);
+		for (const val of expectedVals) {
+			const idx = actualVals.indexOf(val);
+			if (idx === -1) return false;
+			actualVals.splice(idx, 1);
+		}
+	}
+	return true;
 }
 
 /** Human-readable origin + path for the consent screen's redirect notice (without query/hash). */
@@ -206,27 +217,15 @@ export async function fetchOAuth2Prompt(
 			icon: typeof app.icon === "string" ? app.icon : null,
 			description: typeof app.description === "string" ? app.description : null,
 			summary: typeof app.summary === "string" ? app.summary : null,
-			type: app.type ?? null,
-			hook: Boolean(app.hook),
-			guild_id: typeof app.guild_id === "string" ? app.guild_id : null,
-			bot_public: Boolean(app.bot_public),
-			bot_require_code_grant: Boolean(app.bot_require_code_grant),
-			verify_key: typeof app.verify_key === "string" ? app.verify_key : "",
-			flags: typeof app.flags === "number" ? app.flags : 0,
 		},
 		user: {
 			id: user.id,
 			username: user.username,
 			avatar: typeof user.avatar === "string" ? user.avatar : null,
-			avatar_decoration_data: user.avatar_decoration_data,
-			discriminator: typeof user.discriminator === "string" ? user.discriminator : "0",
-			public_flags: typeof user.public_flags === "number" ? user.public_flags : 0,
 		},
 		scopes,
 		redirect_uri: redirectUri,
 		state: typeof body.state === "string" ? body.state : undefined,
-		public_client: Boolean(body.public_client),
-		authorized: Boolean(body.authorized),
 	};
 }
 

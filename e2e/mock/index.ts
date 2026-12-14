@@ -43,6 +43,8 @@
  * - POST /api/v9/invites/:code                      -> {guild: {id}} (acceptInvite's join)
  * - GET  /api/v9/oauth2/authorize                   -> code-flow consent prompt (or 400 on bad client_id/redirect_uri)
  * - POST /api/v9/oauth2/authorize                   -> {location} with ?code= on authorize:true, ?error=access_denied on authorize:false
+ * - GET  /api/v9/oauth2/tokens                      -> list of authorized OAuth2 apps for User Settings
+ * - DELETE /api/v9/oauth2/tokens/:id                -> 204 revokes an authorized OAuth2 app (404 if unknown)
  * - GET  /api/v9/channels/:channelId                -> a fixture channel, else 404 10003
  * - GET  /api/v9/users/@me/export                   -> MOCK_USER_EXPORT (attachment download)
  * - *    /api/v9/users/@me/mfa/recovery             -> 404 (no hold pending)
@@ -111,6 +113,34 @@ export const MOCK_BLOCKED_USER_ID = "1200000000000000003";
 export const MOCK_OAUTH2_CLIENT_ID = "1200000000000000900";
 export const MOCK_OAUTH2_APP_NAME = "Mock OAuth App";
 export const MOCK_OAUTH2_REDIRECT_URI = `${MOCK_INSTANCE_ORIGIN}/oauth2-e2e-callback`;
+
+export interface MockAuthorizedAppEntry {
+	id: string;
+	application: {
+		id: string;
+		name: string;
+		icon: string | null;
+		description: string | null;
+		bot_public: boolean;
+	};
+	scopes: string[];
+	expires: string | null;
+}
+
+export const MOCK_AUTHORIZED_APPS: MockAuthorizedAppEntry[] = [
+	{
+		id: MOCK_OAUTH2_CLIENT_ID,
+		application: {
+			id: MOCK_OAUTH2_CLIENT_ID,
+			name: MOCK_OAUTH2_APP_NAME,
+			icon: null,
+			description: "Playwright mock OAuth2 application",
+			bot_public: false,
+		},
+		scopes: ["identify", "email"],
+		expires: "2027-06-15T12:00:00.000Z",
+	},
+];
 
 // 1x1 transparent PNG so default avatar requests (/embed/avatars/*.png, guild.ts member icons) settle 200.
 const TRANSPARENT_PNG = Buffer.from(
@@ -1195,6 +1225,8 @@ export interface MockInstanceOptions {
 	 * forumSearch -> fetchThreads), never for a text channel like `#general`, so no spec reads it.
 	 * Adds `SEND_MESSAGES_IN_THREADS` on `@everyone` so the thread's composer is editable. */
 	archivedThread?: boolean;
+	/** Authorized OAuth2 applications served by GET /api/v9/oauth2/tokens (defaults to []). */
+	authorizedApps?: MockAuthorizedAppEntry[];
 }
 
 export interface MockInstanceHandle {
@@ -1264,7 +1296,13 @@ export async function mountMockInstance(
 		extraChannels,
 		archivedThread = false,
 		authCookie = false,
+		authorizedApps: initialAuthorizedApps = [],
 	} = options;
+	const authorizedApps = initialAuthorizedApps.map((entry) => ({
+		...entry,
+		application: {...entry.application},
+		scopes: [...entry.scopes],
+	}));
 
 	const memberById = new Map<string, memberjson>([
 		[MOCK_USER_ID, MOCK_MEMBER],
@@ -2003,6 +2041,18 @@ export async function mountMockInstance(
 			}
 			if (method === "GET" && pathname === "/api/v9/auth/sessions") {
 				return fulfillJson(MOCK_AUTH_SESSIONS);
+			}
+			if (method === "GET" && pathname === "/api/v9/oauth2/tokens") {
+				return fulfillJson(authorizedApps);
+			}
+			if (method === "DELETE" && pathname.startsWith("/api/v9/oauth2/tokens/")) {
+				const tokenId = decodeURIComponent(pathname.slice("/api/v9/oauth2/tokens/".length));
+				const idx = authorizedApps.findIndex((entry) => entry.id === tokenId);
+				if (idx === -1) {
+					return fulfillJson({code: 50025, message: "Invalid OAuth2 access token"}, 404);
+				}
+				authorizedApps.splice(idx, 1);
+				return route.fulfill({status: 204, body: ""});
 			}
 			if (method === "GET" && pathname === "/api/v9/teams") {
 				return fulfillJson(MOCK_TEAMS);

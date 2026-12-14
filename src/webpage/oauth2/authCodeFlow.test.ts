@@ -604,6 +604,83 @@ describe("OAuth2 response_type=code consent screen", () => {
 		expect(document.querySelector(".oauthAccountName")?.textContent).toBe("alice");
 	});
 
+	it("resets busy button state and reloads the prompt when restored from bfcache (pageshow persisted)", async () => {
+		seedUsers({[UID_ALICE]: makeStoredUser("alice@codeflow.test", "tok-a", {username: "alice"})});
+		let getCalls = 0;
+		const requests = recordRequests(AUTHORIZE, () => {
+			if (requests.at(-1)?.body) {
+				return Response.json({location: "https://app.example/callback?code=xyz&state=nonce-1"});
+			}
+			getCalls++;
+			return Response.json(makePrompt());
+		});
+		const loadSpy = vi.spyOn(pageNav, "load").mockImplementation(() => {});
+
+		history.replaceState(
+			null,
+			"",
+			`/oauth2/authorize?response_type=code&client_id=9&redirect_uri=${encodeURIComponent("https://app.example/callback")}&scope=identify&instance=${encodeURIComponent(WELLKNOWN)}`,
+		);
+		mountServedPage(pageHtml);
+		await initAuthorizePage();
+
+		const approve = document.getElementById("AcceptInvite") as HTMLButtonElement;
+		approve.click();
+		await vi.waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(1));
+		expect(approve.disabled).toBe(true);
+
+		// Simulate pressing Back and the browser restoring the page from bfcache.
+		window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+		await vi.waitFor(() => expect(getCalls).toBe(2));
+		await vi.waitFor(() => expect(approve.disabled).toBe(false));
+		expect(approve.textContent).toBe(I18n.oauth2.authorize());
+		expect((document.querySelector(".oauthDenyButton") as HTMLButtonElement).disabled).toBe(false);
+	});
+
+	it("aborts a superseded bot-invite fetch when initAuthorizePage is called again", async () => {
+		seedUsers({[UID_ALICE]: makeStoredUser("alice@codeflow.test", "tok-a", {username: "alice"})});
+		let releaseBot: ((res: Response) => void) | undefined;
+		recordRequests(
+			AUTHORIZE + "/",
+			() =>
+				new Promise<Response>((resolve) => {
+					releaseBot = resolve;
+				}),
+		);
+		recordRequests(AUTHORIZE, () => Response.json(makePrompt()));
+
+		history.replaceState(
+			null,
+			"",
+			`/oauth2/authorize?client_id=9&instance=${encodeURIComponent(WELLKNOWN)}`,
+		);
+		mountServedPage(pageHtml);
+		await initAuthorizePage();
+		await vi.waitFor(() => expect(releaseBot).toBeDefined());
+
+		// Supersede with a code-flow run before the bot-invite response settles.
+		history.replaceState(
+			null,
+			"",
+			`/oauth2/authorize?response_type=code&client_id=9&redirect_uri=${encodeURIComponent("https://app.example/callback")}&scope=identify&instance=${encodeURIComponent(WELLKNOWN)}`,
+		);
+		mountServedPage(pageHtml);
+		await initAuthorizePage();
+
+		// Late bot-invite answer from the superseded run must not overwrite the code-flow card.
+		releaseBot!(
+			Response.json({
+				guilds: [],
+				application: {description: "Stale Bot Description"},
+				bot: {id: "1200000000000000099", username: "StaleBot", avatar: null},
+			}),
+		);
+		await drain();
+		expect(document.getElementById("invitename")?.textContent).toBe(
+			I18n.oauth2.authorizeTitle("Tzurot Web"),
+		);
+	});
+
 	it("meets WCAG AA contrast (>=4.5:1) and >=24px interactive targets across all built-in themes", async () => {
 		seedUsers({[UID_ALICE]: makeStoredUser("alice@codeflow.test", "tok-a", {username: "alice"})});
 		recordRequests(AUTHORIZE, () => Response.json(makePrompt()));
