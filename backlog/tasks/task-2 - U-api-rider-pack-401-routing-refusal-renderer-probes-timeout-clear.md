@@ -4,7 +4,7 @@ title: 'U-api rider pack: 401 routing, refusal renderer, probes, timeout clear'
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-22T21:49:00Z'
+updated_date: '2026-12-14T01:27:00Z'
 labels:
   - u-api
   - deferred
@@ -40,4 +40,6 @@ Review riders from the #160-#163 rounds, none blocking. Fold into the 2c-2f unit
 (n) Same review, on (l): bot-token 401s (src/webpage/bot.ts guild list/leave) now start a /users/@me probe that holds the shared latch up to 10 s; invalidateAccount matches nothing, so the outcome is right, but a real user-token 401 in that window is absorbed.
 (o) Test gap: getApiUrlsV1's two discoveryJson sites (/.well-known/spacebar, /policies/instance/domains) have no hang/fallback-within-budget pin; RED B covers only V2.
 (p) Style: discoveryJson returns Promise<any>; narrow to Promise<unknown> at its three callers.
+
+(f) partial: src/webpage/oauth2/auth.ts logged-out & ended-elsewhere account filtering landed in PR #308 (25bc4013, 2026-12-13, TASK-237); src/webpage/invite.ts and src/webpage/templatePage.ts remain.
 <!-- SECTION:NOTES:END -->
