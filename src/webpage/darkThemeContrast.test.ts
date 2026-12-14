@@ -255,17 +255,18 @@ it("Dark-Accent links meet 4.5:1 AA at every accent", () => {
 		const page = themeColor("--primary-bg");
 		const link = themeColor("--link");
 		expect(contrast(link, page), `link on page at ${accent}`).toBeGreaterThanOrEqual(4.5);
-		const replying = over(colorMixReply(themeColor("--reply-highlight")), page);
+		const row = document.createElement("div");
+		row.className = "messagediv replying";
+		document.body.append(row);
+		const replyingOverlay = getComputedStyle(row).backgroundColor;
+		expect(channels(replyingOverlay)[3], `replying row paints at ${accent}`).toBeGreaterThan(0);
+		const replying = over(replyingOverlay, page);
+		row.remove();
 		expect(contrast(link, replying), `link on replying row at ${accent}`).toBeGreaterThanOrEqual(
 			4.5,
 		);
 	}
 });
-
-function colorMixReply(replyHighlight: string) {
-	const [r, g, b] = channels(replyHighlight);
-	return `rgba(${r}, ${g}, ${b}, 0.1)`;
-}
 
 // TASK-197 + carried low: the message-jump flash tints with the clamped accent so soft text
 // and links stay at 4.5:1 AA at the default accent and under bright accents alike.
@@ -353,12 +354,22 @@ it("Dark-Accent mention chips keep primary text at 4.5:1 AA resting and hovered 
 		};
 		const page = themeColor("--primary-bg");
 		const hover = themeColor("--primary-hover");
+		const mentionedOverlay = getComputedStyle(row("mentioned")).backgroundColor;
+		const replyingOverlay = getComputedStyle(row("replying")).backgroundColor;
+		expect(channels(mentionedOverlay)[3], `mentioned row paints at ${accent}`).toBeGreaterThan(0);
+		expect(channels(replyingOverlay)[3], `replying row paints at ${accent}`).toBeGreaterThan(0);
 		const backdrops: Record<string, string> = {
 			page,
 			hover,
-			mentioned: over(getComputedStyle(row("mentioned")).backgroundColor, page),
-			replying: over(getComputedStyle(row("replying")).backgroundColor, page),
+			mentioned: over(mentionedOverlay, page),
+			"mentioned + hover": over(mentionedOverlay, hover),
+			replying: over(replyingOverlay, page),
+			"replying + hover": over(replyingOverlay, hover),
 		};
+		// Tie the hover read to the actual `.mentionMD:hover::before` rule in style.css so a
+		// rule edit away from `var(--mention)` cannot bypass this check silently.
+		const mentionHoverRule = style.match(/\.mentionMD:hover::before[^{]*\{[^}]*\}/)?.[0] ?? "";
+		expect(mentionHoverRule).toContain("var(--mention)");
 		const chip = document.createElement("span");
 		chip.className = "mentionMD";
 		chip.textContent = "@user";

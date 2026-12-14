@@ -139,13 +139,31 @@
 						<div id="typediv">
 							<div id="realbox">
 								<div class="outerTypeBox noConent">
-									<span class="svg-upload svgicon" id="upload"></span>
+									<button
+										type="button"
+										class="composerIconBtn"
+										id="upload"
+										aria-label="Upload files"
+									>
+										<span class="svg-upload svgicon"></span>
+									</button>
 									<div id="typebox" contenteditable="true"></div>
 									<div id="buttonCol" class="flexltr">
-										<span class="svgicon svg-gif" id="gifTB"></span>
-										<span class="svgicon svg-sticker" id="stickerTB"></span>
+										<button type="button" class="composerIconBtn" id="gifTB" aria-label="GIF">
+											<span class="svgicon svg-gif"></span>
+										</button>
+										<button
+											type="button"
+											class="composerIconBtn"
+											id="stickerTB"
+											aria-label="Stickers"
+										>
+											<span class="svgicon svg-sticker"></span>
+										</button>
 									</div>
-									<span class="svgicon svg-emoji" id="emojiTB"></span>
+									<button type="button" class="composerIconBtn" id="emojiTB" aria-label="Emoji">
+										<span class="svgicon svg-emoji"></span>
+									</button>
 									<img id="mobileSend" src="/icons/mobileSend.svg" />
 								</div>
 							</div>
