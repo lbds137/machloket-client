@@ -134,7 +134,10 @@
 	--primary-hover: color-mix(in srgb, #373737 68%, var(--accent-mix));
 	--primary-text: #ebebeb;
 	/* Raised from #ebebebb8 (72.2%, 4.38:1 on --primary-bg) to 80% so composited soft text
-	   clears 4.5:1 AA on --primary-bg, .replying, and --message-jump-bg at every accent (TASK-197). */
+	   clears 4.5:1 AA on --primary-bg, .replying, and --message-jump-bg at every accent (TASK-197).
+	   Also lifts its Dark-Accent and body derivatives (--secondary-text-soft, --folder-bg,
+	   --reply-line, --reply-text, --quote-line, --scrollbar, --spoiler-hover, --spoiler-unspoiled,
+	   ::placeholder). */
 	--primary-text-soft: #ebebebcc;
 	--secondary-bg: color-mix(in srgb, #222222 72%, var(--accent-mix));
 	--secondary-hover: color-mix(in srgb, #222222 65%, var(--accent-mix));
@@ -165,6 +168,12 @@
 	--message-jump-bg: color-mix(in srgb, var(--accent-mix) 15%, transparent);
 	--reply-highlight: var(--accent-mix);
 	--mention: color-mix(in srgb, var(--accent-mix) 60%, transparent);
+	/* Dark-Accent's --typebox-bg is lighter than --primary-bg, so neutral hover/active pills
+	   darken toward --black (darker than every Dark-Accent surface, including --secondary-bg)
+	   instead of mixing light --primary-text (keeps hovered composer icons >= 4.5:1 AA across
+	   all accents; TASK-220). */
+	--interactive-hover-bg: color-mix(in srgb, var(--black) 30%, transparent);
+	--interactive-active-bg: color-mix(in srgb, var(--black) 48%, transparent);
 }
 
 @supports (color: rgb(from red clamp(0, r, 88) clamp(0, g, 101) clamp(0, b, 242))) {
@@ -246,6 +255,13 @@ body {
 	--loading-bg: var(--secondary-bg);
 	--loading-text: var(--secondary-text);
 	--embed-bg-side: color-mix(in srgb, var(--embed-bg), black);
+
+	/* Interaction-state standard (docs/design/interaction-states.md, TASK-220). */
+	--interactive-hover-bg: color-mix(in srgb, var(--primary-text) 10%, transparent);
+	--interactive-active-bg: color-mix(in srgb, var(--primary-text) 18%, transparent);
+	--interactive-press-scale: 0.95;
+	--disabled-opacity: 0.45;
+	--focus-ring-width: 2px;
 }
 
 /* True-black AMOLED mode (the Onyx look). */
@@ -307,4 +323,12 @@ body {
 	--green: #95ff82;
 	--blue: #85a7ff;
 	--yellow: #ffc382;
+}
+
+/* Reduced-motion override lives in themes.css after `body` so it wins over the default
+   --interactive-press-scale: 0.95 (app.html loads style.css before themes.css; TASK-220). */
+@media (prefers-reduced-motion: reduce) {
+	body {
+		--interactive-press-scale: 1;
+	}
 }

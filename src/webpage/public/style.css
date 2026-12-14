@@ -29,7 +29,8 @@ body {
 		background: var(--green);
 	}
 
-	&:hover {
+	&:hover,
+	&:focus-visible {
 		background: color-mix(in srgb, var(--green), 20% white);
 	}
 }
@@ -197,7 +198,8 @@ body {
 	background: var(--interColor);
 }
 
-.interButton:hover {
+.interButton:hover,
+.interButton:focus-visible {
 	background: color-mix(in srgb, var(--interColor), black 30%);
 }
 
@@ -596,7 +598,8 @@ body {
 		background: var(--button-bg);
 	}
 
-	span:hover {
+	span:hover,
+	span:focus-visible {
 		background: var(--button-bg);
 	}
 
@@ -657,7 +660,8 @@ body {
 	outline: 3px solid var(--green);
 }
 
-.voiceUsers > :hover .leave {
+.voiceUsers > :hover .leave,
+.voiceUsers > :has(:focus-visible) .leave {
 	bottom: 10px;
 	opacity: 1;
 }
@@ -674,7 +678,8 @@ body {
 		background 0.1s;
 }
 
-.leave:hover {
+.leave:hover,
+.leave:focus-visible {
 	background: color-mix(in srgb, var(--red) 85%, white);
 }
 
@@ -858,7 +863,9 @@ a,
 }
 
 a:hover,
-.clickable:hover {
+a:focus-visible,
+.clickable:hover,
+.clickable:focus-visible {
 	text-decoration: underline;
 }
 
@@ -922,7 +929,8 @@ audio::-webkit-media-controls-panel {
 	transition: background 0.2s;
 }
 
-.joinb:hover {
+.joinb:hover,
+.joinb:focus-visible {
 	background: color-mix(in srgb, var(--green) 80%, transparent);
 }
 
@@ -961,17 +969,19 @@ input::file-selector-button {
 }
 
 button:hover,
-input::file-selector-button:hover {
+button:focus-visible,
+input::file-selector-button:hover,
+input:focus-visible::file-selector-button {
 	background: var(--button-hover);
 }
 
-button:active:enabled,
+button:not(.channelbutton):not(.contextbutton):active:enabled,
 input::file-selector-button:active {
-	border: none;
+	transform: scale(var(--interactive-press-scale));
 }
 
 button:disabled {
-	opacity: 0.4;
+	opacity: var(--disabled-opacity);
 	color: var(--button-disabled-text);
 	cursor: not-allowed;
 	pointer-events: none;
@@ -1084,9 +1094,13 @@ textarea {
 	}
 
 	> div {
-		&:hover {
-			padding: 5px;
-			background-color: #0061;
+		padding: 5px;
+		border-radius: 6px;
+		transition: background-color 0.2s;
+
+		&:hover,
+		&:focus-visible {
+			background-color: var(--secondary-hover);
 		}
 
 		p {
@@ -1233,7 +1247,7 @@ span.selectSheetMarker {
 }
 
 .selectSheetApply:disabled {
-	opacity: 0.5;
+	opacity: var(--disabled-opacity);
 	cursor: not-allowed;
 }
 
@@ -1295,7 +1309,7 @@ textarea:focus {
 }
 
 :focus-visible {
-	outline: 2px solid var(--focus);
+	outline: var(--focus-ring-width) solid var(--focus);
 	outline-offset: 0;
 }
 
@@ -1412,8 +1426,9 @@ textarea:focus {
 		mask-size: cover !important;
 	}
 
-	&:hover {
-		background: var(--black);
+	&:hover,
+	&:focus-visible {
+		background: var(--primary-text-prominent);
 	}
 }
 
@@ -1435,7 +1450,8 @@ textarea:focus {
 	mask-size: contain !important;
 }
 
-.messageimgdiv:hover {
+.messageimgdiv:hover,
+.messageimgdiv:has(:focus-visible) {
 	.svg-gifstar {
 		top: 4px;
 	}
@@ -1714,11 +1730,6 @@ textarea:focus {
 	cursor: pointer;
 	mask: url(./icons/upload.svg);
 	mask-size: contain !important;
-	transition: all 0.2s ease;
-}
-
-.svg-upload:hover {
-	transform: rotate(45deg);
 }
 
 .svg-x {
@@ -2078,7 +2089,8 @@ textarea:focus {
 	cursor: pointer;
 }
 
-.inboxTab:hover {
+.inboxTab:hover,
+.inboxTab:focus-visible {
 	color: var(--primary-text-prominent);
 	background: var(--channel-hover);
 }
@@ -2099,7 +2111,8 @@ textarea:focus {
 	cursor: pointer;
 }
 
-.inboxMarkAll:hover {
+.inboxMarkAll:hover,
+.inboxMarkAll:focus-visible {
 	background: var(--channel-hover);
 }
 
@@ -2122,7 +2135,8 @@ textarea:focus {
 	cursor: pointer;
 }
 
-.inboxItem:hover {
+.inboxItem:hover,
+.inboxItem:focus-visible {
 	background: var(--channel-hover);
 }
 
@@ -2165,7 +2179,8 @@ textarea:focus {
 	cursor: pointer;
 }
 
-.inboxMark:hover {
+.inboxMark:hover,
+.inboxMark:focus-visible {
 	background: color-mix(in srgb, var(--blue), transparent 88%);
 }
 
@@ -2184,49 +2199,64 @@ textarea:focus {
 	background: var(--red);
 }
 
-#stickerTB {
+/* Composer icon buttons — unified icon-button standard (docs/design/interaction-states.md). */
+.composerIconBtn {
+	display: inline-flex;
 	flex-shrink: 0;
-	width: 0.2in;
-	height: 0.2in;
-	margin-left: 6px;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	margin: -4px 0;
+	padding: 0;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--primary-text-soft);
 	cursor: pointer;
-	transition: transform 0.2s ease;
+	transition:
+		background 0.15s ease,
+		transform 0.1s ease;
 }
 
-#stickerTB:hover {
-	transform: translateY(2px);
+.composerIconBtn > .svgicon {
+	width: 20px !important;
+	height: 20px !important;
+	margin: 0 !important;
+	background: var(--primary-text-soft);
+	transition: background 0.15s ease;
 }
-#stickerTB:active {
-	transform: scale(0.9);
+
+.composerIconBtn:hover,
+.composerIconBtn:focus-visible {
+	background: var(--interactive-hover-bg);
+}
+
+.composerIconBtn:hover > .svgicon,
+.composerIconBtn:focus-visible > .svgicon {
+	background: var(--primary-text-prominent);
+}
+
+.composerIconBtn:active:enabled {
+	background: var(--interactive-active-bg);
+	transform: scale(var(--interactive-press-scale));
+}
+
+.composerIconBtn:focus-visible {
+	outline: var(--focus-ring-width) solid var(--focus);
+	outline-offset: -2px;
+}
+
+#buttonCol > .composerIconBtn {
+	margin: 0;
+}
+
+#upload {
+	margin-right: 4px;
 }
 
 #emojiTB {
-	flex-shrink: 0;
-	width: 0.2in;
-	height: 0.2in;
-	margin-left: 6px;
-	cursor: pointer;
-	transition: all 0.2s ease;
-}
-
-#emojiTB:hover {
-	background: #ffd700;
-}
-#emojiTB:active {
-	transform: scale(0.9);
-}
-
-#gifTB {
-	flex-shrink: 0;
-	width: 0.2in;
-	height: 0.2in;
-	cursor: pointer;
-	mask-size: 0.2in 0.2in;
-	transition: transform 0.2s ease;
-}
-
-#gifTB:hover {
-	transform: scale(0.8);
+	margin-left: 2px;
 }
 
 .selectarrow {
@@ -2530,7 +2560,8 @@ span.instanceStatus {
 	transition: border-radius 0.2s;
 }
 
-#openClient:hover {
+#openClient:hover,
+#openClient:focus-visible {
 	border-radius: 10px;
 }
 
@@ -2570,9 +2601,10 @@ span.instanceStatus {
 		box-shadow 0.15s;
 }
 
-.heroCta:hover {
-	transform: translateY(-2px);
-	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+.heroCta:hover,
+.heroCta:focus-visible {
+	box-shadow: 0 4px 16px var(--shadow);
+	text-decoration: underline;
 }
 
 .heroCta.primary {
@@ -2690,7 +2722,8 @@ span.instanceStatus {
 	text-decoration: none;
 }
 
-#homeFooter a:hover {
+#homeFooter a:hover,
+#homeFooter a:focus-visible {
 	text-decoration: underline;
 }
 
@@ -2873,7 +2906,8 @@ span.instanceStatus {
 	border: 1px solid var(--reply-line);
 }
 
-.oauthSwitchAccount:hover {
+.oauthSwitchAccount:hover,
+.oauthSwitchAccount:focus-visible {
 	background: var(--primary-hover);
 }
 
@@ -2939,7 +2973,8 @@ span.instanceStatus {
 	border: 2px solid var(--primary-text);
 }
 
-.oauthApproveButton:hover {
+.oauthApproveButton:hover,
+.oauthApproveButton:focus-visible {
 	background: var(--secondary-hover);
 }
 
@@ -2949,7 +2984,8 @@ span.instanceStatus {
 	border: 1px solid var(--reply-line);
 }
 
-.oauthDenyButton:hover {
+.oauthDenyButton:hover,
+.oauthDenyButton:focus-visible {
 	background: var(--secondary-hover);
 }
 
@@ -2970,7 +3006,8 @@ span.instanceStatus {
 	background: transparent;
 }
 
-.oauthAccountDialog .oauthAccountOption:hover {
+.oauthAccountDialog .oauthAccountOption:hover,
+.oauthAccountDialog .oauthAccountOption:focus-visible {
 	background: var(--primary-hover);
 }
 
@@ -3085,7 +3122,8 @@ span.instanceStatus {
 	border: 1px solid var(--red);
 }
 
-.oauthDeauthorizeButton:hover {
+.oauthDeauthorizeButton:hover,
+.oauthDeauthorizeButton:focus-visible {
 	background: var(--secondary-hover);
 }
 
@@ -3292,8 +3330,10 @@ span.instanceStatus {
 }
 
 .servericon:hover,
+.servericon:focus-visible,
 .serveropen .servericon,
-#sentdms .pfp:hover {
+#sentdms .pfp:hover,
+#sentdms .pfp:focus-visible {
 	border-radius: 30%;
 }
 
@@ -3352,12 +3392,14 @@ span.instanceStatus {
 	transform: translate(-18px, 20px);
 }
 
-.servernoti:hover .unread.pinged {
+.servernoti:hover .unread.pinged,
+.servernoti:has(:focus-visible) .unread.pinged {
 	height: 20px;
 	transform: translate(34px, 14px);
 }
 
-.servernoti:hover .unread {
+.servernoti:hover .unread,
+.servernoti:has(:focus-visible) .unread {
 	height: 24px;
 	transform: translate(-12px, 12px);
 }
@@ -3432,7 +3474,7 @@ span.instanceStatus {
 #sidebarResize:focus-visible {
 	margin: 0 -6px;
 	padding: 0 6px;
-	background: rgba(255, 255, 255, 0.04);
+	background: var(--interactive-hover-bg);
 }
 
 @media screen and (max-width: 600px) {
@@ -3545,7 +3587,8 @@ span.instanceStatus {
 	transition: font-weight 0.1s;
 }
 
-.channelbutton:hover {
+.channelbutton:hover,
+.channelbutton:focus-visible {
 	color: var(--primary-text-prominent);
 	background: var(--channel-hover);
 }
@@ -3555,7 +3598,8 @@ span.instanceStatus {
 }
 
 .viewChannel > .channelbutton,
-.viewChannel > .channelbutton:hover {
+.viewChannel > .channelbutton:hover,
+.viewChannel > .channelbutton:focus-visible {
 	font-weight: bold;
 	color: var(--primary-text-prominent);
 	background: var(--channel-selected);
@@ -3601,8 +3645,10 @@ span.instanceStatus {
 	cursor: pointer;
 }
 
-.channeleffects:hover {
+.channeleffects:hover,
+.channeleffects:focus-visible {
 	color: var(--primary-text-prominent);
+	text-decoration: underline;
 }
 
 .collapse-icon {
@@ -3642,11 +3688,13 @@ span.instanceStatus {
 	cursor: pointer;
 }
 
-.addchannel:hover {
+.addchannel:hover,
+.addchannel:focus-visible {
 	background: var(--primary-text-prominent);
 }
 
-.voiceuser:hover {
+.voiceuser:hover,
+.voiceuser:focus-visible {
 	background: var(--channel-hover);
 }
 
@@ -3690,7 +3738,8 @@ span.instanceStatus {
 	}
 
 	&.viewChannel,
-	&.viewChannel:hover {
+	&.viewChannel:hover,
+	&.viewChannel:focus-visible {
 		font-weight: bold;
 		color: var(--primary-text-prominent);
 		background: var(--channel-selected);
@@ -3710,7 +3759,7 @@ span.instanceStatus {
 	}
 }
 .memberListStyle:active {
-	transform: scale(0.95);
+	transform: scale(var(--interactive-press-scale));
 }
 
 .liststyle .statusDiv {
@@ -3718,7 +3767,8 @@ span.instanceStatus {
 	bottom: -1px;
 }
 
-.liststyle:hover {
+.liststyle:hover,
+.liststyle:focus-visible {
 	color: var(--primary-text-prominent);
 	background: var(--channel-hover);
 }
@@ -3787,7 +3837,8 @@ span.instanceStatus {
 			cursor: pointer;
 		}
 
-		&:hover {
+		&:hover,
+		&:focus-visible {
 			background: color-mix(in srgb, var(--primary-bg), 20% var(--primary-text));
 			transition: background 0.1s;
 		}
@@ -3809,7 +3860,8 @@ span.instanceStatus {
 	}
 }
 
-#VoiceGuild:hover {
+#VoiceGuild:hover,
+#VoiceGuild:focus-visible {
 	text-decoration: underline;
 }
 
@@ -3835,7 +3887,8 @@ span.instanceStatus {
 
 /* Tint only, no scale: a transformed #userinfo paints above its untransformed dock
  * siblings, so the old hover/active scale grew the panel over the mic (Lila 10-16). */
-#userinfo:hover {
+#userinfo:hover,
+#userinfo:focus-visible {
 	background: var(--dock-hover);
 }
 
@@ -3865,8 +3918,14 @@ span.instanceStatus {
 	cursor: pointer;
 }
 
-#user-actions > :hover {
+#user-actions > :hover,
+#user-actions > :has(:focus-visible) {
 	background: var(--dock-hover);
+}
+
+#user-actions > :hover .svgicon:not(.svg-micmute),
+#user-actions > :has(:focus-visible) .svgicon:not(.svg-micmute) {
+	background: var(--primary-text-prominent);
 }
 
 #settings {
@@ -3874,11 +3933,7 @@ span.instanceStatus {
 	height: 22px;
 	margin: 6px;
 	background: var(--user-info-text);
-	transition: transform 0.2s;
-}
-
-#settings:hover {
-	transform: rotate(105deg);
+	transition: background 0.15s ease;
 }
 
 /* Message Area */
@@ -3990,7 +4045,7 @@ span.instanceStatus {
 }
 
 .messageimg:active {
-	transform: scale(0.95);
+	transform: scale(var(--interactive-press-scale));
 }
 
 /* A GIF embed's looping video: its box clips (overflow), so the dual focus halo paints inside
@@ -4057,7 +4112,8 @@ img.animatedGif:focus-visible {
 .gifPauseBtn[hidden] {
 	display: none;
 }
-.gifPauseBtn:hover {
+.gifPauseBtn:hover,
+.gifPauseBtn:focus-visible {
 	background: rgba(0, 0, 0, 0.88);
 }
 .gifPauseBtn:active:enabled {
@@ -4099,7 +4155,8 @@ img.animatedGif:focus-visible {
 	height: 16px;
 }
 
-.cancelReply:hover {
+.cancelReply:hover,
+.cancelReply:focus-visible {
 	background: var(--primary-text-prominent);
 }
 
@@ -4190,10 +4247,6 @@ img.animatedGif:focus-visible {
 	margin: auto;
 }
 
-.outerTypeBox > span::before {
-	content: "\feff";
-}
-
 #typebox[contenteditable="false"] {
 	cursor: not-allowed;
 }
@@ -4279,16 +4332,18 @@ img.animatedGif:focus-visible {
 	transition: background 0.1s;
 }
 
-.messagediv:not(.topMessage):hover::after {
+.messagediv:not(.topMessage):hover::after,
+.messagediv:not(.topMessage):has(:focus-visible)::after {
 	content: var(--time-text);
 	position: absolute;
 	top: 5px;
 	left: 2px;
 	font-size: 12px;
-	color: #ffb8;
+	color: var(--primary-text-soft);
 }
 
-.messagediv:hover {
+.messagediv:hover,
+.messagediv:has(:focus-visible) {
 	background: var(--primary-hover);
 }
 
@@ -4312,7 +4367,8 @@ img.animatedGif:focus-visible {
 	}
 }
 
-.fSpoil:hover {
+.fSpoil:hover,
+.fSpoil:focus-visible {
 	& {
 		backdrop-filter: blur(15px);
 	}
@@ -4391,12 +4447,16 @@ img.animatedGif:focus-visible {
 }
 
 .messageButtons button:hover,
-.controls button:hover {
+.messageButtons button:focus-visible,
+.controls button:hover,
+.controls button:focus-visible {
 	background: var(--secondary-hover);
 }
 
 .messageButtons button:hover span,
-.controls button:hover span {
+.messageButtons button:focus-visible span,
+.controls button:hover span,
+.controls button:focus-visible span {
 	background: var(--secondary-text);
 }
 
@@ -4448,7 +4508,8 @@ img.animatedGif:focus-visible {
 	margin-bottom: 0;
 }
 
-.messagediv:has(.message.blocked):hover {
+.messagediv:has(.message.blocked):hover,
+.messagediv:has(.message.blocked):has(:focus-visible) {
 	background: transparent;
 }
 
@@ -4471,7 +4532,8 @@ img.animatedGif:focus-visible {
 	word-break: break-word;
 }
 
-.commentrow:hover::after {
+.commentrow:hover::after,
+.commentrow:has(:focus-visible)::after {
 	background: var(--secondary-hover);
 }
 
@@ -4542,11 +4604,13 @@ img.animatedGif:focus-visible {
 	cursor: pointer;
 }
 
-.pinText:hover {
+.pinText:hover,
+.pinText:focus-visible {
 	text-decoration: underline;
 }
 
-.username:hover:after {
+.username:hover:after,
+.username:focus-visible:after {
 	content: "";
 	position: absolute;
 	bottom: 1px;
@@ -4654,7 +4718,8 @@ input[type="search"]:read-only {
 	}
 }
 
-.spoiler:hover {
+.spoiler:hover,
+.spoiler:focus-visible {
 	color: var(--spoiler-hover);
 	pre,
 	.quote {
@@ -4752,7 +4817,8 @@ span .quote:last-of-type .quoteline {
 	background: color-mix(in srgb, var(--reply-highlight) 10%, transparent);
 }
 
-.replying:hover {
+.replying:hover,
+.replying:has(:focus-visible) {
 	background: color-mix(in srgb, var(--reply-highlight) 10%, var(--primary-hover));
 }
 
@@ -4762,7 +4828,8 @@ span .quote:last-of-type .quoteline {
 	background: color-mix(in srgb, var(--mention-highlight) 10%, transparent);
 }
 
-.mentioned:hover > button {
+.mentioned:hover > button,
+.mentioned:has(:focus-visible) > button {
 	background: color-mix(in srgb, var(--mention-highlight) 10%, var(--primary-hover));
 }
 
@@ -4842,7 +4909,8 @@ span .quote:last-of-type .quoteline {
 	background: color-mix(in srgb, var(--mention), transparent);
 }
 
-.mentionMD:hover::before {
+.mentionMD:hover::before,
+.mentionMD:focus-visible::before {
 	background: var(--mention);
 }
 
@@ -4872,13 +4940,14 @@ span .quote:last-of-type .quoteline {
 	line-height: 1em;
 }
 
-.reaction:hover {
+.reaction:hover,
+.reaction:focus-visible {
 	border-color: color-mix(in srgb, var(--primary-text-soft), transparent);
 	transform: scale(1.05);
 }
 
 .reaction:active {
-	transform: scale(0.95);
+	transform: scale(var(--interactive-press-scale));
 }
 
 .reaction.reactionClosed {
@@ -5148,6 +5217,7 @@ img.bigembedimg {
 }
 
 .acceptinvbutton:hover,
+.acceptinvbutton:focus-visible,
 .acceptinvbutton:disabled {
 	background: color-mix(in hsl, var(--green) 80%, var(--black));
 }
@@ -5205,8 +5275,9 @@ img.bigembedimg {
 		cursor: pointer;
 	}
 
-	.topMessage:hover {
-		background: #0050;
+	.topMessage:hover,
+	.topMessage:focus-visible {
+		background: var(--primary-hover);
 	}
 }
 
@@ -5226,7 +5297,8 @@ img.bigembedimg {
 	font-size: 0.9rem;
 }
 
-.memberList .liststyle:hover {
+.memberList .liststyle:hover,
+.memberList .liststyle:focus-visible {
 	background: var(--sidebar-hover);
 }
 
@@ -5328,7 +5400,8 @@ img.bigembedimg {
 	}
 }
 
-.contextbutton:enabled:hover {
+.contextbutton:enabled:hover,
+.contextbutton:enabled:focus-visible {
 	background: var(--secondary-hover);
 }
 
@@ -5426,7 +5499,8 @@ img.bigembedimg {
 	cursor: pointer;
 }
 
-.profileActionButton:hover {
+.profileActionButton:hover,
+.profileActionButton:focus-visible {
 	background: var(--secondary-hover);
 }
 
@@ -5735,7 +5809,8 @@ img.bigembedimg {
 	cursor: pointer;
 }
 
-.removerole:hover {
+.removerole:hover,
+.removerole:focus-visible {
 	color: var(--primary-text);
 	background: var(--button-hover);
 }
@@ -5745,6 +5820,8 @@ img.bigembedimg {
 	align-items: center;
 	justify-content: center;
 	align-self: stretch;
+	min-width: 24px;
+	min-height: 24px;
 	width: auto;
 	height: auto;
 	margin-left: 0;
@@ -5758,7 +5835,8 @@ img.bigembedimg {
 	cursor: pointer;
 }
 
-.rolesbox .addrole:hover {
+.rolesbox .addrole:hover,
+.rolesbox .addrole:focus-visible {
 	color: var(--primary-text);
 	background: var(--button-hover);
 }
@@ -5819,7 +5897,8 @@ ul {
 		line-height: 28px;
 		cursor: pointer;
 
-		&:hover {
+		&:hover,
+		&:focus-visible {
 			background: var(--secondary-hover);
 		}
 	}
@@ -5921,9 +6000,10 @@ ul {
 		transition: all 0.2s;
 	}
 
-	&:hover {
+	&:hover,
+	&:focus-visible {
 		background: var(--secondary-hover);
-		transform: scale(1.2);
+		transform: scale(1.08);
 	}
 
 	.emojiToneBadge {
@@ -5942,6 +6022,8 @@ ul {
 	}
 
 	&:hover .emojiToneBadge,
+	&:focus-visible .emojiToneBadge,
+	&:has(:focus-visible) .emojiToneBadge,
 	.emojiToneBadge:focus-visible {
 		opacity: 0.85;
 	}
@@ -5963,7 +6045,8 @@ ul {
 		border: none;
 		background: transparent;
 
-		&:hover {
+		&:hover,
+		&:focus-visible {
 			background: var(--secondary-hover);
 		}
 	}
@@ -6279,7 +6362,8 @@ fieldset input[type="radio"] {
 	cursor: pointer;
 }
 
-.switchtable:hover {
+.switchtable:hover,
+.switchtable:focus-visible {
 	background: var(--primary-hover);
 }
 
@@ -6299,7 +6383,8 @@ fieldset input[type="radio"] {
 	cursor: pointer;
 }
 
-.accountSwitcher .logoutButton:hover {
+.accountSwitcher .logoutButton:hover,
+.accountSwitcher .logoutButton:focus-visible {
 	background: var(--primary-hover);
 }
 
@@ -6348,7 +6433,8 @@ fieldset input[type="radio"] {
 	cursor: pointer;
 }
 
-.copycontainer:hover {
+.copycontainer:hover,
+.copycontainer:focus-visible {
 	background: var(--button-hover);
 }
 
@@ -6397,7 +6483,8 @@ fieldset input[type="radio"] {
 	}
 }
 
-.discovery-guild:hover {
+.discovery-guild:hover,
+.discovery-guild:focus-visible {
 	background: var(--secondary-hover);
 }
 
@@ -6466,7 +6553,8 @@ fieldset input[type="radio"] {
 		color 0.15s ease;
 }
 
-.settingsFeedback:hover {
+.settingsFeedback:hover,
+.settingsFeedback:focus-visible {
 	color: var(--primary-text-prominent);
 	background: color-mix(in srgb, var(--secondary-bg) 55%, transparent);
 }
@@ -6629,7 +6717,8 @@ fieldset input[type="radio"] {
 	opacity: 0.8;
 }
 
-.cardLink:hover {
+.cardLink:hover,
+.cardLink:focus-visible {
 	opacity: 1;
 	color: var(--primary-text-prominent);
 	background: color-mix(in srgb, var(--settings-panel-hover) 50%, transparent) !important;
@@ -6754,7 +6843,7 @@ fieldset input[type="radio"] {
 }
 
 .SettingsButton:active {
-	transform: scale(0.97);
+	transform: scale(var(--interactive-press-scale));
 }
 
 .SettingsButton .sbtn-icon {
@@ -6765,7 +6854,8 @@ fieldset input[type="radio"] {
 	transition: opacity 0.15s ease;
 }
 
-.SettingsButton:hover .sbtn-icon {
+.SettingsButton:hover .sbtn-icon,
+.SettingsButton:focus-visible .sbtn-icon {
 	opacity: 1;
 }
 
@@ -6821,18 +6911,20 @@ fieldset input[type="radio"] {
 	color: var(--primary-text-prominent);
 }
 
-.SettingsButton:hover {
+.SettingsButton:focus-visible {
+	outline: var(--focus-ring-width) solid var(--focus, var(--primary-text));
+	outline-offset: -2px;
+}
+
+.SettingsButton:hover,
+.SettingsButton:focus-visible {
 	color: var(--primary-text-prominent);
 	background: var(--settings-panel-hover);
 }
 
-.activeSetting:hover {
+.activeSetting:hover,
+.activeSetting:focus-visible {
 	background: color-mix(in srgb, var(--secondary-bg) 35%, transparent);
-}
-
-.SettingsButton:focus-visible {
-	outline: 2px solid var(--focus, var(--primary-text));
-	outline-offset: -2px;
 }
 
 .addrole {
@@ -6958,7 +7050,8 @@ fieldset input[type="radio"] {
 	width: 72px;
 }
 
-.emojiOption:hover {
+.emojiOption:hover,
+.emojiOption:has(:focus-visible) {
 	border-color: color-mix(in srgb, var(--accent-color, var(--primary-text)) 30%, transparent);
 	background: color-mix(in srgb, var(--primary-bg) 60%, transparent);
 	z-index: 1;
@@ -6990,7 +7083,8 @@ fieldset input[type="radio"] {
 	transition: background 0.1s ease;
 }
 
-.emojiGridName:hover {
+.emojiGridName:hover,
+.emojiGridName:focus-visible {
 	background: color-mix(in srgb, var(--primary-bg) 50%, transparent);
 }
 
@@ -7022,11 +7116,13 @@ fieldset input[type="radio"] {
 	transition: opacity 0.15s ease;
 }
 
-.emojiOption:hover .emojiGridDel {
+.emojiOption:hover .emojiGridDel,
+.emojiOption:has(:focus-visible) .emojiGridDel {
 	opacity: 0.6;
 }
 
-.emojiGridDel:hover {
+.emojiGridDel:hover,
+.emojiGridDel:focus-visible {
 	opacity: 1 !important;
 }
 
@@ -7193,7 +7289,9 @@ fieldset input[type="radio"] {
 }
 
 #app-list-container div:hover,
-.connection-container div:hover:not(.disabled) {
+#app-list-container div:focus-visible,
+.connection-container div:hover:not(.disabled),
+.connection-container div:focus-visible:not(.disabled) {
 	border: 1.5px solid color-mix(in srgb, var(--secondary-text), transparent);
 }
 
@@ -7248,7 +7346,8 @@ fieldset input[type="radio"] {
 		background 0.15s ease;
 }
 
-.settingsGridBtn:hover {
+.settingsGridBtn:hover,
+.settingsGridBtn:focus-visible {
 	border-color: color-mix(in srgb, var(--accent-color, var(--primary-text)) 30%, transparent);
 	background: color-mix(in srgb, var(--primary-bg) 60%, transparent);
 }
@@ -7275,7 +7374,8 @@ fieldset input[type="radio"] {
 	min-width: 140px;
 }
 
-.inviteCard:hover {
+.inviteCard:hover,
+.inviteCard:has(:focus-visible) {
 	border-color: color-mix(in srgb, var(--accent-color, var(--primary-text)) 25%, transparent);
 	background: color-mix(in srgb, var(--primary-bg) 60%, transparent);
 }
@@ -7387,8 +7487,10 @@ fieldset input[type="radio"] {
 		opacity 0.15s,
 		background 0.15s;
 }
-.permBtn:hover {
-	opacity: 0.7;
+.permBtn:hover,
+.permBtn:focus-visible {
+	opacity: 1;
+	background: var(--interactive-hover-bg);
 }
 .permBtn.active {
 	opacity: 1;
@@ -7483,8 +7585,9 @@ fieldset input[type="radio"] {
 	font-size: 0.16in;
 	white-space: nowrap;
 }
-.roleDeleteBtn:hover {
-	background: rgba(237, 66, 69, 0.3);
+.roleDeleteBtn:hover,
+.roleDeleteBtn:focus-visible {
+	background: color-mix(in srgb, var(--red) 30%, transparent);
 }
 
 #permissions .optionElement > div {
@@ -7510,7 +7613,8 @@ fieldset input[type="radio"] {
 	font-weight: bold;
 	margin-left: 8px;
 }
-#permissions .optionElement > div > button:hover {
+#permissions .optionElement > div > button:hover,
+#permissions .optionElement > div > button:focus-visible {
 	background: color-mix(in srgb, var(--card-bg) 80%, var(--primary-text));
 }
 
@@ -7561,12 +7665,13 @@ fieldset input[type="radio"] {
 	transition: transform 0.15s ease;
 }
 
-.exitsettings:hover {
-	transform: scale(1.2);
+.exitsettings:hover,
+.exitsettings:focus-visible {
+	background: var(--primary-text-prominent);
 }
 
 .exitsettings:active {
-	transform: scale(0.95);
+	transform: scale(var(--interactive-press-scale));
 }
 
 .settingsback {
@@ -7578,10 +7683,6 @@ fieldset input[type="radio"] {
 	width: min(100%, 560px);
 	max-height: 100%;
 	overflow-y: auto;
-}
-
-.exitsettings:hover {
-	background: var(--primary-text-prominent);
 }
 
 /* Jank Mobile  */
@@ -8158,7 +8259,9 @@ fieldset input[type="radio"] {
 }
 
 #buttonCol {
-	width: 44px;
+	width: 58px;
+	margin: -4px 0;
+	gap: 2px;
 	overflow: hidden;
 	transition: width 0.2s;
 }
@@ -8284,8 +8387,9 @@ fieldset input[type="radio"] {
 	transition: background 0.2s;
 }
 
-.friendlyButton:hover {
-	background: black;
+.friendlyButton:hover,
+.friendlyButton:focus-visible {
+	background: var(--button-hover);
 }
 
 .stickerOption {
@@ -8497,7 +8601,8 @@ img.error::after {
 	pointer-events: none;
 }
 
-.gifBox:hover {
+.gifBox:hover,
+.gifBox:has(:focus-visible) {
 	.svg-gifstar {
 		opacity: 1;
 		pointer-events: auto;
@@ -8881,7 +8986,7 @@ textarea.interactionModalInput {
 	color: white;
 }
 .interactionModalSubmit:disabled {
-	opacity: 0.5;
+	opacity: var(--disabled-opacity);
 	cursor: not-allowed;
 }
 
@@ -9013,7 +9118,8 @@ textarea.interactionModalInput {
 	border-radius: 50%;
 	object-fit: cover;
 }
-.searchRailButton:hover {
+.searchRailButton:hover,
+.searchRailButton:focus-visible {
 	background: var(--primary-bg);
 }
 .searchRailButtonSelected {
@@ -9102,7 +9208,8 @@ textarea.interactionModalInput {
 	padding-left: 1em;
 	white-space: nowrap;
 }
-.searchPanel .commandRow:hover {
+.searchPanel .commandRow:hover,
+.searchPanel .commandRow:focus-visible {
 	background: var(--primary-bg);
 }
 .searchPanel .commandRow.commandRowSelected {
@@ -9110,7 +9217,8 @@ textarea.interactionModalInput {
 }
 /* The generic .searchOptions span:hover would highlight the panel's inner spans; the row
  * owns its own hover. */
-.searchPanel span:hover {
+.searchPanel span:hover,
+.searchPanel span:focus-visible {
 	background: none;
 }
 /* A subcommand row's two-part name (Discord): the base command bold, its sub path
@@ -9204,4 +9312,15 @@ textarea.interactionModalInput {
 	font-family: monospace;
 	overflow-wrap: anywhere;
 	user-select: text;
+}
+
+/* Reduced-motion hover-transform overrides sit at the end of style.css so they win the
+   cascade over .reaction:hover and .emojiSelect &:hover (TASK-220). */
+@media (prefers-reduced-motion: reduce) {
+	.reaction:hover,
+	.reaction:focus-visible,
+	.emojiSelect:hover,
+	.emojiSelect:focus-visible {
+		transform: none;
+	}
 }

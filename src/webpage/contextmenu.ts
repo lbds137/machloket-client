@@ -244,7 +244,12 @@ class LayeredEvent extends CustomEvent<unknown> {
 	menus: contextCluster<unknown, unknown>[];
 	primary?: contextCluster<unknown, unknown>;
 	side: "top" | "bottom";
-	constructor(mouse: MouseEvent, menus: LayeredEvent["menus"], side: "top" | "bottom") {
+	constructor(
+		mouse: MouseEvent,
+		menus: LayeredEvent["menus"],
+		side: "top" | "bottom",
+		anchor?: HTMLElement,
+	) {
 		super("layered", {bubbles: true});
 		this.side = side;
 		this.menus = menus;
@@ -252,16 +257,16 @@ class LayeredEvent extends CustomEvent<unknown> {
 			const pop = this.primary || menus.pop();
 			if (!pop) return;
 			const [menu, addinfo, other] = pop;
-			menu.makemenu(
-				mouse.clientX,
-				mouse.clientY,
-				addinfo,
-				other,
-				undefined,
-				menus,
-				"left",
-				this.side,
-			);
+			let x = mouse.clientX;
+			let y = mouse.clientY;
+			// Keyboard activation on a native button dispatches a click with clientX/Y = 0;
+			// anchor the menu to the trigger's box instead of the viewport corner.
+			if (x === 0 && y === 0 && anchor) {
+				const rect = anchor.getBoundingClientRect();
+				x = Math.max(1, Math.round(rect.left));
+				y = Math.round(this.side === "bottom" ? rect.top : rect.bottom);
+			}
+			menu.makemenu(x, y, addinfo, other, undefined, menus, "left", this.side);
 		});
 	}
 }
@@ -447,7 +452,7 @@ class Contextmenu<x, y> {
 			}
 			event.stopImmediatePropagation();
 			event.preventDefault();
-			const layered = new LayeredEvent(event, [], side);
+			const layered = new LayeredEvent(event, [], side, obj);
 			obj.dispatchEvent(layered);
 		};
 		obj.addEventListener("layered", (layered) => {

@@ -4472,13 +4472,9 @@ class Channel extends SnowFlake {
 		(document.getElementById("upload") as HTMLElement).style.visibility = canMessage
 			? "visible"
 			: "hidden";
-		(document.getElementById("gifTB") as HTMLElement).style.display = canMessage ? "block" : "none";
-		(document.getElementById("stickerTB") as HTMLElement).style.display = canMessage
-			? "block"
-			: "none";
-		(document.getElementById("emojiTB") as HTMLElement).style.display = canMessage
-			? "block"
-			: "none";
+		(document.getElementById("gifTB") as HTMLElement).style.display = canMessage ? "" : "none";
+		(document.getElementById("stickerTB") as HTMLElement).style.display = canMessage ? "" : "none";
+		(document.getElementById("emojiTB") as HTMLElement).style.display = canMessage ? "" : "none";
 		(document.getElementById("mobileSend") as HTMLElement).style.display = canMessage
 			? "block"
 			: "none";
