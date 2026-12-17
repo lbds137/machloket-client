@@ -28,4 +28,5 @@ Leftovers from reviews of merged PRs, read against main on 2026-12-17 (carried-l
 - [ ] PR #315(3) embed/file: add Enter/Space keyboard activation or role=button on focusable message images whose onclick opens ImagesDisplay (fillImage path).
 - [ ] PR #315(4) embed: re-check or document syncFocusability running its parentElement.closest check before attach.
 - [ ] PR #315(5) utils: setImgSrc skips assignment when img.src === safe (utils/utils.ts:4137; moved from embed.ts since the review) — confirm same-URL retry callers are unaffected.
+- [ ] PR #315(1) embed: treat detached-at-observe IO entries (!video.isConnected && !wasConnected) as inView = entry.isIntersecting (false) and call sync(), so videos attached offscreen during history prepend do not autoplay until scrolled in and out (current code early-returns without syncing — embed.ts:112-117, verified; the teardown branch pauses only when wasConnected).
 <!-- SECTION:DESCRIPTION:END -->

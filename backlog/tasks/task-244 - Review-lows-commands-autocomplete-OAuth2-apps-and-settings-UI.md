@@ -24,4 +24,5 @@ Leftovers from reviews of merged PRs, read against main on 2026-12-17 (carried-l
 - [ ] PR #309(3) oauth2: drop the redundant .clone() in fetchAuthorizedApps (oauth2/authorizedApps.ts:74 — verified still present).
 - [ ] PR #309(2) settings: add a one-line JSDoc on Options.addRenderListener noting it fires on every generateHTML() (not only once) and runs before the returned div is attached (settings.ts:1772 — verified no doc).
 - [ ] PR #309(4) oauth2: review statusEl (role=status already implies aria-live=polite; focusing a live region on empty-state removal can double-announce) and whether the app card h3 fits the settings card heading outline (oauth2/authorizedApps.ts:163).
+- [ ] PR #276(4) user/I18n: optionally move formatCount's em-dash placeholder into I18n and tighten which string values formatCount accepts (the literal is still at localuser.ts:7891 — verified).
 <!-- SECTION:DESCRIPTION:END -->
