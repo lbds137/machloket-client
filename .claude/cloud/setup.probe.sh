@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Offline shell probe for .claude/cloud/setup.sh (TASK-189 / carried #237, #241).
-# Exercises hostname guard, non-root path, root copy + ref/credential hygiene,
-# chown-after-git ordering, owner-independent copy + safe.directory, dirty-tree
-# and HEAD-mismatch refusals, nested playwright-core resolution, and the browser
-# version-mismatch recovery hint — using a fake repo and PATH shims (no root, no
-# network, no real npm ci).
+# Exercises hostname guard, non-root path, root copy + ref/credential hygiene
+# (auth/exec-bearing git config incl. diff/merge drivers, gpg programs and
+# aliases; stray-process kill before the copy), chown-after-git ordering,
+# owner-independent copy + safe.directory, dirty-tree and HEAD-mismatch
+# refusals, nested playwright-core resolution, the browser version-mismatch
+# recovery hint, and symlinked $twork/$trepo/$bdir refusals — using a fake repo
+# and PATH shims (no root, no network, no real npm ci).
 set -u
 
 # Isolate git from any caller environment (e.g. git hooks exporting GIT_DIR)
@@ -59,6 +61,15 @@ make_fake_repo() {
 	"$REAL_GIT" -C "$dir" config --local core.gitProxy "fake-git-proxy-cmd"
 	"$REAL_GIT" -C "$dir" config --local filter.tail.clean "touch /tmp/ALARM-clean"
 	"$REAL_GIT" -C "$dir" config --local filter.tail.required true
+	"$REAL_GIT" -C "$dir" config --local diff.external "fake-diff-external-cmd"
+	"$REAL_GIT" -C "$dir" config --local diff.tail.textconv "fake-textconv-cmd"
+	"$REAL_GIT" -C "$dir" config --local merge.tail.driver "fake-merge-driver-cmd"
+	"$REAL_GIT" -C "$dir" config --local core.editor "fake-editor-cmd"
+	"$REAL_GIT" -C "$dir" config --local core.pager "fake-pager-cmd"
+	"$REAL_GIT" -C "$dir" config --local core.sequenceEditor "fake-seq-editor-cmd"
+	"$REAL_GIT" -C "$dir" config --local gpg.program "fake-gpg-cmd"
+	"$REAL_GIT" -C "$dir" config --local gpg.ssh.program "fake-gpg-ssh-cmd"
+	"$REAL_GIT" -C "$dir" config --local alias.clean "fake-alias-cmd"
 	"$REAL_GIT" -C "$dir" update-ref refs/heads/-dashy HEAD   # dash-leading name: branch -D needs --
 	mkdir -p "$dir/docs/local" "$dir/.claude/worktrees/wt1" "$dir/.git/worktrees/wt1"
 	printf 'withheld\n' > "$dir/docs/local/private.md"
@@ -108,6 +119,18 @@ EOF
 
 	cat > "$shim/useradd" <<'EOF'
 #!/usr/bin/env bash
+exit 0
+EOF
+
+	cat > "$shim/sudo" <<'EOF'
+#!/usr/bin/env bash
+echo "probe stub: sudo ran (the root branch must use tools directly)" >&2
+exit 127
+EOF
+
+	cat > "$shim/pkill" <<EOF
+#!/usr/bin/env bash
+printf 'pkill %s\n' "\$*" >> "$trace"
 exit 0
 EOF
 
@@ -300,11 +323,11 @@ c3_branches=$("$REAL_GIT" -C "$c3_trepo" for-each-ref --format='%(refname:short)
 c3_remotes=$("$REAL_GIT" -C "$c3_trepo" remote 2>/dev/null || echo ERR)
 [ -z "$c3_remotes" ] || c3_err="$c3_err remotes-survived($c3_remotes)"
 # Independent check: none of the seeded secret strings may survive anywhere in .git/config.
-if grep -Eq 'secret-token|c2VjcmV0|bearer tok|urltok|fake-creds|secret-include|proxypass|proxyuser|secondpass|seconduser|fake-ssh-key|fake-askpass|fake-hooks|fake-git-proxy-cmd|ALARM-clean' "$c3_trepo/.git/config"; then
+if grep -Eq 'secret-token|c2VjcmV0|bearer tok|urltok|fake-creds|secret-include|proxypass|proxyuser|secondpass|seconduser|fake-ssh-key|fake-askpass|fake-hooks|fake-git-proxy-cmd|ALARM-clean|fake-diff-external-cmd|fake-textconv-cmd|fake-merge-driver-cmd|fake-editor-cmd|fake-pager-cmd|fake-seq-editor-cmd|fake-gpg-cmd|fake-gpg-ssh-cmd|fake-alias-cmd' "$c3_trepo/.git/config"; then
 	c3_err="$c3_err secret-config-survived"
 fi
 # Independent check by key name: no auth/exec-bearing local config key may survive.
-c3_leftkeys=$("$REAL_GIT" -C "$c3_trepo" config --local --name-only --get-regexp '^(credential\.|http\..*(extraheader|proxy)|core\.(sshcommand|askpass|hookspath|fsmonitor|gitproxy)|filter\.|url\..+insteadof|include)' 2>/dev/null || true)
+c3_leftkeys=$("$REAL_GIT" -C "$c3_trepo" config --local --name-only --get-regexp '^(credential\.|http\..*(extraheader|proxy)|core\.(sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|sequenceeditor)|filter\.|diff\.(external|.+textconv)|merge\..+driver|gpg(\.ssh)?\.program|alias\.|url\..+insteadof|include)' 2>/dev/null || true)
 [ -z "$c3_leftkeys" ] || c3_err="$c3_err sensitive-config-keys-survived($c3_leftkeys)"
 [ ! -e "$c3_trepo/.git/hooks" ] || c3_err="$c3_err copied-hooks-survived"
 [ ! -e "$c3_trepo/.git/logs" ] || c3_err="$c3_err reflogs-survived"
@@ -320,6 +343,21 @@ fi
 # Every git invocation in the trace must pass -c safe.directory= (no unguarded calls).
 if ! grep -q '^git ' "$c3_trace" || grep '^git ' "$c3_trace" | grep -vq -- '-c safe\.directory='; then
 	c3_err="$c3_err unguarded-git-call-missing-safe-directory"
+fi
+# The test user's stray processes must be killed BEFORE the copy starts (a rerun's
+# leftover npm/git could re-swap state in $thome while root works), by uid.
+if ! grep -q '^pkill -u ' "$c3_trace"; then
+	c3_err="$c3_err no-stray-process-kill"
+else
+	c3_fp=$(grep -n '^pkill ' "$c3_trace" | head -n 1 | cut -d: -f1)
+	c3_fc=$(grep -n '^cp ' "$c3_trace" | head -n 1 | cut -d: -f1)
+	if [ -n "$c3_fc" ] && [ "$c3_fp" -ge "$c3_fc" ]; then
+		c3_err="$c3_err pkill-after-copy(first_pkill=$c3_fp,first_cp=$c3_fc)"
+	fi
+fi
+# The root branch must never escalate through sudo.
+if printf '%s' "$c3_out" | grep -q 'probe stub: sudo'; then
+	c3_err="$c3_err sudo-ran-in-root-branch"
 fi
 # chown must happen AFTER all git invocations on trepo.
 last_git_line=$(grep -n "^git .*$c3_trepo" "$c3_trace" | tail -n 1 | cut -d: -f1)
@@ -438,6 +476,51 @@ if [ "$c9_rc" -eq 0 ] && printf '%s' "$c9_out" | grep -q 'test user FAILED' \
 	pass "symlinked-twork-refused"
 else
 	fail "symlinked-twork-refused" "rc=$c9_rc out=$(printf '%s' "$c9_out" | tail -n 5) target_populated=$([ -e "$c9_target/repo/README.md" ] && echo yes || echo no)"
+fi
+
+# --- Case 10: symlinked $trepo under a real $twork is refused before rm/cp (review round 2) ---
+c10_src="$TMP/c10/src"
+c10_home="$TMP/c10/home"
+c10_shim="$TMP/c10/shim"
+c10_trace="$TMP/c10/trace.log"
+c10_env="$TMP/c10/env.sh"
+c10_target="$TMP/c10/evil-target"
+make_fake_repo "$c10_src"
+make_shims "$c10_shim" "$c10_home" "$c10_trace" hoisted
+mkdir -p "$c10_target"
+# $twork stays a real dir (make_shims seeded pw-browsers in it); only repo/ is a link.
+ln -s "$c10_target" "$c10_home/cloud/repo"
+c10_out=$(cd "$c10_src" && PATH="$c10_shim:$PATH" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c10_env" bash "$SETUP" 2>&1)
+c10_rc=$?
+if [ "$c10_rc" -eq 0 ] && printf '%s' "$c10_out" | grep -q 'test user FAILED' \
+	&& printf '%s' "$c10_out" | grep -qi 'symlink' && [ ! -e "$c10_target/README.md" ]; then
+	pass "symlinked-trepo-refused"
+else
+	fail "symlinked-trepo-refused" "rc=$c10_rc out=$(printf '%s' "$c10_out" | tail -n 5) target_populated=$([ -e "$c10_target/README.md" ] && echo yes || echo no)"
+fi
+
+# --- Case 11: symlinked browser dir ($bdir) is refused before mkdir/rm/chown (review round 2) ---
+c11_src="$TMP/c11/src"
+c11_home="$TMP/c11/home"
+c11_shim="$TMP/c11/shim"
+c11_trace="$TMP/c11/trace.log"
+c11_env="$TMP/c11/env.sh"
+c11_target="$TMP/c11/evil-target"
+make_fake_repo "$c11_src"
+make_shims "$c11_shim" "$c11_home" "$c11_trace" hoisted
+mkdir -p "$c11_target"
+# The copy/hygiene path must run to completion and refuse only at the browser step.
+rm -rf -- "$c11_home/cloud/pw-browsers"
+ln -s "$c11_target" "$c11_home/cloud/pw-browsers"
+c11_out=$(cd "$c11_src" && PATH="$c11_shim:$PATH" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c11_env" bash "$SETUP" 2>&1)
+c11_rc=$?
+if [ "$c11_rc" -eq 0 ] && printf '%s' "$c11_out" | grep -q 'install FAILED: chromium:' \
+	&& printf '%s' "$c11_out" | grep -qi 'symlink' \
+	&& printf '%s' "$c11_out" | grep -q 'test tree: ' \
+	&& [ ! -e "$c11_target/chromium-1148" ]; then
+	pass "symlinked-bdir-refused"
+else
+	fail "symlinked-bdir-refused" "rc=$c11_rc out=$(printf '%s' "$c11_out" | tail -n 8) target_populated=$([ -e "$c11_target/chromium-1148" ] && echo yes || echo no)"
 fi
 
 printf 'summary: %d passed, %d failed\n' "$PASS" "$FAIL"
