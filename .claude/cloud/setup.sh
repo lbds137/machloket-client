@@ -88,6 +88,9 @@ user_fail() { echo "test user FAILED: $1; run the suite as root (browser tiers w
 id "$tuser" >/dev/null 2>&1 || useradd -m "$tuser" >/dev/null 2>&1 || user_fail "useradd $tuser"
 thome=$(getent passwd "$tuser" | cut -d: -f6); [ -n "$thome" ] && [ -d "$thome" ] || user_fail "no home for $tuser"
 twork="$thome/cloud"; trepo="$twork/repo"
+# Refuse a symlinked $twork/$trepo BEFORE any rm/cp below: a rerun's install scripts run as
+# the test user in $thome and could swap one in; root's rm/cp must never act through a link.
+[ ! -L "$twork" ] && [ ! -L "$trepo" ] || user_fail "$twork or $trepo is a symlink; refusing to copy through a rerun-planted link"
 # cp (not rsync: rsync is one of the installs that can fail, deck-platform r2) without
 # preserving ownership so root owns the copy until the later chown even if the source
 # checkout is non-root-owned (git 2.35.2+ dubious ownership). Clear any prior copy first so
@@ -107,15 +110,19 @@ rm -rf -- "$trepo/docs/local" "$trepo/.claude/settings.local.json"
 # come from the session's own checkout, a fresh clone whose refs all came from origin), so:
 # drop the copied worktree checkout dirs AND the copied .git/worktrees metadata (its gitdir
 # files hold absolute paths into the SOURCE checkout, so a prune would never call the entries
-# stale), remove all remotes, unset local auth/exec-bearing config (credential.*, http
-# extraheader/proxy, url insteadOf, include paths, core sshCommand/askPass/hooksPath/
-# fsmonitor), drop the copied .git/hooks and FETCH_HEAD up front (no hook may fire in the
-# copy; fetch leftovers carry machine-local state) and .git/logs after the git calls below
-# (the copy's own checkout writes a fresh HEAD reflog entry), detach
+# stale), drop the copied .git/hooks and FETCH_HEAD up front (no hook may fire in the copy;
+# fetch leftovers carry machine-local state), refuse a symlinked $twork/$trepo first (a
+# rerun's install scripts run as the test user in $thome and could swap one in; root's
+# rm/cp must never act through such a link), remove all remotes, unset local auth/exec-
+# bearing config (credential.*, http extraheader/proxy, url insteadOf, include paths, core
+# sshCommand/askPass/hooksPath/fsmonitor/gitProxy, filter.* drivers), detach
 # HEAD IN PLACE — the suite tests the cut tree, not wherever origin/main sits — then delete
-# every local branch and refuse loudly if any survive. All of this runs as root BEFORE the
-# chown below, with explicit -c safe.directory so non-root source checkouts never fail
-# dubious-ownership checks, and every git call checks its rc.
+# every local branch and refuse loudly if any survive, and drop .git/logs after those calls
+# (the copy's own checkout writes a fresh HEAD reflog entry). All of this runs as root
+# BEFORE the chown below, with explicit -c safe.directory so non-root source checkouts never
+# fail dubious-ownership checks, and every git call checks its rc. Path-valued keys
+# (http sslKey/cookieFile) are left alone deliberately: they name files, not credentials,
+# and the copy's git never reaches the network (the remotes are gone above).
 rm -rf -- "$trepo/.claude/worktrees" "$trepo/.git/worktrees" "$trepo/.git/hooks"
 rm -f -- "$trepo/.git/FETCH_HEAD"
 remotes=$(git -c safe.directory="$trepo" -C "$trepo" remote) || user_fail "list remotes in the copy"
@@ -125,7 +132,7 @@ if [ -n "$remotes" ]; then
     git -c safe.directory="$trepo" -C "$trepo" remote remove "$r" || user_fail "remove remote $r in the copy"
   done <<< "$remotes"
 fi
-cfg_keys=$(git -c safe.directory="$trepo" -C "$trepo" config --local --name-only --get-regexp '^(credential\.|http(\..+)?\.(extraheader|proxy)$|url\..+\.(push)?insteadof$|include(\.|if\..+\.)path$|core\.(sshcommand|askpass|hookspath|fsmonitor)$)')
+cfg_keys=$(git -c safe.directory="$trepo" -C "$trepo" config --local --name-only --get-regexp '^(credential\.|http(\..+)?\.(extraheader|proxy)$|url\..+\.(push)?insteadof$|include(\.|if\..+\.)path$|core\.(sshcommand|askpass|hookspath|fsmonitor|gitproxy)$|filter\.)')
 rc=$?
 if [ "$rc" -eq 0 ]; then
   cfg_keys=$(printf '%s\n' "$cfg_keys" | sort -u)
@@ -196,7 +203,10 @@ cft_install() {   # cft_install BROWSER_NAME DIR_PREFIX ZIP_STEM EXE_RELPATH
     const path = require("path");
     const base = process.argv[1];
     const search = [base];
-    for (const pkg of ["playwright/package.json", "@playwright/test/package.json"]) {
+    // Try @playwright/test first in this loop so playwright (unshifted last) is searched
+    // first: playwright-core is the dependency of playwright itself, and a different
+    // hoisted root copy (e.g. from @playwright/test) must not win over the nested one.
+    for (const pkg of ["@playwright/test/package.json", "playwright/package.json"]) {
       try { search.unshift(path.dirname(require.resolve(pkg, {paths: [base]}))); } catch {}
     }
     const coreDir = path.dirname(require.resolve("playwright-core/package.json", {paths: search}));
@@ -245,7 +255,8 @@ if [ -n "$cft_ok" ]; then
     const path=require("path");
     const {chromium}=require("playwright");
     const search=[process.cwd()];
-    for(const pkg of ["playwright/package.json","@playwright/test/package.json"]){
+    // Same order as the install block above: the playwright-core owned by playwright wins.
+    for(const pkg of ["@playwright/test/package.json","playwright/package.json"]){
       try{search.unshift(path.dirname(require.resolve(pkg,{paths:[process.cwd()]})));}catch{}
     }
     const coreDir=path.dirname(require.resolve("playwright-core/package.json",{paths:search}));

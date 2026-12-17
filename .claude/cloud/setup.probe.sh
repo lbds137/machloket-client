@@ -56,6 +56,9 @@ make_fake_repo() {
 	"$REAL_GIT" -C "$dir" config --local core.askPass "/tmp/fake-askpass"
 	"$REAL_GIT" -C "$dir" config --local core.hooksPath "/tmp/fake-hooks"
 	"$REAL_GIT" -C "$dir" config --local core.fsmonitor true
+	"$REAL_GIT" -C "$dir" config --local core.gitProxy "fake-git-proxy-cmd"
+	"$REAL_GIT" -C "$dir" config --local filter.tail.clean "touch /tmp/ALARM-clean"
+	"$REAL_GIT" -C "$dir" config --local filter.tail.required true
 	"$REAL_GIT" -C "$dir" update-ref refs/heads/-dashy HEAD   # dash-leading name: branch -D needs --
 	mkdir -p "$dir/docs/local" "$dir/.claude/worktrees/wt1" "$dir/.git/worktrees/wt1"
 	printf 'withheld\n' > "$dir/docs/local/private.md"
@@ -173,7 +176,16 @@ PW
 	printf '{"name":"@playwright/test","version":"1.65.2","main":"index.js"}\n' > node_modules/@playwright/test/package.json
 	printf 'module.exports = {};\n' > node_modules/@playwright/test/index.js
 	if [ "$mode" = "nested" ]; then
-		pwcore="node_modules/@playwright/test/node_modules/playwright-core"
+		# Real npm shape: playwright-core is playwright's own dependency, so the nested
+		# copy lives under playwright. The hoisted root copy below is the DECOY (wrong
+		# revision 9999): the lookup must resolve playwright's nested copy first — a
+		# setup that resolves @playwright/test's dir before playwright's picks the decoy.
+		pwcore="node_modules/playwright/node_modules/playwright-core"
+		mkdir -p node_modules/playwright-core
+		printf '{"name":"playwright-core","version":"9.9.9"}\n' > node_modules/playwright-core/package.json
+		cat > node_modules/playwright-core/browsers.json <<'BJD'
+{"browsers":[{"name":"chromium","revision":"9999","browserVersion":"99.0.0.0"},{"name":"chromium-headless-shell","revision":"9999","browserVersion":"99.0.0.0"}]}
+BJD
 	else
 		pwcore="node_modules/playwright-core"
 	fi
@@ -288,11 +300,11 @@ c3_branches=$("$REAL_GIT" -C "$c3_trepo" for-each-ref --format='%(refname:short)
 c3_remotes=$("$REAL_GIT" -C "$c3_trepo" remote 2>/dev/null || echo ERR)
 [ -z "$c3_remotes" ] || c3_err="$c3_err remotes-survived($c3_remotes)"
 # Independent check: none of the seeded secret strings may survive anywhere in .git/config.
-if grep -Eq 'secret-token|c2VjcmV0|bearer tok|urltok|fake-creds|secret-include|proxypass|proxyuser|secondpass|seconduser|fake-ssh-key|fake-askpass|fake-hooks' "$c3_trepo/.git/config"; then
+if grep -Eq 'secret-token|c2VjcmV0|bearer tok|urltok|fake-creds|secret-include|proxypass|proxyuser|secondpass|seconduser|fake-ssh-key|fake-askpass|fake-hooks|fake-git-proxy-cmd|ALARM-clean' "$c3_trepo/.git/config"; then
 	c3_err="$c3_err secret-config-survived"
 fi
 # Independent check by key name: no auth/exec-bearing local config key may survive.
-c3_leftkeys=$("$REAL_GIT" -C "$c3_trepo" config --local --name-only --get-regexp '^(credential\.|http\..*(extraheader|proxy)|core\.(sshcommand|askpass|hookspath|fsmonitor)|url\..+insteadof|include)' 2>/dev/null || true)
+c3_leftkeys=$("$REAL_GIT" -C "$c3_trepo" config --local --name-only --get-regexp '^(credential\.|http\..*(extraheader|proxy)|core\.(sshcommand|askpass|hookspath|fsmonitor|gitproxy)|filter\.|url\..+insteadof|include)' 2>/dev/null || true)
 [ -z "$c3_leftkeys" ] || c3_err="$c3_err sensitive-config-keys-survived($c3_leftkeys)"
 [ ! -e "$c3_trepo/.git/hooks" ] || c3_err="$c3_err copied-hooks-survived"
 [ ! -e "$c3_trepo/.git/logs" ] || c3_err="$c3_err reflogs-survived"
@@ -371,7 +383,7 @@ else
 	fail "root-head-mismatch" "rc=$c6_rc out=$(printf '%s' "$c6_out" | tail -n 5)"
 fi
 
-# --- Case 7: Nested playwright-core under @playwright/test resolves cleanly (#241(2)) ---
+# --- Case 7: playwright's own nested playwright-core wins over the hoisted decoy (#241(2)) ---
 c7_src="$TMP/c7/src"
 c7_home="$TMP/c7/home"
 c7_shim="$TMP/c7/shim"
@@ -403,6 +415,29 @@ if [ "$c8_rc" -eq 0 ] \
 	pass "version-mismatch-hint"
 else
 	fail "version-mismatch-hint" "rc=$c8_rc out=$(printf '%s' "$c8_out" | tail -n 8)"
+fi
+
+# --- Case 9: symlinked $twork is refused before root's rm -rf/copy (review round 2) ---
+c9_src="$TMP/c9/src"
+c9_home="$TMP/c9/home"
+c9_shim="$TMP/c9/shim"
+c9_trace="$TMP/c9/trace.log"
+c9_env="$TMP/c9/env.sh"
+c9_target="$TMP/c9/evil-target"
+make_fake_repo "$c9_src"
+make_shims "$c9_shim" "$c9_home" "$c9_trace" hoisted
+mkdir -p "$c9_target"
+# make_shims pre-created a real $fake_home/cloud (the browser seed); the symlink must
+# replace it, not fail silently beside it.
+rm -rf -- "$c9_home/cloud"
+ln -s "$c9_target" "$c9_home/cloud"
+c9_out=$(cd "$c9_src" && PATH="$c9_shim:$PATH" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c9_env" bash "$SETUP" 2>&1)
+c9_rc=$?
+if [ "$c9_rc" -eq 0 ] && printf '%s' "$c9_out" | grep -q 'test user FAILED' \
+	&& printf '%s' "$c9_out" | grep -qi 'symlink' && [ ! -e "$c9_target/repo/README.md" ]; then
+	pass "symlinked-twork-refused"
+else
+	fail "symlinked-twork-refused" "rc=$c9_rc out=$(printf '%s' "$c9_out" | tail -n 5) target_populated=$([ -e "$c9_target/repo/README.md" ] && echo yes || echo no)"
 fi
 
 printf 'summary: %d passed, %d failed\n' "$PASS" "$FAIL"
