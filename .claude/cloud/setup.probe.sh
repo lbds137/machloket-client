@@ -1,0 +1,388 @@
+#!/usr/bin/env bash
+# Offline shell probe for .claude/cloud/setup.sh (TASK-189 / carried #237, #241).
+# Exercises hostname guard, non-root path, root copy + ref/credential hygiene,
+# chown-after-git ordering, owner-independent copy + safe.directory, dirty-tree
+# and HEAD-mismatch refusals, nested playwright-core resolution, and the browser
+# version-mismatch recovery hint — using a fake repo and PATH shims (no root, no
+# network, no real npm ci).
+set -u
+
+# Isolate git from any caller environment (e.g. git hooks exporting GIT_DIR)
+# so fake-repo operations and setup.sh's cleanup can never touch a real checkout.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+REPO_ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
+SETUP=${SETUP_UNDER_TEST:-"$REPO_ROOT/.claude/cloud/setup.sh"}
+
+TMP_RAW=$(mktemp -d "${TMPDIR:-/tmp}/cloud-setup-probe.XXXXXX") || exit 1
+TMP=$(cd "$TMP_RAW" && pwd -P)
+trap 'rm -rf -- "$TMP"' EXIT
+
+PASS=0
+FAIL=0
+pass() { PASS=$((PASS + 1)); printf 'PASS: %s\n' "$1"; }
+fail() { FAIL=$((FAIL + 1)); printf 'FAIL: %s — %s\n' "$1" "$2" >&2; }
+
+REAL_GIT=$(command -v git)
+REAL_CP=$(command -v cp)
+
+# Build a clean fake git repo with sensitive local state, extra branches,
+# remotes, and local credential/auth config.
+make_fake_repo() {
+	local dir=$1
+	mkdir -p "$dir"
+	"$REAL_GIT" -C "$dir" init -q -b main
+	"$REAL_GIT" -C "$dir" config user.name "Probe Test"
+	"$REAL_GIT" -C "$dir" config user.email "probe@example.test"
+	printf 'docs/local/\n.claude/settings.local.json\n.claude/worktrees/\n' > "$dir/.gitignore"
+	printf 'hello\n' > "$dir/README.md"
+	"$REAL_GIT" -C "$dir" add .gitignore README.md
+	"$REAL_GIT" -C "$dir" commit -q -m "init"
+	"$REAL_GIT" -C "$dir" branch embargo/secret
+	"$REAL_GIT" -C "$dir" branch work/temp
+	"$REAL_GIT" -C "$dir" remote add origin "https://user:secret-token@example.test/repo.git"
+	"$REAL_GIT" -C "$dir" remote add upstream "https://upstream.example.test/repo.git"
+	"$REAL_GIT" -C "$dir" config --local credential.helper "store --file=/tmp/fake-creds"
+	"$REAL_GIT" -C "$dir" config --local credential.https://example.test.helper "cache"
+	"$REAL_GIT" -C "$dir" config --local http.extraheader "AUTHORIZATION: basic c2VjcmV0"
+	"$REAL_GIT" -C "$dir" config --local --add http.extraheader "X-Second: header"
+	"$REAL_GIT" -C "$dir" config --local http.https://example.test/.extraheader "AUTHORIZATION: bearer tok"
+	"$REAL_GIT" -C "$dir" config --local url.https://user:urltok@example.test/.insteadOf "https://example.test/"
+	"$REAL_GIT" -C "$dir" config --local include.path "/tmp/secret-include.gitconfig"
+	mkdir -p "$dir/docs/local" "$dir/.claude/worktrees/wt1" "$dir/.git/worktrees/wt1"
+	printf 'withheld\n' > "$dir/docs/local/private.md"
+	printf '{}\n' > "$dir/.claude/settings.local.json"
+	printf 'wt\n' > "$dir/.claude/worktrees/wt1/file"
+	printf 'gitdir: %s/.git/worktrees/wt1\n' "$dir" > "$dir/.git/worktrees/wt1/gitdir"
+}
+
+# Build a fake PATH shim dir that lets setup.sh execute its root-only branch
+# locally without sudo, while recording git/cp/chown ordering and simulating
+# npm ci + Chrome-for-Testing pre-installed binaries.
+make_shims() {
+	local shim=$1 fake_home=$2 trace=$3 mode=${4:-hoisted} head_override=${5:-}
+	mkdir -p "$shim" "$fake_home"
+
+	cat > "$shim/apt-get" <<'EOF'
+#!/usr/bin/env bash
+echo "probe stub: apt-get should not run" >&2
+exit 1
+EOF
+
+	cat > "$shim/unzip" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+
+	cat > "$shim/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "probe stub: curl should not run with pre-seeded binaries" >&2
+exit 1
+EOF
+
+	cat > "$shim/id" <<'EOF'
+#!/usr/bin/env bash
+case "${1:-}" in
+	-u) echo 0 ;;
+	-un) echo root ;;
+	*) exit 0 ;;
+esac
+EOF
+
+	cat > "$shim/useradd" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+
+	cat > "$shim/getent" <<EOF
+#!/usr/bin/env bash
+if [ "\${1:-}" = passwd ]; then
+	printf '%s:x:1001:1001::%s:/bin/bash\n' "\${2:-cloudtest}" "$fake_home"
+	exit 0
+fi
+exit 2
+EOF
+
+	cat > "$shim/chown" <<EOF
+#!/usr/bin/env bash
+printf 'chown %s\n' "\$*" >> "$trace"
+exit 0
+EOF
+
+	cat > "$shim/cp" <<EOF
+#!/usr/bin/env bash
+printf 'cp %s\n' "\$*" >> "$trace"
+exec "$REAL_CP" "\$@"
+EOF
+
+	cat > "$shim/git" <<EOF
+#!/usr/bin/env bash
+printf 'git %s\n' "\$*" >> "$trace"
+if [ -n "$head_override" ]; then
+	# Override rev-parse HEAD only for the copied repo (not src).
+	case " \$* " in
+		*" $fake_home/cloud/repo rev-parse HEAD "*)
+			printf '%s\n' "$head_override"
+			exit 0
+			;;
+	esac
+fi
+exec "$REAL_GIT" "\$@"
+EOF
+
+	cat > "$shim/runuser" <<'EOF'
+#!/usr/bin/env bash
+# Strip: -u <user> -- <cmd...>
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-u) shift 2 ;;
+		--) shift; break ;;
+		*) shift ;;
+	esac
+done
+exec "$@"
+EOF
+
+	cat > "$shim/npm" <<EOF
+#!/usr/bin/env bash
+if [ "\${1:-}" = "--version" ]; then
+	echo "10.9.0"
+	exit 0
+fi
+if [ "\${1:-}" = "ci" ]; then
+	mkdir -p node_modules/.bin node_modules/@playwright/test node_modules/playwright
+	cat > node_modules/.bin/playwright <<'PW'
+#!/usr/bin/env bash
+exit 0
+PW
+	chmod +x node_modules/.bin/playwright
+	printf '{"name":"@playwright/test","version":"1.65.2","main":"index.js"}\n' > node_modules/@playwright/test/package.json
+	printf 'module.exports = {};\n' > node_modules/@playwright/test/index.js
+	if [ "$mode" = "nested" ]; then
+		pwcore="node_modules/@playwright/test/node_modules/playwright-core"
+	else
+		pwcore="node_modules/playwright-core"
+	fi
+	mkdir -p "\$pwcore"
+	printf '{"name":"playwright-core","version":"1.65.2"}\n' > "\$pwcore/package.json"
+	cat > "\$pwcore/browsers.json" <<'BJ'
+{
+  "browsers": [
+    {"name": "chromium", "revision": "1148", "browserVersion": "131.0.6778.33"},
+    {"name": "chromium-headless-shell", "revision": "1148", "browserVersion": "131.0.6778.33"}
+  ]
+}
+BJ
+	printf '{"name":"playwright","version":"1.65.2","main":"index.js"}\n' > node_modules/playwright/package.json
+	cat > node_modules/playwright/index.js <<'PWI'
+module.exports = {
+  chromium: {
+    launch: async () => ({
+      version: () => process.env.PROBE_LAUNCH_VER || "131.0.6778.33",
+      close: async () => {},
+    }),
+  },
+};
+PWI
+	echo "added 10 packages in 1s"
+	exit 0
+fi
+exit 0
+EOF
+
+	chmod +x "$shim"/*
+
+	# Pre-seed fake Chrome for Testing executables so cft_install skips curl.
+	local bdir="$fake_home/cloud/pw-browsers"
+	mkdir -p "$bdir/chromium-1148/chrome-linux64" \
+		"$bdir/chromium_headless_shell-1148/chrome-headless-shell-linux64"
+	printf '#!/usr/bin/env bash\nexit 0\n' > "$bdir/chromium-1148/chrome-linux64/chrome"
+	printf '#!/usr/bin/env bash\nexit 0\n' > "$bdir/chromium_headless_shell-1148/chrome-headless-shell-linux64/chrome-headless-shell"
+	chmod +x "$bdir/chromium-1148/chrome-linux64/chrome" \
+		"$bdir/chromium_headless_shell-1148/chrome-headless-shell-linux64/chrome-headless-shell"
+	touch "$bdir/chromium-1148/INSTALLATION_COMPLETE" \
+		"$bdir/chromium_headless_shell-1148/INSTALLATION_COMPLETE"
+}
+
+# --- Case 1: Hostname guard refuses on matching host (exit 2, no env file) ---
+c1_env="$TMP/env1.sh"
+c1_out=$(CLOUD_SETUP_LOCAL_HOST="$(uname -n)" CLOUD_ENV_FILE="$c1_env" bash "$SETUP" 2>&1)
+c1_rc=$?
+if [ "$c1_rc" -eq 2 ] && printf '%s' "$c1_out" | grep -q 'refusing on the Deck' && [ ! -e "$c1_env" ]; then
+	pass "hostname-guard"
+else
+	fail "hostname-guard" "rc=$c1_rc env_exists=$([ -e "$c1_env" ] && echo yes || echo no) out=$c1_out"
+fi
+
+# --- Case 2: Non-root path writes env file, skips test user, no noisy MISSING ---
+if [ "$(id -u)" -ne 0 ]; then
+	c2_env="$TMP/env2.sh"
+	c2_shim="$TMP/c2-shim"
+	mkdir -p "$c2_shim"
+	# Keep real id (non-root), but ensure apt-get/sudo can never run on an apt host.
+	printf '#!/usr/bin/env bash\necho "probe stub: apt-get blocked" >&2\nexit 1\n' > "$c2_shim/apt-get"
+	printf '#!/usr/bin/env bash\nexit 0\n' > "$c2_shim/unzip"
+	printf '#!/usr/bin/env bash\nexit 0\n' > "$c2_shim/curl"
+	chmod +x "$c2_shim"/*
+	c2_out=$(PATH="$c2_shim:$PATH" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c2_env" bash "$SETUP" 2>&1)
+	c2_rc=$?
+	c2_err=""
+	[ "$c2_rc" -eq 0 ] || c2_err="rc=$c2_rc"
+	[ -f "$c2_env" ] && grep -qx 'export CI=1' "$c2_env" || c2_err="$c2_err missing-CI-env"
+	! printf '%s' "$c2_out" | grep -q '== test user' || c2_err="$c2_err entered-test-user"
+	! printf '%s' "$c2_out" | grep -Eq '^(chromium|flock|script): ' || c2_err="$c2_err noisy-probe-tools"
+	if [ -z "$c2_err" ]; then
+		pass "non-root-path"
+	else
+		fail "non-root-path" "$c2_err"
+	fi
+else
+	echo "SKIP: non-root-path (running as real root)"
+fi
+
+# --- Case 3: Root clean copy, ref/credential hygiene, chown-after-git, owner-independent copy ---
+c3_src="$TMP/c3/src"
+c3_home="$TMP/c3/home"
+c3_shim="$TMP/c3/shim"
+c3_trace="$TMP/c3/trace.log"
+c3_env="$TMP/c3/env.sh"
+make_fake_repo "$c3_src"
+make_shims "$c3_shim" "$c3_home" "$c3_trace" hoisted
+# Pre-seed a stale file + planted hook in the target copy to verify rerun clears $trepo first.
+mkdir -p "$c3_home/cloud/repo/.git/hooks"
+printf 'stale-from-previous-run\n' > "$c3_home/cloud/repo/stale-prev.txt"
+printf '#!/usr/bin/env bash\necho PLANTED_HOOK_RAN >&2\n' > "$c3_home/cloud/repo/.git/hooks/post-checkout"
+chmod +x "$c3_home/cloud/repo/.git/hooks/post-checkout"
+c3_sha=$("$REAL_GIT" -C "$c3_src" rev-parse HEAD)
+c3_out=$(cd "$c3_src" && PATH="$c3_shim:$PATH" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c3_env" bash "$SETUP" 2>&1)
+c3_rc=$?
+c3_trepo="$c3_home/cloud/repo"
+c3_err=""
+[ "$c3_rc" -eq 0 ] || c3_err="$c3_err rc=$c3_rc"
+printf '%s' "$c3_out" | grep -q "test tree: $c3_sha" || c3_err="$c3_err missing-test-tree-sha"
+printf '%s' "$c3_out" | grep -q '^suite as cloudtest:' || c3_err="$c3_err missing-suite-line"
+printf '%s' "$c3_out" | grep -q '^e2e as cloudtest:' || c3_err="$c3_err missing-e2e-line"
+[ -f "$c3_env.user" ] && grep -q 'PLAYWRIGHT_BROWSERS_PATH=' "$c3_env.user" || c3_err="$c3_err missing-user-env"
+[ ! -e "$c3_trepo/stale-prev.txt" ] || c3_err="$c3_err stale-file-survived-rerun"
+! printf '%s' "$c3_out" | grep -q 'PLANTED_HOOK_RAN' || c3_err="$c3_err planted-hook-ran-on-rerun"
+[ ! -e "$c3_trepo/docs/local" ] || c3_err="$c3_err docs-local-survived"
+[ ! -e "$c3_trepo/.claude/settings.local.json" ] || c3_err="$c3_err settings-local-survived"
+[ ! -e "$c3_trepo/.claude/worktrees" ] || c3_err="$c3_err claude-worktrees-survived"
+[ ! -e "$c3_trepo/.git/worktrees" ] || c3_err="$c3_err git-worktrees-survived"
+c3_branches=$("$REAL_GIT" -C "$c3_trepo" for-each-ref --format='%(refname:short)' refs/heads/ 2>/dev/null || echo ERR)
+[ -z "$c3_branches" ] || c3_err="$c3_err branches-survived($c3_branches)"
+c3_remotes=$("$REAL_GIT" -C "$c3_trepo" remote 2>/dev/null || echo ERR)
+[ -z "$c3_remotes" ] || c3_err="$c3_err remotes-survived($c3_remotes)"
+# Independent check: none of the seeded secret strings may survive anywhere in .git/config.
+if grep -Eq 'secret-token|c2VjcmV0|bearer tok|urltok|fake-creds|secret-include' "$c3_trepo/.git/config"; then
+	c3_err="$c3_err secret-config-survived"
+fi
+c3_head=$("$REAL_GIT" -C "$c3_trepo" rev-parse HEAD 2>/dev/null || echo ERR)
+[ "$c3_head" = "$c3_sha" ] || c3_err="$c3_err head-mismatch($c3_head)"
+# Owner-independent copy: cp must NOT preserve ownership (-a, -p, -Ra, -Rp, --archive, bare --preserve, ownership/all).
+if grep -Eq '^cp (.* )?(-[a-zA-Z]*[ap]( |$)|--archive( |$)|--preserve(=[^ ]*(ownership|all))?( |$))' "$c3_trace"; then
+	c3_err="$c3_err cp-preserves-ownership"
+fi
+# Every git invocation in the trace must pass -c safe.directory= (no unguarded calls).
+if ! grep -q '^git ' "$c3_trace" || grep '^git ' "$c3_trace" | grep -vq -- '-c safe\.directory='; then
+	c3_err="$c3_err unguarded-git-call-missing-safe-directory"
+fi
+# chown must happen AFTER all git invocations on trepo.
+last_git_line=$(grep -n "^git .*$c3_trepo" "$c3_trace" | tail -n 1 | cut -d: -f1)
+first_chown_line=$(grep -n "^chown " "$c3_trace" | head -n 1 | cut -d: -f1)
+if [ -z "$last_git_line" ] || [ -z "$first_chown_line" ] || [ "$first_chown_line" -le "$last_git_line" ]; then
+	c3_err="$c3_err chown-before-git(last_git=$last_git_line,first_chown=$first_chown_line)"
+fi
+if [ -z "$c3_err" ]; then
+	pass "root-clean-copy-and-hygiene"
+else
+	fail "root-clean-copy-and-hygiene" "$c3_err"
+fi
+
+# --- Case 4: Root path refuses dirty tracked file in copy ---
+c4_src="$TMP/c4/src"
+c4_home="$TMP/c4/home"
+c4_shim="$TMP/c4/shim"
+c4_trace="$TMP/c4/trace.log"
+c4_env="$TMP/c4/env.sh"
+make_fake_repo "$c4_src"
+make_shims "$c4_shim" "$c4_home" "$c4_trace" hoisted
+printf 'uncommitted edit\n' >> "$c4_src/README.md"
+c4_out=$(cd "$c4_src" && PATH="$c4_shim:$PATH" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c4_env" bash "$SETUP" 2>&1)
+c4_rc=$?
+if [ "$c4_rc" -eq 0 ] && printf '%s' "$c4_out" | grep -q 'test tree FAILED: copy has uncommitted changes' && ! printf '%s' "$c4_out" | grep -q '^suite as '; then
+	pass "root-dirty-tracked"
+else
+	fail "root-dirty-tracked" "rc=$c4_rc out=$(printf '%s' "$c4_out" | tail -n 5)"
+fi
+
+# --- Case 5: Root path refuses dirty untracked file in copy ---
+c5_src="$TMP/c5/src"
+c5_home="$TMP/c5/home"
+c5_shim="$TMP/c5/shim"
+c5_trace="$TMP/c5/trace.log"
+c5_env="$TMP/c5/env.sh"
+make_fake_repo "$c5_src"
+make_shims "$c5_shim" "$c5_home" "$c5_trace" hoisted
+printf 'stray\n' > "$c5_src/stray.txt"
+c5_out=$(cd "$c5_src" && PATH="$c5_shim:$PATH" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c5_env" bash "$SETUP" 2>&1)
+c5_rc=$?
+if [ "$c5_rc" -eq 0 ] && printf '%s' "$c5_out" | grep -q 'test tree FAILED: copy has uncommitted changes' && ! printf '%s' "$c5_out" | grep -q '^suite as '; then
+	pass "root-dirty-untracked"
+else
+	fail "root-dirty-untracked" "rc=$c5_rc out=$(printf '%s' "$c5_out" | tail -n 5)"
+fi
+
+# --- Case 6: Root path refuses HEAD mismatch between src and copy ---
+c6_src="$TMP/c6/src"
+c6_home="$TMP/c6/home"
+c6_shim="$TMP/c6/shim"
+c6_trace="$TMP/c6/trace.log"
+c6_env="$TMP/c6/env.sh"
+make_fake_repo "$c6_src"
+make_shims "$c6_shim" "$c6_home" "$c6_trace" hoisted "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+c6_out=$(cd "$c6_src" && PATH="$c6_shim:$PATH" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c6_env" bash "$SETUP" 2>&1)
+c6_rc=$?
+if [ "$c6_rc" -eq 0 ] && printf '%s' "$c6_out" | grep -q 'test tree FAILED: copy is on deadbeef' && ! printf '%s' "$c6_out" | grep -q '^suite as '; then
+	pass "root-head-mismatch"
+else
+	fail "root-head-mismatch" "rc=$c6_rc out=$(printf '%s' "$c6_out" | tail -n 5)"
+fi
+
+# --- Case 7: Nested playwright-core under @playwright/test resolves cleanly (#241(2)) ---
+c7_src="$TMP/c7/src"
+c7_home="$TMP/c7/home"
+c7_shim="$TMP/c7/shim"
+c7_trace="$TMP/c7/trace.log"
+c7_env="$TMP/c7/env.sh"
+make_fake_repo "$c7_src"
+make_shims "$c7_shim" "$c7_home" "$c7_trace" nested
+c7_out=$(cd "$c7_src" && PATH="$c7_shim:$PATH" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c7_env" bash "$SETUP" 2>&1)
+c7_rc=$?
+if [ "$c7_rc" -eq 0 ] && printf '%s' "$c7_out" | grep -q 'chromium browser ok:' && ! printf '%s' "$c7_out" | grep -q 'install FAILED:'; then
+	pass "nested-playwright-core"
+else
+	fail "nested-playwright-core" "rc=$c7_rc out=$(printf '%s' "$c7_out" | tail -n 8)"
+fi
+
+# --- Case 8: Version mismatch prints recovery hint naming $bdir (#241(3)) ---
+c8_src="$TMP/c8/src"
+c8_home="$TMP/c8/home"
+c8_shim="$TMP/c8/shim"
+c8_trace="$TMP/c8/trace.log"
+c8_env="$TMP/c8/env.sh"
+make_fake_repo "$c8_src"
+make_shims "$c8_shim" "$c8_home" "$c8_trace" hoisted
+c8_out=$(cd "$c8_src" && PATH="$c8_shim:$PATH" PROBE_LAUNCH_VER="99.0.0.1" CLOUD_SETUP_LOCAL_HOST="__never_match__" CLOUD_ENV_FILE="$c8_env" bash "$SETUP" 2>&1)
+c8_rc=$?
+if [ "$c8_rc" -eq 0 ] \
+	&& printf '%s' "$c8_out" | grep -q 'install FAILED: chromium:' \
+	&& printf '%s' "$c8_out" | grep -q "remove $c8_home/cloud/pw-browsers and rerun"; then
+	pass "version-mismatch-hint"
+else
+	fail "version-mismatch-hint" "rc=$c8_rc out=$(printf '%s' "$c8_out" | tail -n 8)"
+fi
+
+printf 'summary: %d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

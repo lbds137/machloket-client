@@ -28,7 +28,7 @@ echo "== host"
 uname -n; nproc; . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME"
 echo "node: $(node --version 2>&1)"
 echo "npm: $(npm --version 2>&1)"
-for t in git chromium flock script timeout; do
+for t in git curl unzip timeout; do
   printf '%s: %s\n' "$t" "$(command -v "$t" || echo MISSING)"
 done
 nv=$(node --version 2>&1); nvok=   # vite 8 floor: Node 20.19 (this repo's CI uses 24)
@@ -42,7 +42,7 @@ echo "== installs (best effort)"
 # command:package pairs the gate chain calls; playwright's own installer names its apt
 # deps, so the system libraries come from the copy's playwright install-deps below, not here.
 need=()
-for t in git unzip; do   # unzip: the Chrome for Testing zips below (TASK-406)
+for t in git curl unzip; do   # curl/unzip: the Chrome for Testing zips below (TASK-406)
   command -v "$t" >/dev/null || need+=("$t")
 done
 if [ ${#need[@]} -gt 0 ]; then
@@ -77,10 +77,10 @@ echo "user $(id -un) (uid $(id -u))"
 echo "== env file $envf"; cat "$envf"
 
 # Root ignores file modes, and Chromium refuses to run sandboxed browser tests as root.
-# As root, copy the repo to an unprivileged user, install node_modules there, install the
-# chromium browser as that user (its own dir), and print the line that runs the suite as
-# that user. Best effort: any failed step says so, and the suite still runs as root with
-# the limits named in suite.md.
+# As root, copy the repo to an unprivileged user, install node_modules there, fetch the
+# chromium browser as root into that user's own dir and chown it to that user, and print
+# the line that runs the suite as that user. Best effort: any failed step says so, and the
+# suite still runs as root with the limits named in suite.md.
 [ "$(id -u)" = 0 ] || exit 0
 echo "== test user"
 tuser=${CLOUD_TEST_USER:-cloudtest}
@@ -88,34 +88,63 @@ user_fail() { echo "test user FAILED: $1; run the suite as root (browser tiers w
 id "$tuser" >/dev/null 2>&1 || useradd -m "$tuser" >/dev/null 2>&1 || user_fail "useradd $tuser"
 thome=$(getent passwd "$tuser" | cut -d: -f6); [ -n "$thome" ] && [ -d "$thome" ] || user_fail "no home for $tuser"
 twork="$thome/cloud"; trepo="$twork/repo"
-# cp -a, not rsync: rsync is one of the installs that can fail (deck-platform r2). A re-run
-# copies over the last copy; npm ci below rebuilds node_modules, so a stale one cannot survive.
+# cp (not rsync: rsync is one of the installs that can fail, deck-platform r2) without
+# preserving ownership so root owns the copy until the later chown even if the source
+# checkout is non-root-owned (git 2.35.2+ dubious ownership). Clear any prior copy first so
+# a rerun cannot keep deleted/stray files or test-user-owned .git/hooks from an earlier run.
 src=$(pwd -P) && [ -n "$src" ] || user_fail "copy into $twork (no source dir)"
-mkdir -p "$trepo" && cp -a -- "$src/." "$trepo/" || user_fail "copy into $trepo"
+rm -rf -- "$trepo" && mkdir -p "$trepo" && cp -R --no-dereference --preserve=mode,timestamps,links -- "$src/." "$trepo/" || user_fail "copy into $trepo"
+[ -d "$trepo/.git" ] && [ ! -L "$trepo/.git" ] || user_fail "copied repo has no regular .git directory (linked worktrees unsupported)"
 # docs/local/ is this repo's git-ignored machine-local state: session notes, dispatch
 # artifacts, and the private tracker for withheld security work. It must not leave the
 # machine; settings.local.json is machine-local too.
 rm -rf -- "$trepo/docs/local" "$trepo/.claude/settings.local.json"
-# The copy must be exactly the tree the launcher cut, carrying nothing machine-local. cp -a
-# took the whole .git: machine-local refs (embargo/*, pre-rebase backups, the session's
-# working branch) and the linked-worktree checkouts under .claude/worktrees. The copy never
-# pushes anything (the suite only runs in it; pushes come from the session's own checkout, a
-# fresh clone whose refs all came from origin), so this is state hygiene, not a leak guard:
+# The copy must be exactly the clean commit the launcher cut, carrying nothing machine-local
+# or auth-bearing. The copy took the whole .git: machine-local refs (embargo/*, pre-rebase
+# backups, the session's working branch), remotes and local credential/auth config that
+# third-party npm ci install scripts should not inherit, and the linked-worktree checkouts
+# under .claude/worktrees. The copy never pushes anything (the suite only runs in it; pushes
+# come from the session's own checkout, a fresh clone whose refs all came from origin), so:
 # drop the copied worktree checkout dirs AND the copied .git/worktrees metadata (its gitdir
 # files hold absolute paths into the SOURCE checkout, so a prune would never call the entries
-# stale), detach HEAD IN PLACE — the suite tests the cut tree, not wherever origin/main sits —
-# then delete every local branch and refuse loudly if any survive. All of this runs as root
-# BEFORE the chown below: git refuses a repo owned by another uid (dubious ownership, 2.35.2+),
-# and every git call here checks its rc so a refusal cannot pass as an empty-but-fine result.
+# stale), remove all remotes and unset local credential.*/http.*extraheader config, detach
+# HEAD IN PLACE — the suite tests the cut tree, not wherever origin/main sits — then delete
+# every local branch and refuse loudly if any survive. All of this runs as root BEFORE the
+# chown below, with explicit -c safe.directory so non-root source checkouts never fail
+# dubious-ownership checks, and every git call checks its rc.
 rm -rf -- "$trepo/.claude/worktrees" "$trepo/.git/worktrees"
-git -C "$trepo" checkout -q --detach || user_fail "detach HEAD in the copy"
-git -C "$trepo" for-each-ref --format='%(refname:short)' refs/heads/ \
-  | while read -r b; do git -C "$trepo" branch -D "$b" >/dev/null 2>&1; done
-left=$(git -C "$trepo" for-each-ref --format='%(refname:short)' refs/heads/) || user_fail "list the copy's local branches"
+remotes=$(git -c safe.directory="$trepo" -C "$trepo" remote) || user_fail "list remotes in the copy"
+if [ -n "$remotes" ]; then
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    git -c safe.directory="$trepo" -C "$trepo" remote remove "$r" || user_fail "remove remote $r in the copy"
+  done <<< "$remotes"
+fi
+cfg_keys=$(git -c safe.directory="$trepo" -C "$trepo" config --local --name-only --get-regexp '^(credential\.|http(\..+)?\.extraheader$|url\..+\.(push)?insteadof$|include(\.|if\..+\.)path$)')
+rc=$?
+if [ "$rc" -eq 0 ]; then
+  cfg_keys=$(printf '%s\n' "$cfg_keys" | sort -u)
+  while IFS= read -r k; do
+    [ -n "$k" ] || continue
+    git -c safe.directory="$trepo" -C "$trepo" config --local --unset-all "$k" || user_fail "unset $k in the copy"
+  done <<< "$cfg_keys"
+elif [ "$rc" -ne 1 ]; then
+  user_fail "read local git config in the copy (rc $rc)"
+fi
+git -c safe.directory="$trepo" -C "$trepo" checkout -q --detach || user_fail "detach HEAD in the copy"
+git -c safe.directory="$trepo" -C "$trepo" for-each-ref --format='%(refname:short)' refs/heads/ \
+  | while read -r b; do git -c safe.directory="$trepo" -C "$trepo" branch -D "$b" >/dev/null 2>&1; done
+left=$(git -c safe.directory="$trepo" -C "$trepo" for-each-ref --format='%(refname:short)' refs/heads/) || user_fail "list the copy's local branches"
 [ -z "$left" ] || user_fail "local branches survived the VM-copy cleanup: $left"
-treh=$(git -C "$trepo" rev-parse HEAD) || user_fail "read the copy's HEAD"
-srch=$(git -C "$src" rev-parse HEAD) || user_fail "read the source checkout's HEAD"
+treh=$(git -c safe.directory="$trepo" -C "$trepo" rev-parse HEAD) || user_fail "read the copy's HEAD"
+srch=$(git -c safe.directory="$src" -C "$src" rev-parse HEAD) || user_fail "read the source checkout's HEAD"
 [ "$treh" = "$srch" ] || { echo "test tree FAILED: copy is on $treh, source checkout on $srch; fix the copy or rerun setup before the suite"; exit 0; }
+dirty=$(git -c safe.directory="$trepo" -C "$trepo" status --porcelain) || user_fail "check working tree cleanliness in the copy"
+if [ -n "$dirty" ]; then
+  dirty_summary=$(printf '%s\n' "$dirty" | head -n 5 | awk 'NR>1{printf "; "} {printf "%s", $0}')
+  echo "test tree FAILED: copy has uncommitted changes at $treh ($dirty_summary); commit or clean the source checkout and rerun setup before the suite"
+  exit 0
+fi
 echo "test tree: $treh"
 # Hand the copy to the test user only after the root-side git work above.
 chown -R "$tuser:" "$twork" || user_fail "chown $twork"
@@ -129,7 +158,8 @@ else
   user_fail "npm ci"
 fi
 # Playwright's chromium: system libraries as root (its installer names the apt packages),
-# then the browser binary as the test user (its own env and dir — see the install below).
+# then the browser binary fetched as root into the test user's own dir and chowned to that
+# user (see the install below).
 # The deps installer must be the LOCKED playwright from the copy's node_modules: npx in the
 # source checkout (no node_modules yet) would fetch the latest release and run it as root.
 depout=$(mktemp) || user_fail "temp file for the install-deps log"
@@ -154,8 +184,18 @@ fi
 cft_fail() { echo "install FAILED: chromium: $1"; }
 cft_install() {   # cft_install BROWSER_NAME DIR_PREFIX ZIP_STEM EXE_RELPATH
   local name=$1 dirp=$2 stem=$3 exe=$4 meta rev ver dest url work
-  meta=$(node -e 'const b=require(process.argv[1]).browsers.find(x=>x.name===process.argv[2]); if(!b) process.exit(3); console.log(b.revision+" "+(b.browserVersion||""))' \
-    "$trepo/node_modules/playwright-core/browsers.json" "$name") \
+  meta=$(node -e '
+    const path = require("path");
+    const base = process.argv[1];
+    const search = [base];
+    for (const pkg of ["playwright/package.json", "@playwright/test/package.json"]) {
+      try { search.unshift(path.dirname(require.resolve(pkg, {paths: [base]}))); } catch {}
+    }
+    const coreDir = path.dirname(require.resolve("playwright-core/package.json", {paths: search}));
+    const b = require(path.join(coreDir, "browsers.json")).browsers.find(x => x.name === process.argv[2]);
+    if (!b) process.exit(3);
+    console.log(b.revision + " " + (b.browserVersion || ""));
+  ' "$trepo" "$name") \
     || { cft_fail "cannot read the $name entry from the locked playwright-core's browsers.json (node rc $?)"; return 1; }
   rev=${meta%% *}; ver=${meta#* }
   [[ $rev =~ ^[0-9]+$ ]] || { cft_fail "$name: unexpected revision '$rev' in browsers.json"; return 1; }
@@ -194,14 +234,20 @@ esac
 # suite will use, and require each to report the version Playwright locks.
 if [ -n "$cft_ok" ]; then
   if lout=$(runuser -u "$tuser" -- env PLAYWRIGHT_BROWSERS_PATH="$bdir" bash -c 'cd "$1" && node -e "$2"' _ "$trepo" '
+    const path=require("path");
     const {chromium}=require("playwright");
-    const {browsers}=require("./node_modules/playwright-core/browsers.json");
+    const search=[process.cwd()];
+    for(const pkg of ["playwright/package.json","@playwright/test/package.json"]){
+      try{search.unshift(path.dirname(require.resolve(pkg,{paths:[process.cwd()]})));}catch{}
+    }
+    const coreDir=path.dirname(require.resolve("playwright-core/package.json",{paths:search}));
+    const {browsers}=require(path.join(coreDir,"browsers.json"));
     (async()=>{
       for (const [name,o] of [["chromium-headless-shell",{}],["chromium",{channel:"chromium"}]]) {
         const want=browsers.find(x=>x.name===name).browserVersion;
         const b=await chromium.launch({...o,timeout:60000});
         const got=b.version(); await b.close();
-        if (got!==want) throw new Error(name+" launched "+got+", the locked playwright wants "+want);
+        if (got!==want) throw new Error(name+" launched "+got+", the locked playwright wants "+want+" (remove "+process.env.PLAYWRIGHT_BROWSERS_PATH+" and rerun)");
         console.log(name+" "+got);
       }
     })().catch(e=>{console.error(String(e.message).split("\n").slice(0,3).join(" | ")); process.exit(1);});' 2>&1); then
