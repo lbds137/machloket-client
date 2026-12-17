@@ -87,6 +87,10 @@ tuser=${CLOUD_TEST_USER:-cloudtest}
 user_fail() { echo "test user FAILED: $1; run the suite as root (browser tiers will fail: Chromium cannot run as root without --no-sandbox)"; exit 0; }
 id "$tuser" >/dev/null 2>&1 || useradd -m "$tuser" >/dev/null 2>&1 || user_fail "useradd $tuser"
 thome=$(getent passwd "$tuser" | cut -d: -f6); [ -n "$thome" ] && [ -d "$thome" ] || user_fail "no home for $tuser"
+# Kill the test user's stray processes (a crashed earlier run's npm/git) before anything
+# below: a live one could re-swap state in $thome while root checks and copies. By uid,
+# not pattern; no pkill or nothing to kill is fine.
+pkill -u "$tuser" 2>/dev/null || true
 twork="$thome/cloud"; trepo="$twork/repo"
 # Refuse a symlinked $twork/$trepo BEFORE any rm/cp below: a rerun's install scripts run as
 # the test user in $thome and could swap one in; root's rm/cp must never act through a link.
@@ -111,11 +115,10 @@ rm -rf -- "$trepo/docs/local" "$trepo/.claude/settings.local.json"
 # drop the copied worktree checkout dirs AND the copied .git/worktrees metadata (its gitdir
 # files hold absolute paths into the SOURCE checkout, so a prune would never call the entries
 # stale), drop the copied .git/hooks and FETCH_HEAD up front (no hook may fire in the copy;
-# fetch leftovers carry machine-local state), refuse a symlinked $twork/$trepo first (a
-# rerun's install scripts run as the test user in $thome and could swap one in; root's
-# rm/cp must never act through such a link), remove all remotes, unset local auth/exec-
+# fetch leftovers carry machine-local state), remove all remotes, unset local auth/exec-
 # bearing config (credential.*, http extraheader/proxy, url insteadOf, include paths, core
-# sshCommand/askPass/hooksPath/fsmonitor/gitProxy, filter.* drivers), detach
+# sshCommand/askPass/hooksPath/fsmonitor/gitProxy/editor/pager/sequenceEditor, filter.*,
+# diff external/textconv and merge drivers, gpg programs, alias.*), detach
 # HEAD IN PLACE — the suite tests the cut tree, not wherever origin/main sits — then delete
 # every local branch and refuse loudly if any survive, and drop .git/logs after those calls
 # (the copy's own checkout writes a fresh HEAD reflog entry). All of this runs as root
@@ -132,7 +135,7 @@ if [ -n "$remotes" ]; then
     git -c safe.directory="$trepo" -C "$trepo" remote remove "$r" || user_fail "remove remote $r in the copy"
   done <<< "$remotes"
 fi
-cfg_keys=$(git -c safe.directory="$trepo" -C "$trepo" config --local --name-only --get-regexp '^(credential\.|http(\..+)?\.(extraheader|proxy)$|url\..+\.(push)?insteadof$|include(\.|if\..+\.)path$|core\.(sshcommand|askpass|hookspath|fsmonitor|gitproxy)$|filter\.)')
+cfg_keys=$(git -c safe.directory="$trepo" -C "$trepo" config --local --name-only --get-regexp '^(credential\.|http(\..+)?\.(extraheader|proxy)$|url\..+\.(push)?insteadof$|include(\.|if\..+\.)path$|core\.(sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|sequenceeditor)$|filter\.|diff\.external$|diff\..+\.textconv$|merge\..+\.driver$|gpg(\.ssh)?\.program$|alias\.)')
 rc=$?
 if [ "$rc" -eq 0 ]; then
   cfg_keys=$(printf '%s\n' "$cfg_keys" | sort -u)
@@ -240,6 +243,9 @@ cft_install() {   # cft_install BROWSER_NAME DIR_PREFIX ZIP_STEM EXE_RELPATH
 }
 bdir="$twork/pw-browsers"
 cft_ok=1
+# Same rerun threat as the $twork/$trepo symlink check above: an install script running as
+# the test user could plant a link here, and the mkdir/rm/chown below must not act through it.
+[ ! -L "$bdir" ] || { cft_fail "browser dir $bdir is a symlink; refusing to act through a rerun-planted link; remove the link and rerun"; cft_ok=; }
 case $(uname -m) in
   x86_64) mkdir -p "$bdir" || { cft_fail "cannot create $bdir"; cft_ok=; } ;;
   *) cft_fail "this VM is $(uname -m); the Chrome for Testing route here fetches linux64 only"; cft_ok= ;;
