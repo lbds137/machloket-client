@@ -28,4 +28,6 @@ Seven lows from PR #237 (merged bc93da00) review rounds 2-3, all PASS-verdict, b
 7. A shell probe for setup.sh branching (hostname guard, root vs non-root, branch cleanup + HEAD check with a fake repo) - the class that bit in rounds 1-2 (origin/main detach, chown-before-git order) is exactly what a probe pins.
 
 Carried line: docs/local/carried-lows.md #237. Related deck-platform note: DP landed setup may share the chown-before-git ordering (flagged in the PR body for their side).
+
+Lows-triage note (2026-12-17): the #237 carried entry is item 7 above and is confirmed in flight — setup.probe.sh exists uncommitted on fix/task-189-cloud-setup-followups, wired into ci.yml. #241 (cloud-setup PR review) also rides this PR: (a) the setup.sh comments around :80-82 and :128-131 may still describe the browser as installed by/as the test user — the Chrome-for-Testing route fetches as root into $bdir then chowns; reword to match (check the branch's current setup.sh first, it reworks ~104 lines); (b) optionally add a "remove $bdir and rerun" hint to the browser VERSION PROBLEM/FAILED line. The playwright/@playwright/test range-alignment half of #241 is already done (both ^1.65.2 in package.json — verified on main).
 <!-- SECTION:DESCRIPTION:END -->
