@@ -41,6 +41,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
       - run: npx playwright install chromium --with-deps
       - run: npm run check
+      - run: bash .claude/cloud/setup.probe.sh
       - run: npm test
       # No separate `npm run build`: test:e2e's webServer builds first (playwright.config.ts).
       - run: npm run check:e2e
