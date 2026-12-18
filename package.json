@@ -24,7 +24,7 @@
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.65.2",
-		"@types/audioworklet": "^0.0.102",
+		"@types/audioworklet": "^0.0.103",
 		"@types/node": "^26.6.11",
 		"@types/node-fetch": "^2.6.13",
 		"@vitest/browser-playwright": "^5.1.2",
