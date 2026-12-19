@@ -15,6 +15,7 @@ afterEach(async () => {
 	for (const registration of await navigator.serviceWorker.getRegistrations()) {
 		await registration.unregister();
 	}
+	await clearAllCaches();
 });
 
 // First in the file: a full worker from an earlier test can still be writing its caches after
@@ -655,27 +656,27 @@ it("startup CDN eviction evicts oldest entries past 100 MB by req.url/Content-Le
 	const newestKey = `${location.origin}/emojis/newest.png?size=64`;
 	const orphanKey = `${location.origin}/emojis/orphan.png?size=64`;
 
-	const cdn = await caches.open("cdn");
-	// 60 MB declared each via Content-Length (1 byte body): 180 MB total -> must evict oldest
-	// two entries to stay under 100 MB, leaving only newestKey (60 MB).
-	await cdn.put(oldestKey, new Response("a", {headers: {"Content-Length": "60000000"}}));
-	await cdn.put(middleKey, new Response("b", {headers: {"Content-Length": "60000000"}}));
-	await cdn.put(newestKey, new Response("c", {headers: {"Content-Length": "60000000"}}));
-
-	const save = await caches.open("save");
-	await save.put(
-		"/save",
-		new Response(
-			JSON.stringify({
-				[oldestKey]: 1000,
-				[middleKey]: 2000,
-				[newestKey]: 3000,
-				[orphanKey]: 9999,
-			}),
-		),
-	);
-
 	try {
+		const cdn = await caches.open("cdn");
+		// 60 MB declared each via Content-Length (1 byte body): 180 MB total -> must evict oldest
+		// two entries to stay under 100 MB, leaving only newestKey (60 MB).
+		await cdn.put(oldestKey, new Response("a", {headers: {"Content-Length": "60000000"}}));
+		await cdn.put(middleKey, new Response("b", {headers: {"Content-Length": "60000000"}}));
+		await cdn.put(newestKey, new Response("c", {headers: {"Content-Length": "60000000"}}));
+
+		const save = await caches.open("save");
+		await save.put(
+			"/save",
+			new Response(
+				JSON.stringify({
+					[oldestKey]: 1000,
+					[middleKey]: 2000,
+					[newestKey]: 3000,
+					[orphanKey]: 9999,
+				}),
+			),
+		);
+
 		await activated(await SW.register());
 		await until(
 			"pruneCdnCache reduces cdn to newest entry",
@@ -744,21 +745,21 @@ it("startup CDN eviction bounds opaque CDN entries by a quota-derived working-se
 	expect(cap).toBeGreaterThan(0);
 
 	const total = cap + 3;
-	const cdn = await caches.open("cdn");
-	const timestamps: Record<string, number> = {};
-	await withOpaqueProbe(altHost, async (opaqueProbe) => {
-		await Promise.all(
-			Array.from({length: total}, (_, i) => {
-				const key = `http://${altHost}:${location.port}/emojis/opaque-${i}.png`;
-				timestamps[key] = 1000 + i;
-				return cdn.put(key, opaqueProbe.clone());
-			}),
-		);
-	});
-	const save = await caches.open("save");
-	await save.put("/save", new Response(JSON.stringify(timestamps)));
-
 	try {
+		const cdn = await caches.open("cdn");
+		const timestamps: Record<string, number> = {};
+		await withOpaqueProbe(altHost, async (opaqueProbe) => {
+			await Promise.all(
+				Array.from({length: total}, (_, i) => {
+					const key = `http://${altHost}:${location.port}/emojis/opaque-${i}.png`;
+					timestamps[key] = 1000 + i;
+					return cdn.put(key, opaqueProbe.clone());
+				}),
+			);
+		});
+		const save = await caches.open("save");
+		await save.put("/save", new Response(JSON.stringify(timestamps)));
+
 		await activated(await SW.register());
 		await until(
 			`opaque entries bounded to <= ${cap}`,
@@ -896,10 +897,10 @@ it("when the only tab closes mid-refresh, the fetch settles immediately instead 
 it("startup with missing /save preserves valid cdn entries under budget instead of wiping them (TASK-14)", async () => {
 	await clearAllCaches();
 	const key = `${location.origin}/emojis/preserved.png?size=64`;
-	const cdn = await caches.open("cdn");
-	await cdn.put(key, new Response("kept-body", {headers: {"Content-Length": "9"}}));
-	// Intentionally leave /save absent (simulates SW termination before the batched save flushed).
 	try {
+		const cdn = await caches.open("cdn");
+		await cdn.put(key, new Response("kept-body", {headers: {"Content-Length": "9"}}));
+		// Intentionally leave /save absent (simulates SW termination before the batched save flushed).
 		await activated(await SW.register());
 		await new Promise((r) => setTimeout(r, 400));
 		const remaining = (await (await caches.open("cdn")).keys()).map((r) => r.url);
@@ -990,50 +991,54 @@ it("opaque onFetch puts past the cap evict LRU via in-memory index without resca
 	const cap = await expectedOpaqueCap();
 	expect(cap).toBeGreaterThan(0);
 
-	// Seed the cache at exact cap BEFORE registering the worker so initCdnStorage indexes them once.
-	const cdn = await caches.open("cdn");
-	const timestamps: Record<string, number> = {};
-	await withOpaqueProbe(altHost, async (opaqueProbe) => {
-		await Promise.all(
-			Array.from({length: cap}, (_, i) => {
-				const key = `http://${altHostPort}/emojis/live-opaque-${i}.png`;
-				timestamps[key] = 1000 + i;
-				return cdn.put(key, opaqueProbe.clone());
-			}),
-		);
-	});
-	const save = await caches.open("save");
-	// Seed an orphan key in /save (absent from cdn) so polling for its removal proves
-	// initCdnStorage -> rebuildCdnIndexNow finished scanning cdn before we inject the sentinel.
-	const startupOrphan = `http://${altHostPort}/emojis/startup-orphan.png`;
-	timestamps[startupOrphan] = 99999;
-	await save.put("/save", new Response(JSON.stringify(timestamps)));
-
-	await activated(await SW.register());
-	const frame = document.createElement("iframe");
-	frame.src = "/robots.txt";
-	await new Promise((res) => {
-		frame.addEventListener("load", res, {once: true});
-		document.body.append(frame);
-	});
-	const controller = frame.contentWindow!.navigator.serviceWorker.controller!;
-	const {port, messages} = connectPort(controller);
-	port.postMessage({code: "canRefresh", host: altHostPort});
-	await pingPort(port, messages);
-	await until("startup finished indexing and pruned orphan", async () => {
-		const saved = await readSwStorage();
-		return !(startupOrphan in saved) && Object.keys(saved).length === cap;
-	});
-
-	// Inject an unindexed opaque sentinel directly into Cache Storage AFTER startup (timestamp 0).
-	// A full-cache rescan (c.keys()) would see it as oldest (timestamp 0) and evict it; O(1)
-	// in-memory LRU eviction never rescans c.keys(), so this sentinel stays untouched.
-	const unindexedSentinel = `http://${altHostPort}/emojis/unindexed-sentinel.png`;
-	await withOpaqueProbe(altHost, async (opaqueProbe) => {
-		await cdn.put(unindexedSentinel, opaqueProbe.clone());
-	});
-
+	let frame: HTMLIFrameElement | undefined;
+	let port: MessagePort | undefined;
 	try {
+		// Seed the cache at exact cap BEFORE registering the worker so initCdnStorage indexes them once.
+		const cdn = await caches.open("cdn");
+		const timestamps: Record<string, number> = {};
+		await withOpaqueProbe(altHost, async (opaqueProbe) => {
+			await Promise.all(
+				Array.from({length: cap}, (_, i) => {
+					const key = `http://${altHostPort}/emojis/live-opaque-${i}.png`;
+					timestamps[key] = 1000 + i;
+					return cdn.put(key, opaqueProbe.clone());
+				}),
+			);
+		});
+		const save = await caches.open("save");
+		// Seed an orphan key in /save (absent from cdn) so polling for its removal proves
+		// initCdnStorage -> rebuildCdnIndexNow finished scanning cdn before we inject the sentinel.
+		const startupOrphan = `http://${altHostPort}/emojis/startup-orphan.png`;
+		timestamps[startupOrphan] = 99999;
+		await save.put("/save", new Response(JSON.stringify(timestamps)));
+
+		await activated(await SW.register());
+		frame = document.createElement("iframe");
+		frame.src = "/robots.txt";
+		await new Promise((res) => {
+			frame!.addEventListener("load", res, {once: true});
+			document.body.append(frame!);
+		});
+		const controller = frame.contentWindow!.navigator.serviceWorker.controller!;
+		const connected = connectPort(controller);
+		port = connected.port;
+		const {messages} = connected;
+		port.postMessage({code: "canRefresh", host: altHostPort});
+		await pingPort(port, messages);
+		await until("startup finished indexing and pruned orphan", async () => {
+			const saved = await readSwStorage();
+			return !(startupOrphan in saved) && Object.keys(saved).length === cap;
+		});
+
+		// Inject an unindexed opaque sentinel directly into Cache Storage AFTER startup (timestamp 0).
+		// A full-cache rescan (c.keys()) would see it as oldest (timestamp 0) and evict it; O(1)
+		// in-memory LRU eviction never rescans c.keys(), so this sentinel stays untouched.
+		const unindexedSentinel = `http://${altHostPort}/emojis/unindexed-sentinel.png`;
+		await withOpaqueProbe(altHost, async (opaqueProbe) => {
+			await cdn.put(unindexedSentinel, opaqueProbe.clone());
+		});
+
 		// Touch live-opaque-0 via cache hit so live-opaque-1 becomes the oldest indexed entry.
 		const hit = await frame.contentWindow!.fetch(`http://${altHostPort}/emojis/live-opaque-0.png`, {
 			mode: "no-cors",
@@ -1060,8 +1065,8 @@ it("opaque onFetch puts past the cap evict LRU via in-memory index without resca
 		expect(finalKeys.has(freshUrl)).toBe(true);
 		expect(finalKeys.has(unindexedSentinel)).toBe(true);
 	} finally {
-		port.close();
-		frame.remove();
+		port?.close();
+		frame?.remove();
 		await clearAllCaches();
 	}
 }, 20000);
@@ -1128,21 +1133,24 @@ it("Content-Encoding compressed responses are sized by decoded blob bytes, not e
 	await clearAllCaches();
 	const compressedKey = `${location.origin}/emojis/compressed-old.png`;
 	const largeKey = `${location.origin}/emojis/large-new.png`;
-	const cdn = await caches.open("cdn");
-	// Declared Content-Length is 10 bytes (encoded), but decoded body is 2000 bytes.
-	// Together with largeKey (99,999,000 bytes): 10 + 99,999,000 <= 100 MB, whereas
-	// 2,000 + 99,999,000 = 100,001,000 > 100 MB, so compressedKey must be evicted.
-	await cdn.put(
-		compressedKey,
-		new Response("x".repeat(2000), {
-			headers: {"Content-Encoding": "gzip", "Content-Length": "10"},
-		}),
-	);
-	await cdn.put(largeKey, new Response("a", {headers: {"Content-Length": "99999000"}}));
-	const save = await caches.open("save");
-	await save.put("/save", new Response(JSON.stringify({[compressedKey]: 1000, [largeKey]: 2000})));
-
 	try {
+		const cdn = await caches.open("cdn");
+		// Declared Content-Length is 10 bytes (encoded), but decoded body is 2000 bytes.
+		// Together with largeKey (99,999,000 bytes): 10 + 99,999,000 <= 100 MB, whereas
+		// 2,000 + 99,999,000 = 100,001,000 > 100 MB, so compressedKey must be evicted.
+		await cdn.put(
+			compressedKey,
+			new Response("x".repeat(2000), {
+				headers: {"Content-Encoding": "gzip", "Content-Length": "10"},
+			}),
+		);
+		await cdn.put(largeKey, new Response("a", {headers: {"Content-Length": "99999000"}}));
+		const save = await caches.open("save");
+		await save.put(
+			"/save",
+			new Response(JSON.stringify({[compressedKey]: 1000, [largeKey]: 2000})),
+		);
+
 		await activated(await SW.register());
 		await until(
 			"compressed entry evicted using decoded byte size",
@@ -1161,11 +1169,11 @@ it("Content-Encoding compressed responses are sized by decoded blob bytes, not e
 it("entries with Content-Length over 100 MB are evicted at startup and never retained (TASK-14)", async () => {
 	await clearAllCaches();
 	const hugeKey = `${location.origin}/emojis/over-100mb.png`;
-	const cdn = await caches.open("cdn");
-	await cdn.put(hugeKey, new Response("x", {headers: {"Content-Length": "100000001"}}));
-	const save = await caches.open("save");
-	await save.put("/save", new Response(JSON.stringify({[hugeKey]: 5000})));
 	try {
+		const cdn = await caches.open("cdn");
+		await cdn.put(hugeKey, new Response("x", {headers: {"Content-Length": "100000001"}}));
+		const save = await caches.open("save");
+		await save.put("/save", new Response(JSON.stringify({[hugeKey]: 5000})));
 		await activated(await SW.register());
 		await until(
 			"over-100MB entry evicted",
