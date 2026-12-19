@@ -1,4 +1,5 @@
 import type {messageFrom, messageTo} from "./utils/serviceType";
+import {parseContentLength, precacheBodyTimeoutMs} from "./utils/servicePrecache";
 
 // Registered as /service.js?notifications in the default mode (utils.ts, SW.register): it only
 // shows and opens notifications (Android Chrome has no `new Notification`), and leaves fetches
@@ -19,9 +20,6 @@ const UPDATE_FETCH_TIMEOUT_MS = 15_000;
 // UPDATE_FETCH_TIMEOUT_MS): compressed responses without usable Content-Length get the 60 s
 // floor, while larger known-length responses scale up to 180 s on slow links.
 const PRECACHE_CONCURRENCY = 4;
-const PRECACHE_BODY_TIMEOUT_MIN_MS = 60_000;
-const PRECACHE_BODY_TIMEOUT_MAX_MS = 180_000;
-const PRECACHE_MIN_BYTES_PER_SEC = 16_000;
 async function getAllFiles() {
 	const files = await fetch(new URL("/files.json", self.location.origin).href, {
 		cache: "no-store",
@@ -63,17 +61,10 @@ async function downloadPrecacheFile(lpath: string, batchSignal: AbortSignal): Pr
 			void res.body?.cancel().catch(() => undefined);
 			return;
 		}
-		const contentLength = parseContentLength(res);
-		const scaledMs =
-			contentLength !== undefined
-				? Math.ceil((contentLength / PRECACHE_MIN_BYTES_PER_SEC) * 1000)
-				: PRECACHE_BODY_TIMEOUT_MIN_MS;
-		const bodyTimeoutMs = Math.max(
-			PRECACHE_BODY_TIMEOUT_MIN_MS,
-			Math.min(PRECACHE_BODY_TIMEOUT_MAX_MS, scaledMs),
-		);
+		const bodyTimeoutMs = precacheBodyTimeoutMs(parseContentLength(res));
 		timer = setTimeout(() => ac.abort(), bodyTimeoutMs);
 		await putInCache(targetUrl, res, false, undefined, true);
+		clearTimeout(timer);
 		if (ac.signal.aborted) {
 			throw ac.signal.reason ?? new DOMException("Precache body timeout", "AbortError");
 		}
@@ -157,19 +148,6 @@ function cdnCacheKey(url: URL): URL {
 // from 200 here; EU-3 non-ok filtering applies only to readable (same-origin / CORS) responses.
 function isCacheableCdnResponse(res: Response): boolean {
 	return res.type === "opaque" || (res.ok && res.status !== 206);
-}
-
-function parseContentLength(res: Response): number | undefined {
-	// Content-Length measures wire-encoded bytes, whereas Cache Storage / blob() measure the
-	// decoded payload; ignore Content-Length on compressed responses so we measure blob().size.
-	const encoding = res.headers.get("content-encoding")?.trim().toLowerCase();
-	if (encoding && encoding !== "identity") return undefined;
-	const header = res.headers.get("content-length");
-	if (header !== null && /^\d+$/.test(header.trim())) {
-		const parsed = Number(header.trim());
-		if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
-	}
-	return undefined;
 }
 
 function shouldCacheCdnResponse(res: Response): boolean {
