@@ -20,6 +20,6 @@ Leftovers from reviews of merged PRs, read against main on 2026-12-17 (carried-l
 - [ ] PR #302(5) service.test: optional stubbed cache.put QuotaExceededError test (the lifetime comment landed in PR #310; the stubbed test remains).
 - [ ] PR #311(1) service: one-time spurious updates: true for users already in Disabled mode with a pre-existing stale cache marker when persisted === undefined && lastDisabledRev === undefined (baseline at service.ts:812 falls through to lastcache — verified shape).
 - [ ] PR #311(2) utils: SW.checkUpdates maps an undelivered message (!sent, e.g. Unregistered or failed registration) to upToDate instead of timedOut or an unavailable state (verified: if (!sent) finish(upToDate)).
-- [ ] PR #311(3) service: tiny race in downloadPrecacheFile — clear the body timer immediately after putInCache settles, BEFORE checking ac.signal.aborted (current order: putInCache, aborted check, clearTimeout — verified).
-- [ ] PR #311(4) service: extract a pure helper to unit-test the body-timeout Content-Length scaling (60 s floor, scaling via PRECACHE_MIN_BYTES_PER_SEC at service.ts:66-69) plus the optional Response.error-vs-throw API-trace test; parseContentLength is module-private and untested (verified).
+- [x] PR #311(3) service: tiny race in downloadPrecacheFile — clear the body timer immediately after putInCache settles, BEFORE checking ac.signal.aborted — landed in PR #329 (`5375b494`).
+- [x] PR #311(4) service: extract a pure helper (`src/webpage/utils/servicePrecache.ts`) to unit-test `parseContentLength` and body-timeout Content-Length scaling (`src/webpage/utils/servicePrecache.test.ts`) — landed in PR #329 (`5375b494`; optional Response.error-vs-throw API-trace test not needed).
 <!-- SECTION:DESCRIPTION:END -->
