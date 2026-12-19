@@ -15,7 +15,10 @@ function groupDM() {
 		guild_id: "@me",
 		name: "Alice, Bob",
 		users: [{name: "Alice"}, {name: "Bob"}],
-		owner: {localuser: {channelids: new Map()}, roleids: new Map()},
+		owner: {
+			localuser: {channelids: new Map(), user: {username: "Dana", name: "Dana"}},
+			roleids: new Map(),
+		},
 		nameSpan: new WeakRef(span),
 		all: new WeakRef(document.createElement("div")),
 		permission_overwrites: new Map(),
@@ -90,6 +93,42 @@ describe("a group DM update", () => {
 		group.removeRec(group.users[0]);
 		expect(group.name).toBe("Bob, Carol");
 		expect(span.textContent).toBe("Bob, Carol");
+	});
+
+	it("falls back to the local user's username when the last other recipient leaves an unnamed group (TASK-241)", () => {
+		const {group, span} = groupDM();
+		const [alice, bob] = group.users;
+
+		group.removeRec(alice);
+		expect(group.name).toBe("Bob");
+		expect(span.textContent).toBe("Bob");
+
+		group.removeRec(bob);
+		expect(group.name).toBe("Dana");
+		expect(span.textContent).toBe("Dana");
+
+		// A later unnamed CHANNEL_UPDATE keeps the fallback instead of blanking it.
+		group.updateChannel(update);
+		expect(group.name).toBe("Dana");
+		expect(span.textContent).toBe("Dana");
+
+		// Adding someone back still treats the fallback as the default name, not a custom title.
+		const carol = {name: "Carol"} as never;
+		group.addRec(carol);
+		expect(group.name).toBe("Carol");
+		expect(span.textContent).toBe("Carol");
+	});
+
+	it("keeps a custom group name when the last other recipient leaves", () => {
+		const {group, span} = groupDM();
+		const [alice, bob] = group.users;
+		group.updateChannel({...update, name: "Book club"} as channeljson);
+
+		group.removeRec(alice);
+		group.removeRec(bob);
+
+		expect(group.name).toBe("Book club");
+		expect(span.textContent).toBe("Book club");
 	});
 });
 
@@ -419,12 +458,42 @@ describe("group DM recipient changes refresh member-avatar icons (TASK-228)", ()
 			list.append(row);
 			const rowIcon = row.querySelector<HTMLElement>(".groupDmDiv");
 			const imgsBefore = [...(rowIcon?.querySelectorAll("img") ?? [])];
+			const usersBefore = group.users;
 			expect(imgsBefore).toHaveLength(2);
 
 			group.addRec(group.users[0]);
 			group.removeRec(outsider as never);
 
+			expect(group.users).toBe(usersBefore);
 			expectSameNodes(rowIcon?.querySelectorAll("img") ?? [], imgsBefore);
+		} finally {
+			list.remove();
+		}
+	});
+
+	it("addRec and removeRec skip icon rebuilds when the DM-list row is detached and no badge is live", () => {
+		const list = document.createElement("div");
+		document.body.append(list);
+		const group = groupDMWithRealIcon();
+		const carol = makeUser("Carol", "carol");
+		const bob = group.users[1];
+		try {
+			const row = group.createguildHTML();
+			list.append(row);
+			const rowIcon = row.querySelector<HTMLElement>(".groupDmDiv");
+			const staleImgs = [...(rowIcon?.querySelectorAll("img") ?? [])];
+			expect(staleImgs).toHaveLength(2);
+
+			// Switching away from @me detaches the DM-list row with no rail mention badge mounted.
+			row.remove();
+
+			group.addRec(carol as never);
+			group.removeRec(bob);
+
+			expect(group.users).toEqual([group.users[0], carol]);
+			expect(group.name).toBe("Alice, Carol");
+			expect(carol.buildpfp).not.toHaveBeenCalled();
+			expectSameNodes(rowIcon?.querySelectorAll("img") ?? [], staleImgs);
 		} finally {
 			list.remove();
 		}

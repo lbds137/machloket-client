@@ -557,26 +557,27 @@ class Group extends Channel {
 		if (span) span.textContent = this.name;
 	}
 	addRec(user: User) {
-		const nameWasDefault = this.name === this.defaultName();
 		if (!this.users.includes(user)) {
+			const nameWasDefault = this.name === this.defaultName();
 			this.users.push(user);
 			if (!this.icon) {
 				this.refreshGroupIcons();
 			}
+			this.refreshDefaultNameIfUnnamed(nameWasDefault);
 		}
-		this.refreshDefaultNameIfUnnamed(nameWasDefault);
 		if (this.localuser.channelfocus === this) {
 			this.localuser.memberListQue();
 		}
 	}
 	removeRec(user: User) {
-		const nameWasDefault = this.name === this.defaultName();
-		const prevLen = this.users.length;
-		this.users = this.users.filter((u) => u !== user);
-		if (!this.icon && this.users.length !== prevLen) {
-			this.refreshGroupIcons();
+		if (this.users.includes(user)) {
+			const nameWasDefault = this.name === this.defaultName();
+			this.users = this.users.filter((u) => u !== user);
+			if (!this.icon) {
+				this.refreshGroupIcons();
+			}
+			this.refreshDefaultNameIfUnnamed(nameWasDefault);
 		}
-		this.refreshDefaultNameIfUnnamed(nameWasDefault);
 		if (this.localuser.channelfocus === this) {
 			this.localuser.memberListQue();
 		}
@@ -601,7 +602,7 @@ class Group extends Channel {
 		}
 	}
 	defaultName() {
-		return this.users.map((_) => _.name).join(", ");
+		return this.users.map((_) => _.name).join(", ") || this.localuser.user.username;
 	}
 	constructor(json: dirrectjson, owner: Direct) {
 		super(-1, owner, json.id);
