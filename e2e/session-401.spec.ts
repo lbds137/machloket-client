@@ -206,3 +206,132 @@ test("a confirmed 401 routes to /login?goback=<current channel> and re-login ret
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
 	await expect(page.locator("#channelname")).toHaveText("#general");
 });
+
+// PR #313(4): /channels boot-refusal (account tombstoned while startCookieMigration awaits
+// discovery) routes through routeToLoginOnce() and carries ?goback=<current channel>.
+test("a /channels boot refusal while migration awaits discovery carries ?goback=<current channel>", async ({
+	page,
+	mockInstance,
+}) => {
+	await openMockChannel(page);
+	const channelPath = new URL(page.url()).pathname;
+	expect(channelPath).toMatch(/^\/channels\/\d+\/\d+$/);
+
+	// Drop the cached authCookie flag so startCookieMigration runs discovery on the reload.
+	const bootingUid = await page.evaluate(() => {
+		const info = JSON.parse(localStorage.getItem("userinfos")!) as {
+			users: Record<string, {serverurls?: {authCookie?: boolean}}>;
+			currentuser: string;
+		};
+		delete info.users[info.currentuser].serverurls?.authCookie;
+		localStorage.setItem("userinfos", JSON.stringify(info));
+		return info.currentuser;
+	});
+
+	// While boot awaits /policies/instance/domains, simulate another tab logging the account out.
+	// `{times: 1}` keeps the handler from re-firing when /login's InstancePicker later probes domains.
+	await page.route(
+		"**/api/v9/policies/instance/domains",
+		async (route) => {
+			await page.evaluate((uid) => {
+				const info = JSON.parse(localStorage.getItem("userinfos")!) as {
+					users: Record<string, unknown>;
+					currentuser: string | null;
+					removals?: Record<string, {at: number}>;
+				};
+				delete info.users[uid];
+				info.currentuser = null;
+				info.removals = {...info.removals, [uid]: {at: Date.now()}};
+				localStorage.setItem("userinfos", JSON.stringify(info));
+			}, bootingUid);
+			await route.fallback();
+		},
+		{times: 1},
+	);
+
+	const before = identifies(mockInstance);
+	// `waitUntil: "commit"`: top-level await initChannelsPage() can trigger the /login redirect
+	// before the reloaded /channels document fires `load`.
+	await page.reload({waitUntil: "commit"});
+
+	await expect(page).toHaveURL(/\/login\?/);
+	const loginUrl = new URL(page.url());
+	expect(loginUrl.pathname).toBe("/login");
+	expect(loginUrl.searchParams.get("goback")).toBe(channelPath);
+	expect(identifies(mockInstance) - before).toBe(0);
+});
+
+// PR #313(4): switcher late-refusal (picked account tombstoned after the pre-check and after
+// unload() has already torn down the current session) routes through routeToLoginOnce() and
+// carries ?goback=<current channel>.
+test("a switcher late refusal carries ?goback=<current channel>", async ({page, mockInstance}) => {
+	await page.setViewportSize({width: 1280, height: 800});
+	await openMockChannel(page);
+	const channelPath = new URL(page.url()).pathname;
+	expect(channelPath).toMatch(/^\/channels\/\d+\/\d+$/);
+
+	// Seed a second logged-in account and reload so Localuser.users holds both rows.
+	const otherUid = await page.evaluate(() => {
+		const info = JSON.parse(localStorage.getItem("userinfos")!) as {
+			users: Record<
+				string,
+				{
+					email: string;
+					username?: string;
+					token?: string;
+					loggedin?: boolean;
+					serverurls: {wellknown: string};
+				}
+			>;
+			currentuser: string;
+		};
+		const current = info.users[info.currentuser];
+		const uid = "other@example.test" + current.serverurls.wellknown;
+		info.users[uid] = {
+			...current,
+			email: "other@example.test",
+			username: "Other",
+			token: "e2e-other-token",
+			loggedin: true,
+		};
+		localStorage.setItem("userinfos", JSON.stringify(info));
+		return uid;
+	});
+
+	await page.reload();
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	const before = identifies(mockInstance);
+
+	// Tombstone the picked account in the narrow window right after showAccountSwitcher tears
+	// down the current session and toggles #loading, before persistAccountSwitch reads the store.
+	await page.evaluate((uid) => {
+		const loading = document.getElementById("loading")!;
+		const obs = new MutationObserver(() => {
+			if (!loading.classList.contains("doneloading")) {
+				obs.disconnect();
+				const info = JSON.parse(localStorage.getItem("userinfos")!) as {
+					users: Record<string, unknown>;
+					removals?: Record<string, {at: number}>;
+				};
+				delete info.users[uid];
+				info.removals = {...info.removals, [uid]: {at: Date.now()}};
+				localStorage.setItem("userinfos", JSON.stringify(info));
+			}
+		});
+		obs.observe(loading, {attributes: true, attributeFilter: ["class"]});
+	}, otherUid);
+
+	await page.locator("#userinfo").click();
+	const profile = page.locator(".profile");
+	await expect(profile).toBeVisible();
+	await profile.getByRole("button", {name: "Switch accounts"}).click();
+	const switcher = page.locator(".accountSwitcher");
+	await expect(switcher).toBeVisible();
+	await switcher.locator(".switchtable", {hasText: "Other"}).click();
+
+	await expect(page).toHaveURL(/\/login\?/);
+	const loginUrl = new URL(page.url());
+	expect(loginUrl.pathname).toBe("/login");
+	expect(loginUrl.searchParams.get("goback")).toBe(channelPath);
+	expect(identifies(mockInstance) - before).toBe(0);
+});

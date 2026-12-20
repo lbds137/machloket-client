@@ -68,7 +68,8 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 }) => {
 	test.setTimeout(120_000);
 
-	// 1. The worker's shared UI login built the stored record keyed at UID1 (email + the instance list's url).
+	// 1. The worker's shared UI login built the stored record keyed at UID1 (email + the
+	// instance list's url).
 	await openMockChannel(page1);
 
 	// 2. Rewrite the landed store to the path shape: the same login-built record, only
