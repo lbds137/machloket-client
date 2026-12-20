@@ -17,8 +17,7 @@ type files = {[key: string]: string | files};
 const UPDATE_FETCH_TIMEOUT_MS = 15_000;
 // Precache downloads use bounded concurrency (below Chromium's 6-connection HTTP/1.1 per-host
 // cap) and a separate body budget after headers arrive (TTFB still fails fast at
-// UPDATE_FETCH_TIMEOUT_MS): compressed responses without usable Content-Length get the 60 s
-// floor, while larger known-length responses scale up to 180 s on slow links.
+// UPDATE_FETCH_TIMEOUT_MS): see utils/servicePrecache.ts for the 60 s floor and 180 s cap.
 const PRECACHE_CONCURRENCY = 4;
 async function getAllFiles() {
 	const files = await fetch(new URL("/files.json", self.location.origin).href, {
@@ -710,10 +709,11 @@ let lastcache: string;
 // marker in "cache", so Disabled mode detects deploys without downloading files.json or
 // falsely marking an uncached build as precached if the user later enables caching.
 let lastDisabledRev: string | undefined;
+let activateCheck: Promise<boolean> | undefined;
 if (!notificationsOnly) {
-	self.addEventListener("activate", async () => {
+	self.addEventListener("activate", () => {
 		console.log("Service Worker activated");
-		checkCache();
+		activateCheck = checkCache();
 	});
 }
 async function tryToClose() {
@@ -1556,6 +1556,17 @@ self.addEventListener("message", (message) => {
 			const cleared = clearCdnCache();
 			if (typeof ext.waitUntil === "function") {
 				ext.waitUntil(cleared);
+			}
+			break;
+		}
+		case "awaitActivate": {
+			const replyPort = message.ports[0];
+			const settled = Promise.allSettled([activateCheck, inFlightCheck, cdnOpChain]).then(() => {
+				replyPort?.postMessage("done");
+			});
+			const ext = message as unknown as ExtendableMessageEvent;
+			if (typeof ext.waitUntil === "function") {
+				ext.waitUntil(settled);
 			}
 			break;
 		}
