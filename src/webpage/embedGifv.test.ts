@@ -145,9 +145,15 @@ it("on hover, leaving with the pointer doesn't stop a GIF that has keyboard focu
 it("a drawn GIF plays as the Play GIFs setting says", async () => {
 	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
 	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("always");
-	const always = embed(gifv).generateHTML().querySelector("video");
-	await vi.waitFor(() => expect(always?.autoplay).toBe(true));
-	expect(play).toHaveBeenCalled();
+	const alwaysDiv = embed(gifv).generateHTML();
+	document.body.append(alwaysDiv);
+	try {
+		const always = alwaysDiv.querySelector("video");
+		await vi.waitFor(() => expect(always?.autoplay).toBe(true));
+		expect(play).toHaveBeenCalled();
+	} finally {
+		alwaysDiv.remove();
+	}
 
 	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("hover");
 	const hover = embed(gifv).generateHTML().querySelector("video");
@@ -1005,4 +1011,189 @@ it("applyGifPlayback cleanup() removes hover listeners and stops playback", () =
 	video.dispatchEvent(new Event("mouseenter"));
 	video.dispatchEvent(new FocusEvent("focus"));
 	expect(play).toHaveBeenCalledTimes(1);
+});
+
+it("detached-at-observe IO entries sync autoplay off without unobserving until mounted then removed (PR #315(1))", () => {
+	stubReducedMotion(false);
+	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+
+	let ioCallback: IntersectionObserverCallback | undefined;
+	const unobserve = vi.fn();
+	const observe = vi.fn();
+	const OrigIO = window.IntersectionObserver;
+	vi.stubGlobal(
+		"IntersectionObserver",
+		class {
+			constructor(cb: IntersectionObserverCallback) {
+				ioCallback = cb;
+			}
+			observe = observe;
+			disconnect = vi.fn();
+			unobserve = unobserve;
+			takeRecords = () => [];
+			root = null;
+			rootMargin = "";
+			thresholds = [0];
+		},
+	);
+
+	const video = document.createElement("video");
+	try {
+		applyGifPlayback(video, "always");
+		expect(observe).toHaveBeenCalledWith(video);
+
+		// Initial IO entry fires while video is still detached (e.g. history prepend).
+		ioCallback?.(
+			[{target: video, isIntersecting: false} as unknown as IntersectionObserverEntry],
+			{} as IntersectionObserver,
+		);
+		expect(video.autoplay).toBe(false);
+		expect(pause).toHaveBeenCalledTimes(1);
+		expect(unobserve).not.toHaveBeenCalled();
+
+		// Mounting and scrolling into view resumes playback.
+		document.body.append(video);
+		const playsBefore = play.mock.calls.length;
+		ioCallback?.(
+			[{target: video, isIntersecting: true} as unknown as IntersectionObserverEntry],
+			{} as IntersectionObserver,
+		);
+		expect(video.autoplay).toBe(true);
+		expect(play.mock.calls.length).toBeGreaterThan(playsBefore);
+
+		// Once connected and then removed, teardown unobserves and pauses.
+		video.remove();
+		ioCallback?.(
+			[{target: video, isIntersecting: false} as unknown as IntersectionObserverEntry],
+			{} as IntersectionObserver,
+		);
+		expect(unobserve).toHaveBeenCalledWith(video);
+		expect(video.autoplay).toBe(false);
+	} finally {
+		video.remove();
+		vi.stubGlobal("IntersectionObserver", OrigIO);
+	}
+});
+
+it("message teardown and re-render unobserve already-offscreen gifv videos immediately (PR #315(2))", async () => {
+	stubReducedMotion(false);
+	vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("always");
+
+	let ioCallback: IntersectionObserverCallback | undefined;
+	const unobserve = vi.fn();
+	const observe = vi.fn();
+	const OrigIO = window.IntersectionObserver;
+	vi.stubGlobal(
+		"IntersectionObserver",
+		class {
+			constructor(cb: IntersectionObserverCallback) {
+				ioCallback = cb;
+			}
+			observe = observe;
+			disconnect = vi.fn();
+			unobserve = unobserve;
+			takeRecords = () => [];
+			root = null;
+			rootMargin = "";
+			thresholds = [0];
+		},
+	);
+
+	const mounted: HTMLElement[] = [];
+	try {
+		const {msg, div} = renderMessage({content: LINK, embeds: [gifv]});
+		document.body.append(div);
+		mounted.push(div);
+		const video = div.querySelector("video")!;
+		await vi.waitFor(() => expect(observe).toHaveBeenCalledWith(video));
+
+		// Scroll offscreen first: removing an already-offscreen video fires no IO callback.
+		ioCallback?.(
+			[{target: video, isIntersecting: false} as unknown as IntersectionObserverEntry],
+			{} as IntersectionObserver,
+		);
+		expect(unobserve).not.toHaveBeenCalled();
+
+		// Message.deleteDiv() must unobserve eagerly without waiting for an IO callback, and a late
+		// video error after teardown must not swap the torn-down embed back into DOM.
+		msg.deleteDiv();
+		expect(unobserve).toHaveBeenCalledWith(video);
+		expect(video.autoplay).toBe(false);
+		video.dispatchEvent(new Event("error"));
+		expect(div.querySelector("img")).toBeNull();
+
+		// Message.generateMessage() rebuilding into an existing div must unobserve the replaced video.
+		unobserve.mockClear();
+		observe.mockClear();
+		const {msg: msg2, div: div2} = renderMessage({content: LINK, embeds: [gifv]});
+		document.body.append(div2);
+		mounted.push(div2);
+		const video2 = div2.querySelector("video")!;
+		await vi.waitFor(() => expect(observe).toHaveBeenCalledWith(video2));
+
+		msg2.embeds = [];
+		msg2.generateMessage(undefined, false, div2);
+		expect(unobserve).toHaveBeenCalledWith(video2);
+
+		// Teardown before Embed.gifPlaybackMode() resolves cancels playback wiring so observe never fires.
+		unobserve.mockClear();
+		observe.mockClear();
+		let resolveMode!: (mode: string) => void;
+		vi.spyOn(Embed, "gifPlaybackMode").mockImplementation(
+			() =>
+				new Promise<string>((resolve) => {
+					resolveMode = resolve;
+				}),
+		);
+		const {msg: msg3, div: div3} = renderMessage({content: LINK, embeds: [gifv]});
+		document.body.append(div3);
+		mounted.push(div3);
+		msg3.deleteDiv();
+		resolveMode("always");
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(observe).not.toHaveBeenCalled();
+	} finally {
+		for (const el of mounted) el.remove();
+		vi.stubGlobal("IntersectionObserver", OrigIO);
+	}
+});
+
+it("focusable animated embed image has role=button and opens ImagesDisplay on Enter and Space (PR #315(3))", async () => {
+	stubReducedMotion(false);
+	const {animatePrefs} = await import("./utils/gifPlayback");
+	const {ImagesDisplay} = await import("./disimg");
+	vi.spyOn(animatePrefs, "getMode").mockResolvedValue("hover");
+	const show = vi.spyOn(ImagesDisplay.prototype, "show").mockImplementation(() => {});
+
+	const owner = {
+		localuser: {favorites: {hasGif: () => false}},
+		channel: {guild: {localuser: {refreshIfNeeded: vi.fn(async (url: string) => url)}}},
+	};
+	const div = new Embed(
+		{
+			type: "image",
+			url: LINK,
+			image: {url: "https://media.example/abc/cat.gif", width: 200, height: 100},
+		} as unknown as Args[0],
+		owner as unknown as Args[1],
+	).generateHTML();
+	const img = div.querySelector<HTMLImageElement>("img")!;
+
+	await vi.waitFor(() => expect(img.tabIndex).toBe(0));
+	expect(img.getAttribute("role")).toBe("button");
+	expect(img.getAttribute("aria-label")).toBe(I18n.media.gif());
+
+	const enterEv = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
+	img.dispatchEvent(enterEv);
+	expect(enterEv.defaultPrevented).toBe(true);
+	expect(show).toHaveBeenCalledTimes(1);
+
+	const spaceEv = new KeyboardEvent("keydown", {key: " ", bubbles: true, cancelable: true});
+	img.dispatchEvent(spaceEv);
+	expect(spaceEv.defaultPrevented).toBe(true);
+	expect(show).toHaveBeenCalledTimes(2);
 });

@@ -62,6 +62,18 @@ export type GifPlaybackHandle = {
 let sharedGifObserver: IntersectionObserver | undefined;
 let sharedGifObserverCtor: typeof IntersectionObserver | undefined;
 const gifObserverCallbacks = new WeakMap<Element, (entry: IntersectionObserverEntry) => void>();
+const gifPlaybackCleanups = new WeakMap<HTMLVideoElement, () => void>();
+const gifVideoTeardowns = new WeakMap<HTMLVideoElement, () => void>();
+
+/** Eagerly tears down GIF video playback and IntersectionObserver registrations inside `root`
+ * before its DOM is removed or replaced (an already-offscreen video receives no IO callback on
+ * removal, so relying solely on the observer callback would keep it observed). */
+export function teardownGifVideos(root: ParentNode): void {
+	for (const video of root.querySelectorAll("video")) {
+		gifVideoTeardowns.get(video)?.();
+		gifPlaybackCleanups.get(video)?.();
+	}
+}
 
 function getGifObserver(): IntersectionObserver | undefined {
 	if (typeof IntersectionObserver !== "function") return undefined;
@@ -89,7 +101,7 @@ export function applyGifPlayback(
 	if (effective === "always") {
 		let userPaused = false;
 		let inView = true;
-		let wasConnected = false;
+		let wasConnected = video.isConnected;
 		const observer = getGifObserver();
 		const sync = () => {
 			const shouldPlay = !userPaused && inView;
@@ -116,7 +128,13 @@ export function applyGifPlayback(
 						video.pause();
 						observer.unobserve(video);
 						gifObserverCallbacks.delete(video);
+						gifPlaybackCleanups.delete(video);
+						return;
 					}
+					// Detached-at-observe (e.g. rendered offscreen during history prepend): sync to
+					// not-in-view without unobserving so attaching offscreen does not keep autoplay on.
+					inView = entry.isIntersecting;
+					sync();
 					return;
 				}
 				wasConnected = true;
@@ -125,16 +143,20 @@ export function applyGifPlayback(
 			});
 			observer.observe(video);
 		}
+		const cleanup = () => {
+			observer?.unobserve(video);
+			gifObserverCallbacks.delete(video);
+			gifPlaybackCleanups.delete(video);
+			video.classList.remove("gifvClickable");
+			video.removeEventListener("click", toggle);
+			video.autoplay = false;
+			video.pause();
+		};
+		gifPlaybackCleanups.set(video, cleanup);
 		return {
 			toggle,
 			setPaused,
-			cleanup: () => {
-				observer?.unobserve(video);
-				gifObserverCallbacks.delete(video);
-				video.classList.remove("gifvClickable");
-				video.removeEventListener("click", toggle);
-				video.pause();
-			},
+			cleanup,
 		};
 	} else if (effective === "hover") {
 		video.tabIndex = 0;
@@ -158,13 +180,16 @@ export function applyGifPlayback(
 		on("mouseleave", () => (hovered = false));
 		on("focus", () => (focused = true));
 		on("blur", () => (focused = false));
+		const cleanup = () => {
+			gifPlaybackCleanups.delete(video);
+			for (const [type, fn] of listeners) video.removeEventListener(type, fn);
+			video.pause();
+		};
+		gifPlaybackCleanups.set(video, cleanup);
 		return {
 			toggle: () => {},
 			setPaused: () => {},
-			cleanup: () => {
-				for (const [type, fn] of listeners) video.removeEventListener(type, fn);
-				video.pause();
-			},
+			cleanup,
 		};
 	}
 	return {toggle: () => {}, setPaused: () => {}, cleanup: () => {}};
@@ -467,7 +492,7 @@ class Embed {
 		const img = createImg(src, undefined, undefined, "gif", true);
 		img.classList.add("messageimg");
 		img.style.height = "auto";
-		img.onclick = () => {
+		const openLightbox = () => {
 			const full = new ImagesDisplay([
 				new File(
 					{
@@ -482,6 +507,14 @@ class Embed {
 			]);
 			full.show();
 		};
+		img.onclick = openLightbox;
+		img.onkeydown = (e) => {
+			if (e.key === "Enter" || e.key === " ") {
+				e.preventDefault();
+				e.stopPropagation();
+				openLightbox();
+			}
+		};
 		// An `image` may come without its size: then the picture keeps its own.
 		const width = fittedWidth(pic);
 		if (width) img.style.width = width + "px";
@@ -493,6 +526,7 @@ class Embed {
 		}
 		img.isAnimated().then(async (animated) => {
 			if (!animated || img.parentNode !== div) return;
+			if (!img.hasAttribute("aria-label")) img.setAttribute("aria-label", I18n.media.gif());
 			const mode = await img.getAnimateMode();
 			if (img.parentNode !== div) return;
 			if (mode === "always") {
@@ -786,11 +820,20 @@ class Embed {
 		video.preload = pic ? "none" : "metadata";
 		const width = fittedWidth(this.json.video) ?? fittedWidth(pic);
 		if (width) video.style.width = width + "px";
+		let tornDown = false;
 		let cleanupPlayback: (() => void) | undefined;
+		const teardown = () => {
+			tornDown = true;
+			cleanupPlayback?.();
+			cleanupPlayback = undefined;
+			gifVideoTeardowns.delete(video);
+		};
+		gifVideoTeardowns.set(video, teardown);
 		video.addEventListener(
 			"error",
 			() => {
-				cleanupPlayback?.();
+				if (tornDown) return;
+				teardown();
 				if (pic) {
 					div.replaceChildren();
 					this.fillImage(div, fallbackToLink);
@@ -801,11 +844,12 @@ class Embed {
 			{once: true},
 		);
 		// A settings read that fails plays as the setting's default, rather than never wiring
-		// playback at all. Guarded on video still sitting in div in case it already failed.
+		// playback at all. Guarded on teardown and video still sitting in div in case it already
+		// failed or its message was removed before preferences resolved.
 		Embed.gifPlaybackMode()
 			.catch(() => DEFAULT_ANIMATE_GIFS)
 			.then((mode) => {
-				if (video.parentNode !== div) return;
+				if (tornDown || video.parentNode !== div) return;
 				if (effectiveAnimateMode(mode) === "always") {
 					let handle: GifPlaybackHandle | undefined;
 					const pauseControl = createGifPauseButton((paused) => handle?.setPaused(paused));

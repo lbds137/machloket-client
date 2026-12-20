@@ -139,4 +139,60 @@ describe("malformed and unimplemented components", () => {
 		const html = comps.getHTML();
 		expect(html.textContent).toContain("surviving");
 	});
+
+	it("drops non-http(s) media URLs from MediaGallery and Thumbnail (PR #280(3))", () => {
+		const {channel, message} = dmMessage();
+		(channel.info as {cdn?: string}).cdn = "http://dm.test/cdn";
+		const comps = new Components(
+			[
+				{
+					type: MessageComponentType.MediaGallery,
+					items: [
+						{media: {id: "js", url: "javascript:alert(1)", content_type: "image/png"}},
+						{media: {id: "data", url: "data:image/png;base64,AAAA", content_type: "image/png"}},
+						{
+							media: {
+								id: "bad-proxy",
+								url: "https://cdn.example/ok.png",
+								proxy_url: "javascript:alert(1)",
+								content_type: "image/png",
+							},
+						},
+						{media: {id: "good", url: "https://cdn.example/ok.png", content_type: "image/png"}},
+					],
+				} as never,
+				{
+					type: MessageComponentType.Thumbnail,
+					media: {id: "t-js", url: "javascript:alert(1)", content_type: "image/png"},
+				} as never,
+				{
+					type: MessageComponentType.Thumbnail,
+					media: {id: "t-good", url: "http://cdn.example/thumb.png", content_type: "image/png"},
+				} as never,
+			],
+			message,
+		);
+
+		const html = comps.getHTML();
+		expect(html.querySelectorAll(".mediaDisp img")).toHaveLength(1);
+		// Only the valid http Thumbnail renders an img (the javascript: one renders an empty div).
+		expect(html.querySelectorAll("img")).toHaveLength(2);
+	});
+
+	it("applies --accent-color for valid RGB 0 and omits it for invalid colors (PR #280(5))", () => {
+		const {message} = dmMessage();
+		const comps = new Components(
+			[
+				{type: MessageComponentType.Container, accent_color: 0} as never,
+				{type: MessageComponentType.Container, accent_color: -1} as never,
+				{type: MessageComponentType.Container, accent_color: 0x1000000} as never,
+			],
+			message,
+		);
+
+		const containers = Array.from(comps.getHTML().querySelectorAll<HTMLElement>(".displayComp"));
+		expect(containers[0].style.getPropertyValue("--accent-color")).toBe("#000000");
+		expect(containers[1].style.getPropertyValue("--accent-color")).toBe("");
+		expect(containers[2].style.getPropertyValue("--accent-color")).toBe("");
+	});
 });

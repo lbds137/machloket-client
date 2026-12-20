@@ -4120,6 +4120,7 @@ export function createImg(
 	let focused = false;
 	let userPaused = false;
 	let ownsTabIndex = false;
+	let ownsRole = false;
 	let onPauseSync: ((paused: boolean) => void) | undefined;
 
 	img.addEventListener("error", () => {
@@ -4135,6 +4136,8 @@ export function createImg(
 		img.classList.remove("error");
 	});
 
+	// Skipping identical URLs avoids redundant reloads/flicker; audited callers only pass distinct
+	// URLs (CDN refresh, avatar/banner change, fallback) and never retry a failed load at the same URL.
 	const setImgSrc = (raw: string) => {
 		const safe = safeImgUrl(raw);
 		if (safe && img.src !== safe) img.src = safe;
@@ -4182,6 +4185,9 @@ export function createImg(
 		return result;
 	};
 
+	// Runs after the Promise.all microtask in applySrc: callers (embed.fillImage, file.getHTML)
+	// append img to its wrapper synchronously after createImg, so parentElement.closest sees the
+	// local wrapper, though an ancestor attached only asynchronously later would not be seen here.
 	const syncFocusability = (animated: boolean, mode: string) => {
 		if (focusableOnHover && animated && mode === "hover") {
 			const hasFocusableAncestor = Boolean(
@@ -4190,10 +4196,18 @@ export function createImg(
 			if (target.tabIndex < 0 && img.tabIndex < 0 && !hasFocusableAncestor) {
 				img.tabIndex = 0;
 				ownsTabIndex = true;
+				if (img.onclick && !img.hasAttribute("role")) {
+					img.setAttribute("role", "button");
+					ownsRole = true;
+				}
 			}
 		} else if (ownsTabIndex) {
 			img.removeAttribute("tabindex");
 			ownsTabIndex = false;
+			if (ownsRole) {
+				img.removeAttribute("role");
+				ownsRole = false;
+			}
 		}
 	};
 

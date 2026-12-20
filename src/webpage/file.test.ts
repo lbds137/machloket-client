@@ -278,4 +278,51 @@ describe("a spoiler-tagged attachment follows the sensitive-content setting", ()
 		(html.querySelector(".fSpoil") as HTMLElement).click();
 		expect(html.querySelector(".fSpoil")).toBeNull();
 	});
+
+	it("focusable animated image attachment has role=button and opens ImagesDisplay on Enter/Space once unspoiled (PR #315(3))", async () => {
+		const {animatePrefs} = await import("./utils/gifPlayback");
+		const {ImagesDisplay} = await import("./disimg");
+		vi.spyOn(animatePrefs, "getMode").mockResolvedValue("hover");
+		const show = vi.spyOn(ImagesDisplay.prototype, "show").mockImplementation(() => {});
+		try {
+			const gif = new File(
+				{
+					id: "9",
+					filename: "SPOILER_cat.gif",
+					content_type: "image/gif",
+					size: 100,
+					url: "http://cdn.test/attachments/1/9/cat.gif",
+				} as never,
+				null,
+			);
+			const html = gif.getHTML();
+			const img = html.querySelector<HTMLImageElement>("img")!;
+			await vi.waitFor(() => expect(img.tabIndex).toBe(0));
+			expect(img.getAttribute("role")).toBe("button");
+			expect(img.getAttribute("aria-label")).toBe("SPOILER_cat.gif");
+
+			// While covered by the blur spoiler, img is inert and neither click nor Enter opens the viewer.
+			expect(img.inert).toBe(true);
+			img.click();
+			img.dispatchEvent(
+				new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}),
+			);
+			expect(show).not.toHaveBeenCalled();
+
+			// Revealing the spoiler lifts inert and lets Enter and Space open ImagesDisplay.
+			(html.querySelector(".fSpoil") as HTMLElement).click();
+			expect(img.inert).toBe(false);
+			const enterEv = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
+			img.dispatchEvent(enterEv);
+			expect(enterEv.defaultPrevented).toBe(true);
+			expect(show).toHaveBeenCalledTimes(1);
+
+			const spaceEv = new KeyboardEvent("keydown", {key: " ", bubbles: true, cancelable: true});
+			img.dispatchEvent(spaceEv);
+			expect(spaceEv.defaultPrevented).toBe(true);
+			expect(show).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.restoreAllMocks();
+		}
+	});
 });

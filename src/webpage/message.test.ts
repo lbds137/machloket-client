@@ -218,14 +218,32 @@ describe("giveData reaction normalization (TASK-68 C6)", () => {
 		expect(m.reactions.map((r) => r.me)).toEqual([true, false]);
 	});
 
-	it("preserves prior me across a MESSAGE_UPDATE carrying publicReactions without me or user_ids", () => {
-		const m = message({
+	it("preserves prior me across a MESSAGE_UPDATE carrying publicReactions in original and reversed order", () => {
+		const original = message({
 			reactions: [
 				{count: 2, emoji: {name: "🔥"}, me: true},
 				{count: 1, emoji: {name: "🎉"}, me: false},
 			],
 		});
-		m.giveData({
+		original.giveData({
+			id: "500",
+			author: {id: "300", username: "Someone"},
+			content: "edited",
+			reactions: [
+				{count: 2, emoji: {name: "🔥"}},
+				{count: 1, emoji: {name: "🎉"}},
+			],
+		} as never);
+
+		expect(original.reactions.map((r) => r.me)).toEqual([true, false]);
+
+		const reversed = message({
+			reactions: [
+				{count: 2, emoji: {name: "🔥"}, me: true},
+				{count: 1, emoji: {name: "🎉"}, me: false},
+			],
+		});
+		reversed.giveData({
 			id: "500",
 			author: {id: "300", username: "Someone"},
 			content: "edited",
@@ -235,7 +253,7 @@ describe("giveData reaction normalization (TASK-68 C6)", () => {
 			],
 		} as never);
 
-		expect(m.reactions.map((r) => r.me)).toEqual([false, true]);
+		expect(reversed.reactions.map((r) => r.me)).toEqual([false, true]);
 	});
 
 	it("coerces non-finite reaction counts to 0 and normalizes snowflake emoji.name to emoji.id (#314 low 1)", () => {

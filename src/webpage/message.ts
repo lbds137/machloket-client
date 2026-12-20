@@ -2,7 +2,7 @@ import {Contextmenu} from "./contextmenu.js";
 import {User} from "./user.js";
 import {Member} from "./member.js";
 import {MarkDown, saveCaretPosition} from "./markdown.js";
-import {Embed} from "./embed.js";
+import {Embed, teardownGifVideos} from "./embed.js";
 import {Channel} from "./channel.js";
 import {Localuser} from "./localuser.js";
 import {Role} from "./role.js";
@@ -52,9 +52,11 @@ function embedReplacesText(embeds: Embed[], text: string) {
 
 /** Appends `list` of embeds into `container`. When a GIF's media fails at the network, drops the
  * empty box and restores `hiddenText` if this embed stood in for it; returns true when the
- * embed's URL is already present in `visibleText` (avoiding a duplicate link), and false otherwise
- * (including bot captions without the URL or emoji-only messages) so the embed renders a safe
- * fallback link itself. */
+ * embed's exact URL is already present in `visibleText` (avoiding a duplicate link — kept exact
+ * rather than fuzzy-normalized so redirected or server-normalized URLs still render a harmless
+ * fallback link on media failure without false-suppressing it), and false otherwise (including
+ * bot captions without the URL or emoji-only messages) so the embed renders a safe fallback link
+ * itself. */
 function appendEmbeds(
 	container: HTMLElement,
 	list: Embed[],
@@ -1037,6 +1039,7 @@ class Message extends SnowFlake {
 	deleteDiv() {
 		if (!this.div) return;
 		try {
+			teardownGifVideos(this.div);
 			this.div.remove();
 			this.div = undefined;
 		} catch (e) {
@@ -1161,6 +1164,7 @@ class Message extends SnowFlake {
 			this.channel.messageCount--;
 		this.channel.infinite.deleteId(this.id);
 		if (this.div) {
+			teardownGifVideos(this.div);
 			this.div.remove();
 			this.div.innerHTML = "";
 			this.div = undefined;
@@ -1278,6 +1282,7 @@ class Message extends SnowFlake {
 			const label = document.createElement("span");
 			label.textContent = I18n.message.thinking(this.author.username);
 			// Replace, not append: neighbours regenerate while this is still loading.
+			teardownGifVideos(div);
 			div.replaceChildren(label);
 			return div;
 		}
@@ -1304,6 +1309,7 @@ class Message extends SnowFlake {
 		if (this === this.channel.replyingto) {
 			div.classList.add("replying");
 		}
+		teardownGifVideos(div);
 		div.innerHTML = "";
 		const build = document.createElement("div");
 
@@ -2253,21 +2259,28 @@ class Message extends SnowFlake {
 				buttons.classList.add("messageButtons", "flexltr");
 				let addedRec = false;
 				if (this.canAddReaction()) {
-					const favs = this.localuser.favorites
-						.emojiReactFreq()
-						.slice(0, 6)
-						.filter(([emoji]) => {
-							return !this.reactions.find(
+					const favs: Array<string | Emoji> = [];
+					for (const [emoji] of this.localuser.favorites.emojiReactFreq()) {
+						if (
+							this.reactions.find(
 								(_) => _.emoji.id === emoji || _.emoji.emoji === emoji || _.emoji.name === emoji,
-							)?.me;
-						})
-						.slice(0, 3);
-					for (const [emoji] of favs) {
+							)?.me
+						) {
+							continue;
+						}
+						if (/^\d+$/.test(emoji)) {
+							const resolved = Emoji.getEmojiFromIDOrString(emoji, this.localuser);
+							// Match emoji.ts: skip custom emoji from deleted or left guilds (nameless Emoji).
+							if (resolved.name === "") continue;
+							favs.push(resolved);
+						} else {
+							favs.push(emoji);
+						}
+						if (favs.length === 3) break;
+					}
+					for (const reactionTarget of favs) {
 						addedRec = true;
 						const container = document.createElement("button");
-						const reactionTarget: string | Emoji = /^\d+$/.test(emoji)
-							? Emoji.getEmojiFromIDOrString(emoji, this.localuser)
-							: emoji;
 						container.append(
 							typeof reactionTarget === "string"
 								? reactionTarget

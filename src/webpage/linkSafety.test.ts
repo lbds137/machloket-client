@@ -512,6 +512,107 @@ describe("MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48)", 
 		a.dispatchEvent(liveEv);
 		expect(liveEv.defaultPrevented).toBe(false);
 	});
+
+	it("stops Enter keydown propagation on untrusted safeLink activation without blocking other keys (PR #314(3))", () => {
+		const wrapper = document.createElement("div");
+		wrapper.dataset.safelinkTest = "1";
+		const a = document.createElement("a");
+		wrapper.append(a);
+		document.body.append(wrapper);
+		MarkDown.safeLink(a, "https://untrusted.example/enter");
+
+		const ancestorKeydown = vi.fn();
+		wrapper.addEventListener("keydown", ancestorKeydown);
+
+		const enterEv = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
+		a.dispatchEvent(enterEv);
+		expect(enterEv.defaultPrevented).toBe(true);
+		expect(ancestorKeydown).not.toHaveBeenCalled();
+		expect(document.querySelectorAll(".background")).toHaveLength(1);
+		document.querySelectorAll(".background").forEach((e) => e.remove());
+
+		a.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true}));
+		expect(ancestorKeydown).toHaveBeenCalledTimes(1);
+	});
+
+	it("nested safeLink inside an embed title fires only the inner handler on click and Enter (PR #314(2))", async () => {
+		const {Embed} = await import("./embed");
+		type Args = ConstructorParameters<typeof Embed>;
+		const owner = {
+			channel: {
+				localuser,
+				guild: {localuser},
+			},
+		};
+		const html = new Embed(
+			{
+				type: "rich",
+				title: "[inner](https://inner.example/page)",
+				url: "https://outer.example/page",
+			} as unknown as Args[0],
+			owner as unknown as Args[1],
+		).generateHTML();
+		html.dataset.safelinkTest = "1";
+		document.body.append(html);
+
+		const title = html.querySelector<HTMLAnchorElement>("a.embedtitle")!;
+		const inner = title.querySelector<HTMLAnchorElement>("a")!;
+		expect(inner).not.toBeNull();
+
+		inner.dispatchEvent(new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}));
+		const dialogsAfterClick = document.querySelectorAll(".background");
+		expect(dialogsAfterClick).toHaveLength(1);
+		expect(dialogsAfterClick[0].textContent).toContain("inner.example");
+		expect(dialogsAfterClick[0].textContent).not.toContain("outer.example");
+		dialogsAfterClick.forEach((e) => e.remove());
+
+		inner.dispatchEvent(
+			new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}),
+		);
+		const dialogsAfterEnter = document.querySelectorAll(".background");
+		expect(dialogsAfterEnter).toHaveLength(1);
+		expect(dialogsAfterEnter[0].textContent).toContain("inner.example");
+		dialogsAfterEnter.forEach((e) => e.remove());
+
+		// An inner own-origin /channels/ link inside an outer untrusted embed title jumps without
+		// also firing the outer untrusted handler.
+		const jumpHtml = new Embed(
+			{
+				type: "rich",
+				title: `[jump](${location.origin}/channels/111/222)`,
+				url: "https://outer.example/page",
+			} as unknown as Args[0],
+			owner as unknown as Args[1],
+		).generateHTML();
+		jumpHtml.dataset.safelinkTest = "1";
+		document.body.append(jumpHtml);
+		const innerJump = jumpHtml.querySelector<HTMLAnchorElement>("a.embedtitle a")!;
+		innerJump.dispatchEvent(new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}));
+		expect(goToBottom).toHaveBeenCalledOnce();
+		expect(document.querySelectorAll(".background")).toHaveLength(0);
+
+		innerJump.dispatchEvent(
+			new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}),
+		);
+		expect(document.querySelectorAll(".background")).toHaveLength(0);
+
+		// An inner trusted-host link inside an outer untrusted embed title stops Enter propagation too.
+		const trustedHtml = new Embed(
+			{
+				type: "rich",
+				title: `[trusted](${location.origin}/trusted-page)`,
+				url: "https://outer.example/page",
+			} as unknown as Args[0],
+			owner as unknown as Args[1],
+		).generateHTML();
+		trustedHtml.dataset.safelinkTest = "1";
+		document.body.append(trustedHtml);
+		const innerTrusted = trustedHtml.querySelector<HTMLAnchorElement>("a.embedtitle a")!;
+		innerTrusted.dispatchEvent(
+			new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}),
+		);
+		expect(document.querySelectorAll(".background")).toHaveLength(0);
+	});
 });
 
 describe("pasting into the composer", () => {

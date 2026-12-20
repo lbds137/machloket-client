@@ -113,6 +113,50 @@ it("quick-react recents button passes the resolved custom Emoji (name:id) instea
 	}
 });
 
+it("quick-react recents skips unresolved custom emoji ids from deleted/left guilds (PR #326(1))", () => {
+	const deletedId = "888888888888888888";
+	const liveId = "999999999999999999";
+	const msg = fakeMessage();
+	Object.assign(msg, {
+		canAddReaction: () => true,
+		canReply: () => false,
+		canEdit: () => false,
+		canDelete: () => false,
+	});
+	Object.assign(msg.owner.localuser, {
+		info: {api: API, cdn: "http://cdn.test"},
+		guilds: [{emojis: [{id: liveId, name: "partyblob", animated: false}]}],
+		favorites: {
+			emojiReactFreq: () => [
+				[deletedId, 10],
+				[liveId, 5],
+				["👍", 4],
+				["🔥", 3],
+				["🎉", 2],
+			],
+			addReactEmoji: vi.fn(),
+		},
+	});
+	const div = document.createElement("div");
+	div.classList.add("messagediv");
+	msg.div = div;
+	document.body.append(div);
+	try {
+		msg.bindButtonEvent();
+		div.onmouseenter?.(new MouseEvent("mouseenter"));
+		// Quick-react buttons appear before the emoji-picker button (the last button with .svg-emoji).
+		const allBtns = Array.from(div.querySelectorAll<HTMLButtonElement>(".messageButtons button"));
+		const quickBtns = allBtns.filter((b) => !b.querySelector(".svg-emoji"));
+		expect(quickBtns).toHaveLength(3);
+		expect(quickBtns[0].querySelector("img")?.getAttribute("src")).toContain(liveId);
+		expect(quickBtns[1].textContent).toBe("👍");
+		expect(quickBtns[2].textContent).toBe("🔥");
+		expect(div.innerHTML).not.toContain(deletedId);
+	} finally {
+		div.remove();
+	}
+});
+
 it("clicking a reaction again while its request is in flight sends nothing more", async () => {
 	const url = `${API}/channels/c1/messages/m1/reactions/${encodeURIComponent("👍")}/@me`;
 	const answers: ((res: Response) => void)[] = [];

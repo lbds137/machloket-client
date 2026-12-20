@@ -97,12 +97,14 @@ class File {
 			const div = document.createElement("div");
 			const img = createImg(src, undefined, div, "gif", !fullScreen);
 			let spoilerRevealed = spoilerAction !== "blur" || fullScreen;
+			if (!spoilerRevealed) img.inert = true;
 			let pauseButton: HTMLButtonElement | undefined;
 			img.style.height = "auto";
 			if (!fullScreen) {
 				img.classList.add("messageimg");
 				div.classList.add("messageimgdiv");
-				img.onclick = () => {
+				const openLightbox = () => {
+					if (!spoilerRevealed) return;
 					if (this.owner) {
 						// The viewer steps through the images only, not the videos and files beside them.
 						const images = (this.files || this.owner.attachments).filter((f) =>
@@ -113,6 +115,14 @@ class File {
 					} else {
 						const full = new ImagesDisplay([this]);
 						full.show();
+					}
+				};
+				img.onclick = openLightbox;
+				img.onkeydown = (e) => {
+					if (e.key === "Enter" || e.key === " ") {
+						e.preventDefault();
+						e.stopPropagation();
+						openLightbox();
 					}
 				};
 			} else {
@@ -135,6 +145,9 @@ class File {
 			}
 			img.isAnimated().then(async (animated) => {
 				if (!animated || fullScreen) return;
+				if (!img.hasAttribute("aria-label")) {
+					img.setAttribute("aria-label", this.filename || I18n.media.gif());
+				}
 				const mode = await img.getAnimateMode();
 				if (mode === "always" && img.parentNode === div) {
 					const pauseControl = createGifPauseButton((paused) =>
@@ -174,6 +187,7 @@ class File {
 					div.append(
 						makeSpoilerHTML(() => {
 							spoilerRevealed = true;
+							img.inert = false;
 							if (pauseButton) pauseButton.hidden = false;
 						}),
 					);
