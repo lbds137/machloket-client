@@ -259,9 +259,13 @@ class LayeredEvent extends CustomEvent<unknown> {
 			const [menu, addinfo, other] = pop;
 			let x = mouse.clientX;
 			let y = mouse.clientY;
-			// Keyboard activation on a native button dispatches a click with clientX/Y = 0;
-			// anchor the menu to the trigger's box instead of the viewport corner.
-			if (x === 0 && y === 0 && anchor) {
+			// Keyboard activation on a native button dispatches a click with detail === 0
+			// (unlike pointer clicks, which set detail >= 1, and mouse contextmenu events,
+			// whose detail may be 0 even at non-zero cursor coordinates); anchor the menu
+			// to the trigger's box instead of the viewport corner.
+			const keyboardClick = mouse.type === "click" && mouse.detail === 0;
+			const keyboardContextMenu = mouse.type === "contextmenu" && x === 0 && y === 0;
+			if ((keyboardClick || keyboardContextMenu) && anchor) {
 				const rect = anchor.getBoundingClientRect();
 				x = Math.max(1, Math.round(rect.left));
 				y = Math.round(this.side === "bottom" ? rect.top : rect.bottom);

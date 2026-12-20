@@ -821,8 +821,8 @@ class Localuser {
 		return kept;
 	}
 	/** Keeps every channel's waiting files for the rebuild, alongside what earlier rebuilds kept
-	 * and no channel has taken. The open channel's list is the composer's own, so its files are
-	 * kept too. */
+	 * and no channel has taken. Callers run `clearChannelFocus()` first so `collectBox()` has
+	 * already moved the open channel's composer files back onto it before this snapshot. */
 	keepWaitingFiles() {
 		for (const [id, channel] of this.channelids) {
 			if (channel.files.length) this.keptFiles.set(id, [channel.files, channel.htmls]);

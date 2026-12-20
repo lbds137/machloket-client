@@ -94,6 +94,25 @@ function contrast(a: string, b: string) {
 	return (hi + 0.05) / (lo + 0.05);
 }
 
+/** Reads the settled computed background of a `.messagediv` while its `:hover` /
+ * `:has(:focus-visible)` parity rule is active (a focused `<input>` always matches
+ * `:focus-visible` in Chromium; disabling `.messagediv`'s 0.1s background transition avoids
+ * reading the t=0 interpolated frame). */
+function hoveredRowBackground(rowEl: HTMLElement) {
+	rowEl.style.transition = "none";
+	const rest = getComputedStyle(rowEl).backgroundColor;
+	const input = document.createElement("input");
+	input.type = "text";
+	rowEl.append(input);
+	input.focus();
+	const active = getComputedStyle(rowEl).backgroundColor;
+	input.remove();
+	expect(active, "hovered/:has(:focus-visible) rule actually changed row background").not.toBe(
+		rest,
+	);
+	return active;
+}
+
 /** Every built-in theme at the default accent, plus Dark-Accent at bright accents that must
  *  hold the same floors (its default accent stays in the list for the look pin). */
 const cases: {theme: string; accent: string}[] = [
@@ -121,14 +140,16 @@ for (const {theme, accent} of cases) {
 			return {div, spine};
 		};
 		const page = themeColor("--primary-bg");
-		const hover = themeColor("--primary-hover");
+		const hover = over(themeColor("--primary-hover"), page);
 		const backdrops: Record<string, string> = {page, hover};
 		// A mention's overlay outranks the hover rule (same specificity, later), so a hovered
-		// mention still shows the page through it; `.replying:hover` mixes into the hover colour.
+		// mention still shows the page through it; `.replying:hover` shares its rule with
+		// `.replying:has(:focus-visible)` and computes its own color-mix over `--primary-hover`.
 		backdrops.mentioned = over(getComputedStyle(row("mentioned").div).backgroundColor, page);
-		const replying = getComputedStyle(row("replying").div).backgroundColor;
+		const replyingRow = row("replying").div;
+		const replying = getComputedStyle(replyingRow).backgroundColor;
 		backdrops.replying = over(replying, page);
-		backdrops["replying + hover"] = over(replying, hover);
+		backdrops["replying + hover"] = over(hoveredRowBackground(replyingRow), page);
 		const spine = getComputedStyle(row("").spine, "::before");
 
 		for (const edge of ["Top", "Left"] as const) {
@@ -353,9 +374,11 @@ it("Dark-Accent mention chips keep primary text at 4.5:1 AA resting and hovered 
 			return div;
 		};
 		const page = themeColor("--primary-bg");
-		const hover = themeColor("--primary-hover");
+		const hover = over(themeColor("--primary-hover"), page);
 		const mentionedOverlay = getComputedStyle(row("mentioned")).backgroundColor;
-		const replyingOverlay = getComputedStyle(row("replying")).backgroundColor;
+		const replyingRow = row("replying");
+		const replyingOverlay = getComputedStyle(replyingRow).backgroundColor;
+		const replyingHoverOverlay = hoveredRowBackground(replyingRow);
 		expect(channels(mentionedOverlay)[3], `mentioned row paints at ${accent}`).toBeGreaterThan(0);
 		expect(channels(replyingOverlay)[3], `replying row paints at ${accent}`).toBeGreaterThan(0);
 		const backdrops: Record<string, string> = {
@@ -364,7 +387,7 @@ it("Dark-Accent mention chips keep primary text at 4.5:1 AA resting and hovered 
 			mentioned: over(mentionedOverlay, page),
 			"mentioned + hover": over(mentionedOverlay, hover),
 			replying: over(replyingOverlay, page),
-			"replying + hover": over(replyingOverlay, hover),
+			"replying + hover": over(replyingHoverOverlay, page),
 		};
 		// Tie the hover read to the actual `.mentionMD:hover::before` rule in style.css so a
 		// rule edit away from `var(--mention)` cannot bypass this check silently.

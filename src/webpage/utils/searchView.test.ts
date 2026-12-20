@@ -1,4 +1,4 @@
-import {beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -44,13 +44,26 @@ beforeEach(() => {
 		</div>`;
 	document.body.append(page);
 	navStates = [];
-	// Earlier tests in this file leave their markers current in the shared history stack;
-	// seat each test on a known non-marker entry so marker assertions are meaningful.
+	// Seat each test on a known non-marker entry so marker assertions and back() landings
+	// stay isolated from the test runner's initial history entry.
 	history.pushState({testBase: true}, "", location.href);
 	searchMeta = page.querySelector(".searchMeta")!;
 	searchX = page.querySelector("#searchX")!;
 	searchBox = page.querySelector("#searchBox")!;
 	panel = page.querySelector("#sideContainDiv")!;
+});
+
+afterEach(() => {
+	expect(searchShown(), "test left search view open").toBe(false);
+	expect(page.classList.contains("mobileMembersOpen"), "test left members view open").toBe(false);
+	expect(
+		(history.state as {machloketSearchView?: boolean} | null)?.machloketSearchView,
+		"test left search marker current in history",
+	).not.toBe(true);
+	expect(
+		(history.state as {machloketMembersView?: boolean} | null)?.machloketMembersView,
+		"test left members marker current in history",
+	).not.toBe(true);
 });
 
 const searchShown = () => page.classList.contains("mobileSearchOpen");
@@ -125,9 +138,22 @@ const afterCloseWindow = () => new Promise((res) => setTimeout(res, 360));
  * members view's twin of this fixed settle missed it twice under full-suite load (TASK-112).
  * settle remains only for cross-test seating hygiene. */
 const settle = () => new Promise((res) => setTimeout(res, 120));
-const landed = (n: number) => vi.waitFor(() => expect(navStates.length).toBe(n), {timeout: 5000});
+const landed = async (n: number) => {
+	await vi.waitFor(() => expect(navStates.length).toBeGreaterThanOrEqual(n), {timeout: 5000});
+	// Brief post-landing window so a late extra back() overshoot surfaces here.
+	await new Promise((res) => setTimeout(res, 50));
+	expect(navStates).toHaveLength(n);
+};
 
 const popArmed = () => new Promise((res) => window.addEventListener("popstate", res, {once: true}));
+
+/** Closes an open search view via its back button and waits for both the pop and slide-out. */
+async function closeAndWait() {
+	const pop = popArmed();
+	(panel.querySelector(".searchBack") as HTMLElement)!.click();
+	await pop;
+	await afterCloseWindow();
+}
 
 /** Opens the view (a magnifier tap) and arms the pop a UI close will trigger. */
 function openAndView(deps?: ReturnType<typeof install>) {
@@ -138,7 +164,7 @@ function openAndView(deps?: ReturnType<typeof install>) {
 }
 
 describe("opening the search view", () => {
-	it("the header magnifier opens it, with a history entry behind it", () => {
+	it("the header magnifier opens it, with a history entry behind it", async () => {
 		const {headerHandler} = install();
 
 		searchX.click();
@@ -148,9 +174,11 @@ describe("opening the search view", () => {
 		// The entry's own magnifier handler (expand the header input) must not have run.
 		expect(headerHandler).not.toHaveBeenCalled();
 		expect(searchMeta.classList.contains("searching")).toBe(false);
+
+		await closeAndWait();
 	});
 
-	it("the real input moves into the view's row, focused", () => {
+	it("the real input moves into the view's row, focused", async () => {
 		install();
 
 		searchX.click();
@@ -159,9 +187,11 @@ describe("opening the search view", () => {
 		expect(row).toBeTruthy();
 		expect(searchBox.parentElement).toBe(row);
 		expect(document.activeElement).toBe(searchBox);
+
+		await closeAndWait();
 	});
 
-	it("opening it closes the members view (they share the panel)", () => {
+	it("opening it closes the members view (they share the panel)", async () => {
 		installAll();
 
 		(page.querySelector("#channelTitle") as HTMLElement)!.click();
@@ -171,12 +201,11 @@ describe("opening the search view", () => {
 
 		expect(page.classList.contains("mobileMembersOpen")).toBe(false);
 		expect(searchShown()).toBe(true);
+
+		await closeAndWait();
 	});
 
 	it("opening it over the members view leaves its own marker current; one back closes it", async () => {
-		// The previous test's close leaves a traversal queued; let it land, then re-seat.
-		await settle();
-		history.pushState({testBase: true}, "", location.href);
 		installAll();
 		(page.querySelector("#channelTitle") as HTMLElement)!.click();
 		await settle();
@@ -199,6 +228,7 @@ describe("opening the search view", () => {
 		);
 		expect(boxHome()).toBe(true);
 		expect(navStates).toEqual([]);
+		await afterCloseWindow();
 	});
 });
 
@@ -253,21 +283,28 @@ describe("closing the search view", () => {
 	});
 
 	it("the class drops only after the slide-out's window — and a reopen inside it cancels the drop", async () => {
-		const {mSearch} = openAndView();
+		const {pop, mSearch} = openAndView();
 
 		(panel.querySelector(".searchBack") as HTMLElement)!.click();
 		expect(searchShown()).toBe(true); // still mid-slide
 
 		searchX.click(); // reopen before the window elapses
 		expect(searchShown()).toBe(true);
+		await pop;
 		await afterCloseWindow();
 		expect(searchShown()).toBe(true); // the cancelled timer did not close it
 		expect(mSearch).toHaveBeenCalledTimes(1); // the close's teardown, nothing since
+
+		// The first close already consumed the marker; Android back now closes the reopened view.
+		const closePop = popArmed();
+		history.back();
+		await closePop;
+		await afterCloseWindow();
 	});
 });
 
 describe("the clear button", () => {
-	it("empties the query without dismissing the view or running a search", () => {
+	it("empties the query without dismissing the view or running a search", async () => {
 		const {onQueryClear, mSearch} = openAndView();
 
 		(panel.querySelector(".searchClear") as HTMLElement)!.click();
@@ -275,6 +312,8 @@ describe("the clear button", () => {
 		expect(onQueryClear).toHaveBeenCalledTimes(1);
 		expect(mSearch).not.toHaveBeenCalled();
 		expect(searchShown()).toBe(true);
+
+		await closeAndWait();
 	});
 });
 
@@ -295,9 +334,9 @@ describe("tapping a search result", () => {
 		history.back();
 		await landed(before + 1);
 		// The navigation that ran is the landing below the stale marker, not the marker pop.
-		expect((navStates[0] as {machloketSearchView?: boolean} | null)?.machloketSearchView).not.toBe(
-			true,
-		);
+		expect(
+			(navStates[before] as {machloketSearchView?: boolean} | null)?.machloketSearchView,
+		).not.toBe(true);
 
 		await afterCloseWindow();
 		expect(searchShown()).toBe(false);
@@ -314,6 +353,7 @@ describe("tapping a search result", () => {
 
 		(panel.querySelector(".searchBack") as HTMLElement)!.click();
 		await pop;
+		await afterCloseWindow();
 		// One marker, one close: the entry below (the test base, a channel state in the
 		// app) is current again — not another marker (round-1 blocker: the second marker
 		// reached goToState on back and died there).
@@ -329,11 +369,14 @@ describe("tapping a search result", () => {
 		history.pushState({machloketSearchView: true}, "", location.href);
 		history.pushState({machloketSearchView: true}, "", location.href);
 
+		const before = navStates.length;
 		history.back();
-		await landed(1);
+		await landed(before + 1);
 
 		// Both markers skipped within one press; navigation never saw a marker state.
-		expect((navStates[0] as {machloketSearchView?: boolean}).machloketSearchView).not.toBe(true);
+		expect(
+			(navStates[before] as {machloketSearchView?: boolean} | null)?.machloketSearchView,
+		).not.toBe(true);
 	});
 
 	it("a reuse-open over the just-closed view's pending back() leaves a clean stack", async () => {
@@ -378,11 +421,13 @@ describe("navigation closes the view (Discord's app behavior)", () => {
 
 		// One Android back from the channel: the buried marker is skipped, one navigation —
 		// the landing, not the marker pop leaking through.
+		const before = navStates.length;
 		history.back();
-		await landed(1);
-		expect((navStates[0] as {machloketSearchView?: boolean} | null)?.machloketSearchView).not.toBe(
-			true,
-		);
+		await landed(before + 1);
+		expect(
+			(navStates[before] as {machloketSearchView?: boolean} | null)?.machloketSearchView,
+		).not.toBe(true);
+		await afterCloseWindow();
 	});
 
 	it("a navigation with the view closed changes nothing", () => {
@@ -422,10 +467,12 @@ describe("the closing swipe", () => {
 
 	it("the members view keeps its own swipe with the search view installed", async () => {
 		installAll();
+		const pop = popArmed();
 		(page.querySelector("#channelTitle") as HTMLElement)!.click();
 		expect(page.classList.contains("mobileMembersOpen")).toBe(true);
 
 		swipe(panel, [40, 300], [180, 304]);
+		await pop;
 		await glide();
 
 		expect(page.classList.contains("mobileMembersOpen")).toBe(false);

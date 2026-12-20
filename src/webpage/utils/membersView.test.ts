@@ -1,4 +1,4 @@
-import {beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -51,6 +51,14 @@ beforeEach(() => {
 	maintoggleIcon = page.querySelector("#maintoggleicon")!;
 	membersPanel = page.querySelector("#sideContainDiv")!;
 	chatPanel = page.querySelector("#mainarea")!;
+});
+
+afterEach(() => {
+	expect(membersShown(), "test left members view open").toBe(false);
+	expect(
+		(history.state as {machloketMembersView?: boolean} | null)?.machloketMembersView,
+		"test left members marker current in history",
+	).not.toBe(true);
 });
 
 const membersShown = () => page.classList.contains("mobileMembersOpen");
@@ -295,16 +303,20 @@ describe("the closing swipe", () => {
 
 /** Pops settle asynchronously, and the skip issues its own back() mid-listener: a fixed
  * timer guessed the landing wrong under full-suite load (it bit two gates — TASK-112), so
- * the tests wait for the landing itself: the view closed, the skip's navigation observed. */
-const landed = () =>
-	vi.waitFor(
+ * the tests wait for the landing itself: the view closed, the skip's navigation observed.
+ * A brief post-landing window catches any late extra back() overshoot. */
+const landed = async (expected = 1) => {
+	await vi.waitFor(
 		() => {
 			expect(membersShown()).toBe(false);
-			expect(navStates.length).toBeGreaterThanOrEqual(1);
+			expect(navStates.length).toBeGreaterThanOrEqual(expected);
 		},
 		// One gate bite had the landing miss a 240 ms wait; leave real headroom for load.
 		{timeout: 5000},
 	);
+	await new Promise((res) => setTimeout(res, 50));
+	expect(navStates).toHaveLength(expected);
+};
 
 describe("the marker entry between channel entries", () => {
 	it("one Android back, with navigation stacked above the marker, lands on the channel below", async () => {
@@ -313,15 +325,15 @@ describe("the marker entry between channel entries", () => {
 		// entry lands ABOVE this view's marker (the review's blocker).
 		history.pushState({nav: "channel-b"}, "", location.href);
 
+		const before = navStates.length;
 		history.back();
-		await landed();
+		await landed(before + 1);
 
 		// One user back: the marker was skipped past and exactly one navigation ran — and
 		// that navigation is the landing below, not the marker pop leaking through (a leak
 		// would put the marker state here; caught at the landing, no timing guess).
-		expect(navStates).toHaveLength(1);
 		expect(
-			(navStates[0] as {machloketMembersView?: boolean} | null)?.machloketMembersView,
+			(navStates[before] as {machloketMembersView?: boolean} | null)?.machloketMembersView,
 		).not.toBe(true);
 	});
 
@@ -331,27 +343,32 @@ describe("the marker entry between channel entries", () => {
 		maintoggleIcon.click(); // UI close with the marker buried: no back() of its own
 		expect(membersShown()).toBe(false);
 
+		const before = navStates.length;
 		history.back(); // Android back: pops the navigation, lands on the stale marker
-		await landed();
+		await landed(before + 1);
+		expect(
+			(navStates[before] as {machloketMembersView?: boolean} | null)?.machloketMembersView,
+		).not.toBe(true);
 	});
 
 	it("two adjacent markers anyway (the backstop's worst case) are skipped in one back press", async () => {
 		install();
-		// Seat a non-marker base (earlier tests leave markers in the shared history stack),
-		// then hand-stack the adjacency the view can reach — the open path pushes a marker
-		// unconditionally, so reopening over a stale marker stacks two adjacent markers —
-		// and the navigation entry sitting above them.
+		// Seat a non-marker base for this standalone double-back test, then hand-stack the
+		// adjacency the view can reach — the open path pushes a marker unconditionally, so
+		// reopening over a stale marker stacks two adjacent markers — and the navigation
+		// entry sitting above them.
 		history.pushState({nav: "chain-base"}, "", location.href);
 		history.pushState({machloketMembersView: true}, "", location.href);
 		history.pushState({machloketMembersView: true}, "", location.href);
 		history.pushState({nav: "channel-b"}, "", location.href);
 
+		const before = navStates.length;
 		history.back();
-		await landed();
+		await landed(before + 1);
 
 		// Both markers skipped within one press; navigation never saw a marker state.
 		expect(
-			(navStates[0] as {machloketMembersView?: boolean} | null)?.machloketMembersView,
+			(navStates[before] as {machloketMembersView?: boolean} | null)?.machloketMembersView,
 		).not.toBe(true);
 	});
 });
@@ -403,11 +420,11 @@ describe("navigation closes the view (the owner's call, Discord's app behavior)"
 
 		// One Android back from the channel: the buried marker is skipped, one navigation —
 		// the landing, not the marker pop leaking through.
+		const before = navStates.length;
 		history.back();
-		await landed();
-		expect(navStates).toHaveLength(1);
+		await landed(before + 1);
 		expect(
-			(navStates[0] as {machloketMembersView?: boolean} | null)?.machloketMembersView,
+			(navStates[before] as {machloketMembersView?: boolean} | null)?.machloketMembersView,
 		).not.toBe(true);
 	});
 

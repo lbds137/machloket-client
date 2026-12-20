@@ -369,42 +369,49 @@ afterEach(() => {
 	document.documentElement.style.removeProperty("--accent-color");
 });
 
+function findMissingHoverParity(rules: ParsedRule[]): string[] {
+	const missing: string[] = [];
+	for (const rule of rules) {
+		if (!/:hover\b/.test(rule.selector)) continue;
+		const parts = splitSelectors(rule.selector);
+		const normSet = new Set(parts.map((p) => p.replace(/\s+/g, " ")));
+		for (const sel of parts) {
+			if (!/:hover\b/.test(sel)) continue;
+			// Browser scrollbar pseudo-elements cannot receive keyboard focus.
+			if (/::-webkit-scrollbar/.test(sel)) continue;
+
+			const candidates = [
+				sel.replace(/:hover\b/g, ":focus-visible"),
+				sel.replace(/:hover\b/g, ":has(:focus-visible)"),
+			];
+			// Pseudo-element form: `input::file-selector-button:hover` pairs with
+			// `input:focus-visible::file-selector-button`.
+			if (/(::[a-z-]+):hover\b/.test(sel)) {
+				candidates.push(sel.replace(/(::[a-z-]+):hover\b/g, ":focus-visible$1"));
+			}
+			const normalizedCandidates = candidates.map((c) => c.replace(/\s+/g, " "));
+
+			if (!normalizedCandidates.some((c) => normSet.has(c))) {
+				missing.push(`L${rule.line}: ${rule.parentChain ? `${rule.parentChain} >> ` : ""}${sel}`);
+			}
+		}
+	}
+	return missing;
+}
+
 describe("interaction-state UX standard enforcement (TASK-220)", () => {
 	// Note on scope: this checks CSS selector parity statically; it cannot prove DOM
 	// focusability (`<button>` / `tabindex`) for every selector. Composer icon buttons are
 	// verified as native focusable buttons below and keyboard-exercised in e2e.
 	it("every non-scrollbar :hover selector in style.css has :focus-visible or :has(:focus-visible) parity", () => {
-		const missing: string[] = [];
-		for (const rule of styleRules) {
-			if (!/:hover\b/.test(rule.selector)) continue;
-			const parts = splitSelectors(rule.selector);
-			const normSet = new Set(parts.map((p) => p.replace(/\s+/g, " ")));
-			for (const sel of parts) {
-				if (!/:hover\b/.test(sel)) continue;
-				// Browser scrollbar pseudo-elements cannot receive keyboard focus.
-				if (/::-webkit-scrollbar/.test(sel)) continue;
-
-				const candidates = [
-					sel.replace(/:hover\b/g, ":focus-visible"),
-					sel.replace(/:hover\b/g, ":has(:focus-visible)"),
-					sel.replace(/:hover\b/g, ":focus-within"),
-				];
-				// Pseudo-element form: `input::file-selector-button:hover` pairs with
-				// `input:focus-visible::file-selector-button`.
-				if (/(::[a-z-]+):hover\b/.test(sel)) {
-					candidates.push(sel.replace(/(::[a-z-]+):hover\b/g, ":focus-visible$1"));
-				}
-				const normalizedCandidates = candidates.map((c) => c.replace(/\s+/g, " "));
-
-				if (!normalizedCandidates.some((c) => normSet.has(c))) {
-					missing.push(`L${rule.line}: ${rule.parentChain ? `${rule.parentChain} >> ` : ""}${sel}`);
-				}
-			}
-		}
 		expect(
-			missing,
+			findMissingHoverParity(styleRules),
 			"Every :hover rule must pair with :focus-visible or :has(:focus-visible) (docs/design/interaction-states.md)",
 		).toEqual([]);
+		// :focus-within is intentionally NOT accepted as parity (PR #324(7)): mouse clicks
+		// trigger :focus-within on buttons and leave rows stuck highlighted.
+		const focusWithinOnly = parseStyleRules(".row:hover, .row:focus-within { opacity: 1; }");
+		expect(findMissingHoverParity(focusWithinOnly)).toEqual(["L1: .row:hover"]);
 	});
 
 	it("interaction-state rules (including nested children) use theme tokens, not literal colours", () => {
@@ -643,6 +650,88 @@ describe("interaction-state UX standard enforcement (TASK-220)", () => {
 		}
 	});
 
+	it("global button press-scale uses :where(...) and exempts full-width row/tab buttons (PR #324(1))", () => {
+		const pressRule = styleRules.find(
+			(r) =>
+				r.selector.includes("button") &&
+				r.selector.includes(":active:enabled") &&
+				r.declarations.includes("var(--interactive-press-scale)"),
+		);
+		expect(pressRule, "global button press-scale rule").toBeTruthy();
+		expect(pressRule!.selector).toContain(":where(");
+		for (const exempt of [
+			".channelbutton",
+			".contextbutton",
+			".switchtable",
+			".oauthAccountOption",
+			".logoutButton",
+			".inboxTab",
+		]) {
+			expect(pressRule!.selector, `exempts ${exempt}`).toContain(exempt);
+		}
+		// Verify Chromium's live CSSOM keeps BOTH branches intact (a pseudo-element inside
+		// :where(...) is silently dropped to `:where():active` by forgiving-selector parsing).
+		const cssomRule = Array.from(document.styleSheets)
+			.flatMap((sheet) => Array.from(sheet.cssRules))
+			.find(
+				(r): r is CSSStyleRule =>
+					r instanceof CSSStyleRule &&
+					r.selectorText.includes(":active:enabled") &&
+					r.style.transform.includes("--interactive-press-scale"),
+			);
+		expect(cssomRule, "live CSSOM press-scale rule").toBeTruthy();
+		expect(cssomRule!.selectorText).toContain("::file-selector-button:active");
+		expect(cssomRule!.selectorText).not.toContain(":where()");
+	});
+
+	it("collapsed mobile #buttonCol hides #gifTB and #stickerTB from Tab order via visibility: hidden (PR #324(4))", () => {
+		const iframe = document.createElement("iframe");
+		iframe.style.width = "360px";
+		iframe.style.height = "640px";
+		iframe.style.border = "0";
+		document.body.append(iframe);
+		try {
+			const idoc = iframe.contentDocument!;
+			const iwin = iframe.contentWindow!;
+			idoc.head.insertAdjacentHTML("beforeend", `<style>${style}</style><style>${themes}</style>`);
+			idoc.body.className = "Dark-theme";
+			const parsed = new DOMParser().parseFromString(appHtml, "text/html");
+			const outer = idoc.importNode(parsed.querySelector(".outerTypeBox")!, true) as HTMLElement;
+			idoc.body.append(outer);
+			const col = idoc.getElementById("buttonCol")!;
+			const gifBtn = idoc.getElementById("gifTB")!;
+			const stickerBtn = idoc.getElementById("stickerTB")!;
+			// Disable transitions to read settled computed visibility in both states.
+			col.style.transition = "none";
+
+			// Empty composer (.noConent): buttons stay visible and tabbable.
+			expect(outer.classList.contains("noConent")).toBe(true);
+			expect(iwin.getComputedStyle(gifBtn).visibility).toBe("visible");
+			expect(iwin.getComputedStyle(stickerBtn).visibility).toBe("visible");
+
+			// Typed text (no .noConent) on mobile (<= 600px): collapsed #buttonCol hides descendants.
+			outer.classList.remove("noConent");
+			expect(iwin.getComputedStyle(col).width).toBe("0px");
+			expect(iwin.getComputedStyle(gifBtn).visibility).toBe("hidden");
+			expect(iwin.getComputedStyle(stickerBtn).visibility).toBe("hidden");
+
+			// Clearing text restores visibility immediately.
+			outer.classList.add("noConent");
+			expect(iwin.getComputedStyle(gifBtn).visibility).toBe("visible");
+			expect(iwin.getComputedStyle(stickerBtn).visibility).toBe("visible");
+		} finally {
+			iframe.remove();
+		}
+	});
+
+	it("suppresses pointer-click focus ring on .oauthAuthAppsSubtitle while keeping :focus-visible (L141)", () => {
+		const rule = styleRules.find((r) =>
+			r.selector.includes(".oauthAuthAppsSubtitle:focus:not(:focus-visible)"),
+		);
+		expect(rule, ".oauthAuthAppsSubtitle:focus:not(:focus-visible) rule").toBeTruthy();
+		expect(rule!.declarations).toContain("outline: none");
+	});
+
 	for (const theme of ["Dark-Accent", "Dark", "Onyx", "Fuzzy", "WHITE", "Light"]) {
 		it(`shared interaction tokens resolve, composer icons and hovered timestamps clear AA on ${theme}`, () => {
 			const accents = theme === "Dark-Accent" ? DARK_ACCENT_TEST_ACCENTS : ["#5865F2"];
@@ -681,11 +770,26 @@ describe("interaction-state UX standard enforcement (TASK-220)", () => {
 					`${theme} (${accent}) hover lifts contrast above resting`,
 				).toBeGreaterThan(contrast(restIcon, typeboxBg));
 
-				// Hovered message timestamp (--primary-text-soft at 12px on --primary-hover) must clear 4.5:1 AA.
-				const primaryHover = themeColor("--primary-hover");
-				const softOnHover = over(themeColor("--primary-text-soft"), primaryHover);
+				// Hovered message timestamp (--primary-text-soft at 12px on hovered .messagediv over
+				// --primary-bg) must clear 4.5:1 AA, including when --primary-hover is translucent.
+				const primaryBg = themeColor("--primary-bg");
+				const msgRow = document.createElement("div");
+				msgRow.className = "messagediv";
+				msgRow.style.transition = "none";
+				const focusProbe = document.createElement("input");
+				focusProbe.type = "text";
+				msgRow.append(focusProbe);
+				document.body.append(msgRow);
+				focusProbe.focus();
+				const rowHoverBg = getComputedStyle(msgRow).backgroundColor;
+				msgRow.remove();
+				expect(channels(rowHoverBg)[3], `${theme} (${accent}) hovered row paints`).toBeGreaterThan(
+					0,
+				);
+				const hoveredRowBackdrop = over(rowHoverBg, primaryBg);
+				const softOnHover = over(themeColor("--primary-text-soft"), hoveredRowBackdrop);
 				expect(
-					contrast(softOnHover, primaryHover),
+					contrast(softOnHover, hoveredRowBackdrop),
 					`${theme} (${accent}) hovered message timestamp AA`,
 				).toBeGreaterThanOrEqual(4.5);
 
