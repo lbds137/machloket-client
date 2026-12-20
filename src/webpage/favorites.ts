@@ -16,7 +16,11 @@ function safeKeys(obj: object): Set<string> {
 	return new Set(Object.keys(obj).filter((key) => !UNSAFE_JSON_KEYS.has(key)));
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject<T extends object>(
+	value: T | null | undefined,
+): value is Exclude<T, readonly unknown[] | ((...args: never[]) => unknown)>;
+function isPlainObject(value: unknown): value is Record<string, unknown>;
+function isPlainObject(value: unknown): boolean {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -39,6 +43,8 @@ function parseRecentUse(raw: unknown): {raw: string; ts: bigint} | undefined {
 
 function recentUseAgeDays(raw: unknown, now: number): number | undefined {
 	if (!isValidRecentUse(raw)) return undefined;
+	// Clamp future timestamps to age 0 (full weight) rather than dropping them: tolerates
+	// minor client clock skew and preserves snowflake/uint64-scale ids from other clients.
 	const ageDays = Math.max(0, (now - Number(raw)) / MS_PER_DAY);
 	return ageDays <= MAX_AGE_DAYS ? ageDays : undefined;
 }
@@ -146,11 +152,13 @@ function recordFrecencyUse(
 	now: number,
 	maxRecent: number,
 ): boolean {
+	// Real frecency keys are numeric snowflake ids (custom emoji, sticker, channel/guild) or
+	// Unicode emoji characters, so reserved prototype/constructor property names can never be valid keys.
 	if (UNSAFE_JSON_KEYS.has(key)) return false;
 	const existing = Object.hasOwn(map, key) ? map[key] : undefined;
 	let obj: freq;
 	if (isPlainObject(existing)) {
-		obj = existing as unknown as freq;
+		obj = existing;
 	} else {
 		// Replace missing or corrupt non-object entries with a clean record.
 		obj = {totalUses: 0, recentUses: [], frecency: -1, score: 0};

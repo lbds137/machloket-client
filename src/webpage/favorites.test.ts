@@ -778,12 +778,18 @@ describe("favorites merge with a malformed server recentUses entry (TASK-232)", 
 		expect(maps.guildAndChannelFrecency.localChan.recentUses).toHaveLength(1);
 		expect(maps.guildAndChannelFrecency.localChan.totalUses).toBe(3);
 
-		// Unsafe prototype keys are ignored without mutating Object.prototype.
+		// Unsafe prototype keys are ignored without mutating Object.prototype, Object itself,
+		// re-pointing map prototypes, or writing own entries onto the frecency maps.
 		await favorites.addEmoji("__proto__");
 		await favorites.addStickerFreq("constructor");
 		await favorites.addReactEmoji("prototype");
 		await favorites.addChannelGuild("__proto__");
 		expect(({} as Record<string, unknown>).totalUses).toBeUndefined();
+		expect((Object as unknown as Record<string, unknown>).totalUses).toBeUndefined();
+		expect(Object.getPrototypeOf(maps.emojiFrecency)).toBe(Object.prototype);
+		expect(Object.hasOwn(maps.sticker_frecency, "constructor")).toBe(false);
+		expect(Object.hasOwn(maps.emojiReactionFrecency, "prototype")).toBe(false);
+		expect(Object.getPrototypeOf(maps.guildAndChannelFrecency)).toBe(Object.prototype);
 	});
 
 	it("caps parseRecentUse digit length at 20 digits so hostile long digit strings are dropped", () => {
