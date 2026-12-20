@@ -533,6 +533,24 @@ describe("MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48)", 
 
 		a.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true}));
 		expect(ancestorKeydown).toHaveBeenCalledTimes(1);
+
+		// Enter on an untrusted link inside an unrevealed spoiler stops propagation without opening a dialog.
+		ancestorKeydown.mockClear();
+		const spoiler = document.createElement("span");
+		spoiler.classList.add("spoiler");
+		const hidden = document.createElement("a");
+		spoiler.append(hidden);
+		wrapper.append(spoiler);
+		MarkDown.safeLink(hidden, "https://untrusted.example/hidden");
+		const hiddenEnter = new KeyboardEvent("keydown", {
+			key: "Enter",
+			bubbles: true,
+			cancelable: true,
+		});
+		hidden.dispatchEvent(hiddenEnter);
+		expect(hiddenEnter.defaultPrevented).toBe(true);
+		expect(ancestorKeydown).not.toHaveBeenCalled();
+		expect(document.querySelectorAll(".background")).toHaveLength(0);
 	});
 
 	it("nested safeLink inside an embed title fires only the inner handler on click and Enter (PR #314(2))", async () => {

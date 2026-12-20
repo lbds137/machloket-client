@@ -299,7 +299,7 @@ describe("a spoiler-tagged attachment follows the sensitive-content setting", ()
 			const img = html.querySelector<HTMLImageElement>("img")!;
 			await vi.waitFor(() => expect(img.tabIndex).toBe(0));
 			expect(img.getAttribute("role")).toBe("button");
-			expect(img.getAttribute("aria-label")).toBe("SPOILER_cat.gif");
+			await vi.waitFor(() => expect(img.getAttribute("aria-label")).toBe("cat.gif"));
 
 			// While covered by the blur spoiler, img is inert and neither click nor Enter opens the viewer.
 			expect(img.inert).toBe(true);

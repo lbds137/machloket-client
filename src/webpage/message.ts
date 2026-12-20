@@ -2260,7 +2260,7 @@ class Message extends SnowFlake {
 				let addedRec = false;
 				if (this.canAddReaction()) {
 					const favs: Array<string | Emoji> = [];
-					for (const [emoji] of this.localuser.favorites.emojiReactFreq()) {
+					for (const [emoji] of this.localuser.favorites.emojiReactFreq().slice(0, 24)) {
 						if (
 							this.reactions.find(
 								(_) => _.emoji.id === emoji || _.emoji.emoji === emoji || _.emoji.name === emoji,
