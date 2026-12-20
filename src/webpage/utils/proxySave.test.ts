@@ -2,7 +2,10 @@ import {afterEach, expect, it, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
-await import("../localuser");
+const {Localuser} = await import("../localuser");
+const {Guild} = await import("../guild");
+const {Channel} = await import("../channel");
+const {Favorites} = await import("../favorites");
 const {Specialuser} = await import("./utils.js");
 
 const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
@@ -31,6 +34,18 @@ const {resetSettingOverlayForTests} = await import("./storage/settingOverlay.js"
 const stored = localStorage.getItem("userinfos");
 afterEach(() => {
 	vi.restoreAllMocks();
+	delete (Object.prototype as Record<string, unknown>).state;
+	delete (Object.prototype as Record<string, unknown>).prevchannel;
+	delete (Object.prototype as Record<string, unknown>).nsfwOk;
+	delete (Object.prototype as Record<string, unknown>).totalUses;
+	delete (Object.prototype.toString as unknown as Record<string, unknown>).state;
+	delete (Object.prototype.toString as unknown as Record<string, unknown>).prevchannel;
+	delete (Object.prototype.toString as unknown as Record<string, unknown>).nsfwOk;
+	delete (Object.prototype.toString as unknown as Record<string, unknown>).totalUses;
+	delete (Object as unknown as Record<string, unknown>).state;
+	delete (Object as unknown as Record<string, unknown>).prevchannel;
+	delete (Object as unknown as Record<string, unknown>).nsfwOk;
+	delete (Object as unknown as Record<string, unknown>).totalUses;
 	if (stored !== null) localStorage.setItem("userinfos", stored);
 	else localStorage.removeItem("userinfos");
 	resetSettingOverlayForTests();
@@ -174,4 +189,124 @@ it("PR #316(2): rolling back a direct indexed write does not swallow a later unr
 	await Promise.resolve();
 	items.length = 1;
 	expect(items.length).toBe(1);
+});
+
+it("proxySave never exposes Object.prototype via __proto__ or lets __proto__ re-prototype the store", () => {
+	const user = makeUser();
+	const store = user.localuserStore;
+
+	expect(store["__proto__"]).toBeUndefined();
+	store["__proto__"] = {polluted: true};
+	expect(Object.getPrototypeOf(user.json.localuserStore)).toBe(Object.prototype);
+});
+
+it("makeFolder with hostile folder ids cannot pollute Object.prototype or inherited methods", async () => {
+	const user = makeUser();
+	const lu = Object.assign(Object.create(Localuser.prototype), {
+		userinfo: user,
+		makeGuildDragable: () => {},
+		makeGuildIcon: () => document.createElement("div"),
+	}) as InstanceType<typeof Localuser>;
+	vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+		cb(0);
+		return 0;
+	});
+
+	for (const id of ["__proto__", "toString", "constructor"] as unknown as number[]) {
+		const el = lu.makeFolder({id, name: "evil", guilds: []});
+		const iconDiv = el.querySelector(".folder-icon-div") as HTMLDivElement;
+		iconDiv.click();
+		await Promise.resolve();
+	}
+
+	expect(Object.hasOwn(Object.prototype, "state")).toBe(false);
+	expect(Object.hasOwn(Object.prototype.toString, "state")).toBe(false);
+	expect(Object.hasOwn(Object, "state")).toBe(false);
+});
+
+it("Guild.perminfo with hostile guild ids cannot pollute Object.prototype or inherited methods", () => {
+	const user = makeUser();
+	user.localuserStore.guilds ??= {};
+	const lu = Object.assign(Object.create(Localuser.prototype), {
+		userinfo: user,
+	}) as InstanceType<typeof Localuser>;
+
+	for (const id of ["__proto__", "toString", "constructor"]) {
+		const g = Object.assign(Object.create(Guild.prototype), {
+			id,
+			owner: lu,
+		}) as InstanceType<typeof Guild>;
+		g.perminfo ??= {channels: {}};
+		g.perminfo.prevchannel = "c1";
+	}
+
+	expect(Object.hasOwn(Object.prototype, "prevchannel")).toBe(false);
+	expect(Object.hasOwn(Object.prototype.toString, "prevchannel")).toBe(false);
+	expect(Object.hasOwn(Object, "prevchannel")).toBe(false);
+});
+
+it("Channel.perminfo with hostile channel ids cannot pollute Object.prototype or inherited methods", () => {
+	const user = makeUser();
+	user.localuserStore.guilds = {g1: {channels: {}}};
+	const lu = Object.assign(Object.create(Localuser.prototype), {
+		userinfo: user,
+	}) as InstanceType<typeof Localuser>;
+	const g = Object.assign(Object.create(Guild.prototype), {
+		id: "g1",
+		owner: lu,
+	}) as InstanceType<typeof Guild>;
+
+	for (const id of ["__proto__", "toString", "constructor"]) {
+		const c = Object.assign(Object.create(Channel.prototype), {
+			id,
+			owner: g,
+		}) as InstanceType<typeof Channel>;
+		c.perminfo ??= {};
+		c.perminfo.nsfwOk = true;
+	}
+
+	expect(Object.hasOwn(Object.prototype, "nsfwOk")).toBe(false);
+	expect(Object.hasOwn(Object.prototype.toString, "nsfwOk")).toBe(false);
+	expect(Object.hasOwn(Object, "nsfwOk")).toBe(false);
+});
+
+it("getUserAudio / setUserAudio ignore inherited prototype keys", () => {
+	const user = makeUser();
+	const lu = Object.assign(Object.create(Localuser.prototype), {
+		userinfo: user,
+	}) as InstanceType<typeof Localuser>;
+
+	expect(lu.getUserAudio("toString")).toBe(100);
+	expect(lu.getUserAudio("__proto__")).toBe(100);
+	lu.setUserAudio("toString", 42);
+	lu.setUserAudio("__proto__", 42);
+	expect(Object.hasOwn(user.json.localuserStore.userAudio, "toString")).toBe(false);
+	expect(Object.getPrototypeOf(user.json.localuserStore.userAudio)).toBe(Object.prototype);
+});
+
+it("Favorites frecency and gif writes ignore inherited prototype keys", async () => {
+	const gifs: Record<string, unknown> = {};
+	const fav = Object.assign(Object.create(Favorites.prototype), {
+		emojiFrecency: {},
+		sticker_frecency: {},
+		emojiReactionFrecency: {},
+		guildAndChannelFrecency: {},
+		gifs,
+		save: vi.fn(async () => {}),
+	}) as InstanceType<typeof Favorites>;
+
+	expect(fav.hasGif("toString")).toBe(false);
+	for (const id of ["__proto__", "toString", "constructor"]) {
+		await fav.addEmoji(id);
+		await fav.addStickerFreq(id);
+		await fav.addReactEmoji(id);
+		await fav.addChannelGuild(id);
+		await fav.favoriteGif(id, {src: "https://cdn.test/a.gif", width: 10, height: 10});
+	}
+
+	expect(Object.hasOwn(Object.prototype, "totalUses")).toBe(false);
+	expect(Object.hasOwn(Object.prototype.toString, "totalUses")).toBe(false);
+	expect(Object.hasOwn(Object, "totalUses")).toBe(false);
+	expect(Object.getPrototypeOf(gifs)).toBe(Object.prototype);
+	expect(Object.hasOwn(gifs, "toString")).toBe(false);
 });

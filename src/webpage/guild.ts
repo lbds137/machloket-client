@@ -2094,11 +2094,19 @@ class Guild extends SnowFlake {
 		this.prevchannel = this.localuser.channelids.get(this.perminfo.prevchannel);
 		this.stickers = json.stickers.map((_) => new Sticker(_, this)) || [];
 	}
+	private volatilePerminfo?: {channels: Record<string, any>; prevchannel?: string};
 	get perminfo() {
-		return this.localuser.perminfo.guilds[this.id];
+		const guilds = this.localuser.perminfo.guilds;
+		if (!assignableKey(guilds, this.id)) return (this.volatilePerminfo ??= {channels: {}});
+		return guilds[this.id];
 	}
 	set perminfo(e) {
-		this.localuser.perminfo.guilds[this.id] = e;
+		const guilds = this.localuser.perminfo.guilds;
+		if (!assignableKey(guilds, this.id)) {
+			this.volatilePerminfo = e;
+			return;
+		}
+		guilds[this.id] = e;
 	}
 	mute_config!: mute_config | null;
 	notisetting(settings: GuildOverrides) {
