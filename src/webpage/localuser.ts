@@ -6823,11 +6823,12 @@ class Localuser {
 				}
 			}
 		}
-		// Worst-first: MDSearchOptions prepends each row, so the last array entry renders
-		// (and is selected) at the top — the best match must be that last entry.
+		// Worst-first: MDSearchOptions prepends each row and caps at 8 over the fed order,
+		// so slice the tail (the 8 best matches) with the highest score last so it renders
+		// and selects at the top.
 		maybe.sort((a, b) => a[0] - b[0]);
 		this.MDSearchOptions(
-			maybe.map((a) => ["# " + a[1].name, `<#${a[1].id}> `, undefined]),
+			maybe.slice(-8).map((a) => ["# " + a[1].name, `<#${a[1].id}> `, undefined]),
 			original,
 			box,
 			typebox,
@@ -6874,10 +6875,11 @@ class Localuser {
 			const hereScore = similar("here");
 			if (hereScore) members.push(["@here", hereScore]);
 		}
-		// Worst-first (see MDFindChannel): the last entry renders and selects at the top.
+		// Worst-first (see MDFindChannel): slice the tail to 8 so MDSearchOptions's cap keeps
+		// the best matches, with the highest score last so it renders and selects at the top.
 		members.sort((a, b) => a[1] - b[1]);
 		this.MDSearchOptions(
-			members.map((a) => {
+			members.slice(-8).map((a) => {
 				const item = a[0];
 				if (typeof item === "string") {
 					return [item, item + " ", undefined];
@@ -6918,7 +6920,8 @@ class Localuser {
 		}
 	}
 	findEmoji(search: string, original: string, box: HTMLDivElement, typebox: MarkDown) {
-		const emj = Emoji.searchEmoji(search, this, 10);
+		// MDSearchOptions caps at 8 over the fed worst-first order; asking for 10 drops the 2 best.
+		const emj = Emoji.searchEmoji(search, this, 8);
 		const map = emj.map(([emoji]): [string, string, HTMLElement, () => void] => {
 			return [
 				emoji.name,

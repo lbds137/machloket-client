@@ -911,6 +911,92 @@ describe("command picker rows", () => {
 		}
 	});
 
+	it("mention popup keeps the top 8 matches when >8 candidates match", async () => {
+		const {Localuser} = await import("./localuser");
+		const {User} = await import("./user.js");
+		const member = (name: string, score: number) => {
+			const user = Object.assign(Object.create(User.prototype), {
+				id: name,
+				compare: () => score,
+				getpfpsrc: () => "",
+			});
+			Object.defineProperty(user, "name", {value: name, writable: true});
+			return user;
+		};
+		// 10 matching members: worst-first sort puts the best matches past index 7, so an
+		// unsliced pass into MDSearchOptions (which stops at 8) would drop the top 2.
+		const mentionUser = Object.assign(Object.create(Localuser.prototype), {
+			lookingguild: {
+				id: "100",
+				members: [3, 10, 1, 8, 5, 9, 2, 7, 4, 6].map((n) => member(`m${n}`, n)),
+				roles: [],
+			},
+			channelfocus: undefined,
+		});
+		const mentionBox = document.createElement("div");
+		document.body.append(mentionBox);
+		try {
+			mentionUser.MDFineMentionGen("m", "@m", mentionBox, {} as never);
+			const rows = [...mentionBox.children].map((c) => c.textContent);
+			expect(rows).toEqual(["@m10", "@m9", "@m8", "@m7", "@m6", "@m5", "@m4", "@m3"]);
+			expect(mentionBox.querySelector("span.selected")?.textContent).toBe("@m10");
+		} finally {
+			mentionBox.remove();
+		}
+	});
+
+	it("channel popup keeps the top 8 matches when >8 channels match", async () => {
+		const {Localuser} = await import("./localuser");
+		const chanUser = Object.assign(Object.create(Localuser.prototype), {
+			lookingguild: {
+				id: "100",
+				channels: [3, 10, 1, 8, 5, 9, 2, 7, 4, 6].map((n) => ({
+					id: String(n),
+					name: `c${n}`,
+					visible: true,
+					similar: () => n,
+				})),
+			},
+		});
+		const chanBox = document.createElement("div");
+		document.body.append(chanBox);
+		try {
+			chanUser.MDFindChannel("c", "#c", chanBox, {} as never);
+			const rows = [...chanBox.children].map((c) => c.textContent);
+			expect(rows).toEqual(["# c10", "# c9", "# c8", "# c7", "# c6", "# c5", "# c4", "# c3"]);
+			expect(chanBox.querySelector("span.selected")?.textContent).toBe("# c10");
+		} finally {
+			chanBox.remove();
+		}
+	});
+
+	it("emoji popup keeps the top 8 matches when >8 emoji match", async () => {
+		const {Localuser} = await import("./localuser");
+		// 10 custom guild emojis with distinct lengths matching "zxq": shorter names score
+		// higher, so requesting 10 worst-first from Emoji.searchEmoji drops the 2 best.
+		const emojiNames = Array.from({length: 10}, (_, i) => "zxq" + "x".repeat(i));
+		const emojiUser = Object.assign(Object.create(Localuser.prototype), {
+			guilds: [
+				{
+					id: "100",
+					info: {cdn: "http://cdn.test"},
+					emojis: [...emojiNames].reverse().map((name, i) => ({id: String(900 + i), name})),
+				},
+			],
+			favorites: {addEmoji: () => {}},
+		});
+		const emojiBox = document.createElement("div");
+		document.body.append(emojiBox);
+		try {
+			emojiUser.findEmoji("zxq", ":zxq", emojiBox, {} as never);
+			const rows = [...emojiBox.children].map((c) => c.textContent);
+			expect(rows).toEqual(emojiNames.slice(0, 8));
+			expect(emojiBox.querySelector("span.selected")?.textContent).toBe("zxq");
+		} finally {
+			emojiBox.remove();
+		}
+	});
+
 	it("a command-less context renders an empty popup that doesn't eat Enter", async () => {
 		const localuser = await pickerUser();
 		const box = document.createElement("div");
