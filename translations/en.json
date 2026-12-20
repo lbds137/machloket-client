@@ -525,6 +525,7 @@
 		"messages": "Messages: $1",
 		"name": "Instance stats: $1",
 		"servers": "Servers: $1",
+		"unavailable": "—",
 		"users": "Registered users: $1"
 	},
 	"interactions": {

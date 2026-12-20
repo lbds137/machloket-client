@@ -1772,6 +1772,7 @@ class Options implements OptionsElement<void> {
 	}
 	vsmaller = false;
 	private readonly renderListeners: Array<() => void> = [];
+	/** Fires on every `generateHTML()` call (not once) before the returned element is attached to the DOM. */
 	addRenderListener(fn: () => void) {
 		this.renderListeners.push(fn);
 	}

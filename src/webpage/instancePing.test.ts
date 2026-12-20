@@ -149,6 +149,47 @@ it("instance stats with non-numeric / {toString: 0} counts renders without throw
 	expect(text).not.toContain("null");
 });
 
+it("instance stats accepts non-negative integer counts and digit strings, falling back to the unavailable placeholder otherwise", async () => {
+	captureRequests(API + "/policies/stats", () =>
+		Response.json({
+			counts: {
+				user: "1234",
+				guild: "  56 ",
+				message: "",
+				members: "not-a-number",
+			},
+		}),
+	);
+
+	await expect(localuser().instanceStats()).resolves.toBeUndefined();
+
+	const text = document.body.textContent ?? "";
+	expect(I18n.instanceStats.unavailable()).toBe("—");
+	expect(text).toContain(I18n.instanceStats.users("1234"));
+	expect(text).toContain(I18n.instanceStats.servers("56"));
+	expect(text).toContain(I18n.instanceStats.messages(I18n.instanceStats.unavailable()));
+	expect(text).toContain(I18n.instanceStats.members(I18n.instanceStats.unavailable()));
+	expect(text).not.toContain("not-a-number");
+
+	document.body.replaceChildren();
+	captureRequests(API + "/policies/stats", () =>
+		Response.json({
+			counts: {
+				user: 0,
+				guild: -1,
+				message: 1.5,
+				members: 9,
+			},
+		}),
+	);
+	await expect(localuser().instanceStats()).resolves.toBeUndefined();
+	const numText = document.body.textContent ?? "";
+	expect(numText).toContain(I18n.instanceStats.users("0"));
+	expect(numText).toContain(I18n.instanceStats.servers(I18n.instanceStats.unavailable()));
+	expect(numText).toContain(I18n.instanceStats.messages(I18n.instanceStats.unavailable()));
+	expect(numText).toContain(I18n.instanceStats.members("9"));
+});
+
 it("a ping that never got through leaves the instance unnamed, and the title still set", async () => {
 	captureRequests(API + "/ping", () => Promise.reject(new TypeError("Failed to fetch")));
 	const user = localuser();

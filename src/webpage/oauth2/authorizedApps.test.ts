@@ -146,7 +146,7 @@ describe("authorizedApps API helpers", () => {
 		expect(await fetchAuthorizedApps(API, HEADERS)).toBe(I18n.requestFailed("offline"));
 	});
 
-	it("revokeAuthorizedApp URL-encodes the token id, returns true on 204, and returns refusalText on error", async () => {
+	it("revokeAuthorizedApp URL-encodes the token id, returns true on 204 or 404, and returns refusalText on error", async () => {
 		const fetchSpy = vi.spyOn(globalThis, "fetch");
 		captureRequests(`${TOKENS}/app%2F1`, () => new Response(null, {status: 204}));
 		expect(await revokeAuthorizedApp(API, HEADERS, "app/1")).toBe(true);
@@ -157,8 +157,13 @@ describe("authorizedApps API helpers", () => {
 		captureRequests(`${TOKENS}/missing`, () =>
 			Response.json({message: "Unknown token"}, {status: 404}),
 		);
-		expect(await revokeAuthorizedApp(API, HEADERS, "missing")).toBe(
-			I18n.requestFailed("Unknown token"),
+		expect(await revokeAuthorizedApp(API, HEADERS, "missing")).toBe(true);
+
+		captureRequests(`${TOKENS}/broken`, () =>
+			Response.json({message: "Server error"}, {status: 500}),
+		);
+		expect(await revokeAuthorizedApp(API, HEADERS, "broken")).toBe(
+			I18n.requestFailed("Server error"),
 		);
 	});
 });
@@ -293,7 +298,8 @@ describe("Authorized Apps User Settings UI", () => {
 		const lastBtn = document.querySelector<HTMLButtonElement>(".oauthDeauthorizeButton")!;
 		expect(document.activeElement).toBe(lastBtn);
 
-		// Revoking the final app transitions cleanly to the empty state and focuses status.
+		// Revoking the final app transitions cleanly to the empty state and focuses subtitle
+		// (keeping focus in the section without double-announcing the role="status" live region).
 		lastBtn.click();
 		document.querySelector<HTMLButtonElement>(".oauthDeauthorizeConfirmButton")!.click();
 		await vi.waitFor(() => expect(deleteSecondReqs).toHaveLength(1));
@@ -302,8 +308,48 @@ describe("Authorized Apps User Settings UI", () => {
 		const status = document.querySelector<HTMLElement>(".oauthAuthAppsStatus")!;
 		expect(status.hidden).toBe(false);
 		expect(status.getAttribute("role")).toBe("status");
+		expect(status.getAttribute("aria-live")).toBeNull();
 		expect(status.textContent).toBe(I18n.oauth2.authorizedAppsEmpty());
-		expect(document.activeElement).toBe(status);
+		const subtitle = document.querySelector<HTMLElement>(".oauthAuthAppsSubtitle")!;
+		expect(document.activeElement).toBe(subtitle);
+	});
+
+	it("treats a 404 on DELETE as already revoked, removing the stale card without an error banner", async () => {
+		recordRequests(TOKENS, () =>
+			Response.json([
+				makeEntry({
+					id: "stale-1",
+					application: {id: "stale-1", name: "Stale App", icon: null, description: null},
+				}),
+				makeEntry({
+					id: "kept-2",
+					application: {id: "kept-2", name: "Kept App", icon: null, description: null},
+				}),
+			]),
+		);
+		recordRequests(`${TOKENS}/stale-1`, () =>
+			Response.json({message: "Unknown token"}, {status: 404}),
+		);
+
+		const settings = new Settings("User");
+		const opt = settings.addButton("Authorized Apps", {noSubmit: true});
+		mountAuthorizedApps(opt, {api: API, cdn: CDN, headers: HEADERS});
+		document.body.append(opt.generateHTML());
+
+		await vi.waitFor(() => expect(document.querySelectorAll(".oauthAuthAppCard")).toHaveLength(2));
+
+		const firstBtn = document.querySelector<HTMLButtonElement>(".oauthDeauthorizeButton")!;
+		firstBtn.click();
+		document.querySelector<HTMLButtonElement>(".oauthDeauthorizeConfirmButton")!.click();
+
+		await vi.waitFor(() => expect(document.querySelector(".oauthDeauthorizeDialog")).toBeNull());
+		await vi.waitFor(() => expect(document.querySelectorAll(".oauthAuthAppCard")).toHaveLength(1));
+		expect(document.querySelector(".oauthAuthAppName")?.textContent).toBe("Kept App");
+		const alert = document.querySelector<HTMLElement>(".oauthAuthAppsError")!;
+		expect(alert.hidden).toBe(true);
+		expect(document.activeElement).toBe(
+			document.querySelector<HTMLButtonElement>(".oauthDeauthorizeButton"),
+		);
 	});
 
 	it("renders a safe CDN app icon and swaps to an initials badge on load error", async () => {

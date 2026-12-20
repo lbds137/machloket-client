@@ -3609,7 +3609,7 @@ const mobile = isMobile();
 const iOS =
 	/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
 	(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-export {isMobile, mobile, iOS};
+export {mobile, iOS};
 
 export function getViewportHeight() {
 	return (
