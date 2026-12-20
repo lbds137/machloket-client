@@ -100,10 +100,11 @@ test("the queued menu rows carry icons and every new mask serves", async ({page,
 	void mockInstance; // mount the mock's routes; the handle stays unread
 	await openMockChannel(page);
 
-	// Opening the channel slid the chat over the drawer (index.ts setMainOpen(true) on
-	// the channel-list click); the menu under test lives in the drawer, so restore the
-	// drawer the way the swipe's closeChat does before right-clicking into it. Without
-	// this the right-click races the 0.3s slide and loses whenever the machine is slow.
+	// Opening the channel slid the chat over the drawer (openResolvedGuild checks
+	// #maintoggle and dispatches change on mobile deep-link open); the menu under test
+	// lives in the drawer, so restore the drawer the way the swipe's closeChat does
+	// before right-clicking into it. Without this the right-click races the 0.3s slide
+	// and loses whenever the machine is slow.
 	await page.evaluate(() => {
 		const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
 		if (toggle) {

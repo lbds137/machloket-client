@@ -68,7 +68,7 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 }) => {
 	test.setTimeout(120_000);
 
-	// 1. The login-built record keys at UID1 (email + the instance list's url).
+	// 1. The worker's shared UI login built the stored record keyed at UID1 (email + the instance list's url).
 	await openMockChannel(page1);
 
 	// 2. Rewrite the landed store to the path shape: the same login-built record, only
@@ -99,7 +99,7 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 
 	// 4. Page 2 joins before the recovery: the mock binds per PAGE, so the spec mounts it
 	// manually and owns its unmocked teardown assertion below. A stored account boots
-	// straight in — the tail of loginAndOpenChannel.
+	// straight in, then follows the same guild -> channel tap sequence as loginAndOpenChannel.
 	const page2 = await page1.context().newPage();
 	const handle2 = await mountMockInstance(page2);
 	await page2.goto("/channels/@me");

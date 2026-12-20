@@ -147,7 +147,7 @@ test("a refusal that arrives late does not pull the view down from history", asy
 	{
 		await openMockChannel(page);
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
-		// After login, which needs the room: short enough that the channel has to scroll.
+		// After opening the channel at the default viewport: short enough that the channel has to scroll.
 		await page.setViewportSize({width: 1280, height: 320});
 		const refuse = await holdSend(page);
 
