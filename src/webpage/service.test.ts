@@ -141,7 +141,12 @@ async function waitForWorkerActivate(worker: ServiceWorker, timeoutMs = 5000): P
 		await new Promise<void>((res, rej) => {
 			mc.port1.onmessage = () => res();
 			timer = setTimeout(
-				() => rej(new Error(`timed out waiting for worker activate check after ${timeoutMs} ms`)),
+				() =>
+					rej(
+						new Error(
+							`timed out waiting for worker awaitActivate (activateCheck/inFlightCheck/cdnOpChain) after ${timeoutMs} ms; worker state: ${worker.state}`,
+						),
+					),
 				timeoutMs,
 			);
 			worker.postMessage({code: "awaitActivate"}, [mc.port2]);
@@ -1458,9 +1463,11 @@ it("SW.start resolves promptly when registration exposes no worker (TASK-42 EU-6
 	}
 });
 
-it("SW.checkUpdates resolves upToDate in default mode and unregisters its listener on reply (TASK-42 EU-6)", async () => {
-	const {getLocalSettings, ServiceWorkerMode} = await import("./utils/storage/localSettings");
-	expect(getLocalSettings().serviceWorkerMode).toBe(ServiceWorkerMode.Unregistered);
+it("SW.checkUpdates resolves unavailable when undelivered and unregisters its listener on reply (TASK-42 EU-6, PR #311 low)", async () => {
+	const {getLocalSettings, setLocalSettings, ServiceWorkerMode} =
+		await import("./utils/storage/localSettings");
+	const beforeSettings = getLocalSettings();
+	expect(beforeSettings.serviceWorkerMode).toBe(ServiceWorkerMode.Unregistered);
 	const beforePort = SW.port;
 	const beforeNeedsUpdate = SW.needsUpdate;
 	const listenersBefore = SW.eventListeners.get("updates")?.size ?? 0;
@@ -1471,7 +1478,16 @@ it("SW.checkUpdates resolves upToDate in default mode and unregisters its listen
 			SW.checkUpdates(),
 			new Promise((res) => setTimeout(() => res("hung"), 500)),
 		]);
-		expect(defaultOutcome).toBe("upToDate");
+		expect(defaultOutcome).toBe("unavailable");
+		expect(SW.eventListeners.get("updates")?.size ?? 0).toBe(listenersBefore);
+
+		// Enabled mode without an active port (e.g. failed registration) also resolves "unavailable".
+		setLocalSettings({...beforeSettings, serviceWorkerMode: ServiceWorkerMode.Enabled});
+		const noPortOutcome = await Promise.race([
+			SW.checkUpdates(),
+			new Promise((res) => setTimeout(() => res("hung"), 500)),
+		]);
+		expect(noPortOutcome).toBe("unavailable");
 		expect(SW.eventListeners.get("updates")?.size ?? 0).toBe(listenersBefore);
 
 		// With an active port that answers updates:false, the listener must be removed after reply.
@@ -1500,6 +1516,7 @@ it("SW.checkUpdates resolves upToDate in default mode and unregisters its listen
 	} finally {
 		SW.port = beforePort;
 		SW.needsUpdate = beforeNeedsUpdate;
+		setLocalSettings(beforeSettings);
 	}
 });
 
@@ -2132,6 +2149,150 @@ it("downloadAllFiles aborts and writes no marker when a precache response fails 
 		);
 		expect(messages.some((m) => m.code === "updates" && m.updates === true)).toBe(false);
 		expect(await markerText()).not.toBe("trunc-precache-rev");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("Disabled mode ignores a pre-existing stale cache marker when no disabled-rev baseline exists (PR #311 low)", async () => {
+	await clearAllCaches();
+	// Simulate a user already in Disabled mode who still has an old precache marker in "cache"
+	// from earlier Enabled usage, but no persisted /disabled-rev baseline in "save".
+	await (await caches.open("save")).put("/mode", new Response("disabled"));
+	await seedMarker("stale-precache-rev");
+	await setUpdates("err", "text/plain", 500);
+	const reg = await SW.register();
+	await activated(reg);
+	await waitForWorkerActivate(reg.active!);
+	const frame = await controlledFrame();
+	const controller = frame.contentWindow!.navigator.serviceWorker.controller!;
+	const {port, messages} = connectPort(controller);
+	try {
+		await setUpdates("current-disabled-rev", "text/plain", 200, {
+			files: JSON.stringify({"robots.txt": "robots.txt"}),
+		});
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"Disabled CheckUpdate establishes baseline without spurious updates:true",
+			() => messages.some((m) => m.code === "updates"),
+			3000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		expect(messages.find((m) => m.code === "updates")!.updates).toBe(false);
+		expect((await (await fetch("/__test/sw-updates?count=1")).json()).filesHits).toBe(0);
+		const savedDisabledRev = await (await caches.open("save")).match("/disabled-rev");
+		expect(await savedDisabledRev?.text()).toBe("current-disabled-rev");
+
+		// A subsequent real deploy must still fire updates:true against the new baseline.
+		const beforeCount = messages.length;
+		await setUpdates("next-disabled-rev", "text/plain", 200, {
+			files: JSON.stringify({"robots.txt": "robots.txt"}),
+		});
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"Disabled CheckUpdate detects real deploy after establishing baseline",
+			() => messages.slice(beforeCount).some((m) => m.code === "updates"),
+			3000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		expect(messages.slice(beforeCount).find((m) => m.code === "updates")!.updates).toBe(true);
+	} finally {
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("awaitActivate waits for already-queued in-flight update work before replying done (PR #332 low)", async () => {
+	const {controller, frame} = await cachingWorker({failingUpdates: true});
+	const {port, messages} = connectPort(controller);
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
+	await setUpdates("await-activate-rev", "text/plain", 200, {
+		files: JSON.stringify({"robots.txt": "robots.txt"}),
+		filesDelayMs: 800,
+	});
+	await seedMarker("old-await-rev");
+	try {
+		port.postMessage({code: "CheckUpdate"});
+		// Wait until CheckUpdate has started and cleared the old cache before snapshotting
+		// inFlightCheck while it is still suspended on the delayed /files.json fetch.
+		await until(
+			"in-flight check clears old marker",
+			async () => (await markerText()) === undefined,
+		);
+
+		const mc = new MessageChannel();
+		let reply: unknown;
+		try {
+			reply = await new Promise((res, rej) => {
+				const timer = setTimeout(() => rej(new Error("awaitActivate timed out")), 5000);
+				mc.port1.onmessage = (e) => {
+					clearTimeout(timer);
+					res(e.data);
+				};
+				controller.postMessage({code: "awaitActivate"}, [mc.port2]);
+			});
+		} finally {
+			mc.port1.close();
+		}
+		expect(reply).toBe("done");
+		// By the time awaitActivate replies, the delayed in-flight update must have completed.
+		expect(await markerText()).toBe("await-activate-rev");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("up-to-date Enabled check syncs /disabled-rev so switching to Disabled still detects the next deploy", async () => {
+	await clearAllCaches();
+	// Seed a worker starting in Enabled mode with a matching precache marker and no /disabled-rev
+	// (e.g. upgraded from an older build before /disabled-rev existed).
+	await (await caches.open("save")).put("/mode", new Response("enabled"));
+	await seedMarker("enabled-sync-rev-1");
+	await setUpdates("err", "text/plain", 500);
+	const reg = await SW.register();
+	await activated(reg);
+	await waitForWorkerActivate(reg.active!);
+	const frame = await controlledFrame();
+	const controller = frame.contentWindow!.navigator.serviceWorker.controller!;
+	const {port, messages} = connectPort(controller);
+	try {
+		await setUpdates("enabled-sync-rev-1", "text/plain", 200, {
+			files: JSON.stringify({"robots.txt": "robots.txt"}),
+		});
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"up-to-date Enabled CheckUpdate reply",
+			() => messages.some((m) => m.code === "updates"),
+			3000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		expect(messages.find((m) => m.code === "updates")!.updates).toBe(false);
+		const synced = await (await caches.open("save")).match("/disabled-rev");
+		expect(await synced?.text()).toBe("enabled-sync-rev-1");
+
+		// Switching to Disabled mode must retain that baseline and detect a deploy.
+		const beforeCount = messages.length;
+		controller.postMessage({data: "disabled", code: "setMode"});
+		await pingPort(port, messages);
+		await setUpdates("enabled-sync-rev-2", "text/plain", 200, {
+			files: JSON.stringify({"robots.txt": "robots.txt"}),
+		});
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"Disabled CheckUpdate detects deploy after Enabled sync",
+			() => messages.slice(beforeCount).some((m) => m.code === "updates"),
+			3000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		expect(messages.slice(beforeCount).find((m) => m.code === "updates")!.updates).toBe(true);
 	} finally {
 		controller.postMessage({data: "disabled", code: "setMode"});
 		port.close();

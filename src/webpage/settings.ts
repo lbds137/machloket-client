@@ -1550,7 +1550,8 @@ class Dialog {
 	}
 }
 class InstancePicker implements OptionsElement<InstanceInfo | null> {
-	/** Typing debounce before validating a newly typed instance URL (overridable in tests). */
+	/** Typing debounce before validating a newly typed instance URL (overridable in tests;
+	 * production code does not mutate this). */
 	static debounceMs = 500;
 	value: InstanceInfo | null = null;
 	owner: Options | Form;

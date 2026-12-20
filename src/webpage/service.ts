@@ -1,5 +1,6 @@
 import type {messageFrom, messageTo} from "./utils/serviceType";
 import {parseContentLength, precacheBodyTimeoutMs} from "./utils/servicePrecache";
+import {putCdnResponseWithQuotaFallback, type CdnPutResult} from "./utils/serviceCdnQuota";
 
 // Registered as /service.js?notifications in the default mode (utils.ts, SW.register): it only
 // shows and opens notifications (Android Chrome has no `new Notification`), and leaves fetches
@@ -154,12 +155,6 @@ function shouldCacheCdnResponse(res: Response): boolean {
 	if (res.type === "opaque") return true;
 	const knownSize = parseContentLength(res);
 	return knownSize === undefined || knownSize <= CDN_MAX_BYTES;
-}
-
-function isQuotaExceededError(error: unknown): boolean {
-	return (
-		error instanceof DOMException && (error.name === "QuotaExceededError" || error.code === 22)
-	);
 }
 
 let swStorage: Record<string, number> = Object.create(null);
@@ -661,35 +656,30 @@ async function putInCache(
 				void response.body?.cancel().catch(() => undefined);
 				return;
 			}
+			let putResult: CdnPutResult;
 			try {
-				await cache.put(key, response);
+				putResult = await putCdnResponseWithQuotaFallback(cache, key, response, {
+					isOpaque,
+					opaqueCount: cdnOpaqueKeys.size,
+					preEvicted,
+				});
 			} catch (error) {
-				void response.body?.cancel().catch(() => undefined);
-				if (isQuotaExceededError(error)) {
-					// Halving (or zeroing) cdnMaxOpaqueEntries persists for the rest of this worker
-					// lifetime until clearCdnCache() or a worker restart recomputes the cap.
-					if (cdnOpaqueKeys.size > 0) {
-						cdnMaxOpaqueEntries = Math.floor(cdnOpaqueKeys.size / 2);
-						await evictCdnOverBudgetNow(cache, gen);
-						if (gen === cdnStorageGen) {
-							scheduleSwStorageSave();
-						}
-						return;
-					}
-					if (isOpaque) {
-						cdnMaxOpaqueEntries = 0;
-						if (preEvicted && gen === cdnStorageGen) {
-							scheduleSwStorageSave();
-						}
-						return;
-					}
-				}
 				if (preEvicted && gen === cdnStorageGen) {
 					scheduleSwStorageSave();
 				}
 				throw error;
 			}
 			if (gen !== cdnStorageGen) return;
+			if (!putResult.stored) {
+				cdnMaxOpaqueEntries = putResult.nextOpaqueCap;
+				if (putResult.evictNow) {
+					await evictCdnOverBudgetNow(cache, gen);
+				}
+				if (putResult.scheduleSave && gen === cdnStorageGen) {
+					scheduleSwStorageSave();
+				}
+				return;
+			}
 			recordInCdnIndex(key.href, isOpaque, entrySize);
 			swStorage[key.href] = Date.now();
 			await evictCdnOverBudgetNow(cache, gen);
@@ -761,11 +751,6 @@ async function checkCache(): Promise<boolean> {
 	);
 	const run = (async (): Promise<boolean> => {
 		try {
-			const cache = await caches.open("cache");
-			const promise = await cache.match("/getupdates");
-			if (promise) {
-				lastcache = await promise.text();
-			}
 			const data = await fetch("/getupdates", {
 				cache: "no-store",
 				signal: AbortSignal.timeout(UPDATE_FETCH_TIMEOUT_MS),
@@ -786,8 +771,11 @@ async function checkCache(): Promise<boolean> {
 				// Disabled mode keeps update notifications and worker takeover working without
 				// precaching app files or writing the precache marker in "cache". The baseline
 				// is persisted in "save" so worker restarts neither miss deploys nor repeat old ones.
+				// Never fall back to `lastcache` (the precache marker in "cache"): a user already
+				// in Disabled mode can hold a stale precache marker from earlier Enabled usage and
+				// would otherwise receive a one-time spurious updates:true on first check.
 				const persisted = await readDisabledRev();
-				const baseline = lastDisabledRev ?? persisted ?? lastcache;
+				const baseline = lastDisabledRev ?? persisted;
 				if (baseline === undefined) {
 					lastDisabledRev = text;
 					await persistDisabledRev(text);
@@ -808,6 +796,11 @@ async function checkCache(): Promise<boolean> {
 					await persistDisabledRev(text);
 				}
 				return false;
+			}
+			const cache = await caches.open("cache");
+			const promise = await cache.match("/getupdates");
+			if (promise) {
+				lastcache = await promise.text();
 			}
 			if (lastcache !== text) {
 				// Order matters: the marker ("/getupdates" in the cache) is the "an update is
@@ -836,6 +829,10 @@ async function checkCache(): Promise<boolean> {
 					updates: true,
 				});
 				return true;
+			}
+			if (lastDisabledRev !== text) {
+				lastDisabledRev = text;
+				await persistDisabledRev(text);
 			}
 			return false;
 		} catch (e) {
@@ -1559,6 +1556,8 @@ self.addEventListener("message", (message) => {
 			}
 			break;
 		}
+		// Test support: snapshots and awaits only work already queued ([activateCheck,
+		// inFlightCheck, cdnOpChain]) when the message arrives.
 		case "awaitActivate": {
 			const replyPort = message.ports[0];
 			const settled = Promise.allSettled([activateCheck, inFlightCheck, cdnOpChain]).then(() => {

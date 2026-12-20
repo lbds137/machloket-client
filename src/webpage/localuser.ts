@@ -5299,7 +5299,9 @@ class Localuser {
 						? I18n.localuser.updatesYay()
 						: result === "timedOut"
 							? I18n.localuser.updateCheckTimedOut()
-							: I18n.localuser.noUpdates();
+							: result === "unavailable"
+								? I18n.localuser.updateCheckUnavailable()
+								: I18n.localuser.noUpdates();
 				const d = new Dialog("");
 				d.options.addTitle(text);
 				if (result === "updated") {
