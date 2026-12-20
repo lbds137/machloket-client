@@ -4377,7 +4377,7 @@ async function checkInstance(instance: string): Promise<InstanceInfo | undefined
 }
 export {checkInstance};
 
-export type UpdateCheckResult = "updated" | "upToDate" | "timedOut";
+export type UpdateCheckResult = "updated" | "upToDate" | "timedOut" | "unavailable";
 
 export class SW {
 	static worker: undefined | ServiceWorker;
@@ -4534,7 +4534,7 @@ export class SW {
 			const timer = setTimeout(() => finish("timedOut"), 60_000);
 			this.captureEvent("updates", listener);
 			void this.deliverMessage({code: "CheckUpdate"}).then((sent) => {
-				if (!sent) finish("upToDate");
+				if (!sent) finish("unavailable");
 			});
 		});
 	}
