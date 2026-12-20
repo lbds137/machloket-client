@@ -135,6 +135,8 @@ export async function initChannelsPage() {
 			// migration's own 401 invalidation may flip `loggedin` to false. Route to /login
 			// instead of constructing Localuser on an ended account.
 			if (booting.loggedin === false || accountEndedElsewhere(booting)) {
+				// Leave #loading up until /login replaces the page (same as showAccountSwitcher)
+				// so the uninitialized app shell does not flash while navigation completes.
 				routeToLoginOnce();
 				return;
 			}

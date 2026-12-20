@@ -35,7 +35,7 @@ import {
 	setTheme,
 	Specialuser,
 	debounce,
-	isMobile,
+	mobile,
 	pingResponse,
 	rekeyStoredUsers,
 	serialiseForStore,
@@ -355,6 +355,9 @@ class Localuser {
 	 * even when the server closes with its own code (e.g. 4006 SB_SESSION_REMOVE) before our
 	 * 4041 close completes (TASK-67 G7). */
 	private invalidSessionClose = false;
+	/** In-flight gottenReady() promise, awaited by fast-retry RESUMED before loaduser()/init()
+	 * so init() cannot observe a partially built guildids map (TASK-246). */
+	private readyInFlight?: Promise<void>;
 	/** One-shot boot work (changelog popup, `?templateID=` handoff) wired by index.ts and
 	 * consumed in init() so a first-connect drop before READY or mid-gottenReady does not lose
 	 * it when the startup initwebsocket() promise never settles (TASK-67 G11a). */
@@ -640,6 +643,9 @@ class Localuser {
 	private acceptedFolders: guildFolder[] = [];
 	unknownRead = new Map<string, readStateEntry>();
 	async gottenReady(ready: readyjson): Promise<void> {
+		// Only yield in gottenReady (before session_id or guildids are written): everything
+		// below runs synchronously in one turn, so a fast-retry RESUMED normally sees a complete
+		// guildids map; readyInFlight also guards against any future await or test stub.
 		await I18n.done;
 		this.errorBackoff = 0;
 		this.fastRetryAfterGood = false;
@@ -1245,9 +1251,15 @@ class Localuser {
 			// where firstUrlResolve is still true) this is the only build: the startup chain
 			// waits on the dropped socket forever (TASK-67 G11a).
 			const identifies = !this.resume_gateway_url || !this.session_id;
-			this.initwebsocket(true)
+			const retry = this.initwebsocket(true);
+			const retryWs = this.ws;
+			retry
 				.then(async () => {
-					if (this.swapped) return;
+					if (this.swapped || !retryWs || this.ws !== retryWs) return;
+					if (this.readyInFlight) {
+						await this.readyInFlight.catch(() => {});
+					}
+					if (this.swapped || this.ws !== retryWs) return;
 					this.loaduser();
 					if (identifies || (Boolean(this.firstUrlResolve) && !this.initInFlight)) {
 						await this.init();
@@ -1592,10 +1604,17 @@ class Localuser {
 					for (const id of temp.d.ids) channel.messages.get(id)?.deleteEvent();
 					break;
 				}
-				case "READY":
+				case "READY": {
 					if (stale) break;
-					await this.gottenReady(temp as readyjson);
+					const readyWork = this.gottenReady(temp as readyjson);
+					this.readyInFlight = readyWork;
+					try {
+						await readyWork;
+					} finally {
+						if (this.readyInFlight === readyWork) this.readyInFlight = undefined;
+					}
 					break;
+				}
 				case "RESUMED":
 					if (stale) break;
 					// A good connection again, so the next drop may resume too; member lookups the
@@ -2673,12 +2692,17 @@ class Localuser {
 						);
 					}
 				}, JOIN_ARRIVAL_WINDOW_MS);
+				// Clear any timer armed by an interleaved resolveUrl() across the await above.
 				this.clearPendingUrlGuild();
 				this.pendingUrlGuild = pending;
 				return;
 			}
 			await this.openResolvedGuild(guildId, channelId, messageId, landing);
 		}
+	}
+	/** Boot-frozen mobile layout flag (aligned with index.ts); overridable on instances in tests. */
+	isMobileLayout(): boolean {
+		return mobile;
 	}
 	private async openResolvedGuild(
 		guildId: string,
@@ -2711,7 +2735,7 @@ class Localuser {
 		// wiring lives in index.ts's mobile block). Only the first resolve may open:
 		// reconnect retries re-run init() on this instance with the URL unchanged, and
 		// must not yank the chat open over a drawer the user has closed since.
-		if (isMobile() && landing && this.channelfocus) {
+		if (this.isMobileLayout() && landing && this.channelfocus) {
 			const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
 			// checked only when the chat is not already open - a redundant dispatch.
 			if (toggle && !toggle.checked) {
@@ -4232,7 +4256,7 @@ class Localuser {
 					);
 					inputDeviceSelect.watchForChange(applyInputDevice);
 				})
-				.catch(() => {});
+				.catch((e) => console.error(e));
 		}
 		{
 			const accessibility = settings.addButton(I18n.accessibility.name());

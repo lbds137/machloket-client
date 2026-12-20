@@ -365,6 +365,30 @@ describe("gateway resume", () => {
 			expect(retry.sent.find((m) => m.op === 6)).toBeUndefined();
 		});
 
+		it("op 9 followed by transport close 1006 backs off and re-identifies (TASK-246)", async () => {
+			const {user, ws} = await resumedUser();
+
+			ws.emit("message", {data: JSON.stringify({op: 9, d: false})});
+			await vi.advanceTimersByTimeAsync(0);
+			expect(ws.closed).toBe(4041);
+
+			// Transport drops before the client's 4041 close handshake completes.
+			ws.emit("close", {code: 1006});
+			await vi.advanceTimersByTimeAsync(0);
+			expect(user.unload).toHaveBeenCalledTimes(1);
+			expect(user.errorBackoff).toBe(1);
+			expect(document.getElementById("load-desc")!.textContent).not.toBe(I18n.unableToConnect());
+			// Backoff path (3.0 s), not 0 ms fast-retry.
+			expect(FakeWebSocket.sockets).toHaveLength(1);
+
+			await vi.advanceTimersByTimeAsync(3_000);
+			expect(FakeWebSocket.sockets).toHaveLength(2);
+			const retry = FakeWebSocket.sockets[1];
+			retry.emit("open", {});
+			expect(retry.sent.find((m) => m.op === 2)).toBeDefined();
+			expect(retry.sent.find((m) => m.op === 6)).toBeUndefined();
+		});
+
 		it("standalone close 4006 (SB_SESSION_REMOVE) forgets the session and re-identifies (TASK-67 G7)", async () => {
 			const {user, ws} = await resumedUser();
 
