@@ -16,11 +16,11 @@ ordinal: 181920
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Leftovers from reviews of merged PRs, read against main on 2026-12-17 (carried-lows.md triage). Evidence in brackets. A PR touching the area takes any line; tick with the PR number or the decline reason.
 
-- [ ] TASK-22 closeout e2e/mock: drop register_dateOfBirth_minimum: 13 from default MOCK_POLICIES_CONFIG (e2e/mock/index.ts:204 — verified) so the default config route stays stock-spacebar shaped unless a spec opts in via policiesConfig.
+- [x] TASK-22 closeout e2e/mock: drop register_dateOfBirth_minimum: 13 from default MOCK_POLICIES_CONFIG (e2e/mock/index.ts:204 — verified) so the default config route stays stock-spacebar shaped unless a spec opts in via policiesConfig. (PR #333)
 - [ ] PR #313(1) e2e-real: align the comment above test 1 in e2e-real/api-auth-probes.spec.ts (redirect:error vs rawRest redirect:manual) (comment at :47 still says error — verified).
 - [ ] PR #313(2) e2e-real: de-race the conditional send in test 3 (Promise.race the /login URL wait vs the send, or omit the send if the gateway close reliably routes) (no Promise.race in the file — verified open).
 - [ ] PR #313(3) e2e-real: optionally drop the redundant per-test beforePath/finally location-restore blocks in the two new apiFetch.test.ts tests now that beforeEach restores savedLocation (not confirmed).
 - [ ] PR #313(4) optional e2e: cover ?goback= for the /channels boot-refusal and switcher late-refusal callers.
-- [ ] PR #259 e2e: the switcher-opening sequence (#userinfo -> .profile -> Switch accounts -> .accountSwitcher -> row -> .serverURL) is duplicated in two-tab-rekey.spec.ts — extract a local expectOneSwitcherRow(page) helper so both runs stay in sync (no such helper exists — verified).
-- [ ] PR #259 e2e: restate the scratch-neuter evidence in the two-tab-rekey.spec.ts comment itself (it points at the commit message; :23 still says see the commit message — verified) so the file holds its own evidence (the red: page 2 post-convergence draft keys at the new uid).
+- [x] PR #259 e2e: the switcher-opening sequence (#userinfo -> .profile -> Switch accounts -> .accountSwitcher -> row -> .serverURL) is duplicated in two-tab-rekey.spec.ts — extract a local expectOneSwitcherRow(page) helper so both runs stay in sync (no such helper exists — verified). (PR #333)
+- [x] PR #259 e2e: restate the scratch-neuter evidence in the two-tab-rekey.spec.ts comment itself (it points at the commit message; :23 still says see the commit message — verified) so the file holds its own evidence (the red: page 2 post-convergence draft keys at the new uid). (PR #333)
 <!-- SECTION:DESCRIPTION:END -->

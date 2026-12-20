@@ -4,7 +4,7 @@ title: CI/perf routine units (measured 11-10)
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-29T07:15:00Z'
+updated_date: '2026-12-20T01:45:00Z'
 labels:
   - tooling
   - e2e
@@ -31,6 +31,8 @@ Known and accepted: the backlog.md devDependency adds one platform binary to eve
 
 <!-- SECTION:NOTES:BEGIN -->
 Unit A landed 11-29 in PR #242 (be3d3879): GitHub Actions e2e workers 2 (keyed on GITHUB_ACTIONS, so the cloud VM and local CI=1 runs stay at 1), Playwright browser cache, PR-only cancel concurrency, separate build step dropped; codeql.yml timeout/concurrency/backlog paths-ignore folded in (#227 low). Measured on the PR run (gh run view 46236371050): test:e2e 438s to 259s (-41%), no stall at retries 0; gate job about 9m to 6m02s. Cache: cold run only; main rarely seeds it (review low, carried-lows.md #242). Remaining: F5, Unit B (measure first), Unit C.
+
+Unit C landed 12-19 in PR #333 (418a5e33): worker-cached Playwright storageState via authedTest + openMockChannel deep links in e2e/fixtures.ts, migrating 51 eligible e2e specs while keeping all 9 unauthenticated/boot/login/full-storage specs (plus oauth2-authorize test 1 and channel-reopen test 1 two-tap path) on UI login; folded 3 TASK-250 e2e-mock lows. Measured: cloud 1-worker e2e 8.1m (task-188) to 4.9m (-39.5%, 213 passed / 5 skipped, 0 retries, run task-58-c-9f8f5353c9-20261220T012852Z); GitHub Actions 2-worker test:e2e 4m29s (PR #332) to 3m31s (-21.6%, gh run view 50566028983) and total gate 6m22s to 5m23s. Remaining: Unit B (CI split — note Ruleset 26368526 requires status check context "gate", so any split must keep a thin gate rollup job; weigh against current 5m23s gate) and F5 (local vitest maxWorkers).
 <!-- SECTION:NOTES:END -->
 
 ## Comments
