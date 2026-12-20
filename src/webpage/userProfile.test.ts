@@ -1,5 +1,6 @@
 import {afterEach, expect, it, onTestFinished, vi} from "vitest";
 import {captureRequests} from "./test/setup";
+import {isolate} from "./utils/bidi";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -152,7 +153,7 @@ it("a full profile formats account creation and server join dates with I18n.loca
 	);
 	expect(joinedP.textContent).toBe(
 		I18n.profile.joinedMember(
-			"Wonderland",
+			isolate("Wonderland"),
 			new Date("2026-10-04T00:00:00Z").toLocaleString("en-GB"),
 		),
 	);

@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {Contextmenu} from "./contextmenu.js";
 import {User} from "./user.js";
 import {Member} from "./member.js";
@@ -747,7 +748,9 @@ class Message extends SnowFlake {
 				continue;
 			} else if (thing === "content") {
 				const newContent = messagejson[thing] || "";
-				this.content = new MarkDown(newContent, this.channel);
+				this.content = new MarkDown(newContent, this.channel, {
+					everyoneChips: () => this.mention_everyone === true,
+				});
 				this.savedEdit = undefined;
 				continue;
 			} else if (thing === "id") {
@@ -1285,7 +1288,7 @@ class Message extends SnowFlake {
 			// replies, embeds or components of their own).
 			div.classList.add("messagediv", "thinking");
 			const label = document.createElement("span");
-			label.textContent = I18n.message.thinking(this.author.username);
+			label.textContent = I18n.message.thinking(isolate(this.author.username));
 			// Replace, not append: neighbours regenerate while this is still loading.
 			teardownGifVideos(div);
 			div.replaceChildren(label);
@@ -1637,7 +1640,10 @@ class Message extends SnowFlake {
 				} catch {
 					area.contentEditable = "true";
 				}
-				const md = new MarkDown(this.editDraft ?? this.content.rawString, this.owner, {keep: true});
+				const md = new MarkDown(this.editDraft ?? this.content.rawString, this.owner, {
+					keep: true,
+					everyoneChips: () => true,
+				});
 				area.append(md.makeHTML());
 				area.addEventListener("keyup", (event) => {
 					if (this.localuser.keyup(event)) return;
@@ -1920,7 +1926,7 @@ class Message extends SnowFlake {
 
 			const threadName = document.createElement("span");
 			threadName.textContent = this.content.rawString;
-			threadName.classList.add("pinText");
+			threadName.classList.add("pinText", "isolatedName");
 			text.append(threadName);
 			threadName.onclick = () => {
 				this.guild.goToThread(this.message_reference?.channel_id as string);
@@ -2452,14 +2458,14 @@ class Message extends SnowFlake {
 					if (!first) {
 						build += ", ";
 					}
-					build += user.name;
+					build += isolate(user.name);
 					first = false;
 				}
 				if (thing.count > 3) {
 					build = I18n.message.andMore(build);
 				} else {
 				}
-				build += "\n" + I18n.message.reactedWith(thing.emoji.name);
+				build += "\n" + I18n.message.reactedWith(isolate(thing.emoji.name));
 				return build;
 			});
 			h.addEvent(reaction);

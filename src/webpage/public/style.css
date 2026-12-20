@@ -4580,6 +4580,18 @@ img.animatedGif:focus-visible {
 	}
 }
 
+/* Names (and mention pills) are chosen by other people: closed off so a direction mark inside
+ * one can't reorder the text beside it. Names inside sentences use isolate() (utils/bidi.ts). */
+.username,
+.mentionMD,
+.forumUsername,
+.voiceUsername,
+.isolatedName {
+	/* Base direction stays the page's (unlike isolate()'s first-strong marks), so a name in a
+	 * pill keeps the pill's reading order; either way nothing outside the name moves. */
+	unicode-bidi: isolate;
+}
+
 .username {
 	position: relative;
 	font-weight: bold;

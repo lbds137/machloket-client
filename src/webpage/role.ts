@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {Permissions} from "./permissions.js";
 import {Localuser} from "./localuser.js";
 import {Guild} from "./guild.js";
@@ -551,7 +552,7 @@ class RoleList extends Buttons {
 	}
 
 	deleteRole(role: Role | User) {
-		const dio = new Dialog(I18n.role.confirmDelete(role.name));
+		const dio = new Dialog(I18n.role.confirmDelete(isolate(role.name)));
 		const opt = dio.options.addOptions("", {ltr: true});
 		opt.addButtonInput("", I18n.yes(), async () => {
 			opt.removeAll();

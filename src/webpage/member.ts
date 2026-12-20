@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {User} from "./user.js";
 import {Role} from "./role.js";
 import {Guild} from "./guild.js";
@@ -573,7 +574,7 @@ class Member extends SnowFlake {
 		const form = menu.options.addForm("", async (e: any) => {
 			if (await this.kickAPI(e.reason)) menu.hide();
 		});
-		form.addTitle(I18n.member.kick(this.name, this.guild.properties.name));
+		form.addTitle(I18n.member.kick(isolate(this.name), isolate(this.guild.properties.name)));
 		form.addTextInput(I18n.member["reason:"](), "reason");
 		menu.show();
 	}
@@ -582,7 +583,7 @@ class Member extends SnowFlake {
 		const form = menu.options.addForm("", async (e: any) => {
 			if (await this.timeoutAPI(e.reason, e.time)) menu.hide();
 		});
-		form.addTitle(I18n.member.timeout(this.name));
+		form.addTitle(I18n.member.timeout(isolate(this.name)));
 		form.addTextInput(I18n.member["reason:"](), "reason");
 		//TODO make this custom :3
 		form.addSelect(
@@ -645,7 +646,7 @@ class Member extends SnowFlake {
 		const form = menu.options.addForm("", async (e: any) => {
 			if (await this.banAPI(e.reason)) menu.hide();
 		});
-		form.addTitle(I18n.member.ban(this.name, this.guild.properties.name));
+		form.addTitle(I18n.member.ban(isolate(this.name), isolate(this.guild.properties.name)));
 		form.addTextInput(I18n.member["reason:"](), "reason");
 		menu.show();
 	}

@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {I18n} from "./i18n.js";
 import {AccountSwitcher} from "./utils/switcher.js";
 import {createImg, getapiurls, getDefaultInstanceUrl, instancefetch} from "./utils/utils.js";
@@ -121,8 +122,8 @@ if (window.location.pathname.startsWith("/invite"))
 				document.getElementById("invitename")!.textContent = guildjson.name;
 				// An invite can have no inviter (a vanity or system invite).
 				document.getElementById("invitedescription")!.textContent = json.inviter
-					? I18n.invite.longInvitedBy(json.inviter.username, guildjson.name)
-					: I18n.invite.invitedTo(guildjson.name);
+					? I18n.invite.longInvitedBy(isolate(json.inviter.username), isolate(guildjson.name))
+					: I18n.invite.invitedTo(isolate(guildjson.name));
 				if (guildjson.discovery_splash) {
 					const img = createImg(
 						`${urls!.cdn}/discovery-splashes/${guildjson.id}/${guildjson.discovery_splash}.png`,

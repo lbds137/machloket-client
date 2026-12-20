@@ -259,7 +259,7 @@ export async function initChannelsPage() {
 		nonceMap.set(id, nonce);
 		return nonce;
 	}
-	const markdown = new MarkDown("", thisUser);
+	const markdown = new MarkDown("", thisUser, {everyoneChips: () => true});
 	async function sendMessage(channel: Channel, content: string) {
 		if (!channel.canMessageRightNow()) return;
 		if (channel.curCommand) {
@@ -515,7 +515,7 @@ export async function initChannelsPage() {
 	let clearSearchQuery: (() => void) | undefined;
 	{
 		const searchBox = document.getElementById("searchBox") as CustomHTMLDivElement;
-		const markdown = new MarkDown("", thisUser);
+		const markdown = new MarkDown("", thisUser, {everyoneChips: () => true});
 		searchBox.markdown = markdown;
 		const searchX = document.getElementById("searchX") as HTMLElement;
 		searchBox.addEventListener("keydown", (event) => {

@@ -1,3 +1,4 @@
+import {isolate, isolatedName} from "./utils/bidi.js";
 import {Channel} from "./channel.js";
 import {Localuser} from "./localuser.js";
 import {Contextmenu} from "./contextmenu.js";
@@ -157,7 +158,7 @@ export async function makeInviteMenu(inviteMenu: Options, guild: Guild, url: str
 			if (invite.max_uses) opt.addText(I18n.invite.maxUses(invite.max_uses + ""));
 
 			if (channel) {
-				opt.addText(I18n.invite.forChannel(channel.name));
+				opt.addText(I18n.invite.forChannel(isolate(channel.name)));
 			}
 
 			if (invite.created_at) {
@@ -277,7 +278,7 @@ export function makeBanList(banMenu: Options, guild: Guild): HTMLElement {
 			const userWhoBanned = await User.resolve(moreInfo.executor_id, guild.localuser);
 			opt.addHTMLArea(userWhoBanned.createWidget(guild));
 			//*/
-			opt.addButtonInput("", I18n.user.unban(ban.user.username), async () => {
+			opt.addButtonInput("", I18n.user.unban(isolate(ban.user.username)), async () => {
 				if (!(await guild.unban(ban.user.id))) return;
 				bansArr = bansArr.filter((_) => _ !== ban);
 				// Step back if unbanning emptied the last page (TASK-103).
@@ -913,7 +914,7 @@ class Guild extends SnowFlake {
 			0,
 		);
 		if (resolvable === 0) return;
-		const dio = new Dialog(I18n.onboarding.title(this.properties.name));
+		const dio = new Dialog(I18n.onboarding.title(isolate(this.properties.name)));
 		const opt = dio.options;
 		if (this.welcomeScreen.description) {
 			// The Localuser owner is required: owner-less MarkDown silently drops
@@ -986,7 +987,7 @@ class Guild extends SnowFlake {
 		return saved;
 	}
 	generateSettings() {
-		const settings = new Settings(I18n.guild.settingsFor(this.properties.name));
+		const settings = new Settings(I18n.guild.settingsFor(isolate(this.properties.name)));
 		const sectionLabel = (path: string, fallback: string) => {
 			try {
 				return I18n.getTranslation(path);
@@ -1654,13 +1655,13 @@ class Guild extends SnowFlake {
 			div.classList.add("flexltr", "templateMiniBox");
 			const code = document.createElement("span");
 
-			code.textContent = temp.code + ` (${temp.name})`;
+			code.replaceChildren(temp.code + " (", isolatedName(temp.name), ")");
 
 			const edit = document.createElement("button");
 			edit.textContent = I18n.edit();
 			edit.onclick = () => {
 				const form = template.addSubForm(
-					I18n.guild.editingTemplate(temp.name),
+					I18n.guild.editingTemplate(isolate(temp.name)),
 					(tempy) => {
 						const template = tempy as templateSkim;
 						temp.name = template.name;
@@ -1841,7 +1842,7 @@ class Guild extends SnowFlake {
 			)
 			.watchForChange((e) => {
 				channel = valid[e];
-				text2.setText(I18n.invite.subtext(channel.name, this.properties.name));
+				text2.setText(I18n.invite.subtext(isolate(channel.name), isolate(this.properties.name)));
 			});
 
 		options.addSelect(
@@ -2501,7 +2502,7 @@ class Guild extends SnowFlake {
 	}
 	confirmDelete() {
 		const full = new Dialog("");
-		full.options.addTitle(I18n.guild.confirmDelete(this.properties.name));
+		full.options.addTitle(I18n.guild.confirmDelete(isolate(this.properties.name)));
 		// Through the form, so a refusal shows; an owner with two-factor on also gives a code.
 		const form = full.options.addForm("", () => full.hide(), {
 			submitText: "",

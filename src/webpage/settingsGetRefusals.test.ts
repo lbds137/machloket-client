@@ -7,6 +7,7 @@ const {Localuser} = await import("./localuser");
 const {Guild} = await import("./guild");
 const {Dialog, Options, Settings} = await import("./settings");
 const {I18n} = await import("./i18n");
+const {isolate} = await import("./utils/bidi");
 await I18n.done;
 
 const API = "http://settingsget.test/api/v9";
@@ -134,7 +135,7 @@ it("a refused welcome-screen GET in showWelcome stays quiet and opens no welcome
 	expect(g.welcomeScreen).toBeUndefined();
 	expect(shown).not.toHaveBeenCalled();
 	expect(document.body.textContent).not.toContain(I18n.requestFailed("boom"));
-	expect(document.body.textContent).not.toContain(I18n.onboarding.title("G"));
+	expect(document.body.textContent).not.toContain(I18n.onboarding.title(isolate("G")));
 });
 
 it("a welcome-screen GET in showWelcome that never arrived stays quiet and opens no welcome dialog", async () => {
@@ -149,7 +150,7 @@ it("a welcome-screen GET in showWelcome that never arrived stays quiet and opens
 	expect(g.welcomeScreen).toBeUndefined();
 	expect(shown).not.toHaveBeenCalled();
 	expect(document.body.textContent).not.toContain(I18n.requestFailed("offline"));
-	expect(document.body.textContent).not.toContain(I18n.onboarding.title("G"));
+	expect(document.body.textContent).not.toContain(I18n.onboarding.title(isolate("G")));
 });
 
 it("a refused welcome-screen GET in guild settings says why and keeps the onboarding section", async () => {

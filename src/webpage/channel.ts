@@ -69,6 +69,7 @@ import {serverReason} from "./utils/refusalText.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
 import {resolveTypedMentions} from "./utils/typedMentions.js";
 import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
+import {isolate} from "./utils/bidi.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
 
@@ -613,7 +614,9 @@ class Channel extends SnowFlake {
 		update();
 		const inviteOptions = new Dialog("", {noSubmit: true});
 		inviteOptions.options.addTitle(I18n.inviteOptions.title());
-		inviteOptions.options.addText(I18n.invite.subtext(this.name, this.guild.properties.name));
+		inviteOptions.options.addText(
+			I18n.invite.subtext(isolate(this.name), isolate(this.guild.properties.name)),
+		);
 
 		inviteOptions.options.addSelect(
 			I18n.invite.expireAfter(),
@@ -642,7 +645,7 @@ class Channel extends SnowFlake {
 	}
 	generateSettings() {
 		this.sortPerms();
-		const settings = new Settings(I18n.channel.settingsFor(this.name));
+		const settings = new Settings(I18n.channel.settingsFor(isolate(this.name)));
 		{
 			const gensettings = settings.addButton(I18n.channel.settings());
 			const form = gensettings.addForm("", () => {}, {
@@ -1749,7 +1752,7 @@ class Channel extends SnowFlake {
 		if (this.replyingto) {
 			replybox.innerHTML = "";
 			const span = document.createElement("span");
-			span.textContent = I18n.replyingTo(this.replyingto.author.username);
+			span.textContent = I18n.replyingTo(isolate(this.replyingto.author.username));
 			const X = document.createElement("button");
 			X.onclick = (_) => {
 				if (this.replyingto?.div) {
@@ -2546,7 +2549,11 @@ class Channel extends SnowFlake {
 				raw.length <= FORUM_MESSAGE_PREVIEW_MAX_LENGTH
 					? raw
 					: raw.slice(0, FORUM_MESSAGE_PREVIEW_MAX_LENGTH - 3) + "...";
-			messageContent.append(new MarkDown(preview, message.channel).makeHTML());
+			messageContent.append(
+				new MarkDown(preview, message.channel, {
+					everyoneChips: message.content.everyoneChips,
+				}).makeHTML(),
+			);
 		} else {
 			messageContent.textContent = I18n.message.deleted();
 		}
@@ -3181,7 +3188,7 @@ class Channel extends SnowFlake {
 			} catch {
 				area.contentEditable = "true";
 			}
-			const md = new MarkDown("", this, {keep: true});
+			const md = new MarkDown("", this, {keep: true, everyoneChips: () => true});
 			area.append(md.makeHTML());
 			area.addEventListener("keyup", (event) => {
 				if (this.localuser.keyup(event)) return;
@@ -3272,7 +3279,10 @@ class Channel extends SnowFlake {
 		if (this.curCommand) {
 			this.curCommand.render(typebox, this);
 		}
-		typebox.style.setProperty("--channel-text", JSON.stringify(I18n.channel.typebox(this.name)));
+		typebox.style.setProperty(
+			"--channel-text",
+			JSON.stringify(I18n.channel.typebox(isolate(this.name))),
+		);
 		if (!this.curCommand && !this.isForum()) {
 			const md = typebox.markdown;
 			md.owner = this;
@@ -3505,7 +3515,7 @@ class Channel extends SnowFlake {
 						build += ", ";
 					}
 					i++;
-					build += thing.name;
+					build += isolate(thing.name);
 					showing = true;
 				}
 			} else {
@@ -5062,7 +5072,9 @@ class Channel extends SnowFlake {
 		this.notify(messagez);
 	}
 	notititle(message: Message): string {
-		return message.author.username + " > " + this.guild.properties.name + " > " + this.name;
+		return [message.author.username, this.guild.properties.name, this.name]
+			.map(isolate)
+			.join(" > ");
 	}
 	/** The notification gates: channel/guild mute, DND, the per-channel setting, blocked author. */
 	notiGates(message: Message): boolean {

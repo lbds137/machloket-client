@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {Contextmenu} from "./contextmenu.js";
 import {Guild} from "./guild.js";
 import {Hover} from "./hover.js";
@@ -283,7 +284,7 @@ class Sticker extends SnowFlake {
 					guild.properties.icon +
 					".png" +
 					new CDNParams({expectedSize: 48});
-				img.alt = I18n.guild.iconAlt(guild.properties.name);
+				img.alt = I18n.guild.iconAlt(isolate(guild.properties.name));
 				select.appendChild(img);
 				onImgBroken(img, initials);
 			} else {

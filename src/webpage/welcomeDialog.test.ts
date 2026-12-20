@@ -1,5 +1,6 @@
 import {afterEach, expect, it, vi} from "vitest";
 import {captureRequests} from "./test/setup";
+import {isolate} from "./utils/bidi";
 import type {welcomeScreen} from "./jsontypes";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -77,7 +78,7 @@ it("the welcome dialog renders the screen description, per-channel emoji and row
 
 	await g.showWelcome();
 
-	expect(document.body.textContent).toContain(I18n.onboarding.title("G"));
+	expect(document.body.textContent).toContain(I18n.onboarding.title(isolate("G")));
 	// The description renders as markdown (the settings editor authors it through an MD input).
 	expect(document.body.textContent).toContain("Welcome to the server");
 	expect(document.body.textContent).toContain("say hi");
@@ -104,7 +105,7 @@ it("a welcome screen whose channels all went stale opens no dialog", async () =>
 
 	await g.showWelcome();
 
-	expect(document.body.textContent).not.toContain(I18n.onboarding.title("G"));
+	expect(document.body.textContent).not.toContain(I18n.onboarding.title(isolate("G")));
 });
 
 it("a custom-emoji token in the description renders as the emoji image", async () => {
@@ -129,7 +130,7 @@ it("a stale channel after the last valid one adds no trailing divider", async ()
 
 	await g.showWelcome();
 
-	expect(document.body.textContent).toContain(I18n.onboarding.title("G"));
+	expect(document.body.textContent).toContain(I18n.onboarding.title(isolate("G")));
 	expect(document.body.textContent).toContain("say hi");
 	expect(document.body.textContent).not.toContain("gone");
 	// One resolvable row: rows are separated by hrs, so zero of them.
@@ -142,7 +143,7 @@ it("a disabled welcome screen opens nothing (control)", async () => {
 
 	await g.showWelcome();
 
-	expect(document.body.textContent).not.toContain(I18n.onboarding.title("G"));
+	expect(document.body.textContent).not.toContain(I18n.onboarding.title(isolate("G")));
 });
 
 it("an empty description still renders the rows (control)", async () => {
@@ -151,6 +152,6 @@ it("an empty description still renders the rows (control)", async () => {
 
 	await g.showWelcome();
 
-	expect(document.body.textContent).toContain(I18n.onboarding.title("G"));
+	expect(document.body.textContent).toContain(I18n.onboarding.title(isolate("G")));
 	expect(document.body.textContent).toContain("say hi");
 });

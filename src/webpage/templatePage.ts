@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {I18n} from "./i18n.js";
 import {pageNav} from "./utils/netUtils.js";
 import {templateSkim} from "./jsontypes.js";
@@ -93,7 +94,7 @@ if (window.location.pathname.startsWith("/template"))
 					: null;
 				if (typeof (json as templateSkim | null)?.name === "string") {
 					const template = json as templateSkim;
-					title.textContent = I18n.useTemplate(template.name);
+					title.textContent = I18n.useTemplate(isolate(template.name));
 					description.textContent = template.description ?? "";
 					return;
 				}
