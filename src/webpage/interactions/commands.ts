@@ -405,7 +405,7 @@ export class Command extends SnowFlake {
 					a[1] - b[1] ||
 					b[0].name.localeCompare(a[0].name),
 			)
-			.slice(0, 8)
+			.slice(-8)
 			.map((_) => _[0]);
 		this.localuser.MDSearchOptions(
 			opts.map((opt) => {
@@ -1483,14 +1483,14 @@ class EntityOption extends Option {
 		}
 		return out;
 	}
-	/** Candidates matching `query`, capped like the other popups. Sorted ascending because
+	/** Candidates matching `query`, capped like the other popups. Sorted worst-first because
 	 * MDSearchOptions prepends each row: the best match renders at the top (ties A-Z). */
 	candidates(channel: Channel, query: string): {display: string; value: string}[] {
 		return this.collect(channel)
 			.map((c) => ({c, rank: c.score(query)}))
 			.filter((_) => _.rank > 0)
-			.sort((a, b) => a.rank - b.rank || a.c.display.localeCompare(b.c.display))
-			.slice(0, 8)
+			.sort((a, b) => a.rank - b.rank || b.c.display.localeCompare(a.c.display))
+			.slice(-8)
 			.map((_) => ({display: _.c.display, value: _.c.value}));
 	}
 	/** The chip text for an already-picked id (the raw id if it resolves to nothing). */
@@ -1805,7 +1805,7 @@ class SubCommandOption extends Option {
 					// Descending: MDSearchOptions prepends each row, so the last entry
 					// renders at the top — the list reads A-Z.
 					.sort((a, b) => b.localizedName.localeCompare(a.localizedName))
-					.slice(0, 8)
+					.slice(-8)
 					.map((branch) => {
 						return [
 							branch.localizedName,
