@@ -359,6 +359,51 @@ describe("slash-command autocomplete", () => {
 		}
 	});
 
+	it("a successful submit cancels a pending autocomplete debounce and queued flush even without exitCommand", async () => {
+		vi.useFakeTimers();
+		const searchOptions = popupHost();
+		const originalFetch = globalThis.fetch;
+		let autoCalls = 0;
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		// Hold the FIRST type-4 autocomplete POST in flight; let the type-2 invoke submit settle immediately.
+		globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+			const result = originalFetch(input, init);
+			const body = typeof init?.body === "string" ? (JSON.parse(init.body) as {type?: number}) : {};
+			if (body.type === 4 && ++autoCalls === 1) {
+				return (async () => {
+					await gate;
+					return result;
+				})() as ReturnType<typeof fetch>;
+			}
+			return result;
+		}) as typeof fetch;
+		let chipRef: HTMLElement | undefined;
+		try {
+			const {sent, channel, command, chip, input} = autoCommand([AUTO_STRING]);
+			chipRef = chip;
+			typeInto(input, "a");
+			await vi.advanceTimersByTimeAsync(300); // type-4 POST A hung in flight
+			expect(sent.filter((b) => (b as {type: number}).type === 4)).toHaveLength(1);
+			typeInto(input, "b");
+			await vi.advanceTimersByTimeAsync(300); // queued flush for "b"
+			typeInto(input, "bc"); // pending debounce for "bc"
+
+			// Direct submit() without Channel.exitCommand / forgetChannel:
+			await expect(command.submit(document.createElement("div"), channel)).resolves.toBe(true);
+			release(); // A settles; neither queued flush nor pending debounce may fire
+			await vi.advanceTimersByTimeAsync(400);
+			expect(sent.filter((b) => (b as {type: number}).type === 4)).toHaveLength(1);
+		} finally {
+			release();
+			globalThis.fetch = originalFetch;
+			vi.useRealTimers();
+			if (chipRef) cleanup(chipRef, searchOptions);
+		}
+	});
+
 	it("forgetChannel cancels a pending debounce and a queued flush", async () => {
 		vi.useFakeTimers();
 		const searchOptions = popupHost();
@@ -397,6 +442,7 @@ describe("slash-command autocomplete", () => {
 			// The queued flush died with the teardown: no POST ever.
 			expect(sent).toHaveLength(1);
 		} finally {
+			release();
 			globalThis.fetch = originalFetch;
 			vi.useRealTimers();
 			if (chipRef) cleanup(chipRef, searchOptions);
@@ -657,12 +703,19 @@ describe("slash-command autocomplete", () => {
 			const choices = [
 				null,
 				{name: "valid", value: "v"},
+				{name: "numValid", value: 42},
 				{name: 123, value: "n"},
 				{value: "missing"},
+				{name: "missingVal"},
+				{name: "nullVal", value: null},
+				{name: "objVal", value: {nested: true}},
+				{name: "boolVal", value: true},
+				{name: "nanVal", value: Number.NaN},
+				{name: "infVal", value: Number.POSITIVE_INFINITY},
 			];
 			await expect(respond(localuser, nonce, choices)).resolves.toBeUndefined();
 			const rows = [...searchOptions.children].map((c) => c.textContent);
-			expect(rows).toEqual(["valid"]);
+			expect(rows).toEqual(["valid", "numValid"]);
 		} finally {
 			cleanup(chip, searchOptions);
 		}
@@ -772,7 +825,57 @@ describe("slash-command autocomplete", () => {
 		}
 	});
 
-	it("a choice displays its localization; an empty-string one falls back to the name", async () => {
+	it("autocompleteOptions omits extra SubCommandOption states instead of emitting malformed leaves", async () => {
+		const {localuser, channel} = messageIn("100");
+		const command = new Command(
+			commandJson([
+				{
+					type: 1,
+					name: "view",
+					description: "",
+					options: [{type: 3, name: "query", description: "", required: true, autocomplete: true}],
+				},
+				{
+					type: 1,
+					name: "edit",
+					description: "",
+					options: [],
+				},
+			]),
+			localuser,
+		);
+		const branch1 = command.options[0];
+		const branch2 = command.options[1];
+		const leaf = (branch1 as unknown as {children: unknown[]}).children[0] as {
+			toHTML: (state: string, channel: unknown) => HTMLElement;
+		};
+		command.state.set(channel as never, [
+			{option: branch1, state: "view"},
+			{option: branch2, state: "edit"},
+			{option: leaf as never, state: ""},
+		]);
+		const chip = leaf.toHTML("", channel as never);
+		document.body.append(chip);
+		const input = chip.querySelector("input") as HTMLInputElement;
+		const sent = captureRequests(API + "/interactions");
+		try {
+			input.dispatchEvent(new Event("focus"));
+			await tick();
+
+			expect(sent).toHaveLength(1);
+			expect((sent[0] as {data: {options: unknown[]}}).data.options).toEqual([
+				{
+					name: "view",
+					type: 1,
+					options: [{name: "query", type: 3, value: "", focused: true}],
+				},
+			]);
+		} finally {
+			cleanup(chip);
+		}
+	});
+
+	it("a choice displays its localization; an empty-string or non-string one falls back to the name", async () => {
 		const {I18n} = await import("../i18n");
 		const searchOptions = popupHost();
 		const {sent, localuser, chip, input} = autoCommand([AUTO_STRING]);
@@ -783,10 +886,19 @@ describe("slash-command autocomplete", () => {
 			await respond(localuser, (sent[0] as {nonce: string}).nonce, [
 				{name: "english", value: "e", name_localizations: {[I18n.lang]: "localized"}},
 				{name: "blank", value: "b", name_localizations: {[I18n.lang]: ""}},
+				{
+					name: "numLoc",
+					value: "nl",
+					name_localizations: {[I18n.lang]: 123 as unknown as string},
+				},
+				{
+					name: "objLoc",
+					value: "ol",
+					name_localizations: {[I18n.lang]: {bad: true} as unknown as string},
+				},
 			]);
 			const rows = [...searchOptions.children].map((c) => c.textContent);
-			expect(rows).toContain("localized");
-			expect(rows).toContain("blank");
+			expect(rows).toEqual(["localized", "blank", "numLoc", "objLoc"]);
 		} finally {
 			cleanup(chip, searchOptions);
 		}

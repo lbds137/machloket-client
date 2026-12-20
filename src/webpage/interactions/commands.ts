@@ -739,8 +739,9 @@ export class Command extends SnowFlake {
 				.slice(0, 8)
 				.reverse()
 				.map((choice) => {
-					// `||`, not ??: an empty-string localization must not blank the field on pick.
-					const display = choice.name_localizations?.[I18n.lang] || choice.name;
+					const localized = choice.name_localizations?.[I18n.lang];
+					// Non-string or empty-string localization falls back to `choice.name`.
+					const display = typeof localized === "string" && localized ? localized : choice.name;
 					return [
 						display,
 						"",
@@ -783,7 +784,9 @@ export class Command extends SnowFlake {
 		const branch = opts.find((_) => _.option instanceof SubCommandOption) as
 			{option: SubCommandOption; state: string} | undefined;
 		const siblings = opts
-			.filter((_) => _.option !== focused && _ !== branch)
+			.filter(
+				(_) => _.option !== focused && _ !== branch && !(_.option instanceof SubCommandOption),
+			)
 			.filter((_) => _.option.filled(_.state))
 			.flatMap(({option, state}) => {
 				try {
@@ -900,8 +903,7 @@ export class Command extends SnowFlake {
 				removeAni(error, 25000);
 				return false;
 			}
-			this.state.delete(channel);
-			this.clearPicks(channel);
+			this.forgetChannel(channel);
 		} catch (e) {
 			// Blocked by an option, or the POST never left the browser: nothing was sent.
 			this.localuser.forgetCommandNonce(nonce);

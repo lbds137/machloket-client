@@ -1624,6 +1624,54 @@ describe("apiFetch wrapper", () => {
 		]);
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
+
+	it("Voice & Video logs unexpected errors thrown while building the input-device select (L139)", async () => {
+		captureRequests(API + "/users/@me/connections", () => Response.json([]));
+		captureRequests(API + "/connections", () => Response.json({github: {enabled: true}}));
+		captureRequests(API + "/teams", () => Response.json([]));
+		captureRequests(API + "/applications", () => Response.json([]));
+		captureRequests(API + "/policies/instance/", () => Response.json({instanceName: "T"}));
+		captureRequests(API + "/auth/sessions", () => Response.json({user_sessions: []}));
+		captureRequests(API + "/oauth2/tokens", () => Response.json([]));
+
+		const boom = new Error("hostile device label");
+		const hostileDevice = Object.defineProperty({kind: "audioinput", deviceId: "mic-1"}, "label", {
+			get() {
+				throw boom;
+			},
+		}) as unknown as MediaDeviceInfo;
+		vi.spyOn(navigator.mediaDevices, "enumerateDevices").mockResolvedValue([hostileDevice]);
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		const localuser = Object.assign(Object.create(Localuser.prototype), {
+			info: {api: API, cdn: "", wellknown: "http://apifetch.test"},
+			headers: {Authorization: "fake-token"},
+			user: {
+				id: "me",
+				pronouns: "",
+				bio: {rawString: ""},
+				getpfpsrc: () => "",
+				clone: () => ({
+					pronouns: "",
+					bio: "",
+					buildprofile: async () => document.createElement("div"),
+				}),
+			},
+			rights: {allow: 0, hasPermission: () => false},
+			inrelation: new Set(),
+			channelids: new Map(),
+			userinfo: {localuserStore: {guilds: {}, channels: {}, user: {}}},
+			userMap: new Map(),
+			guilds: [],
+			trace: [],
+		}) as unknown as InstanceType<typeof Localuser>;
+
+		await localuser.showusersettings();
+
+		await vi.waitFor(() => {
+			expect(errorSpy).toHaveBeenCalledWith(boom);
+		});
+	});
 });
 
 describe("refusal unification (C14)", () => {

@@ -645,7 +645,8 @@ class Localuser {
 	async gottenReady(ready: readyjson): Promise<void> {
 		// Only yield in gottenReady (before session_id or guildids are written): everything
 		// below runs synchronously in one turn, so a fast-retry RESUMED normally sees a complete
-		// guildids map; readyInFlight also guards against any future await or test stub.
+		// guildids map; readyInFlight covers RESUMED-ordering (not a stale gottenReady resuming
+		// after a later READY — any future await inside gottenReady must also re-check ws identity).
 		await I18n.done;
 		this.errorBackoff = 0;
 		this.fastRetryAfterGood = false;
@@ -1527,7 +1528,14 @@ class Localuser {
 					// and its choices are taken only when they are an array (dropping malformed
 					// elements).
 					const choices = Array.isArray(temp.d.choices)
-						? temp.d.choices.filter((c) => c && typeof c.name === "string")
+						? temp.d.choices.filter(
+								(c) =>
+									c &&
+									typeof c === "object" &&
+									typeof c.name === "string" &&
+									(typeof c.value === "string" ||
+										(typeof c.value === "number" && Number.isFinite(c.value))),
+							)
 						: [];
 					const nonce = temp.d.nonce;
 					if (typeof nonce === "string" && /^\d{1,10}$/.test(nonce)) {
@@ -2700,7 +2708,7 @@ class Localuser {
 			await this.openResolvedGuild(guildId, channelId, messageId, landing);
 		}
 	}
-	/** Boot-frozen mobile layout flag (aligned with index.ts); overridable on instances in tests. */
+	/** @internal Boot-frozen mobile layout flag (aligned with index.ts); test seam for overrides. */
 	isMobileLayout(): boolean {
 		return mobile;
 	}
@@ -7920,8 +7928,14 @@ class Localuser {
 			dialog.options.addText(await refusalText(res));
 			return;
 		}
-		const formatCount = (v: unknown) =>
-			typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : "—";
+		const formatCount = (v: unknown) => {
+			if (typeof v === "number" && Number.isInteger(v) && v >= 0) return String(v);
+			if (typeof v === "string") {
+				const trimmed = v.trim();
+				if (/^\d+$/.test(trimmed)) return trimmed;
+			}
+			return I18n.instanceStats.unavailable();
+		};
 		dialog.options.addText(I18n.instanceStats.users(formatCount(json.counts.user)));
 		dialog.options.addText(I18n.instanceStats.servers(formatCount(json.counts.guild)));
 		dialog.options.addText(I18n.instanceStats.messages(formatCount(json.counts.message)));

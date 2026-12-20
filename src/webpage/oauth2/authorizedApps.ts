@@ -70,10 +70,7 @@ export async function fetchAuthorizedApps(
 	const res = await apiFetch(`${api}/oauth2/tokens`, {headers}).catch(() => undefined);
 	if (!res?.ok) return refusalText(res);
 
-	const body: unknown = await res
-		.clone()
-		.json()
-		.catch(() => null);
+	const body: unknown = await res.json().catch(() => null);
 	if (!Array.isArray(body)) return I18n.oauth2.invalidResponse();
 
 	const entries: AuthorizedAppEntry[] = [];
@@ -93,7 +90,7 @@ export async function fetchAuthorizedApps(
 }
 
 /** Revokes an authorized OAuth2 application via `DELETE /oauth2/tokens/:id`, returning `true` on
- * success or a translated error message to display inline. */
+ * success (or when already revoked with HTTP 404) or a translated error message to display inline. */
 export async function revokeAuthorizedApp(
 	api: string,
 	headers: HeadersInit,
@@ -103,8 +100,8 @@ export async function revokeAuthorizedApp(
 		method: "DELETE",
 		headers,
 	}).catch(() => undefined);
-	if (!res?.ok) return refusalText(res);
-	return true;
+	if (res?.ok || res?.status === 404) return true;
+	return refusalText(res);
 }
 
 function appDisplayName(entry: AuthorizedAppEntry): string {
@@ -151,6 +148,7 @@ export function mountAuthorizedApps(
 
 	const subtitle = document.createElement("p");
 	subtitle.className = "oauthAuthAppsSubtitle";
+	subtitle.tabIndex = -1;
 	subtitle.textContent = I18n.oauth2.authorizedAppsSubtitle();
 
 	const errorEl = document.createElement("p");
@@ -161,8 +159,6 @@ export function mountAuthorizedApps(
 	const statusEl = document.createElement("p");
 	statusEl.className = "oauthAuthAppsStatus";
 	statusEl.setAttribute("role", "status");
-	statusEl.setAttribute("aria-live", "polite");
-	statusEl.tabIndex = -1;
 	statusEl.textContent = I18n.oauth2.authorizedAppsLoading();
 
 	const listEl = document.createElement("ul");
@@ -272,7 +268,9 @@ export function mountAuthorizedApps(
 			target?.focus();
 			return;
 		}
-		if (!statusEl.hidden) statusEl.focus();
+		// Focus a non-live element in the section so moving focus does not double-announce
+		// the role="status" empty-state live region.
+		subtitle.focus();
 	}
 
 	function renderEntries(): void {
