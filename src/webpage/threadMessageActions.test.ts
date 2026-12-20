@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
+import type {polljson} from "./jsontypes.js";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -77,11 +78,27 @@ it("an archived thread offers no edit, to a thread manager neither", () => {
 });
 
 // Discord offers no edit on an own poll message (the poll is content of its own; the server
-// refuses the edit), so the editor must not open.
+// refuses the edit), so the editor, context menu, and editLast() must all refuse/skip it.
 it("an own poll message offers no edit", () => {
-	const pollMessage = ownMessage(threadChannel(OPEN));
-	(pollMessage as unknown as {poll: unknown}).poll = {question: {text: "Lunch?"}};
+	const textChannel = threadChannel(undefined, ["SEND_MESSAGES", "VIEW_CHANNEL"], 0);
+	const earlier = Object.assign(ownMessage(textChannel), {id: "1", setEdit: vi.fn()});
+	const pollMessage = Object.assign(ownMessage(textChannel), {id: "2", setEdit: vi.fn()});
+	pollMessage.poll = {question: {text: "Lunch?"}, answers: [], expiry: ""} as polljson;
+
 	expect(pollMessage.canEdit()).toBe(false);
+	expect(menu(pollMessage, I18n.message.edit())).toBe(false);
+
+	Object.assign(textChannel, {
+		lastmessage: pollMessage,
+		messages: new Map([
+			["1", earlier],
+			["2", pollMessage],
+		]),
+		idToPrev: new Map([["2", "1"]]),
+	});
+	textChannel.editLast();
+	expect(pollMessage.setEdit).not.toHaveBeenCalled();
+	expect(earlier.setEdit).toHaveBeenCalledTimes(1);
 });
 
 it("an archived thread's menu and hover bar offer no edit or new reaction", () => {

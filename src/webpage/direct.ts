@@ -426,6 +426,10 @@ dmPermissions.setPermission("USE_VAD", 1);
 class Group extends Channel {
 	users: User[];
 	owner_id?: string;
+	/** Whether the server supplied an explicit `json.name` (so an explicit custom name that
+	 * happens to match `defaultName()` is still recognized as custom). Undefined on bare test
+	 * prototypes, which fall back to comparing `this.name === this.defaultName()`. */
+	private hasCustomName?: boolean;
 	static groupcontextmenu = new Contextmenu<Group, undefined>("channel menu", true);
 	static groupMenu = this.makeGroupMenu();
 	static makeGroupMenu() {
@@ -538,7 +542,7 @@ class Group extends Channel {
 			method: "PATCH",
 		});
 		form.addTextInput(I18n.channel["name:"](), "name", {
-			initText: this.name === this.defaultName() ? "" : this.name,
+			initText: this.isUnnamed() ? "" : this.name,
 		});
 		form.addImageInput(I18n.channel.icon(), "icon", {
 			initImg: this.icon ? this.iconUrl() : undefined,
@@ -548,24 +552,27 @@ class Group extends Channel {
 		};
 		dio.show();
 	}
-	/** An unnamed group's name IS its recipient list: when the current name is still the
-	 * default, membership changes recompute it (updateChannel does the same on its event). A
-	 * custom name that happens to equal defaultName() (including the local user's own name when
-	 * empty) is treated as unnamed. */
-	private refreshDefaultNameIfUnnamed(wasDefault: boolean): void {
-		if (!wasDefault) return;
+	private isUnnamed(): boolean {
+		return this.hasCustomName !== undefined
+			? !this.hasCustomName
+			: this.name === this.defaultName();
+	}
+	/** An unnamed group's name IS its recipient list: when no custom server name is set,
+	 * membership changes recompute it (updateChannel does the same on its event). */
+	private refreshDefaultNameIfUnnamed(wasUnnamed: boolean): void {
+		if (!wasUnnamed) return;
 		this.name = this.defaultName();
 		const span = this.nameSpan.deref();
 		if (span) span.textContent = this.name;
 	}
 	addRec(user: User) {
 		if (!this.users.includes(user)) {
-			const nameWasDefault = this.name === this.defaultName();
+			const wasUnnamed = this.isUnnamed();
 			this.users.push(user);
 			if (!this.icon) {
 				this.refreshGroupIcons();
 			}
-			this.refreshDefaultNameIfUnnamed(nameWasDefault);
+			this.refreshDefaultNameIfUnnamed(wasUnnamed);
 		}
 		if (this.localuser.channelfocus === this) {
 			this.localuser.memberListQue();
@@ -573,12 +580,12 @@ class Group extends Channel {
 	}
 	removeRec(user: User) {
 		if (this.users.includes(user)) {
-			const nameWasDefault = this.name === this.defaultName();
+			const wasUnnamed = this.isUnnamed();
 			this.users = this.users.filter((u) => u !== user);
 			if (!this.icon) {
 				this.refreshGroupIcons();
 			}
-			this.refreshDefaultNameIfUnnamed(nameWasDefault);
+			this.refreshDefaultNameIfUnnamed(wasUnnamed);
 		}
 		if (this.localuser.channelfocus === this) {
 			this.localuser.memberListQue();
@@ -588,6 +595,7 @@ class Group extends Channel {
 		super.updateChannel(json);
 		// A DM's JSON names no guild, and an unnamed group has no name: keep the DM's own.
 		this.guild_id = "@me";
+		this.hasCustomName = Boolean(json.name);
 		this.name = json.name || this.defaultName();
 		const span = this.nameSpan.deref();
 		if (span) span.textContent = this.name;
@@ -620,6 +628,7 @@ class Group extends Channel {
 		}
 
 		this.users = [...userSet];
+		this.hasCustomName = Boolean(json.name);
 		this.name = json.name || this.defaultName();
 
 		userSet.add(this.localuser.user);

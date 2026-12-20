@@ -847,8 +847,6 @@ class MarkDown {
 									if (text) {
 										a.textContent = text;
 										a.classList.add("mentionMD");
-									} else {
-										a.textContent = build;
 									}
 									a.target = "_blank";
 								}

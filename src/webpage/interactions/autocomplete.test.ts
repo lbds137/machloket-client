@@ -958,14 +958,21 @@ describe("slash-command autocomplete", () => {
 	});
 
 	// Mobile keyboards: inputMode picks a pad, but only where the pad cannot produce a
-	// value getValue rejects — non-negative minimums (the pads have no minus key), INTEGER
-	// (its pad has no separator), and type=number fields (the browser normalises the
-	// separator; the autocomplete text fields would feed a comma to Number()).
-	it("an INTEGER option with autocomplete and min_value 0 asks for a numeric pad", () => {
+	// value getValue rejects — non-negative minimums (the pads have no minus key) and
+	// non-autocomplete type=number fields (autocomplete fields are text inputs where users
+	// type choice names and the browser does not normalise locale separators).
+	it("an INTEGER option with autocomplete and min_value 0 keeps the default keyboard", () => {
 		const {input} = autoCommand([
 			{type: 4, name: "count", description: "", required: true, autocomplete: true, min_value: 0},
 		]);
-		expect(input.inputMode).toBe("numeric");
+		expect(input.inputMode).toBe("");
+	});
+
+	it("an INTEGER option with autocomplete and no min_value keeps the default keyboard", () => {
+		const {input} = autoCommand([
+			{type: 4, name: "count", description: "", required: true, autocomplete: true},
+		]);
+		expect(input.inputMode).toBe("");
 	});
 
 	it("an INTEGER option without autocomplete and min_value 0 asks for a numeric pad", () => {
@@ -985,6 +992,13 @@ describe("slash-command autocomplete", () => {
 	it("a NUMBER option with autocomplete keeps no pad (a decimal pad's comma reaches Number() as NaN)", () => {
 		const {input} = autoCommand([
 			{type: 10, name: "ratio", description: "", required: true, autocomplete: true, min_value: 0},
+		]);
+		expect(input.inputMode).toBe("");
+	});
+
+	it("a NUMBER option with autocomplete and a positive min_value keeps no pad", () => {
+		const {input} = autoCommand([
+			{type: 10, name: "ratio", description: "", required: true, autocomplete: true, min_value: 1},
 		]);
 		expect(input.inputMode).toBe("");
 	});

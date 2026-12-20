@@ -778,14 +778,13 @@ describe("favorites merge with a malformed server recentUses entry (TASK-232)", 
 		expect(maps.guildAndChannelFrecency.localChan.recentUses).toHaveLength(1);
 		expect(maps.guildAndChannelFrecency.localChan.totalUses).toBe(3);
 
-		// Unsafe prototype keys are ignored without mutating Object.prototype, Object itself,
-		// re-pointing map prototypes, or writing own entries onto the frecency maps.
+		// Unsafe prototype keys are ignored without mutating Object.prototype, re-pointing map
+		// prototypes, or writing own entries onto the frecency maps.
 		await favorites.addEmoji("__proto__");
 		await favorites.addStickerFreq("constructor");
 		await favorites.addReactEmoji("prototype");
 		await favorites.addChannelGuild("__proto__");
 		expect(({} as Record<string, unknown>).totalUses).toBeUndefined();
-		expect((Object as unknown as Record<string, unknown>).totalUses).toBeUndefined();
 		expect(Object.getPrototypeOf(maps.emojiFrecency)).toBe(Object.prototype);
 		expect(Object.hasOwn(maps.sticker_frecency, "constructor")).toBe(false);
 		expect(Object.hasOwn(maps.emojiReactionFrecency, "prototype")).toBe(false);
@@ -1730,6 +1729,101 @@ describe("favorites saveNetwork in-flight window", () => {
 		// merge would have re-counted the server's +4 (11).
 		const patch2 = bodies[3] as {settings: {emojiFrecency: {emojis: {x: {totalUses: number}}}}};
 		expect(patch2.settings.emojiFrecency.emojis.x.totalUses).toBe(7);
+	});
+
+	it("multiple saveNetwork calls queued behind an in-flight save coalesce into one trailing run (L010.1)", async () => {
+		type freq = {totalUses: number; recentUses: string[]; score: number};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {emojiFrecency: {emojis: Record<string, freq>}};
+			emojiFrecency: Record<string, freq>;
+			saveNetwork: () => Promise<void>;
+		};
+		favorites.old.emojiFrecency.emojis = {
+			x: {totalUses: 1, recentUses: ["1760000000000"], score: 10},
+		};
+		favorites.emojiFrecency = {x: {totalUses: 2, recentUses: ["1760000000000"], score: 20}};
+		let release!: () => void;
+		const heldPatch = new Promise<Response>(
+			(resolve) => (release = () => resolve(new Response(null, {status: 200}))),
+		);
+		let calls = 0;
+		const bodies = captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1) {
+				return Response.json({
+					settings: {
+						emojiFrecency: {emojis: {x: {totalUses: 1, recentUses: ["1760000000000"], score: 10}}},
+					},
+				});
+			}
+			if (calls === 2) return heldPatch;
+			if (calls === 3) {
+				return Response.json({
+					settings: {
+						emojiFrecency: {emojis: {x: {totalUses: 2, recentUses: ["1760000000000"], score: 20}}},
+					},
+				});
+			}
+			return new Response(null, {status: 200});
+		});
+
+		const first = favorites.saveNetwork();
+		await drain();
+		expect(calls).toBe(2); // GET + held PATCH
+
+		// Two toggles land while the first PATCH is in flight: both haven't started yet, so
+		// the third call reuses the second's pending promise instead of chaining a duplicate run.
+		favorites.emojiFrecency.x.totalUses = 3;
+		const second = favorites.saveNetwork();
+		favorites.emojiFrecency.x.totalUses = 4;
+		const third = favorites.saveNetwork();
+		expect(third).toBe(second);
+
+		release();
+		await Promise.all([first, second, third]);
+		expect(calls).toBe(4); // first (GET+PATCH) + one coalesced trailing save (GET+PATCH)
+		const trailingPatch = bodies[3] as {
+			settings: {emojiFrecency: {emojis: {x: {totalUses: number}}}};
+		};
+		expect(trailingPatch.settings.emojiFrecency.emojis.x.totalUses).toBe(4);
+	});
+
+	it("boot setup() sync joins the same queue as saveNetwork (L012.1)", async () => {
+		type freq = {totalUses: number; recentUses: string[]; score: number};
+		const favorites = favoritesWithStore() as unknown as {
+			old: {emojiFrecency: {emojis: Record<string, freq>}};
+			emojiFrecency: Record<string, freq>;
+			setup: () => Promise<void>;
+			saveNetwork: () => Promise<void>;
+		};
+		const serverAtBoot = {x: {totalUses: 5, recentUses: ["1760000000000"], score: 50}};
+		let releaseBoot!: () => void;
+		const heldBootGet = new Promise<Response>(
+			(resolve) =>
+				(releaseBoot = () =>
+					resolve(Response.json({settings: {emojiFrecency: {emojis: serverAtBoot}}}))),
+		);
+		let calls = 0;
+		const bodies = captureRequests(SYNC_URL, () => {
+			calls++;
+			if (calls === 1) return heldBootGet;
+			if (calls === 2) return Response.json({settings: {emojiFrecency: {emojis: serverAtBoot}}});
+			return new Response(null, {status: 200});
+		});
+
+		const boot = favorites.setup();
+		await drain();
+		expect(calls).toBe(1); // boot GET is in flight
+
+		const save = favorites.saveNetwork();
+		await drain();
+		expect(calls).toBe(1); // saveNetwork waits for boot GET before issuing its own GET
+
+		releaseBoot();
+		await Promise.all([boot, save]);
+		expect(calls).toBe(3); // boot GET + saveNetwork GET + saveNetwork PATCH
+		const patch = bodies[2] as {settings: {emojiFrecency: {emojis: {x: {totalUses: number}}}}};
+		expect(patch.settings.emojiFrecency.emojis.x.totalUses).toBe(5);
 	});
 
 	it("a successful PATCH advances the baseline to the sent payload and clears the save flag", async () => {

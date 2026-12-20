@@ -344,9 +344,7 @@ describe("jumping to a message the instance won't give", () => {
 	// the request would land on a different route than the one asked for.
 	it("sends a non-snowflake id nowhere: no request at all", async () => {
 		const channel = channelWith([]);
-		const fetchy = vi
-			.spyOn(globalThis, "fetch")
-			.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		const fetchy = vi.spyOn(globalThis, "fetch");
 
 		expect(await channel.getmessage("../other")).toBeUndefined();
 		expect(fetchy).not.toHaveBeenCalled();

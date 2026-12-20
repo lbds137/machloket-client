@@ -66,11 +66,17 @@ describe("submitting a slash command", () => {
 
 		const pending: ((ok: boolean) => void)[] = [];
 		const submit = vi.fn(() => new Promise<boolean>((res) => pending.push(res)));
+		const forgetChannel = vi.fn();
+		const watch = vi.fn();
 		const restoreDom = vi.fn();
 		const channel = Object.assign(Object.create(Channel.prototype), {
-			curCommand: {submit, forgetChannel: vi.fn()},
+			curCommand: {submit, forgetChannel},
+			curWatch: watch,
 			restoreComposer: restoreDom,
 		}) as InstanceType<typeof Channel>;
+		for (const type of ["keydown", "keyup", "input"]) {
+			typebox.addEventListener(type, watch);
+		}
 		Object.defineProperty(channel, "localuser", {
 			value: {channelfocus: undefined},
 			configurable: true,
@@ -84,8 +90,11 @@ describe("submitting a slash command", () => {
 		// The command was consumed either way: its state goes even off-focus — a kept state
 		// would re-render the submitted command on returning, one Enter from sending it a
 		// second time. The composer DOM belongs to the focused channel and stays untouched.
+		expect(forgetChannel).toHaveBeenCalledWith(channel);
 		expect(channel.curCommand).toBeUndefined();
 		expect(restoreDom).not.toHaveBeenCalled();
+		typebox.dispatchEvent(new Event("input"));
+		expect(watch).not.toHaveBeenCalled();
 	});
 
 	it("a finished POST still tears down when the user stayed on the channel", async () => {

@@ -1,4 +1,5 @@
 import {Message} from "./message.js";
+import {teardownGifVideos} from "./embed.js";
 import {Contextmenu} from "./contextmenu.js";
 import {Guild, makeInviteMenu} from "./guild.js";
 import {Localuser} from "./localuser.js";
@@ -912,6 +913,7 @@ class Channel extends SnowFlake {
 					if (message) {
 						const html = this.fakeMessages.get(message);
 						if (html) {
+							teardownGifVideos(html);
 							html.remove();
 							return true;
 						}
@@ -2390,7 +2392,8 @@ class Channel extends SnowFlake {
 	private static readonly COMMAND_WATCH_EVENTS = ["keydown", "keyup", "input"] as const;
 	/** Drops this channel's command state: the command's per-channel state is forgotten, the
 	 * pointer and the typebox watch go, so a later start begins clean and a submitted command
-	 * can't re-send. Safe on an unfocused channel — it touches no state another channel owns. */
+	 * can't re-send. Safe on an unfocused channel — it touches the shared `#typebox` only to
+	 * remove the watch listeners this channel itself added (`this.curWatch`). */
 	private dropCommandState() {
 		this.curCommand?.forgetChannel(this);
 		this.curCommand = undefined;
@@ -4719,7 +4722,7 @@ class Channel extends SnowFlake {
 		const resend = () => {
 			// A fresh read per send: a recovery can move this.info.api between sends, and the
 			// credential guard must judge the very URL open() goes to.
-			const url = this.info.api + "/channels/" + this.id + "/messages";
+			const url = sendUrl();
 			res.open("POST", url);
 			// The timeout the send was configured with stands: the attachment path is untimed
 			// (configureApiXhr), and re-capping it here would hang the bubble with no handler.
@@ -4748,7 +4751,7 @@ class Channel extends SnowFlake {
 			res.responseType = "json";
 			res.onload = () => {
 				if (res.status === 401) {
-					handleUnauthorized(this.info.api + "/channels/" + this.id + "/messages", {
+					handleUnauthorized(sendUrl(), {
 						headers: this.headers,
 					});
 				}
@@ -4783,7 +4786,7 @@ class Channel extends SnowFlake {
 							rateLimitRetried = true;
 							// Waits the bucket's window as it stands when it ends: a longer window armed
 							// meanwhile holds the resend too. The send's ticket keeps its place ahead of
-							// later sends on the channel. the send URL always has a window key: Specialuser
+							// later sends on the channel. The send URL always has a window key: Specialuser
 							// normalizes every API base to end in /v9. A throw from resend fails the bubble.
 							void (async () => {
 								await waitRateLimit(sendUrl(), "POST", ticket);

@@ -1291,13 +1291,13 @@ class NumberishOption extends Option {
 		// 10), which a number input sanitizes away — those fields read as text and parse at
 		// submit, like any typed value.
 		input.type = this.autocomplete ? "text" : "number";
-		// Mobile keyboards: set a pad only where the pad cannot produce a value getValue
-		// rejects. The numeric and decimal pads carry no minus key, so a field that may go
-		// negative (no min_value, or a negative one) keeps the full keyboard. And on the
-		// autocomplete text fields the browser does not normalise the input, so a decimal
-		// pad's comma separator would reach Number() as NaN — decimal is for the type=number
-		// fields only, where the browser handles the locale separator itself.
-		if (this.min !== undefined && this.min >= 0 && (this.integer || !this.autocomplete)) {
+		// Mobile keyboards: set a pad only on non-autocomplete type=number fields where the pad
+		// cannot produce a value getValue rejects. The numeric and decimal pads carry no minus
+		// key, so a field that may go negative (no min_value, or a negative one) keeps the full
+		// keyboard. Autocomplete fields (INTEGER and NUMBER alike) stay on the default keyboard
+		// because they are text inputs where users type choice names (and the browser does not
+		// normalise locale decimal separators).
+		if (!this.autocomplete && this.min !== undefined && this.min >= 0) {
 			input.inputMode = this.integer ? "numeric" : "decimal";
 		}
 		if (!this.autocomplete) {

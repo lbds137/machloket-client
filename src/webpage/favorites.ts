@@ -16,12 +16,14 @@ function safeKeys(obj: object): Set<string> {
 	return new Set(Object.keys(obj).filter((key) => !UNSAFE_JSON_KEYS.has(key)));
 }
 
-function isPlainObject<T extends object>(
-	value: T | null | undefined,
-): value is Exclude<T, readonly unknown[] | ((...args: never[]) => unknown)>;
-function isPlainObject(value: unknown): value is Record<string, unknown>;
-function isPlainObject(value: unknown): boolean {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Narrowing helper for an existing frecency map entry; callers still sanitize every field
+ * with `finiteNumber` / `Array.isArray` before trusting its contents. */
+function isFreqObject(value: freq | undefined): value is freq {
+	return isPlainObject(value);
 }
 
 function finiteNumber(value: unknown): number {
@@ -45,6 +47,7 @@ function recentUseAgeDays(raw: unknown, now: number): number | undefined {
 	if (!isValidRecentUse(raw)) return undefined;
 	// Clamp future timestamps to age 0 (full weight) rather than dropping them: tolerates
 	// minor client clock skew and preserves snowflake/uint64-scale ids from other clients.
+	// Note: clamped future or snowflake-scale entries stay at age 0 and never age out on their own.
 	const ageDays = Math.max(0, (now - Number(raw)) / MS_PER_DAY);
 	return ageDays <= MAX_AGE_DAYS ? ageDays : undefined;
 }
@@ -157,7 +160,7 @@ function recordFrecencyUse(
 	if (UNSAFE_JSON_KEYS.has(key)) return false;
 	const existing = Object.hasOwn(map, key) ? map[key] : undefined;
 	let obj: freq;
-	if (isPlainObject(existing)) {
+	if (isFreqObject(existing)) {
 		obj = existing;
 	} else {
 		// Replace missing or corrupt non-object entries with a clean record.
@@ -368,6 +371,18 @@ export class Favorites {
 	 * previous run, so two merges never overlap a PATCH. The tail swallows rejections so
 	 * one failed run can't poison the queue. */
 	private syncChain?: Promise<void>;
+	/** A queued saveNetwork() that has not started running yet: a duplicate saveNetwork()
+	 * arriving before it begins returns this same promise instead of chaining an identical run. */
+	private pendingSave?: Promise<void>;
+	private enqueueSync<T>(fn: () => Promise<T>): Promise<T> {
+		const prev = this.syncChain ?? Promise.resolve();
+		const run = prev.then(fn);
+		this.syncChain = run.then(
+			() => undefined,
+			() => undefined,
+		);
+		return run;
+	}
 	// ----- end of stuff that needs to store ----
 	get info() {
 		return this.owner.info;
@@ -573,18 +588,19 @@ export class Favorites {
 		if (pending) save.pending = pending;
 		this.owner.perminfo.favoriteStore = save;
 	}
-	async saveNetwork() {
+	saveNetwork(): Promise<void> {
 		// Two quick favourite toggles can start two saves, and the boot sync can overlap one:
 		// chain them, so the next merge starts only after the previous PATCH settled and the
 		// baseline it left behind. An overlapping merge would GET a server copy the first
-		// PATCH had already changed and re-add its delta.
-		const prev = this.syncChain ?? Promise.resolve();
-		const run = prev.then(() => this.runSaveNetwork());
-		this.syncChain = run.then(
-			() => undefined,
-			() => undefined,
-		);
-		await run;
+		// PATCH had already changed and re-add its delta. If a save is already queued and has
+		// not started yet, return its promise instead of chaining a duplicate run.
+		if (this.pendingSave) return this.pendingSave;
+		const run = this.enqueueSync(() => {
+			this.pendingSave = undefined;
+			return this.runSaveNetwork();
+		});
+		this.pendingSave = run;
+		return run;
 	}
 	private async runSaveNetwork() {
 		// Merge the server's copy first: writing without it would undo another device's
@@ -711,12 +727,7 @@ export class Favorites {
 			this.loadFromLocal();
 			// The boot sync joins saveNetwork's chain: a save firing mid-boot must not merge
 			// against a half-synced baseline.
-			const run = (this.syncChain ?? Promise.resolve()).then(() => this.startSync());
-			this.syncChain = run.then(
-				() => undefined,
-				() => undefined,
-			);
-			await run;
+			await this.enqueueSync(() => this.startSync());
 		} catch (e) {
 			console.error(e);
 		}
