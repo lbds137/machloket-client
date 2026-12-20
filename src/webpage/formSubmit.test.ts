@@ -707,8 +707,10 @@ describe("WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanu
 			await submitting;
 
 			const abortAdds = addSpy.mock.calls.filter(([type]) => type === "abort");
-			expect(abortAdds).toHaveLength(1);
-			expect(removeSpy).toHaveBeenCalledWith("abort", abortAdds[0][1]);
+			expect(abortAdds.length).toBeGreaterThanOrEqual(1);
+			for (const [, listener] of abortAdds) {
+				expect(removeSpy).toHaveBeenCalledWith("abort", listener);
+			}
 		} finally {
 			addSpy.mockRestore();
 			removeSpy.mockRestore();
@@ -749,8 +751,10 @@ describe("WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanu
 			await submitting;
 
 			const abortAdds = addSpy.mock.calls.filter(([type]) => type === "abort");
-			expect(abortAdds).toHaveLength(1);
-			expect(removeSpy).toHaveBeenCalledWith("abort", abortAdds[0][1]);
+			expect(abortAdds.length).toBeGreaterThanOrEqual(1);
+			for (const [, listener] of abortAdds) {
+				expect(removeSpy).toHaveBeenCalledWith("abort", listener);
+			}
 			expect(calls).toEqual([{ok: true}]);
 		} finally {
 			addSpy.mockRestore();
@@ -868,5 +872,66 @@ describe("WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanu
 		expect(mfaCalls).toEqual([]);
 		expect(document.body.textContent).toContain(I18n.requestFailed("bad challenge"));
 		expect(unhandled).toEqual([]);
+	});
+
+	it("superseding a form submit aborts an in-flight WebAuthn handleMfa step 1 challenge fetch (PR #277)", async () => {
+		const targetURL = api + "/users/@me/mfa-step1-cancel";
+		const step1URL = api + "/users/@me/mfa/webauthn";
+		let targetCount = 0;
+		captureRequests(targetURL, () => {
+			targetCount++;
+			return targetCount === 1
+				? json({code: 60003, message: "Two factor required"}, 400)
+				: json({ok: "second"});
+		});
+		let step1Aborted = false;
+		let step1Started!: () => void;
+		const step1InFlight = new Promise<void>((r) => (step1Started = r));
+		let releaseStep1!: () => void;
+		const step1Gate = new Promise<void>((r) => (releaseStep1 = r));
+		const realFetch = window.fetch.bind(window);
+		const fetchSpy = vi.spyOn(window, "fetch").mockImplementation((input, init) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url === step1URL) {
+				step1Started();
+				return new Promise<Response>((resolve, reject) => {
+					const onAbort = () => {
+						step1Aborted = true;
+						reject(new DOMException("Aborted", "AbortError"));
+					};
+					if (init?.signal?.aborted) {
+						onAbort();
+						return;
+					}
+					init?.signal?.addEventListener("abort", onAbort, {once: true});
+					void step1Gate.then(() => resolve(json({ticket: "late", challenge: "{}"})));
+				});
+			}
+			return realFetch(input, init);
+		});
+
+		const calls: unknown[] = [];
+		const form = new Dialog("").options.addForm("", (res: object) => void calls.push(res), {
+			fetchURL: targetURL,
+			api,
+			method: "POST",
+			mfaRetry: {factor: "webauthn"},
+		});
+
+		try {
+			const first = form.submit();
+			await step1InFlight;
+
+			// Supersede while step 1 is still in flight: step 1's fetch signal must abort immediately.
+			await form.submit();
+			expect(step1Aborted).toBe(true);
+			releaseStep1();
+			await first;
+			expect(calls).toEqual([{ok: "second"}]);
+			expect(unhandled).toEqual([]);
+		} finally {
+			releaseStep1();
+			fetchSpy.mockRestore();
+		}
 	});
 });

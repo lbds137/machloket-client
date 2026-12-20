@@ -5,9 +5,11 @@ import {afterEach, expect, it, vi} from "vitest";
 await import("./localuser");
 await import("./channel");
 const {gatewayUser} = await import("./test/gateway.js");
-const {refreshWellKnownsAndRekey} = await import("./localuser");
+const {clearWellKnownsAndReload, Localuser, refreshWellKnownsAndRekey} =
+	await import("./localuser");
 const {
 	Specialuser,
+	SW,
 	getStringURLMap,
 	handleRekeyStorageEvent,
 	onIdentityMoved,
@@ -17,7 +19,8 @@ const {
 	rekeyStoredUsers,
 	rekeyUsersSnapshot,
 } = await import("./utils/utils.js");
-const {activeAccountUidForTests, noteActiveAccount} = await import("./utils/apiFetch.js");
+const {activeAccountUidForTests, noteActiveAccount, resetUnauthorizedNavForTests} =
+	await import("./utils/apiFetch.js");
 const {resetSettingOverlayForTests} = await import("./utils/storage/settingOverlay.js");
 const {addInstance, captureRequests} = await import("./test/setup.js");
 
@@ -1807,4 +1810,163 @@ it("the dev button's batch insert does not supersede: chained twin moves keep bo
 	expect(Object.keys(info.users).sort()).toEqual([xUid, yUid].sort());
 	expect(info.rekeys?.[xUid]).toMatchObject({to: yUid});
 	expect(info.rekeys?.[wUid]).toMatchObject({to: xUid});
+});
+
+it("refreshWellKnownsAndRekey and clearWellKnownsAndReload update a live Localuser's info/serverurls and clear caches before reload (TASK-192 r5/r6)", async () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	addInstance("http://lu-sync-moved.test");
+	addInstance("http://lu-same-key.test");
+	const emailMove = "lu-move@btn.test";
+	const oldMoveUid = emailMove + "http://lu-sync-old.test";
+	const emailSame = "lu-same@btn.test";
+	const sameUid = emailSame + "http://lu-same-key.test";
+	const searchBox = document.getElementById("searchBox") ?? document.createElement("div");
+	const addedSearchBox = !searchBox.isConnected;
+	if (addedSearchBox) {
+		searchBox.id = "searchBox";
+		document.body.append(searchBox);
+	}
+	const movedSuser = new Specialuser({
+		serverurls: {
+			api: "http://lu-sync-old.test/api/v9",
+			cdn: "http://lu-sync-old.test/cdn",
+			gateway: "ws://lu-sync-old.test/gateway",
+			wellknown: "http://lu-sync-old.test",
+		},
+		email: emailMove,
+		token: "lu-move-token",
+	});
+	const sameSuser = new Specialuser({
+		serverurls: {
+			api: "http://lu-same-stale.test/api/v9",
+			cdn: "http://lu-same-stale.test/cdn",
+			gateway: "ws://lu-same-stale.test/gateway",
+			wellknown: "http://lu-same-key.test",
+		},
+		email: emailSame,
+		token: "lu-same-token",
+	});
+	const luMoved = new Localuser(movedSuser);
+	const luSame = new Localuser(sameSuser);
+	// Seed userinfos AFTER constructing Localuser (its constructor saves perminfo defaults,
+	// which would overwrite the fixture's `value` discovery pointer).
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: oldMoveUid,
+			users: {
+				[oldMoveUid]: {
+					serverurls: {
+						value: "http://lu-sync-moved.test",
+						api: "http://lu-sync-old.test/api/v9",
+						cdn: "http://lu-sync-old.test/cdn",
+						gateway: "ws://lu-sync-old.test/gateway",
+						wellknown: "http://lu-sync-old.test",
+					},
+					email: emailMove,
+					token: "lu-move-token",
+					loggedin: true,
+				},
+				[sameUid]: {
+					serverurls: {
+						api: "http://lu-same-stale.test/api/v9",
+						cdn: "http://lu-same-stale.test/cdn",
+						gateway: "ws://lu-same-stale.test/gateway",
+						wellknown: "http://lu-same-key.test",
+					},
+					email: emailSame,
+					token: "lu-same-token",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+	localStorage.setItem("instanceinfo", JSON.stringify({stale: true}));
+	const order: string[] = [];
+	const postSpy = vi.spyOn(SW, "postMessage").mockImplementation(async (msg) => {
+		if ((msg as {code?: string})?.code === "clearCdnCache") {
+			order.push("clearCdnCache");
+			expect(localStorage.getItem("instanceinfo")).toBeNull();
+			expect(luMoved.info.api).toBe("http://lu-sync-moved.test/api/v9");
+		}
+		return undefined as never;
+	});
+	const reloadSpy = vi.fn(() => {
+		order.push("reload");
+		// Localuser.info/serverurls and persisted userinfos are already updated before reload runs.
+		expect(luMoved.info.api).toBe("http://lu-sync-moved.test/api/v9");
+		expect(luMoved.serverurls.api).toBe("http://lu-sync-moved.test/api/v9");
+		expect(luMoved.info.wellknown).toBe("http://lu-sync-moved.test");
+		expect(luSame.info.api).toBe("http://lu-same-key.test/api/v9");
+		expect(luSame.serverurls.api).toBe("http://lu-same-key.test/api/v9");
+	});
+	try {
+		await clearWellKnownsAndReload(reloadSpy);
+		expect(order).toEqual(["clearCdnCache", "reload"]);
+		expect(reloadSpy).toHaveBeenCalledTimes(1);
+		expect(localStorage.getItem("instanceinfo")).toBeNull();
+		const after = JSON.parse(localStorage.getItem("userinfos")!);
+		expect(after.users[emailMove + "http://lu-sync-moved.test"]?.serverurls.api).toBe(
+			"http://lu-sync-moved.test/api/v9",
+		);
+		expect(after.users[oldMoveUid]).toBeUndefined();
+	} finally {
+		postSpy.mockRestore();
+		localStorage.removeItem("instanceinfo");
+		luMoved.uncaptureRefreshURL();
+		luSame.uncaptureRefreshURL();
+		if (addedSearchBox) searchBox.remove();
+		resetUnauthorizedNavForTests();
+	}
+});
+
+it("refreshWellKnownsAndRekey persists pendingLogouts when a re-key collision drops a cookie record (PR #262)", async () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	addInstance("http://collide-dst.test");
+	const email = "collide@btn.test";
+	const srcUid = email + "http://collide-src.test";
+	const dstUid = email + "http://collide-dst.test";
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: dstUid,
+			users: {
+				// First in iteration order: cookie account on collide-src that re-keys onto collide-dst,
+				// then collides with the existing header account already at collide-dst and is dropped.
+				[srcUid]: {
+					serverurls: {
+						value: "http://collide-dst.test",
+						api: "http://collide-src.test/api/v9",
+						cdn: "http://collide-src.test/cdn",
+						gateway: "ws://collide-src.test/gateway",
+						wellknown: "http://collide-src.test",
+						authCookie: true,
+					},
+					email,
+					auth_mode: "cookie",
+					id: "user-src",
+					loggedin: true,
+				},
+				[dstUid]: {
+					serverurls: {
+						api: "http://collide-dst.test/api/v9",
+						cdn: "http://collide-dst.test/cdn",
+						gateway: "ws://collide-dst.test/gateway",
+						wellknown: "http://collide-dst.test",
+					},
+					email,
+					token: "dst-token",
+					id: "user-dst",
+					loggedin: true,
+				},
+			},
+		}),
+	);
+
+	await refreshWellKnownsAndRekey();
+
+	const persisted = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(persisted.users[srcUid]).toBeUndefined();
+	expect(persisted.users[dstUid]?.token).toBe("dst-token");
+	expect(persisted.pendingLogouts?.["collide-dst.test"]).toBe("http://collide-dst.test/api/v9");
 });

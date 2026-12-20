@@ -2661,11 +2661,16 @@ async function handleMfa(
 	const headers = mfaRequestHeaders(auth);
 	if (factor === "webauthn") {
 		const url = api + "/users/@me/mfa/webauthn";
-		const step1Res = await fetchRetryOnce(url, {
-			method: "POST",
-			headers,
-			body: JSON.stringify({}),
-		}).catch(() => undefined);
+		const step1Res = await fetchRetryOnce(
+			url,
+			{
+				method: "POST",
+				headers,
+				body: JSON.stringify({}),
+				signal: cancelled,
+			},
+			cancelled ? {shouldRetry: () => !cancelled.aborted} : undefined,
+		).catch(() => undefined);
 		if (cancelled?.aborted) return null;
 		const step1Body = await step1Res?.json().catch(() => null);
 		if (cancelled?.aborted) return null;

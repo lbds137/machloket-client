@@ -1068,7 +1068,7 @@ describe("fetchRetryOnce inside the shared 429 windows", () => {
 			sequence(
 				() =>
 					Response.json(
-						{message: "rate limited", retry_after: 0.05},
+						{message: "rate limited", retry_after: 0.02},
 						{status: 429, headers: {"Retry-After": "0.5"}},
 					),
 				() => Response.json({}),
@@ -1076,7 +1076,7 @@ describe("fetchRetryOnce inside the shared 429 windows", () => {
 		);
 
 		const res = fetchRetryOnce(API + "/rl/hdr");
-		await new Promise((r) => setTimeout(r, 300)); // past the body's 0.05 s
+		await new Promise((r) => setTimeout(r, 150)); // past the body's 0.02 s, well inside the 0.5 s header
 
 		expect(asked).toHaveLength(1);
 		await res;
@@ -1090,7 +1090,7 @@ describe("fetchRetryOnce inside the shared 429 windows", () => {
 			sequence(
 				() =>
 					Response.json(
-						{message: "rate limited", retry_after: 0.05},
+						{message: "rate limited", retry_after: 0.02},
 						{status: 429, headers: {"Retry-After": "0.5"}},
 					),
 				() => Response.json({}),
@@ -1098,7 +1098,7 @@ describe("fetchRetryOnce inside the shared 429 windows", () => {
 		);
 
 		const res = fetchRetryOnce(url);
-		await new Promise((r) => setTimeout(r, 300));
+		await new Promise((r) => setTimeout(r, 150));
 
 		expect(asked).toHaveLength(1);
 		await res;

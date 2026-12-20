@@ -96,7 +96,10 @@ export function moveActiveAccount(oldUid: string, newUid: string, owner?: object
 /** Claims the /login route for an account another tab logged out (design doc D8 item 5): a
  * ticket only while that account is the one this page runs, strictly — a page that runs none
  * (the bot-authorize page) or another one has nothing of the ended account's to leave. Claim
- * before any await; the ticket names the session that ended. */
+ * before any await; the ticket names the session that ended. Returning undefined on an owner
+ * mismatch is load-bearing: an ended refused-window instance sharing `uid` must not route away
+ * a live active instance (`Localuser` always registers its own live `Specialuser`, which is in
+ * `liveInstances()` and grouped by `runEndedOutcome` when it itself is ended). */
 export function claimEndedAccountRoute(uid: string, owner?: object): number | undefined {
 	if (activeAccountUid !== uid) return undefined;
 	if (activeAccountOwner !== undefined && owner !== undefined && activeAccountOwner !== owner) {
