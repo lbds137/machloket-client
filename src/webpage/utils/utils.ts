@@ -2896,10 +2896,12 @@ async function cookieLoginInFlight(slot: string): Promise<boolean> {
  * closes that prompt (Form.prompts): the first submit settles and releases its hold, once any
  * code or key assertion it already sent has its answer (that answer may start a session). If the
  * re-submit's opt-in runs before that release lands, it finds the hold taken and goes by token:
- * the same rule as two forms' logins. If the first submit's already-sent code then succeeds,
- * the form closes and cancels the re-submit's pending prompts so it does not leave a second
- * 2FA prompt behind or log in twice. It is reachable: the code prompt (a Dialog) sets no focus
- * trap, and Tab gets back to the form's submit button behind it.
+ * the same rule as two forms' logins. When either submit completes login or registration, the
+ * form closes and cancels the other's pending prompts so no second 2FA prompt or second login
+ * follows; if a late cookie session lands after a token re-submit already won, a pending logout
+ * is recorded for that unused cookie instead of replacing the live account. It is reachable: the
+ * code prompt (a Dialog) sets no focus trap, and Tab gets back to the form's submit button
+ * behind it.
  */
 async function cookieOptIn(
 	instance: InstanceUrls,
@@ -3202,7 +3204,7 @@ function cookieAdoptionIsStale(uid: string, deadToken: string, slot: string): bo
 /** Records a pending logout for the cookie on `api`'s host, which belongs to no stored account
  * now: the exchange moved a session into it whose record was removed, logged out or replaced
  * meanwhile. Whether it was recorded. */
-function recordOrphanedCookie(api: string): boolean {
+export function recordOrphanedCookie(api: string): boolean {
 	const info = readStoredAccounts();
 	if (!info) {
 		console.warn(

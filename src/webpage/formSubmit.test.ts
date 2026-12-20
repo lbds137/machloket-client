@@ -934,4 +934,62 @@ describe("WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanu
 			fetchSpy.mockRestore();
 		}
 	});
+
+	it("superseding a form submit while WebAuthn handleMfa step 2 is in flight suppresses its stale refusal popup", async () => {
+		const targetURL = api + "/users/@me/mfa-step2-cancel";
+		const mfaURL = api + "/users/@me/mfa/webauthn";
+		let targetCount = 0;
+		captureRequests(targetURL, () => {
+			targetCount++;
+			return targetCount === 1
+				? json({code: 60003, message: "Two factor required"}, 400)
+				: json({ok: "second"});
+		});
+		let step2Started!: () => void;
+		const step2InFlight = new Promise<void>((r) => (step2Started = r));
+		let releaseStep2!: () => void;
+		const step2Gate = new Promise<void>((r) => (releaseStep2 = r));
+		let mfaCount = 0;
+		captureRequests(mfaURL, async () => {
+			mfaCount++;
+			if (mfaCount === 1) return json({ticket: "mt2", challenge});
+			step2Started();
+			await step2Gate;
+			return json({}, 503);
+		});
+		const realKey = globalThis.PublicKeyCredential;
+		Object.assign(globalThis, {
+			PublicKeyCredential: {parseRequestOptionsFromJSON: (options: unknown) => options},
+		});
+		const buffer = () => new Uint8Array([1, 2]).buffer;
+		const getKey = vi.spyOn(navigator.credentials, "get").mockResolvedValue({
+			rawId: buffer(),
+			response: {authenticatorData: buffer(), clientDataJSON: buffer(), signature: buffer()},
+		} as never);
+		const calls: unknown[] = [];
+		const form = new Dialog("").options.addForm("", (res: object) => void calls.push(res), {
+			fetchURL: targetURL,
+			api,
+			method: "POST",
+			mfaRetry: {factor: "webauthn"},
+		});
+
+		try {
+			const first = form.submit();
+			await step2InFlight;
+
+			// Supersede while step 2 assertion POST is on the wire, then fail step 2 with 503.
+			await form.submit();
+			releaseStep2();
+			await first;
+
+			expect(calls).toEqual([{ok: "second"}]);
+			expect(document.body.textContent).not.toContain(I18n.requestFailed("HTTP 503"));
+			expect(unhandled).toEqual([]);
+		} finally {
+			releaseStep2();
+			Object.assign(globalThis, {PublicKeyCredential: realKey});
+			getKey.mockRestore();
+		}
+	});
 });

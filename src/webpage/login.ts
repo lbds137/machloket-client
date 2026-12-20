@@ -2,6 +2,7 @@ import {
 	InstanceInfo,
 	adduserFromAuth,
 	addCookieOptIn,
+	recordOrphanedCookie,
 	runPendingLogouts,
 	Specialuser,
 } from "./utils/utils.js";
@@ -103,13 +104,12 @@ export async function makeLogin(
 			const sentLogin = (sent as {login?: unknown}).login;
 			const submittedEmail = typeof sentLogin === "string" ? sentLogin : email.value;
 			if (completed) {
-				// Another submit of this form already logged in. Ignore a late token answer so it
-				// never logs in twice or replaces a cookie account; still record a late cookie
-				// session so its browser cookie isn't orphaned, without firing a second login.
+				// Another submit of this form already completed login: drop late token answers,
+				// and record a pending logout for a late cookie session so the live account stays
+				// intact and the unused browser cookie is ended at the next start.
 				const auth = res as {token?: unknown; auth_mode?: unknown};
 				if (typeof auth.token !== "string" && auth.auth_mode === "cookie") {
-					const late = adduserFromAuth(auth, submittedInstance, submittedEmail);
-					if (late) late.username = submittedEmail;
+					recordOrphanedCookie(submittedInstance.api);
 				}
 				return;
 			}

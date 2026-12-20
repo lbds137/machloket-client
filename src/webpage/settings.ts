@@ -3272,7 +3272,6 @@ class Form implements OptionsElement<object> {
 				let mfaAttempted = false;
 				let mfaAuthHeader: Record<string, string> | undefined;
 				const onSubmit = async (json: any) => {
-					const superseded = prompts.signal.aborted;
 					try {
 						await this.onSubmit(json, build);
 					} catch (e) {
@@ -3281,12 +3280,6 @@ class Form implements OptionsElement<object> {
 							this.handleError(e);
 						}
 						return;
-					}
-					// A superseded submit's already-sent answer (e.g. a 2FA code or key assertion on
-					// the wire) succeeded late: cancel any re-submit's pending prompts so it doesn't
-					// leave a second 2FA or captcha prompt behind after this submit succeeded.
-					if (superseded && this.prompts !== prompts) {
-						this.prompts?.abort();
 					}
 				};
 				const doFetch = async (): Promise<void> => {

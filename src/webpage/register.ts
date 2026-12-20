@@ -2,6 +2,7 @@ import {I18n} from "./i18n.js";
 import {
 	adduserFromAuth,
 	addCookieOptIn,
+	recordOrphanedCookie,
 	InstanceInfo,
 	Specialuser,
 	pingResponse,
@@ -61,10 +62,12 @@ export async function makeRegister(
 			const submittedEmail = typeof sentBody.email === "string" ? sentBody.email : email.value;
 			const submittedUser = typeof sentBody.username === "string" ? sentBody.username : user.value;
 			if (completed) {
+				// Another submit of this form already completed registration: drop late token
+				// answers, and record a pending logout for a late cookie session so the live
+				// account stays intact and the unused browser cookie is ended at the next start.
 				const auth = res as {token?: unknown; auth_mode?: unknown};
 				if (typeof auth.token !== "string" && auth.auth_mode === "cookie") {
-					const late = adduserFromAuth(auth, submittedInstance, submittedEmail);
-					if (late) late.username = submittedUser;
+					recordOrphanedCookie(submittedInstance.api);
 				}
 				return;
 			}
