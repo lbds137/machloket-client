@@ -6,7 +6,7 @@ import type {Specialuser as SpecialuserT} from "./utils/utils";
 // on login, register and both MFA steps, the token-less account, logout and the pending logout.
 // Same bootstrap order as the other suites: localuser first.
 const {Localuser} = await import("./localuser");
-const {Options, Captcha} = await import("./settings");
+const {Options, Captcha, InstancePicker} = await import("./settings");
 const {getapiurls, getBulkUsers, keepAuthCookie, Specialuser, runPendingLogouts, adduser} =
 	await import("./utils/utils");
 const {cookieModeHosts} = await import("./utils/accountHeaders");
@@ -15,11 +15,14 @@ const {makeRegister} = await import("./register");
 const {I18n} = await import("./i18n");
 
 const saved = localStorage.getItem("userinfos");
+const defaultPickerDebounceMs = InstancePicker.debounceMs;
 beforeEach(() => {
+	InstancePicker.debounceMs = 0;
 	localStorage.removeItem("instanceinfo");
 	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
 });
 afterEach(() => {
+	InstancePicker.debounceMs = defaultPickerDebounceMs;
 	if (saved === null) localStorage.removeItem("userinfos");
 	else localStorage.setItem("userinfos", saved);
 	document.querySelectorAll("dialog, .background").forEach((e) => e.remove());

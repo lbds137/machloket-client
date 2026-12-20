@@ -74,8 +74,7 @@ async function activated(registration: ServiceWorkerRegistration) {
 it("registered in full, it opens its caches (the control for the test above)", async () => {
 	for (const name of await caches.keys()) await caches.delete(name);
 	await activated(await SW.register());
-	await new Promise((res) => setTimeout(res, 300));
-	expect(await caches.keys()).toContain("save");
+	await expect.poll(async () => await caches.keys(), {timeout: 3000}).toContain("save");
 });
 
 it("leaving the default mode, the caching worker takes over from the notifications-only one at once", async () => {
@@ -134,6 +133,25 @@ async function setUpdates(
 	expect(res.ok).toBe(true);
 }
 
+/** Waits until the worker's activate-time update check and startup CDN index rebuild settle. */
+async function waitForWorkerActivate(worker: ServiceWorker, timeoutMs = 5000): Promise<void> {
+	const mc = new MessageChannel();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await new Promise<void>((res, rej) => {
+			mc.port1.onmessage = () => res();
+			timer = setTimeout(
+				() => rej(new Error(`timed out waiting for worker activate check after ${timeoutMs} ms`)),
+				timeoutMs,
+			);
+			worker.postMessage({code: "awaitActivate"}, [mc.port2]);
+		});
+	} finally {
+		clearTimeout(timer);
+		mc.port1.close();
+	}
+}
+
 /** A full caching worker whose activate-time check has settled, with empty caches, plus the
  * controlled frame its controller is read from. The registering document isn't controlled
  * until a reload, but a client created after activation is (the takeover test above). */
@@ -151,12 +169,13 @@ async function cachingWorker(opts: {failingUpdates?: boolean} = {}): Promise<{
 	const registration = await SW.register();
 	await activated(registration);
 	const frame = await controlledFrame();
-	// The activate-time check fetched /getupdates (in Disabled mode by default, which records
-	// the initial revision without writing "cache"); let it settle before the test seeds state.
-	await new Promise((res) => setTimeout(res, 2000));
-	for (const name of await caches.keys()) await caches.delete(name);
 	const controller = frame.contentWindow!.navigator.serviceWorker.controller;
 	expect(controller).toBeTruthy();
+	// The activate-time check fetched /getupdates (in Disabled mode by default, which records
+	// the initial revision without writing "cache"); wait for it and startup CDN init to settle
+	// before clearing caches and seeding test state.
+	await waitForWorkerActivate(controller!);
+	for (const name of await caches.keys()) await caches.delete(name);
 	return {controller: controller!, frame};
 }
 
@@ -219,6 +238,7 @@ async function portDiagnosis(
 	port: MessagePort,
 	messages: {code: string}[],
 	controller: ServiceWorker,
+	pingTimeoutMs = 2000,
 ): Promise<string> {
 	// Only what arrives after the ping counts as its answer; earlier entries are "before".
 	const before = messages.length;
@@ -226,7 +246,7 @@ async function portDiagnosis(
 	const sent = Date.now();
 	port.postMessage({code: "ping"});
 	let pong: number | undefined;
-	while (Date.now() - sent < 2000) {
+	while (Date.now() - sent < pingTimeoutMs) {
 		if (messages.slice(before).some((m) => m.code === "pong")) {
 			pong = Date.now() - sent;
 			break;
@@ -245,7 +265,7 @@ async function portDiagnosis(
 	}
 	return [
 		pong === undefined
-			? "ping: no pong within 2000 ms (worker dead or wedged)"
+			? `ping: no pong within ${pingTimeoutMs} ms (worker dead or wedged)`
 			: `ping: pong in ${pong} ms`,
 		`messages before ping: ${seen}`,
 		`messages after: ${after || "none"}`,
@@ -328,7 +348,12 @@ it("an index.html answer for /getupdates is not an update: the marker survives",
 	await seedMarker("junk-marker");
 	try {
 		port.postMessage({code: "CheckUpdate"});
-		await new Promise((res) => setTimeout(res, 1000));
+		await until(
+			"the updates:false reply",
+			() => messages.some((m) => m.code === "updates" && m.updates === false),
+			5000,
+			() => portDiagnosis(port, messages, controller),
+		);
 		expect(messages.some((m) => m.code === "updates" && m.updates === true)).toBe(false);
 		expect(await markerText()).toBe("junk-marker");
 	} finally {
@@ -349,7 +374,12 @@ it("a non-ok /getupdates answer is not an update: the marker survives", async ()
 	await seedMarker("junk-marker");
 	try {
 		port.postMessage({code: "CheckUpdate"});
-		await new Promise((res) => setTimeout(res, 1000));
+		await until(
+			"the updates:false reply",
+			() => messages.some((m) => m.code === "updates" && m.updates === false),
+			5000,
+			() => portDiagnosis(port, messages, controller),
+		);
 		expect(messages.some((m) => m.code === "updates" && m.updates === true)).toBe(false);
 		expect(await markerText()).toBe("junk-marker");
 	} finally {
@@ -421,7 +451,12 @@ it("a failed /files.json download writes no marker and broadcasts nothing", asyn
 	await seedMarker("junk-marker");
 	try {
 		port.postMessage({code: "CheckUpdate"});
-		await new Promise((res) => setTimeout(res, 1500));
+		await until(
+			"the updates:false reply",
+			() => messages.some((m) => m.code === "updates" && m.updates === false),
+			5000,
+			() => portDiagnosis(port, messages, controller),
+		);
 		expect(messages.some((m) => m.code === "updates" && m.updates === true)).toBe(false);
 		// The failed pass empties the cache by design (deleteoldcache runs before the
 		// download), so the seed itself does not survive; the observable is that the new
@@ -479,8 +514,8 @@ it("portDiagnosis ignores a pong that arrived before its ping", async () => {
 	const messages = [{code: "pong"}];
 	const port = {postMessage() {}} as unknown as MessagePort;
 	const controller = {state: "activated"} as unknown as ServiceWorker;
-	const out = await portDiagnosis(port, messages, controller);
-	expect(out).toContain("ping: no pong within 2000 ms");
+	const out = await portDiagnosis(port, messages, controller, 150);
+	expect(out).toContain("ping: no pong within 150 ms");
 	expect(out).toContain("messages before ping: pong");
 	expect(out).toContain("messages after: none");
 }, 10000);
@@ -901,8 +936,9 @@ it("startup with missing /save preserves valid cdn entries under budget instead 
 		const cdn = await caches.open("cdn");
 		await cdn.put(key, new Response("kept-body", {headers: {"Content-Length": "9"}}));
 		// Intentionally leave /save absent (simulates SW termination before the batched save flushed).
-		await activated(await SW.register());
-		await new Promise((r) => setTimeout(r, 400));
+		const reg = await SW.register();
+		await activated(reg);
+		await waitForWorkerActivate(reg.active!);
 		const remaining = (await (await caches.open("cdn")).keys()).map((r) => r.url);
 		expect(remaining).toEqual([key]);
 	} finally {
@@ -1788,7 +1824,7 @@ it("Disabled mode persists its update baseline across worker restarts (TASK-42)"
 	await setUpdates("err", "text/plain", 500);
 	const reg2 = await SW.register();
 	await activated(reg2);
-	await new Promise((r) => setTimeout(r, 150));
+	await waitForWorkerActivate(reg2.active!);
 	const f2 = await controlledFrame();
 	const c2 = f2.contentWindow!.navigator.serviceWorker.controller!;
 	const p2 = connectPort(c2);
@@ -1821,7 +1857,7 @@ it("Disabled mode persists its update baseline across worker restarts (TASK-42)"
 	await setUpdates("err", "text/plain", 500);
 	const reg3 = await SW.register();
 	await activated(reg3);
-	await new Promise((r) => setTimeout(r, 150));
+	await waitForWorkerActivate(reg3.active!);
 	const f3 = await controlledFrame();
 	const c3 = f3.contentWindow!.navigator.serviceWorker.controller!;
 	const p3 = connectPort(c3);

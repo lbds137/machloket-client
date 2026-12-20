@@ -1550,6 +1550,8 @@ class Dialog {
 	}
 }
 class InstancePicker implements OptionsElement<InstanceInfo | null> {
+	/** Typing debounce before validating a newly typed instance URL (overridable in tests). */
+	static debounceMs = 500;
 	value: InstanceInfo | null = null;
 	owner: Options | Form;
 	verify = document.createElement("p");
@@ -1607,7 +1609,7 @@ class InstancePicker implements OptionsElement<InstanceInfo | null> {
 			this.validationState = "pending";
 			if (this.button) this.button.disabled = true;
 			const thiscur = ++cur;
-			await new Promise((res) => setTimeout(res, 500));
+			await new Promise((res) => setTimeout(res, InstancePicker.debounceMs));
 			if (thiscur === cur) {
 				this.validate();
 			}
@@ -3571,4 +3573,4 @@ class Settings extends Buttons {
 	}
 }
 
-export {Settings, OptionsElement, Options, Form, Float, Captcha};
+export {Settings, OptionsElement, Options, Form, Float, Captcha, InstancePicker};
