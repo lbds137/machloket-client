@@ -94,15 +94,31 @@ export async function makeLogin(
 	opt.deleteElm(picker as never);
 	dialog.show(trasparentBg).parentElement!.style.zIndex = "200";
 
+	let completed = false;
 	form = opt.addForm(
 		"",
 		(res, sent) => {
 			const submittedInstance = submittedInstances.get(sent);
 			if (!submittedInstance) throw new Error("Login succeeded before any instance was applied");
+			const sentLogin = (sent as {login?: unknown}).login;
+			const submittedEmail = typeof sentLogin === "string" ? sentLogin : email.value;
+			if (completed) {
+				// Another submit of this form already logged in. Ignore a late token answer so it
+				// never logs in twice or replaces a cookie account; still record a late cookie
+				// session so its browser cookie isn't orphaned, without firing a second login.
+				const auth = res as {token?: unknown; auth_mode?: unknown};
+				if (typeof auth.token !== "string" && auth.auth_mode === "cookie") {
+					const late = adduserFromAuth(auth, submittedInstance, submittedEmail);
+					if (late) late.username = submittedEmail;
+				}
+				return;
+			}
 			// A header account (`token`) or a cookie account (`auth_mode: "cookie"`).
-			const u = adduserFromAuth(res, submittedInstance, email.value);
+			const u = adduserFromAuth(res, submittedInstance, submittedEmail);
 			if (u) {
-				u.username = email.value;
+				completed = true;
+				form.close();
+				u.username = submittedEmail;
 				if (handle) {
 					handle(u);
 					dialog.hide();

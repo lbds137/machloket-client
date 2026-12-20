@@ -49,6 +49,7 @@ export async function makeRegister(
 	dialog.show(trasparentBg).parentElement!.style.zIndex = "200";
 	const invite = new URLSearchParams(window.location.search).get("invite");
 
+	let completed = false;
 	const form = opt.addForm(
 		"",
 		(res, sent) => {
@@ -56,10 +57,23 @@ export async function makeRegister(
 			if (!submittedInstance) {
 				throw new Error("Registration succeeded before any instance was applied");
 			}
+			const sentBody = sent as {email?: unknown; username?: unknown};
+			const submittedEmail = typeof sentBody.email === "string" ? sentBody.email : email.value;
+			const submittedUser = typeof sentBody.username === "string" ? sentBody.username : user.value;
+			if (completed) {
+				const auth = res as {token?: unknown; auth_mode?: unknown};
+				if (typeof auth.token !== "string" && auth.auth_mode === "cookie") {
+					const late = adduserFromAuth(auth, submittedInstance, submittedEmail);
+					if (late) late.username = submittedUser;
+				}
+				return;
+			}
 			// A header account (`token`) or a cookie account (`auth_mode: "cookie"`).
-			const u = adduserFromAuth(res, submittedInstance, email.value);
+			const u = adduserFromAuth(res, submittedInstance, submittedEmail);
 			if (u) {
-				u.username = user.value;
+				completed = true;
+				form.close();
+				u.username = submittedUser;
 				if (handle) {
 					dialog.hide();
 					handle(u);
