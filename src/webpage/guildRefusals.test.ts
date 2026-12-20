@@ -581,23 +581,34 @@ it("one member Member.new refuses does not drop the remaining admins or leave Fi
 	expect(unhandled).not.toHaveBeenCalled();
 });
 
-it("searchMembers still resolves valid members when one entry in a chunk fails Member.new or getUser", async () => {
-	vi.spyOn(console, "error").mockImplementation(() => {});
-	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
-	window.addEventListener("unhandledrejection", unhandled);
-	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
+/** Awaits a promise with vi.waitFor's bounded retry window instead of a fixed short sleep. */
+async function awaitSettled<T>(promise: Promise<T>): Promise<T> {
+	let settled = false;
+	let rejected = false;
+	let value!: T;
+	let err: unknown;
+	promise.then(
+		(v) => {
+			value = v;
+			settled = true;
+		},
+		(e) => {
+			err = e;
+			rejected = true;
+			settled = true;
+		},
+	);
+	await vi.waitFor(() => expect(settled).toBe(true));
+	if (rejected) throw err;
+	return value;
+}
 
+/** Shared searchMembers fixture: records sent nonces and builds an Alice user fixture with an empty userMap. */
+function makeSearchHarness(getUser?: (id: string) => Promise<unknown>) {
 	const searchMap = new Map<string, (e: unknown) => Promise<unknown>>();
 	const sentNonces: string[] = [];
 	const userMap = new Map<string, unknown>();
-	const getUser = vi.fn(async (id: string) => {
-		if (id === "u1") {
-			userMap.set("u1", alice);
-			return alice;
-		}
-		throw new Error("user lookup failed");
-	});
-	const localuser = {
+	const localuser: Record<string, unknown> = {
 		info: {api: API},
 		user: {id: "me"},
 		lookingguild: null,
@@ -608,10 +619,10 @@ it("searchMembers still resolves valid members when one entry in a chunk fails M
 		},
 		searchMap,
 		userMap,
-		getUser,
 		memberListUpdate: () => {},
 		presences: new Map(),
 	};
+	if (getUser) localuser.getUser = getUser;
 	const alice = {
 		id: "u1",
 		name: "Alice",
@@ -624,6 +635,23 @@ it("searchMembers still resolves valid members when one entry in a chunk fails M
 		members: new Set(),
 		roles: [],
 	});
+	return {guild, alice, searchMap, sentNonces, userMap};
+}
+
+it("searchMembers still resolves valid members when one entry in a chunk fails Member.new or getUser", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const unhandled = vi.fn((e: PromiseRejectionEvent) => e.preventDefault());
+	window.addEventListener("unhandledrejection", unhandled);
+	onTestFinished(() => window.removeEventListener("unhandledrejection", unhandled));
+
+	const getUser = vi.fn(async (id: string) => {
+		if (id === "u1") {
+			userMap.set("u1", alice);
+			return alice;
+		}
+		throw new Error("user lookup failed");
+	});
+	const {guild, alice, searchMap, sentNonces, userMap} = makeSearchHarness(getUser);
 
 	// Case 1: neither entry carries .user and neither is cached — getUser succeeds for u1 and rejects for u2.
 	const p1 = guild.searchMembers(5, "a");
@@ -638,12 +666,8 @@ it("searchMembers still resolves valid members when one entry in a chunk fails M
 		],
 		presences: [],
 	});
-	const r1 = await Promise.race([
-		p1,
-		new Promise((res) => setTimeout(() => res("timed out"), 200)),
-	]);
-	expect(Array.isArray(r1)).toBe(true);
-	expect((r1 as {id: string}[]).map((m) => m.id)).toEqual(["u1"]);
+	const r1 = (await awaitSettled(p1)) as {id: string}[];
+	expect(r1.map((m) => m.id)).toEqual(["u1"]);
 	expect(getUser).toHaveBeenCalledWith("u1");
 	expect(getUser).toHaveBeenCalledWith("u2");
 
@@ -664,48 +688,15 @@ it("searchMembers still resolves valid members when one entry in a chunk fails M
 		],
 		presences: [],
 	});
-	const r2 = await Promise.race([
-		p2,
-		new Promise((res) => setTimeout(() => res("timed out"), 200)),
-	]);
-	expect(Array.isArray(r2)).toBe(true);
-	expect((r2 as {id: string}[]).map((m) => m.id)).toEqual(["u1"]);
+	const r2 = (await awaitSettled(p2)) as {id: string}[];
+	expect(r2.map((m) => m.id)).toEqual(["u1"]);
 	await drain();
 	expect(unhandled).not.toHaveBeenCalled();
 });
 
-it("searchMembers resolves a valid member after a leading null entry", async () => {
-	const searchMap = new Map<string, (e: unknown) => Promise<unknown>>();
-	const sentNonces: string[] = [];
-	const userMap = new Map<string, unknown>();
-	const localuser = {
-		info: {api: API},
-		user: {id: "me"},
-		lookingguild: null,
-		ws: {
-			send: (raw: string) => {
-				sentNonces.push(JSON.parse(raw).d.nonce);
-			},
-		},
-		searchMap,
-		userMap,
-		getUser: vi.fn(),
-		memberListUpdate: () => {},
-		presences: new Map(),
-	};
-	const alice = {
-		id: "u1",
-		name: "Alice",
-		members: new WeakMap(),
-		localuser,
-		userupdate: () => {},
-	};
+it("searchMembers resolves a valid member after a leading null entry and [] for an all-null chunk", async () => {
+	const {guild, alice, searchMap, sentNonces, userMap} = makeSearchHarness();
 	userMap.set("u1", alice);
-	const guild = makeGuild({
-		owner: localuser,
-		members: new Set(),
-		roles: [],
-	});
 
 	const search = guild.searchMembers(5, "a");
 	const cb = searchMap.get(sentNonces[0])!;
@@ -720,6 +711,18 @@ it("searchMembers resolves a valid member after a leading null entry", async () 
 		presences: [],
 	});
 
-	const result = (await search) as {id: string}[];
+	const result = (await awaitSettled(search)) as {id: string}[];
 	expect(result.map((m) => m.id)).toEqual(["u1"]);
+
+	// All-null chunk resolves cleanly to an empty list.
+	const emptySearch = guild.searchMembers(5, "z");
+	const cbEmpty = searchMap.get(sentNonces[1])!;
+	await cbEmpty({
+		chunk_index: 0,
+		chunk_count: 1,
+		nonce: sentNonces[1],
+		members: [null],
+		presences: [],
+	});
+	expect(await awaitSettled(emptySearch)).toEqual([]);
 });

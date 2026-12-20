@@ -787,12 +787,10 @@ class Localuser {
 		if (!prev) return;
 		this.channelfocus = undefined;
 		try {
-			if (typeof prev.collectBox === "function") {
-				prev.collectBox();
-			}
+			prev.collectBox();
 		} finally {
 			prev.myhtml?.classList.remove("viewChannel");
-			void prev.infinite?.delete?.()?.catch?.(console.error);
+			void prev.infinite.delete().catch(console.error);
 		}
 	}
 	outoffocus(): void {
@@ -2244,8 +2242,10 @@ class Localuser {
 			this.guildids.get("@me");
 		if (guild) {
 			guild.updateChannel(json);
-			// Forced: the guild is already open, so a plain load would skip the redraw.
-			if (guild.id === this.lookingguild?.id) {
+			// Forced: the guild is already open, so a plain load would skip the redraw. Skip @me:
+			// Group.updateChannel updates DM rows in place, and reloading Direct would wipe
+			// #voiceArea, drop .viewChannel, and rebuild the DM list DOM.
+			if (guild.id !== "@me" && guild.id === this.lookingguild?.id) {
 				this.loadGuild(guild.id, true);
 			}
 		}

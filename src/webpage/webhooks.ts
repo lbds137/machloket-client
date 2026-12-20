@@ -53,7 +53,7 @@ function normalizeWebhookUrl(hook: webhookType, api: string): string | undefined
 			return rootUrl.toString();
 		}
 	} catch {}
-	return hook.token ? `${root}/webhooks/${hook.id}/${hook.token}` : undefined;
+	return hook.token ? `${root}/webhooks/${hook.id}/${hook.token}` : hook.url;
 }
 
 async function webhookMenu(

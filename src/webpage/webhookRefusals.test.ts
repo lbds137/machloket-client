@@ -228,3 +228,26 @@ it("a prefixed webhook url without a separate token field does not duplicate the
 	expect(text).toContain("http://hooks.test/prefix/api/v9/webhooks/1553128655016763450/tok123");
 	expect(text).not.toContain("/prefix/api/v9/prefix/");
 });
+
+it("a server-sent webhook url that matches no known path pattern and lacks a token is preserved (PR #317(3))", async () => {
+	const customUrl = "http://hooks.test/custom-incoming/opaque-hook";
+	captureRequests(LIST, () =>
+		Response.json([
+			{
+				id: "1553128655016763450",
+				name: "Custom Hook",
+				type: 1,
+				channel_id: "c1",
+				url: customUrl,
+			},
+		]),
+	);
+
+	openPane();
+	await vi.waitFor(() => expect(document.querySelector(".webhookArea")).not.toBeNull());
+
+	(document.querySelector(".webhookArea") as HTMLElement).click();
+	const text = document.body.textContent ?? "";
+	expect(text).toContain(customUrl);
+	expect(button(I18n.webhooks.copyURL())).toBeDefined();
+});

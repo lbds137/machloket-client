@@ -1490,14 +1490,20 @@ class Channel extends SnowFlake {
 				this.voice.userids
 					.entries()
 					.toArray()
-					.map(async (_) => {
-						const user = await User.resolve(_[0], this.localuser);
-						const member = await Member.resolveMember(user, this.guild);
-						const array = [member, _[1]] as [Member, (typeof _)[1]];
-						return array;
+					.map(async ([id, obj]): Promise<[Member | undefined, typeof obj] | undefined> => {
+						try {
+							const user = await User.resolve(id, this.localuser);
+							const member = await Member.resolveMember(user, this.guild);
+							return [member, obj];
+						} catch (e) {
+							console.error("[updateVoiceUsers]", e);
+							return undefined;
+						}
 					}),
 			)
-		).flatMap(([member, obj]) => {
+		).flatMap((entry) => {
+			if (!entry) return [];
+			const [member, obj] = entry;
 			if (!member) {
 				console.warn("This is weird, member doesn't exist :P");
 				return [];
@@ -2363,13 +2369,9 @@ class Channel extends SnowFlake {
 	}
 	collectBox() {
 		const typebox = document.getElementById("typebox") as CustomHTMLDivElement | null;
-		if (typeof this.localuser?.fileExtange === "function") {
-			const exchanged = this.localuser.fileExtange([], new WeakMap<Blob, HTMLElement>());
-			if (exchanged) {
-				this.files = exchanged[0];
-				this.htmls = exchanged[1];
-			}
-		}
+		const [files, htmls] = this.localuser.fileExtange([], new WeakMap<Blob, HTMLElement>());
+		this.files = files;
+		this.htmls = htmls;
 		if (typebox) {
 			// Matches index.ts's syncCurrentDraft: slash-command chips in #typebox are owned by
 			// curCommand and re-rendered on return, so they must not overwrite the text draft.
@@ -4082,6 +4084,8 @@ class Channel extends SnowFlake {
 
 		const span = this.nameSpan.deref();
 		if (span) span.textContent = this.name;
+		// Clears parent on omission as well as null: moving a channel to the top level (e.g.,
+		// deleting its category) may omit parent_id rather than sending parent_id: null.
 		const parent = json.parent_id ? this.localuser.channelids.get(json.parent_id) : undefined;
 		if (parent) {
 			this.parent = parent;

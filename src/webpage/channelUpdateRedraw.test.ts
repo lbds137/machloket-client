@@ -38,3 +38,18 @@ it("a channel update omitting guild_id routes through channelids to its guild in
 	expect(dmGuild.updateChannel).not.toHaveBeenCalled();
 	expect(loadGuild).toHaveBeenCalledWith("g1", true);
 });
+
+it("a DM or group DM channel update does not force-reload the @me sidebar (PR #317(1))", () => {
+	const dmGuild = {id: "@me", updateChannel: vi.fn()};
+	const user = Object.assign(Object.create(Localuser.prototype), {
+		guildids: new Map([["@me", dmGuild]]),
+		channelids: new Map([["dm1", {guild: dmGuild}]]),
+		lookingguild: dmGuild,
+	});
+	const loadGuild = vi.spyOn(user, "loadGuild").mockImplementation(() => undefined);
+
+	user.updateChannel({id: "dm1", type: 3, name: "Book club"} as never);
+
+	expect(dmGuild.updateChannel).toHaveBeenCalled();
+	expect(loadGuild).not.toHaveBeenCalled();
+});

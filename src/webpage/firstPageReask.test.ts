@@ -102,7 +102,7 @@ function scaffoldedChannel() {
 	const localuser = {
 		channelfocus: undefined,
 		clearChannelFocus: () => {},
-		fileExtange: () => {},
+		fileExtange: () => [[], new WeakMap<Blob, HTMLElement>()],
 		pageTitle: () => {},
 		getSidePannel: () => {},
 		voiceAllowed: true,

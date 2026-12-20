@@ -149,6 +149,7 @@ export class Command extends SnowFlake {
 		super(command.id);
 		this.rawJson = Object.freeze(structuredClone(command));
 		this.owner = owner;
+		// Discord/Spacebar omit `type` on slash commands; default to 1 (CHAT_INPUT).
 		this.type = command.type ?? 1;
 		this.applicationId = command.application_id;
 		this.name = command.name;
@@ -1202,18 +1203,20 @@ class StringOption extends Option {
 			}
 		};
 
-		const options = (
-			value
-				? this.choices
-						.map(
-							(_) =>
-								[_, Math.max(similar(_.name), similar(_.name_localizations?.[I18n.lang]))] as const,
-						)
-						.filter((_) => _[1] !== 0)
-						.sort((a, b) => a[1] - b[1])
-						.map((_) => _[0])
-				: this.choices
-		).slice(0, 10);
+		// MDSearchOptions prepends each row and caps at 8 over the fed order, so feed worst-first
+		// (the last entry renders on top, where Enter/Tab commit). For an empty query, take the
+		// bot's first 8 choices and reverse them so choice 0 lands on top.
+		const options = value
+			? this.choices
+					.map(
+						(_) =>
+							[_, Math.max(similar(_.name), similar(_.name_localizations?.[I18n.lang]))] as const,
+					)
+					.filter((_) => _[1] !== 0)
+					.sort((a, b) => a[1] - b[1])
+					.slice(-8)
+					.map((_) => _[0])
+			: this.choices.slice(0, 8).reverse();
 
 		this.owner.localuser.MDSearchOptions(
 			options.map((elm) => {
