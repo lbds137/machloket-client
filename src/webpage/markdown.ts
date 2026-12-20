@@ -67,8 +67,10 @@ const HOST_LIKE = /(?<![\p{L}\p{N}_-])(?:[\p{L}\p{N}_-]+\.)+[\p{L}\p{N}_-]+/gu;
 /** "scheme://authority" anywhere in the words. Starts only where no scheme character precedes
  * it: a long run of letters is then scanned once, not once per position. */
 const SCHEME_AUTHORITY = /(?<![a-z\d+.-])[a-z][a-z\d+.-]*:\/\/([^\s/?#]*)/giu;
-/** Characters that reorder the text drawn around them, so what is drawn isn't what is checked. */
-const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+/** Explicit bidi embeddings, overrides and isolates: what is drawn isn't what is checked. */
+const BIDI_REORDER = /[\u202a-\u202e\u2066-\u2069]/u;
+/** Weak directional marks common in Hebrew/Arabic text: rejected only alongside an address. */
+const BIDI_MARKS = /[\u061c\u200e\u200f]/u;
 /** What may sit between an address and a later host-like run that is still that address's
  * path ("example.com/docs/file.md"): an optional port, then path characters only. */
 const PATH_GAP = /^(?::\d+)?[/?#][\p{L}\p{N}\-._~!$&'()*+,;=:@%/?#]*$/u;
@@ -138,9 +140,15 @@ function readsAsAddress(run: string) {
  * controls are rejected outright: the order drawn isn't the order checked.
  */
 function namesOtherHost(words: string, target: string): boolean {
-	if (BIDI_CONTROLS.test(words)) return true;
+	if (BIDI_REORDER.test(words)) return true;
 	const host = siteHost(new URL(target).hostname);
 	const seen = asSeen(words);
+	if (
+		BIDI_MARKS.test(words) &&
+		(seen.search(SCHEME_AUTHORITY) >= 0 || seen.search(HOST_LIKE) >= 0)
+	) {
+		return true;
+	}
 	for (const [, authority] of seen.matchAll(SCHEME_AUTHORITY)) {
 		let named = authority.slice(authority.lastIndexOf("@") + 1).replace(/:\d*$/, "");
 		// Trailing sentence punctuation, found in one backward pass ("https://example.com).").
@@ -1172,7 +1180,7 @@ class MarkDown {
 							// A one-line preview shows the link's words, not a live link.
 							linkElem.append(words);
 							if (!stdsize) {
-								MarkDown.safeLink(linkElem, parts[2], null, {masked: true});
+								MarkDown.safeLink(linkElem, parts[2], this.localuser, {masked: true});
 								linkElem.target = "_blank";
 								linkElem.rel = "noopener noreferrer";
 							}
@@ -1614,8 +1622,7 @@ class MarkDown {
 						URL.canParse(wellknown) &&
 						ALLOWED_PROTOCOLS.has(new URL(wellknown).protocol) &&
 						Url.origin === new URL(wellknown).origin));
-			// Masked links always show confirmation rather than jumping in-app directly.
-			if (localuser && !masked && root === "channels" && ownOrigin) {
+			if (localuser && root === "channels" && ownOrigin) {
 				const guild = localuser.guildids.get(path[0]);
 				const channel = guild?.getChannel(path[1]);
 				if (channel) {
@@ -1657,6 +1664,7 @@ class MarkDown {
 							}
 						};
 					}
+					if (masked) return;
 					if (message) {
 						return I18n.messageLink(channel.name);
 					} else {
@@ -1749,14 +1757,16 @@ class MarkDown {
 						open();
 						full.hide();
 					});
-					options.addButtonInput("", I18n.goThereTrust(), () => {
-						open();
-						full.hide();
-						if (Url.host) {
-							this.trustedDomains.add(Url.host);
-							this.saveTrusted();
-						}
-					});
+					if (!masked) {
+						options.addButtonInput("", I18n.goThereTrust(), () => {
+							open();
+							full.hide();
+							if (Url.host) {
+								this.trustedDomains.add(Url.host);
+								this.saveTrusted();
+							}
+						});
+					}
 					full.show();
 					full.background.deref()!.style.zIndex = "300";
 				}
