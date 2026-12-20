@@ -4,6 +4,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Channel, createMachloketNonce} = await import("./channel");
+const {getClientLabelFromNonce} = await import("./message");
 const {I18n} = await import("./i18n");
 await I18n.done;
 const {applyAccountHeaders} = await import("./utils/accountHeaders");
@@ -1068,20 +1069,70 @@ describe("a message over the instance's limit", () => {
 });
 
 describe("message nonce", () => {
-	// First: the revision is looked up once and cached, so this must run before any success.
-	it("is still made when the build-revision lookup fails (offline), and asks again next time", async () => {
-		const lookups = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")));
+	it("is random-only with no client build mark and no /getupdates fetch", () => {
+		const lookups = vi.fn(() => Promise.reject(new TypeError("unexpected fetch")));
 		vi.stubGlobal("fetch", lookups);
 
-		expect(atob(await createMachloketNonce())).toMatch(/^machloket-unknown\|/);
-		await createMachloketNonce();
-		expect(lookups).toHaveBeenCalledTimes(2);
+		const nonce = createMachloketNonce();
+		expect(lookups).not.toHaveBeenCalled();
+		expect(nonce).toMatch(/^[0-9a-f]{16}$/);
+		expect(getClientLabelFromNonce(nonce)).toBeUndefined();
 	});
 
-	it("two sends in the same second get different nonces (the server dedupes by nonce)", async () => {
-		const [a, b] = await Promise.all([createMachloketNonce(), createMachloketNonce()]);
+	it("two sends in the same second get different nonces (the server dedupes by nonce)", () => {
+		const a = createMachloketNonce();
+		const b = createMachloketNonce();
 
 		expect(a).not.toBe(b);
+	});
+
+	it("both text and attachment sends emit random nonces without calling fetch", async () => {
+		const nonces: string[] = [];
+		class CaptureXHR {
+			status = 0;
+			response: unknown = null;
+			responseType = "";
+			upload = {onprogress: null};
+			onload: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			open() {}
+			setRequestHeader() {}
+			getResponseHeader() {
+				return null;
+			}
+			send(body?: unknown) {
+				const raw = body instanceof FormData ? String(body.get("payload_json")) : String(body);
+				nonces.push((JSON.parse(raw) as {nonce: string}).nonce);
+				this.status = 200;
+				this.response = {id: String(nonces.length)};
+				queueMicrotask(() => this.onload?.());
+			}
+		}
+		const lookups = vi.fn(() => Promise.reject(new TypeError("unexpected fetch")));
+		vi.stubGlobal("XMLHttpRequest", CaptureXHR);
+		vi.stubGlobal("fetch", lookups);
+		const {channel} = sendingChannel();
+		Object.defineProperty(channel, "id", {value: "nonce-send"});
+		Object.defineProperty(channel, "localuser", {value: {channelfocus: null, messageLimit: 2000}});
+
+		await new Promise<void>((resolve) => {
+			void channel.sendMessage("hello", {}, () => resolve());
+		});
+		await new Promise<void>((resolve) => {
+			void channel.sendMessage(
+				"with file",
+				{attachments: [new File(["x"], "a.txt", {type: "text/plain"})]},
+				() => resolve(),
+			);
+		});
+
+		expect(lookups).not.toHaveBeenCalled();
+		expect(nonces).toHaveLength(2);
+		for (const n of nonces) {
+			expect(n).toMatch(/^[0-9a-f]{16}$/);
+			expect(getClientLabelFromNonce(n)).toBeUndefined();
+		}
+		expect(nonces[0]).not.toBe(nonces[1]);
 	});
 });
 

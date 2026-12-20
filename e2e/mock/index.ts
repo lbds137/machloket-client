@@ -1991,8 +1991,8 @@ export async function mountMockInstance(
 				return fulfillJson(MOCK_COMMAND_INDEX);
 			}
 
-			// 15. Short-rev nonce base, plain text on purpose (createMachloketNonce reads
-			// res.text() and slices the first 7 chars).
+			// 15. Build-version probe, plain text on purpose (service worker and Client Info read
+			// res.text() from /getupdates).
 			if (method === "GET" && pathname === "/getupdates") {
 				return route.fulfill({status: 200, contentType: "text/plain", body: "e2e-mock"});
 			}
