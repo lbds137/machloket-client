@@ -1,4 +1,4 @@
-import {afterEach, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {captureRequests} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -7,6 +7,8 @@ const {Localuser} = await import("./localuser");
 const {Guild} = await import("./guild");
 const {Dialog, fetchWithMfa, Options} = await import("./settings");
 const {I18n} = await import("./i18n");
+const {Specialuser} = await import("./utils/utils.js");
+const {buildAccountHeaders} = await import("./utils/accountHeaders");
 
 const API = "http://mfa.test/api/v9";
 
@@ -946,4 +948,248 @@ it("first key enrollment with backup_codes lists the key and shows the screen; k
 		).toBe(true),
 	);
 	expect(document.querySelector(".backupCodeGrid")).toBeNull();
+});
+
+describe("rotated tokens on TOTP enable/disable and password change (TASK-145)", () => {
+	const savedUserinfos = localStorage.getItem("userinfos");
+
+	afterEach(() => {
+		if (savedUserinfos === null) localStorage.removeItem("userinfos");
+		else localStorage.setItem("userinfos", savedUserinfos);
+	});
+
+	function storedUser(uid: string) {
+		return JSON.parse(localStorage.getItem("userinfos")!).users[uid];
+	}
+
+	function realSettingsUser(mode: "header" | "cookie", mfaEnabled: boolean, tag: string) {
+		const userinfo = new Specialuser({
+			serverurls: {
+				api: API,
+				cdn: "http://mfa.test",
+				gateway: "ws://mfa.test",
+				wellknown: "http://mfa.test",
+				authCookie: true,
+			},
+			email: `${tag}@mfa.test`,
+			...(mode === "cookie" ? {auth_mode: "cookie"} : {token: `old-${tag}`}),
+			loggedin: true,
+			localuserStore: {guilds: {}, channels: {}, user: {}},
+		});
+		const info = JSON.parse(
+			localStorage.getItem("userinfos") || JSON.stringify({currentuser: null, users: {}}),
+		);
+		info.users[userinfo.uid] = userinfo.toJSON();
+		info.currentuser = userinfo.uid;
+		localStorage.setItem("userinfos", JSON.stringify(info));
+		const headers = buildAccountHeaders(userinfo);
+		const user = Object.assign(settingsUser(mfaEnabled), {userinfo, headers});
+		return {user, userinfo, headers};
+	}
+
+	async function openSecurityButton(
+		user: InstanceType<typeof Localuser>,
+		buttonLabel: string,
+	): Promise<void> {
+		await user.showusersettings();
+		[...document.querySelectorAll<HTMLButtonElement>(".SettingsButton")]
+			.find((b) => b.textContent === I18n.localuser.accountSettings())!
+			.click();
+		[...document.querySelectorAll<HTMLButtonElement>("button")]
+			.find((b) => b.textContent === buttonLabel)!
+			.click();
+	}
+
+	function fillPasswordChange(sub: SubForm, oldPw: string, newPw: string) {
+		sub.names.get("password")!.value = oldPw;
+		const fields = (sub as unknown as {options: {options: Array<{onchange?: (v: string) => void}>}})
+			.options.options;
+		// The two unnamed password inputs after oldPassword are newPassword and enterPAgain.
+		for (const field of fields.slice(-2)) {
+			field.onchange?.(newPw);
+		}
+	}
+
+	it("TOTP enable stores the rotated token for a header account", async () => {
+		await I18n.done;
+		stubUserSettings();
+		const {subForms} = capturePrompts();
+		captureRequests(API + "/users/@me/mfa/totp/enable/", () =>
+			Response.json({
+				token: "rotated-enable",
+				backup_codes: [{code: "aaaa1111", consumed: false}],
+			}),
+		);
+		const {user, userinfo, headers} = realSettingsUser("header", false, "totp-en");
+		await openSecurityButton(user, I18n.localuser["2faEnable"]());
+
+		const sub = subForms.at(-1)!;
+		sub.names.get("password")!.value = "pw";
+		sub.names.get("code")!.value = "123456";
+		await sub.submit();
+
+		expect(userinfo.token).toBe("rotated-enable");
+		expect(userinfo.json.token).toBe("rotated-enable");
+		expect(user.headers).toBe(headers);
+		expect(headers.Authorization).toBe("rotated-enable");
+		expect(storedUser(userinfo.uid).token).toBe("rotated-enable");
+		expect(
+			[...document.querySelectorAll(".backupCodeGrid code")].map((c) => c.textContent),
+		).toEqual(["aaaa1111"]);
+	});
+
+	it("TOTP disable stores the rotated token for a header account", async () => {
+		await I18n.done;
+		stubUserSettings();
+		const {subForms} = capturePrompts();
+		captureRequests(API + "/users/@me/mfa/totp/disable", () =>
+			Response.json({token: "rotated-disable"}),
+		);
+		const {user, userinfo, headers} = realSettingsUser("header", true, "totp-dis");
+		await openSecurityButton(user, I18n.localuser["2faDisable"]());
+
+		const sub = subForms.at(-1)!;
+		sub.names.get("code")!.value = "123456";
+		await sub.submit();
+
+		expect(user.mfa_enabled).toBe(false);
+		expect(userinfo.token).toBe("rotated-disable");
+		expect(userinfo.json.token).toBe("rotated-disable");
+		expect(user.headers).toBe(headers);
+		expect(headers.Authorization).toBe("rotated-disable");
+		expect(storedUser(userinfo.uid).token).toBe("rotated-disable");
+	});
+
+	it("password change stores newToken (and falls back to token) for a header account", async () => {
+		await I18n.done;
+		stubUserSettings();
+		const {subForms} = capturePrompts();
+		let answer: Record<string, unknown> = {id: "me", newToken: "rotated-pw-1"};
+		const sent = captureRequests(API + "/users/@me/", () => Response.json(answer));
+		const {user, userinfo, headers} = realSettingsUser("header", false, "pw");
+		await openSecurityButton(user, I18n.localuser.changePassword());
+
+		const sub1 = subForms.at(-1)!;
+		fillPasswordChange(sub1, "old-pw", "new-pw-1");
+		await sub1.submit();
+
+		expect(sent.at(-1)).toMatchObject({password: "old-pw", new_password: "new-pw-1"});
+		expect(userinfo.token).toBe("rotated-pw-1");
+		expect(userinfo.json.token).toBe("rotated-pw-1");
+		expect(user.headers).toBe(headers);
+		expect(headers.Authorization).toBe("rotated-pw-1");
+		expect(storedUser(userinfo.uid).token).toBe("rotated-pw-1");
+
+		// Discord-compatible servers return `token` rather than `newToken` (and a non-string
+		// `newToken` falls back cleanly rather than overwriting the stored token).
+		answer = {id: "me", newToken: 123, token: "rotated-pw-2"};
+		[...document.querySelectorAll<HTMLButtonElement>("button")]
+			.find((b) => b.textContent === I18n.localuser.changePassword())!
+			.click();
+		const sub2 = subForms.at(-1)!;
+		fillPasswordChange(sub2, "new-pw-1", "new-pw-2");
+		await sub2.submit();
+
+		expect(userinfo.token).toBe("rotated-pw-2");
+		expect(userinfo.json.token).toBe("rotated-pw-2");
+		expect(headers.Authorization).toBe("rotated-pw-2");
+		expect(storedUser(userinfo.uid).token).toBe("rotated-pw-2");
+	});
+
+	it("absent or empty rotated token keeps the stored header token intact across all three forms", async () => {
+		await I18n.done;
+		stubUserSettings();
+		const {subForms} = capturePrompts();
+		const enableSent = captureRequests(API + "/users/@me/mfa/totp/enable/", () =>
+			Response.json({token: "", backup_codes: []}),
+		);
+		const disableSent = captureRequests(API + "/users/@me/mfa/totp/disable", () =>
+			Response.json({}),
+		);
+		const pwSent = captureRequests(API + "/users/@me/", () =>
+			Response.json({id: "me", newToken: ""}),
+		);
+		const {user, userinfo, headers} = realSettingsUser("header", false, "keep");
+		await openSecurityButton(user, I18n.localuser["2faEnable"]());
+
+		const enableSub = subForms.at(-1)!;
+		enableSub.names.get("password")!.value = "pw";
+		enableSub.names.get("code")!.value = "123456";
+		await enableSub.submit();
+		expect(enableSent).toHaveLength(1);
+		expect(userinfo.token).toBe("old-keep");
+		expect(headers.Authorization).toBe("old-keep");
+		expect(storedUser(userinfo.uid).token).toBe("old-keep");
+
+		[...document.querySelectorAll<HTMLButtonElement>("button")]
+			.find((b) => b.textContent === I18n.localuser["2faDisable"]())!
+			.click();
+		const disableSub = subForms.at(-1)!;
+		disableSub.names.get("code")!.value = "123456";
+		await disableSub.submit();
+		expect(disableSent).toHaveLength(1);
+		expect(userinfo.token).toBe("old-keep");
+		expect(headers.Authorization).toBe("old-keep");
+		expect(storedUser(userinfo.uid).token).toBe("old-keep");
+
+		[...document.querySelectorAll<HTMLButtonElement>("button")]
+			.find((b) => b.textContent === I18n.localuser.changePassword())!
+			.click();
+		const pwSub = subForms.at(-1)!;
+		fillPasswordChange(pwSub, "old-pw", "new-pw");
+		await pwSub.submit();
+		expect(pwSent).toHaveLength(1);
+		expect(userinfo.token).toBe("old-keep");
+		expect(headers.Authorization).toBe("old-keep");
+		expect(storedUser(userinfo.uid).token).toBe("old-keep");
+	});
+
+	it("cookie accounts never store a token on TOTP enable, TOTP disable, or password change", async () => {
+		await I18n.done;
+		stubUserSettings();
+		const {subForms} = capturePrompts();
+		const enableSent = captureRequests(API + "/users/@me/mfa/totp/enable/", () =>
+			Response.json({token: "leaked-en", auth_mode: "cookie", backup_codes: []}),
+		);
+		const disableSent = captureRequests(API + "/users/@me/mfa/totp/disable", () =>
+			Response.json({token: "leaked-dis", auth_mode: "cookie"}),
+		);
+		const pwSent = captureRequests(API + "/users/@me/", () =>
+			Response.json({id: "me", newToken: "leaked-pw", auth_mode: "cookie"}),
+		);
+		const {user, userinfo, headers} = realSettingsUser("cookie", false, "cookie");
+		const assertStillCookie = () => {
+			expect(userinfo.token).toBeUndefined();
+			expect("token" in userinfo.json).toBe(false);
+			expect(headers.Authorization).toBeUndefined();
+			expect(headers["X-Machloket-CSRF"]).toBe("1");
+			expect("token" in storedUser(userinfo.uid)).toBe(false);
+		};
+
+		await openSecurityButton(user, I18n.localuser["2faEnable"]());
+		const enableSub = subForms.at(-1)!;
+		enableSub.names.get("password")!.value = "pw";
+		enableSub.names.get("code")!.value = "123456";
+		await enableSub.submit();
+		expect(enableSent).toHaveLength(1);
+		assertStillCookie();
+
+		[...document.querySelectorAll<HTMLButtonElement>("button")]
+			.find((b) => b.textContent === I18n.localuser["2faDisable"]())!
+			.click();
+		const disableSub = subForms.at(-1)!;
+		disableSub.names.get("code")!.value = "123456";
+		await disableSub.submit();
+		expect(disableSent).toHaveLength(1);
+		assertStillCookie();
+
+		[...document.querySelectorAll<HTMLButtonElement>("button")]
+			.find((b) => b.textContent === I18n.localuser.changePassword())!
+			.click();
+		const pwSub = subForms.at(-1)!;
+		fillPasswordChange(pwSub, "old-pw", "new-pw");
+		await pwSub.submit();
+		expect(pwSent).toHaveLength(1);
+		assertStillCookie();
+	});
 });

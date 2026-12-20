@@ -870,14 +870,22 @@ class Localuser {
 			void SW.postMessage({code: "cantRefresh", host});
 		}
 	}
-	/** READY's `auth_token` replaces a header account's token. A cookie account keeps none: its
-	 * session is the cookie, and a stored token would put one back in page script's reach. */
+	/** READY's `auth_token` (or a rotated token via adoptRotatedToken) replaces a header
+	 * account's token. A cookie account keeps none: its session is the cookie, and a stored token
+	 * would put one back in page script's reach. */
 	adoptReadyToken(token: string) {
-		if (this.userinfo.authMode === "cookie") return;
+		if (!token || !this.userinfo || this.userinfo.authMode === "cookie") return;
 		this.userinfo.token = token;
-		this.userinfo.json.token = token;
-		applyAccountHeaders(this.headers, this.userinfo);
-		this.userinfo.tryUpdateLocal();
+		if (this.userinfo.json) this.userinfo.json.token = token;
+		if (this.headers) applyAccountHeaders(this.headers, this.userinfo);
+		this.userinfo.tryUpdateLocal?.();
+	}
+	/** Stores a rotated token returned by TOTP enable/disable (`token`) or password change
+	 * (`newToken` / `token`). Absent or non-string values never overwrite the stored token, and
+	 * cookie accounts keep no token (TASK-145). */
+	adoptRotatedToken(token: unknown) {
+		if (typeof token !== "string" || !token) return;
+		this.adoptReadyToken(token);
 	}
 	/** Set while a gateway that closed with 4004 waits on the 401 path's verdict: a session that
 	 * moved into the cookie (another tab's migration) reconnects instead of staying at "Unable to
@@ -4502,7 +4510,8 @@ class Localuser {
 					addToGrid(I18n.localuser["2faDisable"](), () => {
 						const form = security.addSubForm(
 							I18n.localuser["2faDisable"](),
-							() => {
+							(res) => {
+								this.adoptRotatedToken((res as {token?: unknown} | null | undefined)?.token);
 								this.mfa_enabled = false;
 								security.returnFromSub();
 								genSecurity();
@@ -4528,6 +4537,7 @@ class Localuser {
 							(res) => {
 								// First, so nothing below may cost the user the codes screen.
 								showBackupCodes(res);
+								this.adoptRotatedToken((res as {token?: unknown} | null | undefined)?.token);
 								// The grid's 2FA button reads mfa_enabled: set it before rebuilding.
 								this.mfa_enabled = true;
 								genSecurity();
@@ -4859,7 +4869,11 @@ class Localuser {
 				addToGrid(I18n.localuser.changePassword(), () => {
 					const form = security.addSubForm(
 						I18n.localuser.changePassword(),
-						(_) => {
+						(res) => {
+							const body = res as {newToken?: unknown; token?: unknown} | null | undefined;
+							this.adoptRotatedToken(
+								typeof body?.newToken === "string" && body.newToken ? body.newToken : body?.token,
+							);
 							security.returnFromSub();
 						},
 						{
