@@ -169,6 +169,8 @@ export async function getPreferences(): Promise<UserPreferences> {
 	return readPreferences();
 }
 
+/** Overwrites stored preferences with `prefs`. Note: unlike `updatePreferences`, this serializes
+ * only known `UserPreferences` fields and therefore drops any unknown keys on disk. */
 export async function setPreferences(prefs: UserPreferences): Promise<void> {
 	const value = JSON.stringify(prefs);
 	if (trySetItem("userPreferences", value)) clearSettingOverlay("userPreferences");
@@ -196,6 +198,8 @@ export async function updatePreferences(patch: Partial<UserPreferences>): Promis
 // Runs on every boot. It writes only when something changed (a full store refuses the write,
 // and this module is awaited at load, so a throw here stops the app booting), and it drops a
 // legacy key only once its value is saved in userPreferences.
+// Note: when migration writes, serializing `new UserPreferences(prefs)` drops unknown keys
+// on disk (unlike `updatePreferences`, which merges onto the raw stored object).
 export async function migrateOldPreferences(): Promise<void> {
 	const prefs = await getPreferences();
 	const migratedKeys: string[] = [];

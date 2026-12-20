@@ -1495,6 +1495,7 @@ class MarkDown {
 							e.preventDefault();
 							return;
 						}
+						e.stopPropagation();
 						if (elm instanceof HTMLAnchorElement && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
 						e.preventDefault();
 						jump();
@@ -1505,11 +1506,19 @@ class MarkDown {
 							e.preventDefault();
 							return;
 						}
+						e.stopPropagation();
 						if (!(elm instanceof HTMLAnchorElement)) {
 							e.preventDefault();
 							jump();
 						}
 					};
+					if (!(elm instanceof HTMLButtonElement)) {
+						elm.onkeydown = (e) => {
+							if (e.key === "Enter" && MarkDown.isLiveClick(elm, e)) {
+								e.stopPropagation();
+							}
+						};
+					}
 					if (message) {
 						return I18n.messageLink(channel.name);
 					} else {
@@ -1521,23 +1530,41 @@ class MarkDown {
 				elm.href = url;
 				elm.target = "_blank";
 				elm.onclick = (e) => {
-					if (!MarkDown.isLiveClick(elm, e)) e.preventDefault();
+					if (!MarkDown.isLiveClick(elm, e)) {
+						e.preventDefault();
+						return;
+					}
+					e.stopPropagation();
 				};
 				elm.onauxclick = (e) => {
-					if (e.button === 1 && !MarkDown.isLiveClick(elm, e)) e.preventDefault();
+					if (e.button !== 1) return;
+					if (!MarkDown.isLiveClick(elm, e)) {
+						e.preventDefault();
+						return;
+					}
+					e.stopPropagation();
+				};
+				elm.onkeydown = (e) => {
+					if (e.key === "Enter" && MarkDown.isLiveClick(elm, e)) {
+						e.stopPropagation();
+					}
 				};
 				return;
 			}
 			// Keep untrusted anchors without href so native "Open link in new tab" or link-dragging
 			// cannot bypass the leaving dialog or spoiler gate, while exposing them to keyboard and
 			// assistive tech via tabIndex + role="link" + Enter activation.
+			// Note: untrusted links inside unrevealed .spoiler spans still create a tab stop
+			// (Enter activation stays blocked by isLiveClick) until markdown spoilers gain keyboard reveal.
 			if (!(elm instanceof HTMLButtonElement)) {
 				elm.tabIndex = 0;
 				elm.setAttribute("role", "link");
 			}
 			const activate = (e: MouseEvent | KeyboardEvent) => {
 				e.preventDefault();
+				if (e instanceof KeyboardEvent) e.stopPropagation();
 				if (!MarkDown.isLiveClick(elm, e)) return;
+				e.stopPropagation();
 				const middleClick = e instanceof MouseEvent && e.button === 1;
 				function open() {
 					const proxy = window.open(url, "_blank");

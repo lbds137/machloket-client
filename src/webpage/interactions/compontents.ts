@@ -103,7 +103,9 @@ function hasParseableMediaUrl(media: unknown): media is {
 			: typeof m.url === "string" && m.url
 				? m.url
 				: "";
-	return Boolean(candidate && URL.canParse(candidate));
+	if (!candidate || !URL.canParse(candidate)) return false;
+	const {protocol} = new URL(candidate);
+	return protocol === "http:" || protocol === "https:";
 }
 function validRgbColor(color: unknown): color is number {
 	return typeof color === "number" && Number.isInteger(color) && color >= 0 && color <= 0xffffff;
@@ -342,7 +344,7 @@ class Container extends compObj {
 	getHTML() {
 		const div = document.createElement("div");
 		div.classList.add("flexttb", "displayComp");
-		if (validRgbColor(this.accentColor))
+		if (this.accentColor !== undefined)
 			div.style.setProperty("--accent-color", "#" + this.accentColor.toString(16).padStart(6, "0"));
 		const spoilerAction = this.spoiler ? getSensitiveContentSync().spoilers : "show";
 		if (spoilerAction === "block") {
