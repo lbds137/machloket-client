@@ -1,10 +1,10 @@
 ---
 id: TASK-58
 title: CI/perf routine units (measured 11-10)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-20T01:45:00Z'
+updated_date: '2026-12-20T02:52:00Z'
 labels:
   - tooling
   - e2e
