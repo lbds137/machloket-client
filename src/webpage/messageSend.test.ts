@@ -354,6 +354,30 @@ describe("a send the server rate-limits", () => {
 		expect(getHeaderCalls).toEqual([]);
 	});
 
+	it("a send's 429 falls back to getResponseHeader when getAllResponseHeaders is absent (L154)", async () => {
+		mountComposer();
+		const {XHR, getHeaderCalls} = fakeXHRSequence([
+			{status: 429, response: {retry_after: 0.01}, headers: {"Retry-After": "0.3"}},
+			ok,
+		]);
+		// Simulate an XHR stub without getAllResponseHeaders to pin the compatibility fallback.
+		delete (XHR.prototype as Partial<InstanceType<typeof XHR>>).getAllResponseHeaders;
+		vi.stubGlobal("XMLHttpRequest", XHR);
+		vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+		const {channel} = focusedChannel();
+		const url = "http://send.test/api/v9/channels/" + channel.id + "/messages";
+		const {rateLimitRemaining} = await import("./utils/rateLimitWindows");
+		const answers: string[] = [];
+
+		void channel.sendMessage("hi", {}, (r) => void answers.push(r));
+
+		await vi.waitFor(() => expect(rateLimitRemaining(url, "POST")).toBeGreaterThan(100), {
+			interval: 5,
+		});
+		await vi.waitFor(() => expect(answers).toEqual(["Ok"]), {timeout: 2000});
+		expect(getHeaderCalls).toContain("Retry-After");
+	});
+
 	it("a send's 429 with X-RateLimit-Global: true arms the global window for other routes on the same base", async () => {
 		mountComposer();
 		const {XHR} = fakeXHRSequence([

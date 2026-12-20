@@ -378,3 +378,94 @@ describe("a message in a DM", () => {
 		expect(div.classList.contains("mentioned")).toBe(false);
 	});
 });
+
+describe("getmessage rejection handling in generateMessage (L031.1)", () => {
+	async function collectUnhandledRejections(run: () => void): Promise<unknown[]> {
+		const unhandled: unknown[] = [];
+		const onUnhandled = (e: PromiseRejectionEvent) => {
+			e.preventDefault();
+			unhandled.push(e.reason);
+		};
+		window.addEventListener("unhandledrejection", onUnhandled);
+		try {
+			run();
+			await new Promise((r) => setTimeout(r, 30));
+			return unhandled;
+		} finally {
+			window.removeEventListener("unhandledrejection", onUnhandled);
+		}
+	}
+
+	function renderableMessage(fields: Record<string, unknown>) {
+		return message({
+			content: {
+				makeHTML: () => document.createElement("div"),
+				rawString: "",
+				textContent: "",
+				onUpdate: () => {},
+			},
+			author: {
+				id: "300",
+				username: "Someone",
+				name: "Someone",
+				bind: () => {},
+				subName: () => {},
+				buildpfp: () => document.createElement("img"),
+				getCustomBadges: () => Promise.resolve([]),
+			},
+			mentions: new Set<string>(),
+			mention_roles: new Set<string>(),
+			mention_everyone: false,
+			getTimeStamp: () => 0,
+			timestamp: "2026-01-01T00:00:00.000Z",
+			...fields,
+		});
+	}
+
+	it("catches a rejecting getmessage at the thread-starter (type 21), reply-preview, and poll-result (type 46) sites", async () => {
+		const {I18n} = await import("./i18n");
+		await I18n.done;
+		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		// 1. type === 21 (thread starter message via channel.parent.getmessage)
+		const threadStarter = renderableMessage({
+			type: 21,
+			message_reference: {message_id: "111"},
+		});
+		(threadStarter.channel as unknown as {parent: {getmessage: () => Promise<never>}}).parent = {
+			getmessage: () => Promise.reject(new Error("malformed thread starter")),
+		};
+
+		// 2. reply preview (type 19 with message_reference)
+		const replyMsg = renderableMessage({
+			type: 19,
+			message_reference: {message_id: "222"},
+		});
+		(replyMsg.channel as unknown as {getmessage: () => Promise<never>}).getmessage = () =>
+			Promise.reject(new Error("malformed reply target"));
+
+		// 3. type === 46 (poll result message)
+		const pollResult = renderableMessage({
+			type: 46,
+			message_reference: {message_id: "333"},
+		});
+		(pollResult.channel as unknown as {getmessage: () => Promise<never>}).getmessage = () =>
+			Promise.reject(new Error("malformed poll message"));
+
+		const replyDiv = document.createElement("div");
+		const unhandled = await collectUnhandledRejections(() => {
+			threadStarter.generateMessage(undefined, false, document.createElement("div"));
+			replyMsg.generateMessage(undefined, false, replyDiv);
+			pollResult.generateMessage(undefined, false, document.createElement("div"));
+		});
+
+		expect(unhandled).toEqual([]);
+		expect(errSpy).toHaveBeenCalledTimes(3);
+		expect(errSpy.mock.calls.map((c) => String(c[0]))).toEqual([
+			expect.stringContaining("thread starter"),
+			expect.stringContaining("reply target"),
+			expect.stringContaining("poll message"),
+		]);
+		expect(replyDiv.querySelector(".replyflex")?.textContent).toContain(I18n.message.deleted());
+	});
+});

@@ -1259,12 +1259,17 @@ class Message extends SnowFlake {
 			this.div.classList.add("messagediv");
 		}
 		if (this.type === 21) {
-			this.channel.parent?.getmessage(this.message_reference?.message_id as string).then((_) => {
-				const gen = _?.generateMessage(undefined, undefined, div);
-				if (!gen) {
-					//idk
-				}
-			});
+			this.channel.parent
+				?.getmessage(this.message_reference?.message_id as string)
+				.then((_) => {
+					const gen = _?.generateMessage(undefined, undefined, div);
+					if (!gen) {
+						//idk
+					}
+				})
+				.catch((err) => {
+					console.error("[Message] failed to load thread starter message", err);
+				});
 			return div;
 		}
 
@@ -1456,46 +1461,55 @@ class Message extends SnowFlake {
 
 			replyline.classList.add("flexltr", "replyflex");
 			// TODO: Fix this
-			this.channel.getmessage(this.message_reference.message_id as string).then((message) => {
-				if (!message) {
+			this.channel
+				.getmessage(this.message_reference.message_id as string)
+				.then((message) => {
+					if (!message) {
+						minipfp.remove();
+						username.textContent = I18n.message.deleted();
+						username.classList.remove("username");
+						return;
+					}
+					if (message.author.relationshipType === 2) {
+						username.textContent = I18n.friends.bu();
+						return;
+					}
+					// A forward previews from its snapshot: the message's own content fields are empty.
+					const fwd = message.forwardSnapshot;
+					if (
+						fwd
+							? fwd.attachments.length || fwd.embeds.length
+							: message.attachments?.length || message.embeds?.length || message.stickers.length
+					) {
+						const b = document.createElement("b");
+						b.innerText = I18n.message.attached();
+						b.style.paddingRight = "4px";
+						reply.append(b);
+					}
+					const author = message.author;
+					reply.appendChild((fwd?.content || message.content).makeHTML({stdsize: true}));
+					minipfp.src = author.getpfpsrc();
+
+					author.bind(minipfp, this.guild);
+					username.textContent = author.name;
+					author.bind(username, this.guild);
+					Member.resolveMember(author, this.guild).then((member) => {
+						if (member) {
+							username.textContent = member.name;
+							minipfp.src = member.getpfpsrc();
+							member.subName(username);
+						} else {
+							author.subName(username);
+						}
+					});
+				})
+				.catch((err) => {
+					console.error("[Message] failed to load reply target", err);
 					minipfp.remove();
+					reply.replaceChildren();
 					username.textContent = I18n.message.deleted();
 					username.classList.remove("username");
-					return;
-				}
-				if (message.author.relationshipType === 2) {
-					username.textContent = I18n.friends.bu();
-					return;
-				}
-				// A forward previews from its snapshot: the message's own content fields are empty.
-				const fwd = message.forwardSnapshot;
-				if (
-					fwd
-						? fwd.attachments.length || fwd.embeds.length
-						: message.attachments?.length || message.embeds?.length || message.stickers.length
-				) {
-					const b = document.createElement("b");
-					b.innerText = I18n.message.attached();
-					b.style.paddingRight = "4px";
-					reply.append(b);
-				}
-				const author = message.author;
-				reply.appendChild((fwd?.content || message.content).makeHTML({stdsize: true}));
-				minipfp.src = author.getpfpsrc();
-
-				author.bind(minipfp, this.guild);
-				username.textContent = author.name;
-				author.bind(username, this.guild);
-				Member.resolveMember(author, this.guild).then((member) => {
-					if (member) {
-						username.textContent = member.name;
-						minipfp.src = member.getpfpsrc();
-						member.subName(username);
-					} else {
-						author.subName(username);
-					}
 				});
-			});
 			reply.onclick = (_) => {
 				if (!this.message_reference) return;
 				// TODO: FIX this
@@ -1938,10 +1952,15 @@ class Message extends SnowFlake {
 			poll.onclick = () => {
 				this.channel.focus(this.message_reference?.message_id!, true);
 			};
-			this.channel.getmessage(this.message_reference?.message_id!).then((_) => {
-				if (!_) return;
-				poll.textContent = _.poll?.question?.text ?? "";
-			});
+			this.channel
+				.getmessage(this.message_reference?.message_id!)
+				.then((_) => {
+					if (!_) return;
+					poll.textContent = _.poll?.question?.text ?? "";
+				})
+				.catch((err) => {
+					console.error("[Message] failed to load poll message", err);
+				});
 
 			if (a1) {
 				content.append(poll);

@@ -158,11 +158,11 @@ if (window.location.pathname.startsWith("/invite"))
 				return guildjson;
 			});
 
-		// Switcher filter: logged-in accounts matching sameInstance, or — when the invite's
-		// instance resolved only by api (the fallback above) — matching sameApi. Unlike `joinable`
-		// (which uses `isUsableAccount`), accounts tombstoned after page load stay selectable here
-		// so the click handler below can show the D8 item 4 notice instead of silently dropping
-		// the row.
+		// Switcher filter: any logged-in account matching the invite by sameInstance or by
+		// sameApi against the resolved `urls.api` (live in both resolution branches, since `urls`
+		// is always set before the switcher opens). Unlike `joinable` (which uses
+		// `isUsableAccount`), accounts tombstoned after page load stay selectable here so the
+		// click handler below can show the D8 item 4 notice instead of silently dropping the row.
 		function matchesInvite(user: Specialuser): boolean {
 			if (user.loggedin === false) return false;
 			return (

@@ -130,6 +130,44 @@ describe("a group DM update", () => {
 		expect(group.name).toBe("Book club");
 		expect(span.textContent).toBe("Book club");
 	});
+
+	it("keeps a custom group name and span across addRec and removeRec (L026.1)", () => {
+		const {group, span} = groupDM();
+		const [alice] = group.users;
+		const carol = {name: "Carol"} as never;
+		group.updateChannel({...update, name: "Book club"} as channeljson);
+
+		group.addRec(carol);
+		expect(group.name).toBe("Book club");
+		expect(span.textContent).toBe("Book club");
+
+		group.removeRec(alice);
+		expect(group.name).toBe("Book club");
+		expect(span.textContent).toBe("Book club");
+	});
+
+	it("preserves an explicit server custom name that matches defaultName() across membership changes (L027.1)", () => {
+		const {group, span} = groupDM();
+		const [alice] = group.users;
+		const carol = {name: "Carol"} as never;
+		// Explicitly named "Alice, Bob" by the server — identical to defaultName(), yet custom.
+		group.updateChannel({...update, name: "Alice, Bob"} as channeljson);
+
+		group.addRec(carol);
+		expect(group.name).toBe("Alice, Bob");
+		expect(span.textContent).toBe("Alice, Bob");
+
+		group.removeRec(alice);
+		expect(group.name).toBe("Alice, Bob");
+		expect(span.textContent).toBe("Alice, Bob");
+
+		// Clearing the server name marks the group unnamed again.
+		group.updateChannel({...update, name: null} as unknown as channeljson);
+		expect(group.name).toBe("Bob, Carol");
+		group.addRec(alice);
+		expect(group.name).toBe("Bob, Carol, Alice");
+		expect(span.textContent).toBe("Bob, Carol, Alice");
+	});
 });
 
 /** A type-3 group DM using the real Group.prototype.makeIcon (no stub). */
