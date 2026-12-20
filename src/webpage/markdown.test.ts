@@ -6,7 +6,7 @@ import type {Localuser} from "./localuser";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("./localuser");
-const {MarkDown} = await import("./markdown");
+const {MarkDown, asSeen} = await import("./markdown");
 const {I18n} = await import("./i18n");
 await I18n.done;
 
@@ -536,5 +536,387 @@ describe("MarkDown with a Guild owner (member bios)", () => {
 			.makeHTML()
 			.querySelector(".mentionMD")!;
 		await vi.waitFor(() => expect(mention.textContent).toBe("@AliceInWonderland"));
+	});
+});
+
+describe("masked link label host check", () => {
+	const render = (txt: string) => new MarkDown(txt, undefined).makeHTML();
+
+	it("words that are a URL of another host show as the plain source", () => {
+		const src = "[https://google.com](https://evil.example/x)";
+		const html = render(src);
+
+		expect(html.textContent).toBe(src);
+		expect(html.querySelector("a a")).toBeNull();
+	});
+
+	it("words that are a bare domain of another host show as the plain source", () => {
+		const src = "[paypal.com/login](https://evil.example/login)";
+
+		expect(render(src).textContent).toBe(src);
+	});
+
+	it("formatting does not hide the address from the check", () => {
+		const html = render("[**https://google.com**](https://evil.example)");
+
+		expect(html.textContent).toContain("https://evil.example");
+	});
+
+	it("an address of the link's own host stays a masked link, with no link inside it", () => {
+		const html = render("[https://example.com/docs](https://example.com/a)");
+
+		expect(html.querySelectorAll("a")).toHaveLength(1);
+		expect(html.querySelector("a")?.textContent).toBe("https://example.com/docs");
+		expect(render("[www.example.com](https://example.com)").querySelector("a")?.textContent).toBe(
+			"www.example.com",
+		);
+	});
+
+	it("words that only contain dots stay a masked link", () => {
+		expect(render("[v1.2 notes](https://example.com)").querySelector("a")?.textContent).toBe(
+			"v1.2 notes",
+		);
+	});
+
+	it("draws no mention inside the words", () => {
+		const html = render("[@everyone](https://example.com)");
+
+		expect(html.querySelector("a")?.textContent).toBe("@everyone");
+		expect(html.querySelector(".mentionMD")).toBeNull();
+	});
+
+	it("names the real target first in the tooltip, before the sender's title", () => {
+		const html = render('[docs](https://example.com/a "\n\n\n\nofficial")');
+
+		expect(html.querySelector("a")?.title.startsWith("https://example.com/a")).toBe(true);
+	});
+
+	const showsTarget = (src: string) =>
+		expect(render(src).textContent, src).toContain("https://evil.example");
+
+	it("an address that doesn't parse still counts as another host", () => {
+		showsTarget("[https://google.com|](https://evil.example)");
+		showsTarget("[https://google.com^](https://evil.example)");
+		showsTarget("[https://google.com%zz](https://evil.example)");
+	});
+
+	it("every address in the words is checked, wherever it sits", () => {
+		showsTarget("[http://evil.example https://google.com](https://evil.example)");
+		showsTarget("[paypal.com login](https://evil.example)");
+		showsTarget("[Log in at paypal.com](https://evil.example)");
+		showsTarget("[paypal.com.](https://evil.example)");
+		showsTarget("[(paypal.com)](https://evil.example)");
+		showsTarget("[google.com!](https://evil.example)");
+		showsTarget("[support@google.com](https://evil.example)");
+		showsTarget("[8.8.8.8](https://evil.example)");
+	});
+
+	it("lookalike and hidden characters are normalized before checking", () => {
+		showsTarget("[\u0430pple.com](https://evil.example)");
+		showsTarget("[\uff47\uff4f\uff4f\uff47\uff4c\uff45.com](https://evil.example)");
+		showsTarget("[goo\u200bgle.com](https://evil.example)");
+		showsTarget("[\u202egoogle.com](https://evil.example)");
+		showsTarget("[google\u3002com](https://evil.example)");
+		showsTarget("[\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444](https://evil.example)");
+	});
+
+	it("draws no link inside the words, in any link form", () => {
+		expect(
+			render("[<https://example.com/x>](https://example.com)").querySelector("a a"),
+		).toBeNull();
+		expect(render("[[a](https://x.example)](https://example.com)").querySelector("a a")).toBeNull();
+	});
+
+	it("draws no user mention inside the words", () => {
+		const localuser = {user: {id: "me"}, getUser: async () => ({name: "Ada", bind: () => {}})};
+		const html = new MarkDown("[<@123>](https://example.com)", localuser as never).makeHTML();
+
+		expect(html.querySelector(".mentionMD")).toBeNull();
+	});
+
+	it("file and product names, and the target's own address with punctuation, stay links", () => {
+		const words = (src: string) => render(src).querySelector("a")?.textContent;
+		expect(words("[Node.js](https://nodejs.org)")).toBe("Node.js");
+		expect(words("[https://example.com.](https://example.com)")).toBe("https://example.com.");
+		expect(words("[(https://example.com)](https://example.com)")).toBe("(https://example.com)");
+		expect(words("[Promise.all docs](https://example.com)")).toBe("Promise.all docs");
+		expect(words("[example.com/docs/file.md](https://example.com/docs/file.md)")).toBe(
+			"example.com/docs/file.md",
+		);
+	});
+
+	it("an address glued to other text is still found", () => {
+		showsTarget("[paypal.com|login](https://evil.example)");
+		showsTarget("[login|paypal.com](https://evil.example)");
+		showsTarget("[paypal.com,login](https://evil.example)");
+		showsTarget("[paypal.com\u2013login](https://evil.example)");
+		showsTarget("[paypal.com\u2800login](https://evil.example)");
+		showsTarget("[paypal.com-login.x](https://evil.example)");
+		showsTarget("[\u043f\u0440\u0438\u043c\u0435\u0440.xn--p1ai](https://evil.example)");
+		showsTarget("[https://localhost](https://evil.example)");
+	});
+
+	it("an @ in a path doesn't hide the address before it", () => {
+		showsTarget("[paypal.com/@me](https://evil.example)");
+		showsTarget("[paypal.com/login?u=a@b](https://evil.example)");
+		showsTarget("[paypal.com/a@evil.example](https://evil.example)");
+	});
+
+	it("combining marks and control characters are stripped before checking", () => {
+		showsTarget("[p\u0308aypal.com](https://evil.example)");
+		showsTarget("[paypal.com\u0300](https://evil.example)");
+		showsTarget("[paypal.com\u0085](https://evil.example)");
+		showsTarget("[\u0001paypal.com](https://evil.example)");
+		showsTarget("[paypal\ua4f8com](https://evil.example)");
+	});
+
+	it("real top-level domains that look like file endings are addresses", () => {
+		showsTarget("[notion.so](https://evil.example)");
+		showsTarget("[docs.rs](https://evil.example)");
+		showsTarget("[google.zip](https://evil.example)");
+		showsTarget("[install.sh](https://evil.example/get)");
+		showsTarget("[paypal\\.com](https://evil.example)");
+		showsTarget("[<https://google.com>](https://evil.example)");
+	});
+
+	it("a one-line preview shows rejected words as the plain source too", () => {
+		const src = "[https://google.com](https://evil.example)";
+
+		expect(new MarkDown(src, undefined, {stdsize: true}).makeHTML().textContent).toBe(src);
+	});
+
+	it("the target's own path can't vouch for an address in the words", () => {
+		showsTarget("[paypal.com](https://evil.example/paypal.com)");
+		const src = "[README.md](https://github.com/x/y/blob/main/README.md)";
+		expect(render(src).textContent).toBe(src);
+	});
+
+	it("a lookalike or non-Latin top-level domain still counts as an address", () => {
+		showsTarget("[paypal.c\u043em](https://evil.example)");
+		showsTarget("[bank.\u0441\u0430\u0439\u0442](https://evil.example)");
+		showsTarget("[paypal.\u092d\u093e\u0930\u0924](https://evil.example)");
+		showsTarget("[shop.\u4e2d\u6587\u7f51](https://evil.example)");
+	});
+
+	it("text reordered by bidi controls is rejected outright", () => {
+		showsTarget("[\u202emoc.lapyap\u202c](https://evil.example)");
+		showsTarget("[\u2067moc.lapyap\u2069](https://evil.example)");
+	});
+
+	it("hyphen and dot lookalikes join an address as their plain forms do", () => {
+		expect(render("[paypal\u2010evil.com](https://evil.com)").textContent).toContain(
+			"https://evil.com",
+		);
+		expect(render("[my\u2010site.com](https://my-site.com)").querySelector("a")?.textContent).toBe(
+			"my\u2010site.com",
+		);
+		showsTarget("[paypal\u2219com](https://evil.example)");
+		showsTarget("[paypal\u22c5com](https://evil.example)");
+		showsTarget("[paypal\u02d9com](https://evil.example)");
+		showsTarget("[\u24df\u24d0\u24e8\u24df\u24d0\u24db.com](https://evil.example)");
+	});
+
+	it("an address's own path passes, other glue between addresses doesn't", () => {
+		const words = (src: string) => render(src).querySelector("a")?.textContent;
+		expect(words("[example.com/paypal.com](https://example.com)")).toBe("example.com/paypal.com");
+		showsTarget("[evil.example paypal.com](https://evil.example)");
+		showsTarget("[evil.example:80@paypal.com](https://evil.example)");
+		showsTarget("[evil.example\u2215paypal.com](https://evil.example)");
+		showsTarget("[https://paypal.com@evil.example](https://evil.example)");
+	});
+
+	it("renders a long run of letters in link words within 3x of plain text", () => {
+		const txt = "[" + "a".repeat(20000) + "](https://example.com)";
+		const ms = (t: string) => {
+			let best = Infinity;
+			for (let round = 0; round < 3; round++) {
+				const t0 = performance.now();
+				render(t);
+				best = Math.min(best, performance.now() - t0);
+			}
+			return Math.max(best, 2);
+		};
+		render("[aa](https://example.com)");
+
+		expect(ms(txt) / ms("a".repeat(txt.length))).toBeLessThan(3);
+	}, 20000);
+
+	it("the top-level domain list holds whole lowercase labels, IDN ones as xn--", async () => {
+		const {TLDS} = await import("./utils/tlds");
+
+		expect([...TLDS].filter((t) => !/^[a-z0-9]+(?:-[a-z0-9]+|--[a-z0-9-]+)*$/.test(t))).toEqual([]);
+		for (const t of ["com", "so", "xn--p1ai", "xn--6frz82g", "xn--zfr164b", "xn--fiq228c5hs"]) {
+			expect(TLDS.has(t), t).toBe(true);
+		}
+	});
+
+	it("a rejected link leaves the next link in the message alone", () => {
+		const html = render(
+			"[https://google.com](https://evil.example) and [docs](https://example.com/d)",
+		);
+
+		expect([...html.querySelectorAll("a")].some((a) => a.textContent === "docs")).toBe(true);
+	});
+
+	it("renders a run of [ before rejected words within 10x of plain text", () => {
+		const txt = "[".repeat(2000) + "https://google.com](https://evil.example)";
+		const ms = (t: string) => {
+			let best = Infinity;
+			for (let round = 0; round < 5; round++) {
+				const t0 = performance.now();
+				render(t);
+				best = Math.min(best, performance.now() - t0);
+			}
+			return Math.max(best, 2);
+		};
+		render(txt.slice(-50));
+
+		expect(ms(txt) / ms("a".repeat(txt.length))).toBeLessThan(10);
+	}, 20000);
+
+	it("a space or invisible character beside a dot doesn't hide the address", () => {
+		showsTarget("[paypal\u200a.com](https://evil.example)");
+		showsTarget("[paypal.\u2009com](https://evil.example)");
+		showsTarget("[paypal\u202f.com](https://evil.example)");
+		showsTarget("[paypal\u200b\u2219com](https://evil.example)");
+		showsTarget("[paypal\u2219\u2060com](https://evil.example)");
+		showsTarget("[..paypal.com](https://evil.example)");
+		showsTarget("[\u2026paypal.com](https://evil.example)");
+	});
+
+	it("dot-shaped digits and letters count as dots", () => {
+		showsTarget("[paypal\u0660com](https://evil.example)");
+		showsTarget("[paypal\u06f0com](https://evil.example)");
+		showsTarget("[paypal\ua78fcom](https://evil.example)");
+	});
+
+	it("folding a long run of non-ASCII spaces stays linear", () => {
+		const ms = (t: string) => {
+			let best = Infinity;
+			for (let round = 0; round < 3; round++) {
+				const t0 = performance.now();
+				asSeen(t);
+				best = Math.min(best, performance.now() - t0);
+			}
+			return Math.max(best, 2);
+		};
+		expect(ms("\u00a0".repeat(20000)) / ms("a".repeat(20000))).toBeLessThan(10);
+	}, 30000);
+
+	it("a sentence's own spaces still keep its words apart", () => {
+		expect(
+			render("[read the docs. click here](https://example.com)").querySelector("a")?.textContent,
+		).toBe("read the docs. click here");
+	});
+
+	it("long runs of punctuation after a scheme, or of words after a path, stay linear", () => {
+		const ms = (t: string) => {
+			let best = Infinity;
+			for (let round = 0; round < 3; round++) {
+				const t0 = performance.now();
+				render(t);
+				best = Math.min(best, performance.now() - t0);
+			}
+			return Math.max(best, 2);
+		};
+		const punct = "[https://" + "!".repeat(20000) + "](https://example.com)";
+		const runs =
+			"[example.com/" + "a".repeat(10000) + " " + "a.b ".repeat(2500) + "](https://example.com)";
+		render("[aa](https://example.com)");
+
+		expect(ms(punct) / ms("a".repeat(punct.length))).toBeLessThan(10);
+		expect(ms(runs) / ms("a".repeat(runs.length))).toBeLessThan(10);
+	}, 30000);
+});
+
+describe("masked links always confirm before opening", () => {
+	const click = (a: Element) => (a as HTMLElement).click();
+
+	it("names its real host, even when that host is trusted", () => {
+		MarkDown.trustedDomains.add("trusted.example");
+		try {
+			const a = new MarkDown("[docs](https://trusted.example/d)", undefined)
+				.makeHTML()
+				.querySelector("a")!;
+			click(a);
+
+			expect(document.querySelector(".background")).not.toBeNull();
+			expect(document.body.textContent).toContain("trusted.example");
+		} finally {
+			document.querySelectorAll(".background").forEach((e) => e.remove());
+			MarkDown.trustedDomains.delete("trusted.example");
+		}
+	});
+
+	it("while a pasted link to a trusted host still opens in one tap", () => {
+		MarkDown.trustedDomains.add("trusted.example");
+		try {
+			const a = new MarkDown("https://trusted.example/d", undefined).makeHTML().querySelector("a")!;
+
+			expect(a.getAttribute("href")).toBe("https://trusted.example/d");
+		} finally {
+			MarkDown.trustedDomains.delete("trusted.example");
+		}
+	});
+
+	it("has no address of its own to open, and opens only from the dialog", () => {
+		MarkDown.trustedDomains.add("trusted.example");
+		const opened = vi.spyOn(window, "open").mockReturnValue(null);
+		try {
+			const a = new MarkDown("[docs](https://trusted.example/d)", undefined)
+				.makeHTML()
+				.querySelector("a")!;
+			expect(a.getAttribute("href")).toBeNull();
+
+			click(a);
+			expect(opened).not.toHaveBeenCalled();
+			const go = [...document.querySelectorAll(".background button")].find(
+				(b) => b.textContent === I18n.goThere(),
+			) as HTMLElement;
+			go.click();
+			expect(opened).toHaveBeenCalledWith("https://trusted.example/d", "_blank");
+		} finally {
+			opened.mockRestore();
+			document.querySelectorAll(".background").forEach((e) => e.remove());
+			MarkDown.trustedDomains.delete("trusted.example");
+		}
+	});
+
+	it("names the host it opens, not one written before an @", () => {
+		MarkDown.trustedDomains.add("trusted.example");
+		try {
+			const a = new MarkDown("[docs](https://trusted.example@evil.example/)", undefined)
+				.makeHTML()
+				.querySelector("a")!;
+			click(a);
+			const dialog = document.querySelector(".background")?.textContent ?? "";
+
+			expect(dialog).toContain("evil.example");
+			expect(dialog).not.toContain("trusted.example");
+		} finally {
+			document.querySelectorAll(".background").forEach((e) => e.remove());
+			MarkDown.trustedDomains.delete("trusted.example");
+		}
+	});
+
+	it("never jumps in-app directly, even given an account and this client's own channel link", () => {
+		const focus = vi.fn();
+		const localuser = {
+			info: {},
+			guildids: new Map([["1", {getChannel: () => ({name: "general", focus, goToBottom: focus})}]]),
+		};
+		const a = document.createElement("a");
+		const label = MarkDown.safeLink(a, location.origin + "/channels/1/2", localuser as never, {
+			masked: true,
+		});
+
+		expect(label).toBeUndefined();
+		try {
+			click(a);
+			expect(focus).not.toHaveBeenCalled();
+			expect(document.querySelector(".background")).not.toBeNull();
+		} finally {
+			document.querySelectorAll(".background").forEach((e) => e.remove());
+		}
 	});
 });

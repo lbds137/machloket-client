@@ -7,6 +7,7 @@ import {Dialog} from "./settings.js";
 import {Contextmenu} from "./contextmenu.js";
 import {externalUrl} from "./utils/netUtils.js";
 import {readItem, saveSetting} from "./utils/storage/settingOverlay.js";
+import {TLDS} from "./utils/tlds.js";
 
 // The trusted-hosts default before owner ruling 11-10 (TASK-18): the upstream short-link host.
 const OLD_SHORT_LINK_DEFAULT = "*.sbar.fyi";
@@ -56,6 +57,117 @@ function jumboTokens(txt: string): string[] | undefined {
 	return tokens.length && tokens.length <= JUMBO_LIMIT ? tokens : undefined;
 }
 
+/** Dots a reader takes for "." in an address, letters and digits among them (Arabic-Indic
+ * zeros, the Latin sinological dot). */
+const DOT_LOOKALIKES =
+	/[\u3002\uff0e\uff61\ua4f8\u00b7\u30fb\u0701\u0702\u2027\u0660\u06f0\ua78f]/g;
+/** A run of dot-joined labels, starting where no label character precedes it (a dot may:
+ * "\u2026paypal.com" still holds paypal.com). */
+const HOST_LIKE = /(?<![\p{L}\p{N}_-])(?:[\p{L}\p{N}_-]+\.)+[\p{L}\p{N}_-]+/gu;
+/** "scheme://authority" anywhere in the words. Starts only where no scheme character precedes
+ * it: a long run of letters is then scanned once, not once per position. */
+const SCHEME_AUTHORITY = /(?<![a-z\d+.-])[a-z][a-z\d+.-]*:\/\/([^\s/?#]*)/giu;
+/** Characters that reorder the text drawn around them, so what is drawn isn't what is checked. */
+const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+/** What may sit between an address and a later host-like run that is still that address's
+ * path ("example.com/docs/file.md"): an optional port, then path characters only. */
+const PATH_GAP = /^(?::\d+)?[/?#][\p{L}\p{N}\-._~!$&'()*+,;=:@%/?#]*$/u;
+
+/** The words as a reader's eye takes them. Invisible characters go first, so they can't sit
+ * between a letter and what follows it; then any dash reads as "-", a dot lookalike or any other
+ * non-ASCII punctuation or symbol between two letters as "." ("paypal∙com"), and a non-ASCII
+ * space beside a dot vanishes ("paypal .com"); marks and control characters are dropped and
+ * lookalike letters folded to their plain forms; line and other breaks stay spaces. */
+export function asSeen(words: string) {
+	return (
+		words
+			.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
+			.replace(/\p{Pd}/gu, "-")
+			.replace(DOT_LOOKALIKES, ".")
+			.replace(/(?<=[\p{L}\p{N}\p{M}])(?![\x00-\x7f])[\p{P}\p{S}](?=[\p{L}\p{N}])/gu, ".")
+			// Each run is matched once and kept or dropped by what touches it: a lookahead for the dot
+			// would back off a long run one space at a time (quadratic).
+			.replace(/[^\S\x00-\x7f]+/gu, (run, at: number, all: string) =>
+				all[at - 1] === "." || all[at + run.length] === "." ? "" : run,
+			)
+			.replace(/[\s\u0085]/gu, " ")
+			.normalize("NFKD")
+			.replace(/[\p{M}\p{Cc}]/gu, "")
+			.normalize("NFKC")
+			.replace(DOT_LOOKALIKES, ".")
+	);
+}
+
+/** A hostname as compared: lowercase, no trailing dot, no leading "www.". */
+function siteHost(hostname: string) {
+	return hostname
+		.toLowerCase()
+		.replace(/\.$/, "")
+		.replace(/^www\./, "");
+}
+
+/** The hostname "https://<host>" parses to, or undefined. */
+function parsedHost(host: string) {
+	return URL.canParse("https://" + host) ? new URL("https://" + host).hostname : undefined;
+}
+
+/** Whether a host-like run reads as an address: an IPv4 address, or a label after the first that
+ * is not plain ASCII (a lookalike or a non-Latin domain: checked, never trusted to a list) or is
+ * (or starts with) a delegated top-level domain. "Node.js" and "v1.2" aren't. */
+function readsAsAddress(run: string) {
+	const labels = run.split(".");
+	if (labels.length === 4 && labels.every((l) => /^\d{1,3}$/.test(l))) return true;
+	return labels.slice(1).some((label) => {
+		if (/[^\x00-\x7f]/.test(label)) return true;
+		const lead = label.match(/^\p{L}+/u)?.[0];
+		return [label, lead].some((part) => {
+			if (!part) return false;
+			const ascii = parsedHost("x." + part)
+				?.split(".")
+				.pop();
+			return ascii !== undefined && TLDS.has(ascii);
+		});
+	});
+}
+
+/**
+ * Whether a masked link's shown words read as an address somewhere other than its target. Fails
+ * closed: every address in the words, wherever it sits and whatever is glued to it, must name the
+ * target's own host ("www." aside), and one that doesn't parse counts as another host. Only a
+ * later run inside an already-checked address's own path passes. Words reordered by bidi
+ * controls are rejected outright: the order drawn isn't the order checked.
+ */
+function namesOtherHost(words: string, target: string): boolean {
+	if (BIDI_CONTROLS.test(words)) return true;
+	const host = siteHost(new URL(target).hostname);
+	const seen = asSeen(words);
+	for (const [, authority] of seen.matchAll(SCHEME_AUTHORITY)) {
+		let named = authority.slice(authority.lastIndexOf("@") + 1).replace(/:\d*$/, "");
+		// Trailing sentence punctuation, found in one backward pass ("https://example.com).").
+		let end = named.length;
+		while (end > 0 && /[\p{P}\p{S}]/u.test(named[end - 1])) end--;
+		named = named.slice(0, end);
+		const parsed = parsedHost(named);
+		if (!named || parsed === undefined || siteHost(parsed) !== host) return true;
+	}
+	let pathFrom = -1;
+	for (const match of seen.matchAll(HOST_LIKE)) {
+		const run = match[0];
+		const start = match.index;
+		if (pathFrom >= 0 && PATH_GAP.test(seen.slice(pathFrom, start))) {
+			pathFrom = start + run.length;
+			continue;
+		}
+		// Past a break the path is over: later runs aren't measured from it again.
+		pathFrom = -1;
+		if (!readsAsAddress(run)) continue;
+		const parsed = parsedHost(run);
+		if (parsed === undefined || siteHost(parsed) !== host) return true;
+		pathFrom = start + run.length;
+	}
+	return false;
+}
+
 let linkMenu: Contextmenu<string, void> | undefined;
 
 function getLinkMenu() {
@@ -86,6 +198,9 @@ class MarkDown {
 	stdsize: boolean;
 	owner: Localuser | Channel | Guild | void;
 	info: Localuser["info"] | void = undefined;
+	/** Above 0 while a masked link's words render: no links or mentions inside them, so the
+	 * words are never a second, different link. */
+	private linkWordsDepth = 0;
 	constructor(
 		text: string | string[],
 		owner: MarkDown["owner"],
@@ -194,6 +309,8 @@ class MarkDown {
 			const nodes = span.childNodes;
 			return nodes[nodes.length - 1];
 		}
+		/** Where the words of the last masked link shown as plain source end. */
+		let rejectedUntil = -1;
 		/** A one-line preview keeps the words of separate lines apart: a space before the next
 		 * line, unless nothing came before it or the text already ends in one. */
 		const needsPreviewGap = () => {
@@ -664,6 +781,7 @@ class MarkDown {
 			}
 			if (
 				!keep &&
+				!this.linkWordsDepth &&
 				txt[i] === "h" &&
 				txt[i + 1] === "t" &&
 				txt[i + 2] === "t" &&
@@ -703,7 +821,7 @@ class MarkDown {
 					continue;
 				}
 			}
-			if (txt[i] === "@") {
+			if (txt[i] === "@" && !this.linkWordsDepth) {
 				let j = i + 1;
 				let everyone = true;
 				for (const char of "everyone") {
@@ -737,7 +855,7 @@ class MarkDown {
 				}
 			}
 			if (txt[i] === "<") {
-				if ((txt[i + 1] === "@" || txt[i + 1] === "#") && this.localuser) {
+				if ((txt[i + 1] === "@" || txt[i + 1] === "#") && this.localuser && !this.linkWordsDepth) {
 					let id = "";
 					const role = txt[i + 1] === "@" && txt[i + 2] === "&";
 					// <@!id> is the older nickname form of a user mention, which bots still send.
@@ -820,7 +938,7 @@ class MarkDown {
 						mention.setAttribute("real", `<${char}${role ? "&" : ""}${id}>`);
 						continue;
 					}
-				} else {
+				} else if (!this.linkWordsDepth) {
 					let j = i + 1;
 					let build = "";
 					for (; txt[j] !== undefined; j++) {
@@ -1012,7 +1130,7 @@ class MarkDown {
 				}
 			}
 
-			if (txt[i] == "[" && !keep) {
+			if (txt[i] == "[" && !keep && !this.linkWordsDepth && i > rejectedUntil) {
 				// "[text](http...)": the first "]" must open "(http" and the first ")" after it closes.
 				// indexOf, not a char-by-char string build: a run of "[" re-scans to the end each time.
 				let partsFound = 0;
@@ -1032,17 +1150,35 @@ class MarkDown {
 					if (parts) {
 						const linkElem = document.createElement("a");
 
+						let words: HTMLElement | undefined;
 						if (URL.canParse(parts[2])) {
+							this.linkWordsDepth++;
+							try {
+								words = this.markdown(parts[1], {keep, stdsize});
+							} finally {
+								this.linkWordsDepth--;
+							}
+							// Words that name another host than the target show as the plain
+							// source (Discord's rule), so they can't pass for where it goes.
+							if (namesOtherHost(words.textContent ?? "", parts[2])) {
+								words = undefined;
+								// A "[" inside rejected words stays text too: re-trying each one would
+								// re-render the same words once per "[" (quadratic on a run of them).
+								rejectedUntil = textEnd;
+							}
+						}
+						if (words) {
 							i = j;
 							// A one-line preview shows the link's words, not a live link.
-							linkElem.append(this.markdown(parts[1], {keep, stdsize}));
+							linkElem.append(words);
 							if (!stdsize) {
-								MarkDown.safeLink(linkElem, parts[2], this.localuser);
+								MarkDown.safeLink(linkElem, parts[2], null, {masked: true});
 								linkElem.target = "_blank";
 								linkElem.rel = "noopener noreferrer";
 							}
+							// The real target comes first: the sender's title can't push it out of view.
 							const title = parts[3] || parts[4] || parts[5];
-							linkElem.title = (title ? title + "\n\n" : "") + parts[2];
+							linkElem.title = parts[2] + (title ? "\n\n" + title : "");
 							span.appendChild(linkElem);
 
 							continue;
@@ -1447,10 +1583,13 @@ class MarkDown {
 		}
 		return !(e instanceof MouseEvent && e.button === 2);
 	}
+	/** `masked`: the link shows custom label text rather than its URL, so it always opens
+	 * the confirmation dialog naming the target host even when that host is trusted. */
 	static safeLink(
 		elm: HTMLElement,
 		url: string,
 		localuser: Localuser | null = null,
+		{masked = false} = {},
 	): string | void {
 		if (elm instanceof HTMLAnchorElement) {
 			elm.rel = "noopener noreferrer";
@@ -1475,7 +1614,8 @@ class MarkDown {
 						URL.canParse(wellknown) &&
 						ALLOWED_PROTOCOLS.has(new URL(wellknown).protocol) &&
 						Url.origin === new URL(wellknown).origin));
-			if (localuser && root === "channels" && ownOrigin) {
+			// Masked links always show confirmation rather than jumping in-app directly.
+			if (localuser && !masked && root === "channels" && ownOrigin) {
 				const guild = localuser.guildids.get(path[0]);
 				const channel = guild?.getChannel(path[1]);
 				if (channel) {
@@ -1524,7 +1664,8 @@ class MarkDown {
 					}
 				}
 			}
-			if (elm instanceof HTMLAnchorElement && this.isTrustedHost(Url.host)) {
+			const trusted = !masked && this.isTrustedHost(Url.host);
+			if (elm instanceof HTMLAnchorElement && trusted) {
 				elm.href = url;
 				elm.target = "_blank";
 				elm.onclick = (e) => {
@@ -1578,7 +1719,7 @@ class MarkDown {
 						window.focus();
 					}
 				}
-				if (this.isTrustedHost(Url.host)) {
+				if (!masked && this.isTrustedHost(Url.host)) {
 					open();
 				} else {
 					const full = new Dialog("");
