@@ -7,6 +7,7 @@ import {
 	voiceStatus,
 	webRTCSocket,
 } from "./jsontypes.js";
+import {heartbeatInterval} from "./utils/heartbeatInterval.js";
 function forceVideo(video: HTMLVideoElement) {
 	video.controls = false;
 	//TODO loading?
@@ -413,7 +414,8 @@ class Voice {
 					this.scheduleAlive(this.timeout);
 					break;
 				case 8:
-					this.timeout = json.d.heartbeat_interval;
+					// Bound server-supplied interval used by each op-6 ACK to schedule the next beat.
+					this.timeout = heartbeatInterval(json.d?.heartbeat_interval, 30000);
 					this.scheduleAlive(1000);
 					break;
 				case 12:
