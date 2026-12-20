@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {loginAndOpenChannel, pinShot, test} from "./fixtures";
+import {openMockChannel, pinShot, authedTest as test} from "./fixtures";
 
 // Walk item 1j mechanized: the icon set renders through CSS masks (style.css
 // `mask: url(./icons/*.svg)` on .svgicon elements) — a broken or missing icon file
@@ -9,7 +9,7 @@ import {loginAndOpenChannel, pinShot, test} from "./fixtures";
 
 test("the app chrome's icons resolve real mask files", async ({page, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const report = await page.evaluate(() => {
 		const broken: string[] = [];
@@ -49,7 +49,7 @@ test("the app chrome's icons resolve real mask files", async ({page, mockInstanc
 
 test("the header's icons render and look right", async ({page, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const header = page.locator(".channelnamediv");
 	await expect(header).toBeVisible();
@@ -65,7 +65,7 @@ test("the header's icons render and look right", async ({page, mockInstance}) =>
 
 test("the context menu's icons render and the menu looks right", async ({page, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await page
 		.locator(".messagediv", {hasText: "Welcome to the mock guild!"})
@@ -98,7 +98,7 @@ test("the context menu's icons render and the menu looks right", async ({page, m
 
 test("the queued menu rows carry icons and every new mask serves", async ({page, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	// Opening the channel slid the chat over the drawer (index.ts setMainOpen(true) on
 	// the channel-list click); the menu under test lives in the drawer, so restore the

@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {EN, loginAndOpenChannel, test} from "./fixtures";
+import {EN, openMockChannel, authedTest as test} from "./fixtures";
 
 const MEDIUM_TONE = "\u{1F3FD}";
 // The swatch's aria-label: I18n.emoji.toneMedium() (not Medium-Light or Medium-Dark).
@@ -13,7 +13,7 @@ test.beforeEach(({mockInstance}) => {
 test("header tone selector applies tone modifier to flagged cells and leaves unflagged cells unchanged", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await page.locator("#emojiTB").click();
 	const picker = page.locator(".emojiPicker");
@@ -39,7 +39,7 @@ test("header tone selector applies tone modifier to flagged cells and leaves unf
 });
 
 test("picked skin tone persists across reload when reopening the picker", async ({page}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await page.locator("#emojiTB").click();
 	const picker = page.locator(".emojiPicker");
@@ -67,7 +67,7 @@ test("picked skin tone persists across reload when reopening the picker", async 
 test("plain-clicking a flagged cell with a tone picked inserts the toned emoji into #typebox", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await page.locator("#emojiTB").click();
 	const picker = page.locator(".emojiPicker");
@@ -88,7 +88,7 @@ test("plain-clicking a flagged cell with a tone picked inserts the toned emoji i
 test("hovering a picker cell shows :name: in .emojiFooter and moving off the picker clears it", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await page.locator("#emojiTB").click();
 	const picker = page.locator(".emojiPicker");

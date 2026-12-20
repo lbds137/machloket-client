@@ -1,5 +1,5 @@
 import {expect, type Page} from "@playwright/test";
-import {drain, loginAndOpenChannel, test} from "./fixtures";
+import {drain, openMockChannel, authedTest as test} from "./fixtures";
 import {MOCK_CHANNEL_ID, MOCK_GUILD_ID, MOCK_USER} from "./mock";
 
 // A refused send the composer can't take back stays in its channel as a failed message with
@@ -27,7 +27,7 @@ test("typing after a send: the refused message stays, failed, with Retry", async
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 	const refuse = await holdSend(page);
 
@@ -51,7 +51,7 @@ test("changing channel after a send: the refused message is there when you come 
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 	const refuse = await holdSend(page);
 
@@ -75,7 +75,7 @@ test("a send the gateway already delivered gets no failed bubble when its reques
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	let nonce = "";
 	let abort = () => {};
 	const aborted = new Promise<void>((resolve) => {
@@ -145,7 +145,7 @@ test("a refusal that arrives late does not pull the view down from history", asy
 	mockInstance,
 }) => {
 	{
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 		// After login, which needs the room: short enough that the channel has to scroll.
 		await page.setViewportSize({width: 1280, height: 320});

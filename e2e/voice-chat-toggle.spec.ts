@@ -4,8 +4,8 @@ import {
 	MOCK_CHANNEL,
 	MOCK_VOICE_CHANNEL,
 	type MockInstanceHandle,
-	loginAndOpenChannel,
-	test,
+	openMockChannel,
+	authedTest as test,
 } from "./fixtures";
 
 test.use({...DESKTOP, mockInstanceOptions: {extraChannels: [MOCK_VOICE_CHANNEL]}});
@@ -26,7 +26,7 @@ function voiceRow(page: Page) {
 
 test.describe("a voice channel's chat button", () => {
 	async function openVoiceChannel(page: Page, mockInstance: MockInstanceHandle) {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		voiceOn(mockInstance);
 		await expect(page.locator("#scrollWrap .messagediv").first()).toBeVisible();
 		await voiceRow(page).click();
@@ -89,7 +89,7 @@ test.describe("an 18+ voice channel's chat button", () => {
 		page,
 		mockInstance,
 	}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		voiceOn(mockInstance);
 		await expect(page.locator("#scrollWrap .messagediv").first()).toBeVisible();
 		await page.locator("#channels button.channelbutton", {hasText: GATED_VOICE.name}).click();
@@ -119,7 +119,7 @@ test("leaving a channel still loading for a voice channel takes its skeleton dow
 	await page.route(`**/channels/${MOCK_CHANNEL.id}/messages?*`, () => {
 		// Never answered: the channel is left while its fetch is still out.
 	});
-	await loginAndOpenChannel(page);
+	await openMockChannel(page, {waitForMessages: false});
 	voiceOn(mockInstance);
 	await expect(page.locator("#loadingdiv")).toHaveClass(/loading/);
 

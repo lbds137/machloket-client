@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {loginAndOpenChannel, test} from "./fixtures";
+import {openMockChannel, authedTest as test} from "./fixtures";
 
 // The composer's emoji button (`#emojiTB`, a bare span) must not disturb the composer's
 // caret: its mousedown handler both prevents the default (which would move the document
@@ -12,7 +12,7 @@ import {loginAndOpenChannel, test} from "./fixtures";
 
 for (const kind of ["mouse", "touch"] as const) {
 	test(`emoji button opens the picker (${kind})`, async ({page, mockInstance}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		// Positive control that the mock actually armed (user-dock's pattern): without it
 		// the boot fails on setup, not on the thing under test.
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
@@ -37,7 +37,7 @@ for (const kind of ["mouse", "touch"] as const) {
 
 for (const kind of ["mouse", "touch"] as const) {
 	test(`a picked emoji lands at a mid-text caret (${kind})`, async ({page, mockInstance}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 		const typebox = page.locator("#typebox");
@@ -79,7 +79,7 @@ test("emoji button opens the picker on a fresh boot, before the box is touched",
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 	await page.locator("#emojiTB").click();
@@ -91,7 +91,7 @@ test("with text selected in a message, a picked emoji goes after the draft", asy
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 	const typebox = page.locator("#typebox");

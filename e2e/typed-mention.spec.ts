@@ -4,15 +4,15 @@ import {
 	MOCK_BOT_USER_ID,
 	MOCK_CHANNEL_ID,
 	expectRequests,
-	loginAndOpenChannel,
-	test,
+	openMockChannel,
+	authedTest as test,
 } from "./fixtures";
 
 test("sending a typed @name resolves a unique member to <@id> and leaves an unknown name literal", async ({
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await expect(page.getByText("Welcome to the mock guild!", {exact: true})).toBeVisible();
 
 	const isSend = (req: {method: string; pathname: string}) =>

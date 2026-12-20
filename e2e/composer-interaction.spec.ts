@@ -1,12 +1,12 @@
 import {expect} from "@playwright/test";
-import {DESKTOP, loginAndOpenChannel, test} from "./fixtures";
+import {DESKTOP, openMockChannel, authedTest as test} from "./fixtures";
 
 test("prefers-reduced-motion: reduce neutralises --interactive-press-scale and hover transforms", async ({
 	page,
 	mockInstance,
 }) => {
 	await page.emulateMedia({reducedMotion: "no-preference"});
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 	// Mount a real .reaction and .emojiSelect probe with transitions disabled so settled
@@ -72,7 +72,7 @@ test.describe("desktop keyboard activation", () => {
 		mockInstance,
 	}) => {
 		await page.route("**/gifs/**", (route) => route.fulfill({json: {categories: [], gifs: []}}));
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 		// #upload opens .contextmenu anchored near #upload (not viewport top-right corner).

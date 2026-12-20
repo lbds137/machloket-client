@@ -1,5 +1,11 @@
 import {expect} from "@playwright/test";
-import {DESKTOP, MOCK_CHANNEL, MOCK_FORUM_CHANNEL, loginAndOpenChannel, test} from "./fixtures";
+import {
+	DESKTOP,
+	MOCK_CHANNEL,
+	MOCK_FORUM_CHANNEL,
+	openMockChannel,
+	authedTest as test,
+} from "./fixtures";
 
 // Tapping a channel's row while that channel is still loading: the guild's tile opens its
 // channel, and the row is the next tap. Only a slow answer keeps the first build in flight,
@@ -19,7 +25,17 @@ test("re-tapping a channel still loading doesn't leave its skeleton up", async (
 		await route.fallback();
 	});
 
-	await loginAndOpenChannel(page);
+	await page.goto("/channels/@me");
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	const guildIcon = page.locator("#servers img.servericon").filter({visible: true}).first();
+	await expect(guildIcon).toBeVisible();
+	await guildIcon.click();
+	const channelButton = page.locator("#channels button.channelbutton", {
+		hasText: MOCK_CHANNEL.name,
+	});
+	await expect(channelButton).toBeVisible();
+	await channelButton.click();
+	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
 	await expect(page.locator("#loadingdiv")).toHaveClass(/loading/);
 	release();
 
@@ -47,7 +63,7 @@ test.describe("on desktop", () => {
 			await route.fallback();
 		});
 
-		await loginAndOpenChannel(page);
+		await openMockChannel(page, {waitForMessages: false});
 		await expect(page.locator("#loadingdiv")).toHaveClass(/loading/);
 		await page.locator("#channels button.channelbutton", {hasText: MOCK_CHANNEL.name}).click();
 		await expect(page.locator("#loadingdiv")).toHaveClass(/loading/);
@@ -66,7 +82,7 @@ test.describe("on desktop", () => {
 			// Never answered: the channel is left while its fetch is still out.
 		});
 
-		await loginAndOpenChannel(page);
+		await openMockChannel(page, {waitForMessages: false});
 		await expect(page.locator("#loadingdiv")).toHaveClass(/loading/);
 		await page.locator("#channels button.channelbutton", {hasText: "after-dark"}).click();
 
@@ -88,7 +104,7 @@ test.describe("on desktop", () => {
 				// Never answered: the channel is left while its fetch is still out.
 			});
 
-			await loginAndOpenChannel(page);
+			await openMockChannel(page, {waitForMessages: false});
 			await expect(page.locator("#loadingdiv")).toHaveClass(/loading/);
 			await page
 				.locator("#channels button.channelbutton", {hasText: MOCK_FORUM_CHANNEL.name})

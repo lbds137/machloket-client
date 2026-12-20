@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {expectRequests, loginAndOpenChannel, pinShot, test} from "./fixtures";
+import {expectRequests, openMockChannel, pinShot, authedTest as test} from "./fixtures";
 
 // The single-select (max_values 1) sheet, the twin of select-sheet.spec.ts's multi pins:
 // fancySelect renders radio markers instead of checkboxes and NO footer at all (no count,
@@ -12,7 +12,7 @@ test("the single-select sheet answers on tap with radio markers and no Apply", a
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	// Open the bottom-most message's select box. (Every select box in this suite is
 	// located through its own message: bare .fancySelect selectors strict-mode-violate

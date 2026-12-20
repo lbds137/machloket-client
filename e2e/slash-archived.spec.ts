@@ -4,8 +4,8 @@ import {
 	MOCK_ARCHIVED_THREAD,
 	MOCK_CHANNEL,
 	MOCK_GUILD_ID,
-	loginAndOpenChannel,
-	test,
+	openMockChannel,
+	authedTest as test,
 } from "./fixtures";
 
 test.use({mockInstanceOptions: {archivedThread: true}});
@@ -15,7 +15,7 @@ test("an archived thread shows the unavailable hint and no command rows", async 
 	mockInstance,
 }) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_ARCHIVED_THREAD.id}`);
 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_ARCHIVED_THREAD.name);
 	// Not about the hint: on the phone layout the composer sits off canvas until the
@@ -41,7 +41,7 @@ test("the parent text channel still lists commands and shows no archived hint", 
 	mockInstance,
 }) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
 
 	const typebox = page.locator("#typebox");

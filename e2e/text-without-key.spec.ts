@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {DESKTOP, loginAndOpenChannel, test} from "./fixtures";
+import {DESKTOP, openMockChannel, authedTest as test} from "./fixtures";
 
 // fill() changes a field the way a paste, dictation or a keyboard suggestion does: input events
 // and no key press.
@@ -10,7 +10,7 @@ test("the header search box reads as searching for text that arrives without a k
 	mockInstance,
 }) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await page.locator("#searchBox").fill("zebra");
 
@@ -27,7 +27,7 @@ test("the GIF search runs on text that arrives without a key", async ({page, moc
 			json: url.pathname.endsWith("/gifs/search") ? [] : {categories: [], gifs: []},
 		});
 	});
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.locator("#gifTB").click();
 
 	await page.locator(".searchGifBar").fill("zebra");

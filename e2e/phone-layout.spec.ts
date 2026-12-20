@@ -3,10 +3,10 @@ import {
 	type MockInstanceHandle,
 	MOCK_FORM_MODAL,
 	MOCK_BUTTON_MESSAGE_ID,
-	loginAndOpenChannel,
+	openMockChannel,
 	openModalViaButton,
 	pinShot,
-	test,
+	authedTest as test,
 } from "./fixtures";
 
 // T3 phone-layout, first half: a bot's form (INTERACTION_MODAL_CREATE) is one sheet the
@@ -25,7 +25,7 @@ async function openForm(page: Page, mockInstance: MockInstanceHandle): Promise<v
 }
 
 test("a bot's form is one sheet the size of the phone viewport", async ({page, mockInstance}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await expect(page.locator("#scrollWrap"), "the button message rendered").toContainText(
 		"Need some details:",
 	);
@@ -55,7 +55,7 @@ test("with the keyboard up, the sheet fills the band above it and Submit stays i
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await openForm(page, mockInstance);
 
 	// The keyboard: the viewport shrinks to the space above it.
@@ -94,7 +94,7 @@ test("with the keyboard up, the sheet fills the band above it and Submit stays i
 test("the form modal names the opener message in its submit", async ({page, mockInstance}) => {
 	// The modal's submit carries the opener's message id (localuser passes openerMessageId);
 	// a form opened from a button must submit against that message, not bare.
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await expect(page.locator("#scrollWrap")).toContainText("Need some details:");
 	await openForm(page, mockInstance);
 

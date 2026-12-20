@@ -1,10 +1,10 @@
 import {expect, type Page} from "@playwright/test";
-import {loginAndOpenChannel, test} from "./fixtures";
+import {openMockChannel, authedTest as test} from "./fixtures";
 
 test.use({viewport: {width: 1280, height: 800}});
 
 async function openSettings(page: Page): Promise<void> {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.locator("#settings").click();
 	await expect(page.locator(".settingbuttons")).toBeVisible();
 }
@@ -90,7 +90,7 @@ test("Application keeps Update settings and Trusted Domains and loses Language",
 
 test("deep link #settings/app-settings pre-activates the section", async ({page, mockInstance}) => {
 	void mockInstance;
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.evaluate(() => {
 		window.location.hash = "#settings/app-settings";
 	});

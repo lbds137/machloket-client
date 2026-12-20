@@ -3,9 +3,9 @@ import {
 	MOCK_CHANNEL_ID,
 	MOCK_TEXT_MESSAGE_ID,
 	expectRequests,
-	loginAndOpenChannel,
+	openMockChannel,
 	pinShot,
-	test,
+	authedTest as test,
 } from "./fixtures";
 
 // The forward flow (walk item: view the forward card, send one via the context menu).
@@ -15,7 +15,7 @@ import {
 
 test("a forwarded message renders its card from the snapshot", async ({page, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const card = page.locator(".forwardBlock");
 	await expect(card).toHaveCount(1);
@@ -33,7 +33,7 @@ test("right-click -> Forward sends through the picker with the source reference"
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await page
 		.locator(".messagediv", {hasText: "Welcome to the mock guild!"})

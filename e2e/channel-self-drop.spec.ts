@@ -1,5 +1,5 @@
 import {expect, type Page} from "@playwright/test";
-import {drain, loginAndOpenChannel, test} from "./fixtures";
+import {drain, openMockChannel, authedTest as test} from "./fixtures";
 
 // A real pointer drag, not a synthetic drop event: dropping a channel row where it started must
 // leave it listed and send no reorder. The sibling drop is the positive control that this
@@ -35,7 +35,7 @@ test("a channel dropped where it started stays listed and sends no reorder", asy
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const reorders = () =>
 		mockInstance.capturedRequests.filter(
 			(req) => req.method === "PATCH" && req.pathname.endsWith("/channels"),

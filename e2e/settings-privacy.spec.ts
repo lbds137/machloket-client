@@ -1,11 +1,16 @@
 import {readFileSync} from "fs";
 import {expect, type Page} from "@playwright/test";
-import {MOCK_EXPORT_FILENAME, MOCK_USER_EXPORT, loginAndOpenChannel, test} from "./fixtures";
+import {
+	MOCK_EXPORT_FILENAME,
+	MOCK_USER_EXPORT,
+	openMockChannel,
+	authedTest as test,
+} from "./fixtures";
 
 test.use({viewport: {width: 1280, height: 800}});
 
 async function openSettings(page: Page): Promise<void> {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.locator("#settings").click();
 	await expect(page.locator(".settingbuttons")).toBeVisible();
 }

@@ -2,10 +2,10 @@ import {expect} from "@playwright/test";
 import type {stickerJson} from "../src/webpage/jsontypes";
 import {
 	expectRequests,
-	loginAndOpenChannel,
+	openMockChannel,
 	MOCK_CHANNEL_ID,
 	MOCK_GUILD_ID,
-	test,
+	authedTest as test,
 } from "./fixtures";
 
 const STICKER_ALPHA_ID = "1200000000000000801";
@@ -69,7 +69,7 @@ test.describe("populated guild stickers", () => {
 			{alphaId: STICKER_ALPHA_ID, betaId: STICKER_BETA_ID},
 		);
 
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 		await page.locator("#stickerTB").click();
@@ -88,7 +88,7 @@ test.describe("populated guild stickers", () => {
 		page,
 		mockInstance,
 	}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 		const isMessageSend = (req: {method: string; pathname: string}) =>
@@ -148,7 +148,7 @@ test.describe("populated guild stickers", () => {
 		const pageErrors: Error[] = [];
 		page.on("pageerror", (err) => pageErrors.push(err));
 
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 		await page.locator("#stickerTB").click();
@@ -190,7 +190,7 @@ test("empty-sticker mount (default MOCK_GUILD.stickers: []) shows no-stickers ti
 	const pageErrors: Error[] = [];
 	page.on("pageerror", (err) => pageErrors.push(err));
 
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 	await page.locator("#stickerTB").click();

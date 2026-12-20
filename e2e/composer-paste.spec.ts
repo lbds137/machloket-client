@@ -10,8 +10,8 @@ import {
 	MOCK_INSTANCE_ORIGIN,
 	MOCK_MESSAGES,
 	expectRequests,
-	loginAndOpenChannel,
-	test,
+	openMockChannel,
+	authedTest as test,
 } from "./fixtures";
 
 // Copying a message in this client and pasting it into the composer keeps its mention and
@@ -56,7 +56,7 @@ test("a message copied in the page pastes into the composer with its mention and
 	await context.grantPermissions(["clipboard-read", "clipboard-write"], {
 		origin: MOCK_INSTANCE_ORIGIN,
 	});
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	// The message as the page shows it: a mention chip and an emoji image.
 	const mention = page.locator("#scrollWrap .mentionMD", {hasText: "@HelperBot"});

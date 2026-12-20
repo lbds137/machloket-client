@@ -1,12 +1,12 @@
-import {expect} from "@playwright/test";
+import {expect, type Page} from "@playwright/test";
 import {
-	loginAndOpenChannel,
+	authedTest as test,
 	MOCK_CHANNEL,
 	MOCK_CHANNEL_ID,
 	MOCK_INSTANCE_ORIGIN,
 	MOCK_WELL_KNOWN,
 	mountMockInstance,
-	test,
+	openMockChannel,
 } from "./fixtures";
 
 // The re-key theme's phase-6 proof (docs/design/account-rekey-convergence.md): a second tab,
@@ -20,7 +20,9 @@ import {
 // live instance follows it from the store (heal pass no-ops — no in-memory moves here).
 // The attribution is sound because page 2 performs no account save, so the save-path guard
 // (D2) cannot be what converged it — the only save-less convergence path is the entry
-// pass, and the scratch-neuter red (see the commit message) proves it necessary.
+// pass, and a scratch-neuter of the D3 storage follower proves it discriminating: the run
+// reds on page 2's post-convergence draft key (it lands at the old prefix instead of the
+// new uid), then re-greens on revert.
 
 const EMAIL = "testuser@example.test";
 // A wellknown with a PATH: case 4 re-resolves its origin, so the record's key moves.
@@ -32,10 +34,27 @@ const UID2 = EMAIL + OLD_WELLKNOWN;
 const PRE_MOVE_DRAFT = "pre-move draft from page one";
 const PAGE_TWO_DRAFT = "page two typed after convergence";
 
-const draftsOf = (page: import("@playwright/test").Page) =>
+const draftsOf = (page: Page) =>
 	page.evaluate(
 		() => JSON.parse(localStorage.getItem("channelDraftsV1") ?? "{}") as Record<string, string>,
 	);
+
+/** Opens the account switcher from the dock's self profile popout and verifies a single
+ * account row at the origin host with no stale path surviving. */
+async function expectOneSwitcherRow(page: Page) {
+	await page.locator("#userinfo").click();
+	const profile = page.locator(".profile");
+	await expect(profile).toBeVisible();
+	await profile.getByRole("button", {name: "Switch accounts"}).click();
+	const switcher = page.locator(".accountSwitcher");
+	await expect(switcher).toBeVisible();
+	// Account rows are the .switchtable divs that contain .userinfo; the add-account row is
+	// a bare .switchtable and must not count.
+	const accountRows = switcher.locator(".switchtable", {has: page.locator(".userinfo")});
+	await expect(accountRows).toHaveCount(1);
+	await expect(accountRows.locator(".serverURL")).toHaveText("localhost:4173");
+	await expect(switcher).not.toContainText("oldpath");
+}
 
 // Desktop width: the dock sits in the sidebar, which the phone profile keeps under the
 // open main area (user-dock.spec.ts reached the dock the same way), and the spec's last
@@ -50,7 +69,7 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 	test.setTimeout(120_000);
 
 	// 1. The login-built record keys at UID1 (email + the instance list's url).
-	await loginAndOpenChannel(page1);
+	await openMockChannel(page1);
 
 	// 2. Rewrite the landed store to the path shape: the same login-built record, only
 	// re-keyed, its wellknown carrying the dead path. Every URL the app CONNECTS to stays
@@ -212,18 +231,7 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 	// splash.test.ts) — so the switcher opens the way a settled page does: the dock's self
 	// profile popout carries the real "Switch accounts" action. (No row is clicked — that
 	// switches accounts; no close is needed — the next step reloads.)
-	await page2.locator("#userinfo").click();
-	const profile = page2.locator(".profile");
-	await expect(profile).toBeVisible();
-	await profile.getByRole("button", {name: "Switch accounts"}).click();
-	const switcher = page2.locator(".accountSwitcher");
-	await expect(switcher).toBeVisible();
-	// Account rows are the .switchtable divs that contain .userinfo; the add-account row is
-	// a bare .switchtable and must not count.
-	const accountRows = switcher.locator(".switchtable", {has: page2.locator(".userinfo")});
-	await expect(accountRows).toHaveCount(1);
-	await expect(accountRows.locator(".serverURL")).toHaveText("localhost:4173");
-	await expect(switcher).not.toContainText("oldpath");
+	await expectOneSwitcherRow(page2);
 
 	// 12. The no-resurrection pin, then the reload boot. Nothing in page 2's activity saves
 	// the account (drafts are a different storage key; the switcher's show() only reads),
@@ -250,17 +258,7 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 	await expect(page2.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
 	await expect(page2.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
 	await expect(page2.locator("#typebox")).toHaveText(PAGE_TWO_DRAFT);
-	await page2.locator("#userinfo").click();
-	const profileAfterReload = page2.locator(".profile");
-	await expect(profileAfterReload).toBeVisible();
-	await profileAfterReload.getByRole("button", {name: "Switch accounts"}).click();
-	const switcherAfterReload = page2.locator(".accountSwitcher");
-	await expect(switcherAfterReload).toBeVisible();
-	const accountRowsAfterReload = switcherAfterReload.locator(".switchtable", {
-		has: page2.locator(".userinfo"),
-	});
-	await expect(accountRowsAfterReload).toHaveCount(1);
-	await expect(accountRowsAfterReload.locator(".serverURL")).toHaveText("localhost:4173");
+	await expectOneSwitcherRow(page2);
 
 	// 13. Page 2's own net: nothing it asked for went unanswered (page 1's is the shared
 	// fixture's teardown assertion).

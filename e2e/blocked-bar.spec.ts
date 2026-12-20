@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {loginAndOpenChannel, pinShot, test} from "./fixtures";
+import {openMockChannel, pinShot, authedTest as test} from "./fixtures";
 
 // The blocked-message run (walk item: expand a "N blocked messages" bar — does the view
 // hold?). READY carries a type-2 relationship for the fixture peer; their two consecutive
@@ -17,7 +17,7 @@ test("the blocked run collapses behind one bar with the right count", async ({
 	mockInstance,
 }) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const bar = page.locator(".topMessage.blocked");
 	await expect(bar).toHaveCount(1);
@@ -34,7 +34,7 @@ test("expanding the bar shows the run and holds the view at the tap point, then 
 	mockInstance,
 }) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const bar = page.locator(".topMessage.blocked");
 	await expect(bar).toHaveCount(1);

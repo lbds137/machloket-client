@@ -1,5 +1,12 @@
 import {readFileSync} from "node:fs";
-import {test as base, expect, type Locator, type Page} from "@playwright/test";
+import {
+	test as base,
+	expect,
+	type Browser,
+	type BrowserContext,
+	type Locator,
+	type Page,
+} from "@playwright/test";
 import type {ModalCreateEvent} from "../src/webpage/interactions/modal";
 import type {channeljson} from "../src/webpage/jsontypes";
 import {
@@ -7,8 +14,11 @@ import {
 	type MockInstanceHandle,
 	type MockInstanceOptions,
 	MOCK_CHANNEL,
+	MOCK_CHANNEL_ID,
 	MOCK_GUILD,
+	MOCK_GUILD_ID,
 	MOCK_INSTANCE_NAME,
+	MOCK_INSTANCE_ORIGIN,
 	OTHER_GUILD_ID,
 	mountMockInstance,
 } from "./mock";
@@ -30,6 +40,89 @@ export const EN = JSON.parse(
 
 const PREVIEW = "localhost:4173";
 const OFF_PREVIEW = /^https?:\/\/(?!localhost:4173(?=\/|$))/;
+
+type CachedStorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
+
+const authedContexts = new WeakSet<BrowserContext>();
+
+async function loginViaUI(page: Page): Promise<void> {
+	await page.goto("/");
+
+	const instanceHeading = page.getByRole("heading", {name: MOCK_INSTANCE_NAME, exact: true});
+	await expect(instanceHeading).toBeVisible();
+	await instanceHeading.click();
+
+	await page.getByText("Already have an account?", {exact: true}).click();
+
+	const loginForm = page.locator(".FormSettings", {
+		has: page.getByRole("button", {name: "Login", exact: true}),
+	});
+	const loginSubmit = loginForm.getByRole("button", {name: "Login", exact: true});
+	await expect(loginSubmit).toBeEnabled();
+
+	await loginForm
+		.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
+		.locator("input")
+		.fill("testuser@example.test");
+	await loginForm
+		.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
+		.locator("input")
+		.fill("e2e-mock-password");
+	await loginSubmit.click();
+
+	await expect(page).toHaveURL(/\/channels\/@me$/);
+	// A run's first test boots against a cold preview server and browser cache: the default
+	// 5s budget has run out there (two sightings, each the run's first test, green on
+	// repeat). The boot itself isn't under test here.
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+}
+
+/** Runs the real UI login once per Playwright worker against the default mock and captures
+ * its storageState so deep-link specs reuse the exact localStorage written by the built app. */
+async function captureMockAuthState(browser: Browser): Promise<CachedStorageState> {
+	const context = await browser.newContext({
+		baseURL: MOCK_INSTANCE_ORIGIN,
+		serviceWorkers: "block",
+		locale: "en-US",
+		timezoneId: "UTC",
+	});
+	try {
+		const escaped: string[] = [];
+		await context.route(OFF_PREVIEW, (route) => {
+			escaped.push(route.request().url());
+			return route.abort();
+		});
+		await context.routeWebSocket(/.*/, (ws) => {
+			escaped.push(ws.url());
+			ws.close().catch(() => {});
+		});
+		const violations = await watchCspViolations(context);
+		const page = await context.newPage();
+		const handle = await mountMockInstance(page);
+		await loginViaUI(page);
+		// Wait for fire-and-forget pingEndpoint() (gottenReady -> GET /api/v9/ping -> saveAccounts)
+		// and post-doneloading init work to settle before snapshotting localStorage and checking nets.
+		await expect
+			.poll(
+				() =>
+					page.evaluate((origin) => {
+						const raw = localStorage.getItem("userinfos");
+						if (!raw) return false;
+						const parsed = JSON.parse(raw) as {instances?: Record<string, unknown>};
+						return Boolean(parsed.instances?.[origin]);
+					}, MOCK_INSTANCE_ORIGIN),
+				"shared login pingEndpoint() should persist instance metadata before storageState capture",
+			)
+			.toBe(true);
+		await drain(page);
+		expect(escaped, `requests that left ${PREVIEW} during shared login`).toEqual([]);
+		expect(handle.unmocked, "same-origin requests during shared login").toEqual([]);
+		expect(violations, CSP_VIOLATIONS).toEqual([]);
+		return await context.storageState();
+	} finally {
+		await context.close();
+	}
+}
 
 export const test = base.extend<{
 	mockInstance: MockInstanceHandle;
@@ -70,6 +163,26 @@ export const test = base.extend<{
 		const handle = await mountMockInstance(page, mockInstanceOptions);
 		await use(handle);
 		expect(handle.unmocked, "same-origin requests the mock doesn't answer").toEqual([]);
+	},
+});
+
+/** Shared e2e test pre-seeded with a worker-cached real UI login (`storageState`).
+ * Pair with `openMockChannel(page)` to deep-link straight into the fixture channel.
+ * Keep login, boot, and full-storage specs on plain `test` + `loginAndOpenChannel`. */
+export const authedTest = test.extend<{}, {_cachedAuthState: CachedStorageState}>({
+	_cachedAuthState: [
+		async ({browser}, use) => {
+			const state = await captureMockAuthState(browser);
+			await use(state);
+		},
+		{scope: "worker"},
+	],
+	storageState: async ({_cachedAuthState}, use) => {
+		await use(_cachedAuthState);
+	},
+	context: async ({context}, use) => {
+		authedContexts.add(context);
+		await use(context);
 	},
 });
 
@@ -133,38 +246,10 @@ export async function pinShot(locator: Locator, name: string): Promise<void> {
 	await expect(locator).toHaveScreenshot(name);
 }
 
-/** Boots the app through the mock instance into the fixture guild's #general. The tail
- * (which message or widget to wait for) stays each spec's own assert. */
+/** Boots the app through the full UI login flow into the fixture guild's #general.
+ * Kept for boot, login, and full-storage specs; other specs use `authedTest` + `openMockChannel`. */
 export async function loginAndOpenChannel(page: Page): Promise<void> {
-	await page.goto("/");
-
-	const instanceHeading = page.getByRole("heading", {name: MOCK_INSTANCE_NAME, exact: true});
-	await expect(instanceHeading).toBeVisible();
-	await instanceHeading.click();
-
-	await page.getByText("Already have an account?", {exact: true}).click();
-
-	const loginForm = page.locator(".FormSettings", {
-		has: page.getByRole("button", {name: "Login", exact: true}),
-	});
-	const loginSubmit = loginForm.getByRole("button", {name: "Login", exact: true});
-	await expect(loginSubmit).toBeEnabled();
-
-	await loginForm
-		.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
-		.locator("input")
-		.fill("testuser@example.test");
-	await loginForm
-		.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
-		.locator("input")
-		.fill("e2e-mock-password");
-	await loginSubmit.click();
-
-	await expect(page).toHaveURL(/\/channels\/@me$/);
-	// A run's first test boots against a cold preview server and browser cache: the default
-	// 5s budget has run out there (two sightings, each the run's first test, green on
-	// repeat). The boot itself isn't under test here.
-	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await loginViaUI(page);
 
 	const guildIcon = page.locator("#servers img.servericon").filter({visible: true}).first();
 	await expect(guildIcon).toBeVisible();
@@ -176,6 +261,41 @@ export async function loginAndOpenChannel(page: Page): Promise<void> {
 	await expect(channelButton).toBeVisible();
 	await channelButton.click();
 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+}
+
+/** Deep-links a pre-authenticated page straight into the fixture guild's #general.
+ * Requires `authedTest`. Pass `{waitForMessages: false}` only in specs that intentionally
+ * hold or stall `GET /channels/:id/messages` before opening. The tail (which message or
+ * widget to wait for) stays each spec's own assert. */
+export async function openMockChannel(
+	page: Page,
+	options?: {waitForMessages?: boolean},
+): Promise<void> {
+	if (!authedContexts.has(page.context())) {
+		throw new Error("openMockChannel requires authedTest so localStorage is pre-seeded.");
+	}
+	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_CHANNEL_ID}`);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
+	// Match loginAndOpenChannel's post-condition: the viewer's member fetch has resolved
+	// and populated the guild's channel list.
+	await expect(
+		page.locator("#channels button.channelbutton", {hasText: MOCK_CHANNEL.name}),
+	).toBeAttached();
+	if (options?.waitForMessages !== false) {
+		await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/);
+		// On mobile (matching utils.ts isMobile()), openResolvedGuild flips #maintoggle /
+		// mobileMainOpen only after loadChannel resolves; wait for it so callers that
+		// immediately toggle or measure #mainarea never race the landing open.
+		const mobile = await page.evaluate(
+			() =>
+				/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+				window.matchMedia("(pointer: coarse)").matches,
+		);
+		if (mobile) {
+			await expect(page.locator("#page")).toHaveClass(/mobileMainOpen/);
+		}
+	}
 }
 
 /** Opens a bot modal through the real entry path (button tap -> POST /api/v9/interactions
