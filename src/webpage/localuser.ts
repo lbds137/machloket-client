@@ -4190,43 +4190,49 @@ class Localuser {
 		}
 		{
 			const voiceAndVideo = settings.addButton(I18n.localuser.voiceAndVideo());
-			const audioDevices = await this.getAudioDeviceList().catch(() => []);
-			const deviceLabels = [
-				I18n.localuser.systemDefault(),
-				...audioDevices.map(
-					(dev, i) => dev.label || (i === 0 ? "Microphone" : `Microphone ${i + 1}`),
-				),
-			];
 			const defaultAudio = this.getDefaultAudio();
-			const matchedDeviceIndex =
-				defaultAudio === "default"
-					? -1
-					: audioDevices.findIndex((dev) => dev.deviceId === defaultAudio);
-			const applyInputDevice = async (index: number) => {
-				if (index === 0) {
-					this.perminfo.localuser ??= {};
-					delete this.perminfo.localuser.defaultAudio;
-					if (this.voiceFactory?.currentVoice) {
-						const device = await navigator.mediaDevices.getUserMedia({audio: true});
-						if (!device) return;
-						await this.voiceFactory.currentVoice.giveMicTrack(device);
-					}
-					return;
-				}
-				const picked = audioDevices[index - 1];
-				if (picked) {
-					await this.setNewDefualtDevice(picked.deviceId);
-				}
-			};
-			const inputDeviceSelect = voiceAndVideo.addSelect(
-				I18n.localuser.inputDevice(),
-				applyInputDevice,
-				deviceLabels,
-				{
-					defaultIndex: matchedDeviceIndex >= 0 ? matchedDeviceIndex + 1 : 0,
-				},
-			);
-			inputDeviceSelect.watchForChange(applyInputDevice);
+			// Populate audio devices asynchronously so a slow or headless browser audio-service
+			// probe never blocks opening the Settings dialog (TASK-253).
+			void this.getAudioDeviceList()
+				.catch(() => [] as MediaDeviceInfo[])
+				.then((audioDevices) => {
+					const deviceLabels = [
+						I18n.localuser.systemDefault(),
+						...audioDevices.map(
+							(dev, i) => dev.label || (i === 0 ? "Microphone" : `Microphone ${i + 1}`),
+						),
+					];
+					const matchedDeviceIndex =
+						defaultAudio === "default"
+							? -1
+							: audioDevices.findIndex((dev) => dev.deviceId === defaultAudio);
+					const applyInputDevice = async (index: number) => {
+						if (index === 0) {
+							this.perminfo.localuser ??= {};
+							delete this.perminfo.localuser.defaultAudio;
+							if (this.voiceFactory?.currentVoice) {
+								const device = await navigator.mediaDevices.getUserMedia({audio: true});
+								if (!device) return;
+								await this.voiceFactory.currentVoice.giveMicTrack(device);
+							}
+							return;
+						}
+						const picked = audioDevices[index - 1];
+						if (picked) {
+							await this.setNewDefualtDevice(picked.deviceId);
+						}
+					};
+					const inputDeviceSelect = voiceAndVideo.addSelect(
+						I18n.localuser.inputDevice(),
+						applyInputDevice,
+						deviceLabels,
+						{
+							defaultIndex: matchedDeviceIndex >= 0 ? matchedDeviceIndex + 1 : 0,
+						},
+					);
+					inputDeviceSelect.watchForChange(applyInputDevice);
+				})
+				.catch(() => {});
 		}
 		{
 			const accessibility = settings.addButton(I18n.accessibility.name());
@@ -5692,22 +5698,23 @@ class Localuser {
 			img.width = 128;
 			img.height = 128;
 			jankInfo.addHTMLArea(creditLine(I18n.sourceOffer, __SOURCE_URL__));
-			let ver = "dev";
-			try {
-				const response = await fetch("/getupdates", {cache: "no-store"});
-				if (response.ok) {
+			const rightsAllow = this.rights.allow + "";
+			const clientDesc = jankInfo.addMDText(
+				new MarkDown(I18n.clientDesc("dev", window.location.origin, rightsAllow), undefined),
+			);
+			// Fetch the build revision asynchronously so a stalled /getupdates probe never blocks
+			// opening Settings (TASK-253).
+			void fetch("/getupdates", {cache: "no-store"})
+				.then(async (response) => {
+					if (!response.ok) return;
 					const text = (await response.text()).trim();
 					if (text && !text.toLowerCase().startsWith("<!doctype html") && !text.includes("<html")) {
-						ver = text;
+						clientDesc.setText(
+							new MarkDown(I18n.clientDesc(text, window.location.origin, rightsAllow), undefined),
+						);
 					}
-				}
-			} catch {}
-			jankInfo.addMDText(
-				new MarkDown(
-					I18n.clientDesc(ver, window.location.origin, this.rights.allow + ""),
-					undefined,
-				),
-			);
+				})
+				.catch(() => {});
 			jankInfo.addButtonInput("", I18n.changelog.viewButton(), () => {
 				showChangelogPopup({force: true});
 			});

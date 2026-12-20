@@ -190,10 +190,10 @@ it("a refused connections GET says why and still lists the instance's connection
 	stubUserSettings();
 	captureRequests(API + "/users/@me/connections", refused);
 	await openConnections();
-	await new Promise((r) => setTimeout(r, 50));
-
-	expect(document.body.textContent).toContain(I18n.requestFailed("boom"));
-	expect(document.querySelector(".connection-container")?.children.length).toBe(1);
+	await vi.waitFor(() => {
+		expect(document.body.textContent).toContain(I18n.requestFailed("boom"));
+		expect(document.querySelector(".connection-container")?.children.length).toBe(1);
+	});
 	expect(shown).not.toHaveBeenCalled();
 });
 
@@ -553,10 +553,10 @@ it("an instance-connection-types GET that never arrived says why and still mount
 	stubUserSettings();
 	captureRequests(API + "/connections", () => Promise.reject(new TypeError("offline")));
 	await openConnections();
-	await new Promise((r) => setTimeout(r, 50));
-
-	expect(document.body.textContent).toContain(I18n.requestFailed("offline"));
-	expect(document.querySelector(".connection-container")).not.toBeNull();
+	await vi.waitFor(() => {
+		expect(document.body.textContent).toContain(I18n.requestFailed("offline"));
+		expect(document.querySelector(".connection-container")).not.toBeNull();
+	});
 	expect(shown).not.toHaveBeenCalled();
 });
 
