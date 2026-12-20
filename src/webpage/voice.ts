@@ -82,6 +82,14 @@ class VoiceFactory {
 		// connection and mic are closed by the time this returns; keep it that way.
 		void this.currentVoice?.leave();
 		this.currentVoice = undefined;
+		this.stopCapture();
+	}
+	/** Ends the screen capture: every track of it (getDisplayMedia can add audio), not only the
+	 * video track a stream's connection sends, so nothing keeps capturing once the share is over. */
+	stopCapture() {
+		this.liveStream?.getTracks().forEach((track) => track.stop());
+		this.liveStream = undefined;
+		this.islive = false;
 	}
 
 	updateSelf() {
@@ -166,8 +174,26 @@ class VoiceFactory {
 	liveStream?: MediaStream;
 	async createLive(stream: MediaStream) {
 		const userid = this.settings.id;
+		// One capture at a time: a new share replaces the old one, which ends, for the gateway too.
+		if (this.liveStream) {
+			if (this.currentVoice) this.currentVoice.stopStream();
+			else this.stopCapture();
+		}
 		this.islive = true;
 		this.liveStream = stream;
+		// Listening from the start: the browser's own "stop sharing" can come while the
+		// stream's connection is still coming up.
+		stream.getTracks().forEach((track) =>
+			track.addEventListener("ended", () => {
+				if (this.liveStream !== stream) return;
+				// Through the call, so its own record of the share goes too (the stop button).
+				if (this.currentVoice) this.currentVoice.stopStream();
+				else {
+					this.leaveLive();
+					this.stopCapture();
+				}
+			}),
+		);
 		const stream_key = `${this.curGuild === "@me" ? "call" : `guild:${this.curGuild}`}:${this.curChan}:${userid}`;
 		this.handleGateway({
 			op: 18,
@@ -195,11 +221,6 @@ class VoiceFactory {
 				}),
 			);
 		});
-		stream.getTracks().forEach((track) =>
-			track.addEventListener("ended", () => {
-				this.leaveLive();
-			}),
-		);
 		return voice;
 	}
 	async streamCreate(create: streamCreate) {
@@ -1024,7 +1045,13 @@ a=rtcp-mux\r`;
 	joinLive(id: string) {
 		return this.owner.joinLive(id);
 	}
-	createLive(stream: MediaStream) {
+	createLive(stream: MediaStream): Promise<Voice | undefined> {
+		// The screen picker can resolve after this call ended or another began: there is no
+		// call to share into, so the capture stops at once.
+		if (this.owner.currentVoice !== this || !this.open) {
+			stream.getTracks().forEach((track) => track.stop());
+			return Promise.resolve(undefined);
+		}
 		return this.owner.createLive(stream);
 	}
 	leaveLive(id: string) {
@@ -1036,6 +1063,9 @@ a=rtcp-mux\r`;
 		this.onLeaveStream(id);
 	}
 	stopStream() {
+		// The capture stops first: leaving the share's own stream connection checks it, and
+		// would otherwise come back here and send the stop a second time.
+		this.owner.stopCapture();
 		this.leaveLive(this.userid);
 		this.owner.leaveLive();
 	}
@@ -1477,8 +1507,9 @@ a=rtcp-mux\r`;
 		if (!this.settings.stream) this.owner.video = false;
 		this.onLeave();
 
-		for (const thing of this.liveMap) {
-			this.leaveLive(thing[0]);
+		// Every stream joined, also one still connecting (in voiceMap before its video arrives).
+		for (const id of [...this.voiceMap.keys()]) {
+			this.leaveLive(id);
 		}
 		if (!this.settings.stream) {
 			this.onMemberChange(this.userid, false);
@@ -1504,9 +1535,24 @@ a=rtcp-mux\r`;
 		this.fingerprint = undefined;
 		this.users = new Map();
 		// Only the call you're in may tell the gateway you left; after a switch that's another one.
-		if (!this.settings.stream && this.owner.currentVoice === this) this.owner.disconect();
+		if (!this.settings.stream && this.owner.currentVoice === this) {
+			this.owner.disconect();
+			// A screen share belongs to the call it was started in.
+			this.owner.stopCapture();
+		}
 		this.vidusers = new Map();
 		this.videos = new Map();
+		// This was the share's own stream connection (it sent the capture) and it dropped while
+		// the call goes on: the share is over. Not while the call itself is leaving (closed
+		// first): that leave ends the capture without telling a gateway that may be gone.
+		if (
+			this.settings.stream &&
+			this.cammera &&
+			this.owner.liveStream &&
+			this.owner.currentVoice?.open
+		) {
+			this.owner.currentVoice.stopStream();
+		}
 		if (this.cammera) this.cammera.stop();
 		this.cammera = undefined;
 		this.cam = undefined;
