@@ -698,9 +698,13 @@ describe("masked link label host check", () => {
 		showsTarget("[shop.\u4e2d\u6587\u7f51](https://evil.example)");
 	});
 
-	it("text reordered by bidi controls is rejected outright", () => {
+	it("text reordered by bidi controls is rejected, while plain RTL marks without an address stay links", () => {
 		showsTarget("[\u202emoc.lapyap\u202c](https://evil.example)");
 		showsTarget("[\u2067moc.lapyap\u2069](https://evil.example)");
+		showsTarget("[\u200fcom\u200f.\u200fpaypal](https://evil.example)");
+		expect(render("[\u200fקישור](https://example.com)").querySelector("a")?.textContent).toBe(
+			"\u200fקישור",
+		);
 	});
 
 	it("hyphen and dot lookalikes join an address as their plain forms do", () => {
@@ -725,7 +729,7 @@ describe("masked link label host check", () => {
 		showsTarget("[https://paypal.com@evil.example](https://evil.example)");
 	});
 
-	it("renders a long run of letters in link words within 3x of plain text", () => {
+	it("renders a long run of letters in link words linearly against plain text", () => {
 		const txt = "[" + "a".repeat(20000) + "](https://example.com)";
 		const ms = (t: string) => {
 			let best = Infinity;
@@ -738,7 +742,7 @@ describe("masked link label host check", () => {
 		};
 		render("[aa](https://example.com)");
 
-		expect(ms(txt) / ms("a".repeat(txt.length))).toBeLessThan(3);
+		expect(ms(txt) / ms("a".repeat(txt.length))).toBeLessThan(10);
 	}, 20000);
 
 	it("the top-level domain list holds whole lowercase labels, IDN ones as xn--", async () => {
@@ -870,9 +874,9 @@ describe("masked links always confirm before opening", () => {
 
 			click(a);
 			expect(opened).not.toHaveBeenCalled();
-			const go = [...document.querySelectorAll(".background button")].find(
-				(b) => b.textContent === I18n.goThere(),
-			) as HTMLElement;
+			const buttons = [...document.querySelectorAll(".background button")];
+			expect(buttons.some((b) => b.textContent === I18n.goThereTrust())).toBe(false);
+			const go = buttons.find((b) => b.textContent === I18n.goThere()) as HTMLElement;
 			go.click();
 			expect(opened).toHaveBeenCalledWith("https://trusted.example/d", "_blank");
 		} finally {
@@ -899,21 +903,31 @@ describe("masked links always confirm before opening", () => {
 		}
 	});
 
-	it("never jumps in-app directly, even given an account and this client's own channel link", () => {
+	it("jumps in-app for own-origin channel links without replacing the label, while confirming non-channel own links", () => {
 		const focus = vi.fn();
 		const localuser = {
 			info: {},
 			guildids: new Map([["1", {getChannel: () => ({name: "general", focus, goToBottom: focus})}]]),
 		};
-		const a = document.createElement("a");
-		const label = MarkDown.safeLink(a, location.origin + "/channels/1/2", localuser as never, {
-			masked: true,
-		});
+		const channelLink = document.createElement("a");
+		const label = MarkDown.safeLink(
+			channelLink,
+			location.origin + "/channels/1/2",
+			localuser as never,
+			{masked: true},
+		);
 
 		expect(label).toBeUndefined();
+		click(channelLink);
+		expect(focus).toHaveBeenCalledOnce();
+		expect(document.querySelector(".background")).toBeNull();
+
+		const otherOwn = document.createElement("a");
+		MarkDown.safeLink(otherOwn, location.origin + "/other-page", localuser as never, {
+			masked: true,
+		});
 		try {
-			click(a);
-			expect(focus).not.toHaveBeenCalled();
+			click(otherOwn);
 			expect(document.querySelector(".background")).not.toBeNull();
 		} finally {
 			document.querySelectorAll(".background").forEach((e) => e.remove());

@@ -454,29 +454,15 @@ describe("MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48)", 
 		expect(goToBottom).toHaveBeenCalledTimes(2);
 	});
 
-	it("plain own /channels/ links jump in-app, while masked and foreign links open the leaving dialog", () => {
-		const plainHtml = new MarkDown(`${location.origin}/channels/111/222`, {
+	it("masked markdown links to own /channels/ jump in-app keeping the label, while foreign hosts open the leaving dialog", () => {
+		const ownHtml = new MarkDown(`[go general](${location.origin}/channels/111/222)`, {
 			localuser,
 		} as never).makeHTML();
-		const plainAnchor = plainHtml.querySelector("a")!;
-		plainAnchor.dispatchEvent(
-			new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}),
-		);
+		const ownAnchor = ownHtml.querySelector("a")!;
+		expect(ownAnchor.textContent).toBe("go general");
+		ownAnchor.dispatchEvent(new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}));
 		expect(goToBottom).toHaveBeenCalledOnce();
 		expect(document.querySelector(".background")).toBeNull();
-
-		goToBottom.mockClear();
-		const ownMaskedHtml = new MarkDown(`[go general](${location.origin}/channels/111/222)`, {
-			localuser,
-		} as never).makeHTML();
-		const ownMaskedAnchor = ownMaskedHtml.querySelector("a")!;
-		expect(ownMaskedAnchor.textContent).toBe("go general");
-		ownMaskedAnchor.dispatchEvent(
-			new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}),
-		);
-		expect(goToBottom).not.toHaveBeenCalled();
-		expect(document.querySelector(".background")).not.toBeNull();
-		document.querySelectorAll(".background").forEach((e) => e.remove());
 
 		goToBottom.mockClear();
 		const foreignHtml = new MarkDown("[fake](https://evil.example/channels/111/222)", {
@@ -611,7 +597,7 @@ describe("MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48)", 
 		const jumpHtml = new Embed(
 			{
 				type: "rich",
-				title: `${location.origin}/channels/111/222`,
+				title: `[jump](${location.origin}/channels/111/222)`,
 				url: "https://outer.example/page",
 			} as unknown as Args[0],
 			owner as unknown as Args[1],
