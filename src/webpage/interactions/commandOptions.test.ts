@@ -445,6 +445,61 @@ describe("entity slash-command options (user, channel, role, mentionable)", () =
 
 		expect(candidates.candidates(channel, "Zed")).toEqual([]);
 	});
+
+	it("with more than 8 matching entities, keeps the best match on top and orders ties A-Z", () => {
+		const searchOptions = document.createElement("div");
+		searchOptions.id = "searchOptions";
+		document.body.append(searchOptions);
+		const {localuser, channel} = messageIn("100");
+		const command = new Command(
+			commandJson([{type: 6, name: "who", description: "", required: true}]),
+			localuser,
+		);
+		const html = document.createElement("div");
+		document.body.append(html);
+		try {
+			// Best-score preservation when >8 members match: exact "@alpha" must not be sliced off.
+			(channel as unknown as {guild: unknown}).guild = {
+				id: "100",
+				members: [
+					...Array.from({length: 9}, (_, i) => ({
+						id: `long-${i + 1}`,
+						user: {username: `alpha-very-long-${i + 1}`},
+					})),
+					{id: "exact", user: {username: "alpha"}},
+				],
+				roles: [],
+				channels: [],
+			};
+			command.render(html, channel as never);
+			const input = html.querySelector(".commandinput input") as HTMLInputElement;
+			input.value = "alpha";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+
+			const rankedRows = [...searchOptions.querySelectorAll("span")].map((el) => el.textContent);
+			expect(rankedRows).toHaveLength(8);
+			expect(rankedRows[0]).toBe("@alpha");
+
+			// Tie-break order when >8 equal-score members match: top 8 render A-Z.
+			(channel as unknown as {guild: unknown}).guild = {
+				id: "100",
+				members: Array.from({length: 10}, (_, i) => ({
+					id: `m-${i + 1}`,
+					user: {username: `m${String(i + 1).padStart(2, "0")}`},
+				})),
+				roles: [],
+				channels: [],
+			};
+			input.value = "m";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+
+			const tiedRows = [...searchOptions.querySelectorAll("span")].map((el) => el.textContent);
+			expect(tiedRows).toEqual(["@m01", "@m02", "@m03", "@m04", "@m05", "@m06", "@m07", "@m08"]);
+		} finally {
+			html.remove();
+			searchOptions.remove();
+		}
+	});
 });
 
 describe("attachment slash-command options (type 11)", () => {
@@ -993,6 +1048,50 @@ describe("subcommand options (types 1 and 2)", () => {
 		const retry = captureRequests(API + "/interactions");
 		await expect(command.submit(html, channel as never)).resolves.toBe(true);
 		expect(retry).toHaveLength(1);
+	});
+
+	it("with more than 8 subcommands, the branch popup keeps the first 8 A-Z", async () => {
+		const searchOptions = document.createElement("div");
+		searchOptions.id = "searchOptions";
+		document.body.append(searchOptions);
+		const {localuser, channel} = messageIn("100");
+		const names = [
+			"alpha",
+			"bravo",
+			"charlie",
+			"delta",
+			"echo",
+			"foxtrot",
+			"golf",
+			"hotel",
+			"india",
+			"juliet",
+		];
+		const command = new Command(
+			commandJson(names.map((name) => ({type: 1, name, description: ""}))),
+			localuser,
+		);
+		const html = document.createElement("div");
+		document.body.append(html);
+		try {
+			command.render(html, channel as never);
+			await new Promise((r) => setTimeout(r, 0));
+
+			const rows = [...searchOptions.querySelectorAll("span")].map((el) => el.textContent);
+			expect(rows).toEqual([
+				"alpha",
+				"bravo",
+				"charlie",
+				"delta",
+				"echo",
+				"foxtrot",
+				"golf",
+				"hotel",
+			]);
+		} finally {
+			html.remove();
+			searchOptions.remove();
+		}
 	});
 
 	it("a command with only optional options reveals no field; the popup previews the inventory", async () => {
@@ -1564,6 +1663,103 @@ describe("progressive composer model", () => {
 			expect(rows[0]).toContain("required");
 			expect(rows[1]).toContain("tag");
 			expect(rows[1]).toContain("optional");
+		} finally {
+			html.remove();
+			searchOptions.remove();
+		}
+	});
+
+	it("with more than 8 offerable options, searchAtr keeps the top 8 (required and best matches first, ties A-Z)", async () => {
+		const searchOptions = document.createElement("div");
+		searchOptions.id = "searchOptions";
+		document.body.append(searchOptions);
+		const {localuser, channel} = messageIn("100");
+		const names = [
+			"alpha",
+			"bravo",
+			"charlie",
+			"delta",
+			"echo",
+			"foxtrot",
+			"golf",
+			"hotel",
+			"india",
+			"juliet",
+		];
+		const command = new Command(
+			commandJson(names.map((name) => ({type: 3, name, description: ""}))),
+			localuser,
+		);
+		const html = document.createElement("div");
+		document.body.append(html);
+		try {
+			command.render(html, channel as never);
+			await new Promise((r) => setTimeout(r, 0));
+
+			const previewNames = [...searchOptions.querySelectorAll(".commandOptionName")].map(
+				(c) => c.textContent,
+			);
+			expect(previewNames).toEqual([
+				"alpha",
+				"bravo",
+				"charlie",
+				"delta",
+				"echo",
+				"foxtrot",
+				"golf",
+				"hotel",
+			]);
+
+			// Hidden required option still lands on top ahead of >8 optional siblings.
+			const reqCmd = new Command(
+				commandJson([
+					{type: 3, name: "first", description: "", required: true},
+					...names.map((name) => ({type: 3 as const, name, description: ""})),
+					{type: 3, name: "zeta", description: "", required: true},
+				]),
+				localuser,
+			);
+			reqCmd.render(html, channel as never);
+			const emptyNode = document.createTextNode("");
+			html.append(emptyNode);
+			reqCmd.searchAtr(emptyNode, channel as never, html);
+
+			const reqNames = [...searchOptions.querySelectorAll(".commandOptionName")].map(
+				(c) => c.textContent,
+			);
+			expect(reqNames).toEqual([
+				"zeta",
+				"alpha",
+				"bravo",
+				"charlie",
+				"delta",
+				"echo",
+				"foxtrot",
+				"golf",
+			]);
+
+			// With a typed query matching >8 options, the best match must land on top.
+			const queryCmd = new Command(
+				commandJson([
+					...Array.from({length: 9}, (_, i) => ({
+						type: 3 as const,
+						name: `opt-very-long-${i + 1}`,
+						description: "",
+					})),
+					{type: 3, name: "opt-z", description: ""},
+				]),
+				localuser,
+			);
+			queryCmd.render(html, channel as never);
+			const node = document.createTextNode("opt");
+			html.append(node);
+			queryCmd.searchAtr(node, channel as never, html);
+
+			const rankedNames = [...searchOptions.querySelectorAll(".commandOptionName")].map(
+				(c) => c.textContent,
+			);
+			expect(rankedNames).toHaveLength(8);
+			expect(rankedNames[0]).toBe("opt-z");
 		} finally {
 			html.remove();
 			searchOptions.remove();
