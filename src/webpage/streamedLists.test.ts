@@ -10,6 +10,7 @@ const {I18n} = await import("./i18n");
 const {API_TIMEOUT_MS} = await import("./utils/apiFetch");
 const {ProgessiveDecodeJSON} = await import("./utils/progessiveLoad");
 const {refusalText} = await import("./utils/refusalText");
+const {isolate} = await import("./utils/bidi");
 await I18n.done;
 
 const API = "http://streamed.test/api/v9";
@@ -165,7 +166,7 @@ async function unban(root: HTMLElement, menu: Menu, username: string) {
 	expect(row).toBeDefined();
 	row!.click();
 	const opt = spy.mock.results.at(-1)?.value as SubMenu | undefined;
-	const label = I18n.user.unban(username);
+	const label = I18n.user.unban(isolate(username));
 	const btn = opt?.options.find((o) => "onClick" in o && o.textContent === label);
 	expect(btn).toBeDefined();
 	await btn!.onClick!();

@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {Localuser} from "./localuser.js";
 import {MarkDown} from "./markdown.js";
 import {Form, Settings} from "./settings.js";
@@ -241,7 +242,7 @@ class Bot {
 							guildsetting.addHTMLArea(content);
 							let leaving = false;
 							guildsetting.addButtonInput("", I18n.leaveGuild(), async () => {
-								if (leaving || !confirm(I18n.confirmGuildLeave(guild.name))) return;
+								if (leaving || !confirm(I18n.confirmGuildLeave(isolate(guild.name)))) return;
 								leaving = true;
 								const res = await apiFetch(this.info.api + "/users/@me/guilds/" + guild.id, {
 									method: "DELETE",

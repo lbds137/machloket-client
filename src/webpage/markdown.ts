@@ -209,10 +209,18 @@ class MarkDown {
 	/** Above 0 while a masked link's words render: no links or mentions inside them, so the
 	 * words are never a second, different link. */
 	private linkWordsDepth = 0;
+	/** Whether "@everyone"/"@here" render as mentions. Anyone can type the words, so they only
+	 * highlight where the ping is real: a message the server let ping everyone (asked when it
+	 * renders, since the flag can arrive after the text), or the writer's own draft. */
+	readonly everyoneChips: () => boolean;
 	constructor(
 		text: string | string[],
 		owner: MarkDown["owner"],
-		{keep = false, stdsize = false} = {},
+		{
+			keep = false,
+			stdsize = false,
+			everyoneChips = () => false,
+		}: {keep?: boolean; stdsize?: boolean; everyoneChips?: () => boolean} = {},
 	) {
 		this.txt = typeof text === "string" ? text : text.join("");
 		if (owner) {
@@ -221,6 +229,7 @@ class MarkDown {
 		this.keep = keep;
 		this.owner = owner;
 		this.stdsize = stdsize;
+		this.everyoneChips = everyoneChips;
 	}
 	/** A Guild owner must never read back as a Channel — this getter is kept as that
 	 * routing's discrimination pin. */
@@ -829,7 +838,7 @@ class MarkDown {
 					continue;
 				}
 			}
-			if (txt[i] === "@" && !this.linkWordsDepth) {
+			if (txt[i] === "@" && !this.linkWordsDepth && this.everyoneChips()) {
 				let j = i + 1;
 				let everyone = true;
 				for (const char of "everyone") {

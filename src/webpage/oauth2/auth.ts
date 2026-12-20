@@ -1,3 +1,4 @@
+import {isolate} from "../utils/bidi.js";
 import {I18n} from "../i18n.js";
 import {pageNav} from "../utils/netUtils.js";
 import {
@@ -683,7 +684,7 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 				return;
 			}
 			if (title) {
-				title.textContent = I18n.invite.botTitle(json.bot.username);
+				title.textContent = I18n.invite.botTitle(isolate(json.bot.username));
 			}
 			const desc = document.getElementById("invitedescription");
 			if (desc) {

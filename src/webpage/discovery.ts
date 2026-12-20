@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {Contextmenu} from "./contextmenu.js";
 import {Direct} from "./direct.js";
 import {I18n} from "./i18n.js";
@@ -280,7 +281,7 @@ export class Discovery {
 	}
 	async confirmJoin(guild: guildjson["properties"]) {
 		return new Promise<boolean>((res) => {
-			const dio = new Dialog(I18n.guild.joinConfirm(guild.name));
+			const dio = new Dialog(I18n.guild.joinConfirm(isolate(guild.name)));
 			const opt = dio.options;
 
 			const div = document.createElement("div");

@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {I18n} from "./i18n.js";
 import {makeRegister} from "./register.js";
 import {getInstances, instancefetch} from "./utils/utils.js";
@@ -53,7 +54,7 @@ if (window.location.pathname === "/" || window.location.pathname.startsWith("/in
 				div.classList.add("flexltr", "instance");
 				if (instance.image) {
 					const img = document.createElement("img");
-					img.alt = I18n.home.icon(instance.name);
+					img.alt = I18n.home.icon(isolate(instance.name));
 					img.src = instance.image;
 					div.append(img);
 				}

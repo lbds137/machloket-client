@@ -1,5 +1,6 @@
 import {afterEach, expect, it, onTestFinished, vi} from "vitest";
 import {addInstance, captureRequests, drain} from "./test/setup";
+import {isolate} from "./utils/bidi";
 // @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
 import pageHtml from "./template.html?raw";
 
@@ -193,7 +194,7 @@ it("signed in, the template shows under its name and the button offers to use it
 		Response.json({name: "Book club", description: "Reading together"}),
 	);
 
-	await expect.poll(() => name.textContent).toBe(I18n.useTemplate("Book club"));
+	await expect.poll(() => name.textContent).toBe(I18n.useTemplate(isolate("Book club")));
 	expect(description.textContent).toBe("Reading together");
 	expect(use.textContent).toBe(I18n.useTemplateButton());
 });

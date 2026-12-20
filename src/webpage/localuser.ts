@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {Guild} from "./guild.js";
 import {mountAuthorizedApps} from "./oauth2/authorizedApps.js";
 import {foldIntentFlags, intentShown, INTENT_LIMITED_BITS, isFlagsValue} from "./intentFlags.js";
@@ -3611,12 +3612,17 @@ class Localuser {
 		if (!message) {
 			return undefined;
 		}
-		const raw = previewContent(message).rawString.trim().replace(/\s+/g, " ");
+		const source = previewContent(message);
+		const raw = source.rawString.trim().replace(/\s+/g, " ");
 		if (!raw) {
 			return undefined;
 		}
 		const previewRaw = raw.length <= 120 ? raw : raw.slice(0, 117) + "...";
-		return new MarkDown(previewRaw, message.channel, {keep: true, stdsize: true}).makeHTML({
+		return new MarkDown(previewRaw, message.channel, {
+			keep: true,
+			stdsize: true,
+			everyoneChips: source.everyoneChips,
+		}).makeHTML({
 			keep: true,
 			stdsize: true,
 		});
@@ -6188,7 +6194,7 @@ class Localuser {
 					mfaRetry: this.mfaRetry(),
 				},
 			);
-			sub.addText(I18n.applications.sure(json.name));
+			sub.addText(I18n.applications.sure(isolate(json.name)));
 		});
 	}
 	/** For an owner action the server gates on a body second-factor code (deleting a guild): a
@@ -6224,7 +6230,7 @@ class Localuser {
 			return alert(I18n.localuser.confuseNoBot());
 		}
 		const bot: User = new User(json.bot, this);
-		const form = container.addSubForm(I18n.localuser.editingBot(bot.username), () => {}, {
+		const form = container.addSubForm(I18n.localuser.editingBot(isolate(bot.username)), () => {}, {
 			method: "PATCH",
 			fetchURL: this.info.api + "/applications/" + appId + "/bot",
 			api: this.info.api,
@@ -7935,7 +7941,7 @@ class Localuser {
 	pageTitle(channelName = "", guildName = "") {
 		(document.getElementById("channelname") as HTMLSpanElement).textContent = channelName;
 		(document.getElementsByTagName("title")[0] as HTMLTitleElement).textContent =
-			channelName + (guildName ? " | " + guildName : "") + " | " + APP_NAME;
+			isolate(channelName) + (guildName ? " | " + isolate(guildName) : "") + " | " + APP_NAME;
 	}
 	/** The account's sessions, the most recently seen first, or the line saying why there's no list. */
 	async fetchSessions(): Promise<expSessionJson[] | string> {
@@ -7956,7 +7962,7 @@ class Localuser {
 	}
 	async instanceStats() {
 		const dialog = new Dialog("");
-		dialog.options.addTitle(I18n.instanceStats.name(this.instancePing.name));
+		dialog.options.addTitle(I18n.instanceStats.name(isolate(this.instancePing.name)));
 		dialog.show();
 		const res = await apiFetch(this.info.api + "/policies/stats", {
 			headers: this.headers,

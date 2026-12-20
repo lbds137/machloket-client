@@ -1,3 +1,4 @@
+import {isolate, isolatedName} from "./utils/bidi.js";
 import {Message} from "./message.js";
 import {MarkDown} from "./markdown.js";
 import {embedjson, invitejson} from "./jsontypes.js";
@@ -693,10 +694,13 @@ class Embed {
 					typeof rawCount === "number" && Number.isFinite(rawCount)
 						? rawCount.toLocaleString(I18n.locale)
 						: undefined;
-				const parts: string[] = [];
-				if (channel.name) parts.push("#" + channel.name);
-				if (count !== undefined) parts.push(I18n.invite.members(count));
-				members.innerText = parts.join(" • ");
+				const nodes: (string | Node)[] = [];
+				if (channel.name) nodes.push("#", isolatedName(channel.name));
+				if (count !== undefined) {
+					if (nodes.length > 0) nodes.push(" • ");
+					nodes.push(I18n.invite.members(count));
+				}
+				members.replaceChildren(...nodes);
 				guildinfo.append(members);
 				members.classList.add("subtext");
 				iconrow.append(guildinfo);
@@ -705,8 +709,8 @@ class Embed {
 			div.append(iconrow);
 			const h2 = document.createElement("h2");
 			h2.textContent = json.inviter
-				? I18n.invite.invitedBy(json.inviter.username)
-				: I18n.invite.invitedTo(guild.name);
+				? I18n.invite.invitedBy(isolate(json.inviter.username))
+				: I18n.invite.invitedTo(isolate(guild.name));
 			div.append(h2);
 			const button = document.createElement("button");
 			button.textContent = I18n.invite.accept();

@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {Guild} from "./guild.js";
 import {I18n} from "./i18n.js";
 import {webhookType} from "./jsontypes.js";
@@ -247,7 +248,7 @@ async function webhookMenu(
 			form.addButtonInput("", I18n.webhooks.deleteWebhook(), () => {
 				const d = new Dialog("areYouSureDelete");
 				const opt = d.options;
-				opt.addTitle(I18n.webhooks.areYouSureDelete(hookName));
+				opt.addTitle(I18n.webhooks.areYouSureDelete(isolate(hookName)));
 				const opt2 = opt.addOptions("", {ltr: true});
 				opt2.addButtonInput("", I18n.yes(), async () => {
 					const res = await apiFetch(guild.info.api + "/webhooks/" + hook.id, {

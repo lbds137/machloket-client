@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {Guild} from "./guild.js";
 import {Channel} from "./channel.js";
 import {Message} from "./message.js";
@@ -436,7 +437,7 @@ class Group extends Channel {
 		const menu = new Contextmenu<Group, User>("group menu", true);
 		menu.addButton(
 			function (user) {
-				return I18n.member.kick(user.name, this.name);
+				return I18n.member.kick(isolate(user.name), isolate(this.name));
 			},
 			async function (user) {
 				const res = await apiFetch(this.info.api + `/channels/${this.id}/recipients/${user.id}`, {
@@ -712,7 +713,7 @@ class Group extends Channel {
 		if (this.users.length === 1) {
 			return message.author.username;
 		} else {
-			return this.getname() + " > " + message.author.username;
+			return isolate(this.getname()) + " > " + isolate(message.author.username);
 		}
 	}
 	readStateInfo(json: readyjson["d"]["read_state"]["entries"][0]): void {

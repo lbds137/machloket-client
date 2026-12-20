@@ -1,3 +1,4 @@
+import {isolate} from "./utils/bidi.js";
 import {Channel} from "./channel.js";
 import {I18n} from "./i18n.js";
 import {Message, previewContent} from "./message.js";
@@ -161,7 +162,7 @@ export class NotificationHandler {
 		return this.show(
 			message.channel.notititle(message),
 			{
-				body: I18n.notiClump(count + "", message.channel.name),
+				body: I18n.notiClump(count + "", isolate(message.channel.name)),
 				icon: this.makeIcon(message),
 				silent: true,
 				tag: message.channel.id + rand,

@@ -1,3 +1,4 @@
+import {isolate, isolatedName} from "./utils/bidi.js";
 import {Member} from "./member.js";
 import {MarkDown} from "./markdown.js";
 import {Contextmenu} from "./contextmenu.js";
@@ -746,7 +747,7 @@ class User extends SnowFlake {
 				};
 				const menu = new Dialog("");
 				const options = menu.float.options;
-				options.addTitle(I18n.user.confirmInstBan(this.name));
+				options.addTitle(I18n.user.confirmInstBan(isolate(this.name)));
 				options.addTextInput(I18n.member["reason:"](), () => {}, {}).onchange = (txt) => {
 					params.reason = txt;
 				};
@@ -1911,7 +1912,7 @@ class User extends SnowFlake {
 		div.appendChild(userbody);
 
 		const usernamehtml = document.createElement("h2");
-		usernamehtml.textContent = this.name;
+		usernamehtml.replaceChildren(isolatedName(this.name));
 
 		userbody.appendChild(usernamehtml);
 
@@ -1925,7 +1926,7 @@ class User extends SnowFlake {
 		this.appendCustomBadges(badgediv);
 		const discrimatorhtml = document.createElement("h3");
 		discrimatorhtml.classList.add("tag");
-		discrimatorhtml.textContent = `${this.username}#${this.discriminator}`;
+		discrimatorhtml.replaceChildren(isolatedName(this.username), "#" + this.discriminator);
 		userbody.appendChild(discrimatorhtml);
 
 		const pronounshtml = document.createElement("p");
@@ -1985,14 +1986,14 @@ class User extends SnowFlake {
 						if (!Number.isNaN(joinedDate.getTime())) {
 							const p = document.createElement("p");
 							p.textContent = I18n.profile.joinedMember(
-								member.guild.properties.name,
+								isolate(member.guild.properties.name),
 								joinedDate.toLocaleString(I18n.locale),
 							);
 							joined.append(p);
 						}
 					}
 
-					usernamehtml.textContent = member.name;
+					usernamehtml.replaceChildren(isolatedName(member.name));
 					member.subName(usernamehtml);
 					if (this.bot) {
 						const username = document.createElement("span");
@@ -2322,7 +2323,7 @@ class User extends SnowFlake {
 		userbody.classList.add("flexttb", "infosection");
 		div.appendChild(userbody);
 		const usernamehtml = document.createElement("h2");
-		usernamehtml.textContent = this.username;
+		usernamehtml.replaceChildren(isolatedName(this.username));
 
 		const friendDiv = document.createElement("div");
 		friendDiv.classList.add("friendProf");
@@ -2372,7 +2373,7 @@ class User extends SnowFlake {
 		this.appendCustomBadges(badgediv);
 		const discrimatorhtml = document.createElement("h3");
 		discrimatorhtml.classList.add("tag");
-		discrimatorhtml.textContent = `${this.username}#${this.discriminator}`;
+		discrimatorhtml.replaceChildren(isolatedName(this.username), "#" + this.discriminator);
 		userbody.appendChild(discrimatorhtml);
 		const pronounshtml = document.createElement("p");
 		pronounshtml.textContent = this.pronouns || "";
@@ -2406,7 +2407,7 @@ class User extends SnowFlake {
 
 		const send = document.createElement("input");
 		if (!this.id.includes("#clone")) div.append(send);
-		send.placeholder = I18n.user.sendMessage(this.name);
+		send.placeholder = I18n.user.sendMessage(isolate(this.name));
 		send.onkeyup = (e) => {
 			if (e.key === "Enter") {
 				this.opendm(send.value);
@@ -2417,8 +2418,8 @@ class User extends SnowFlake {
 		if (guild) {
 			membres.then((member) => {
 				if (!member) return;
-				send.placeholder = I18n.user.sendMessage(member.name);
-				usernamehtml.textContent = member.name;
+				send.placeholder = I18n.user.sendMessage(isolate(member.name));
+				usernamehtml.replaceChildren(isolatedName(member.name));
 				if (this.bot) {
 					const username = document.createElement("span");
 					username.classList.add("bot");
