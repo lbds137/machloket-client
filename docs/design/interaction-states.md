@@ -22,7 +22,7 @@ Theme-specific surface hover tokens (`--primary-hover`, `--secondary-hover`, `--
 
 Examples: composer buttons (`.composerIconBtn`: `#upload`, `#gifTB`, `#stickerTB`, `#emojiTB`), message action buttons (`.messageButtons button`, `.controls button`), dock actions (`#user-actions > *`, `#settings`), `.gifPauseBtn`, `.inboxMark`, `.inboxMarkAll`, `.addchannel`, `.exitsettings`, `.emojiGridDel`, `.emojiToneDefault`, `.emojiToneSwatch`, `.removerole`, `.rolesbox .addrole`, `.searchRailButton`, `.permBtn`, `.roleDeleteBtn`, `.svg-history`, `.friendlyButton`.
 
-- **Markup & Target Size:** Native `<button type="button">` with an accessible name (`aria-label`) and hit target `>= 24px × 24px` (composer buttons use `28px × 28px` wrapping a `20px × 20px` `.svgicon`). Legacy `<span>` icon triggers that predate this standard (e.g. `.cancelReply` at `16px`, role-settings `.addrole` at `10px`, header/dock `<span>` icons) carry `:focus-visible`/`:has(:focus-visible)` parity today and are tracked follow-ups for semantic `<button>` + `>= 24px` hit-area upgrades.
+- **Markup & Target Size:** Native `<button type="button">` with an accessible name (`aria-label`) and hit target `>= 24px × 24px` (composer buttons use `28px × 28px` wrapping a `20px × 20px` `.svgicon`). Legacy `<span>` icon triggers that predate this standard (e.g. `.cancelReply` at `16px`, role-settings `.addrole` at `10px`, dock actions `#user-actions > *` and `#settings`, and header `<span>` icons) carry `:focus-visible`/`:has(:focus-visible)` parity today and are tracked follow-ups for semantic `<button>` + `>= 24px` hit-area upgrades.
 - **Hover:** Surface pill tint (`--interactive-hover-bg`, `--dock-hover`, `--secondary-hover`, `--button-hover`, or semantic `color-mix(in srgb, var(--red) 30%, transparent)` for destructive icon buttons) plus foreground luminance lift (`--primary-text-prominent` or `--secondary-text`) where the icon starts muted. No per-icon quirky transforms (`rotate`, `translateY`, shrink `scale(0.8)`, pop `scale(1.2)`) and no colour-only shifts (e.g. gold `#ffd700`) or dimming (`opacity: 0.7`).
 - **Active:** `transform: scale(var(--interactive-press-scale))` (neutralised to `1` under `prefers-reduced-motion: reduce`) and `--interactive-active-bg` where neutral.
 - **Focus-visible:** `outline: var(--focus-ring-width) solid var(--focus)` (with `outline-offset: -2px` inside overflow-clipped containers) plus the same hover surface/foreground feedback.
@@ -33,7 +33,7 @@ Examples: composer buttons (`.composerIconBtn`: `#upload`, `#gifTB`, `#stickerTB
 Examples: `button`, `input::file-selector-button`, `.interButton`, `.joinb`, `.emojiJoin`, `.leave`, `.acceptinvbutton`, `.contextbutton`, `.profileActionButton`, `.oauthApproveButton`, `.oauthDenyButton`, `.oauthDeauthorizeButton`, `.oauthSwitchAccount`, `.heroCta`, `#openClient`, `.copycontainer`, `.settingsFeedback`, `.cardLink`, `.interactionModalSubmit`, `.selectSheetApply`.
 
 - **Hover:** Surface hover token (`--button-hover`, `--secondary-hover`, `--primary-hover`) or `color-mix(...)` over semantic tokens (`--green`, `--red`, `--interColor`, `--accent-color`). No layout-shifting `border: none` or `padding` jumps.
-- **Active:** `transform: scale(var(--interactive-press-scale))` on `:active:enabled` (full-width row buttons like `.channelbutton` and `.contextbutton` are exempt).
+- **Active:** `transform: scale(var(--interactive-press-scale))` on `:active:enabled` (low-specificity `:where(...)` default; full-width row/tab buttons like `.channelbutton`, `.contextbutton`, `.switchtable`, `.oauthAccountOption`, `.logoutButton`, and `.inboxTab` are exempt).
 - **Focus-visible:** `outline: var(--focus-ring-width) solid var(--focus)` plus the same hover background/border shift.
 - **Disabled:** `opacity: var(--disabled-opacity)`, no hover/active state (`pointer-events: none` blocks clicks on `button:disabled`).
 
@@ -43,7 +43,7 @@ Examples: `.channelbutton`, `.liststyle`, `.voiceuser`, `.SettingsButton`, `.act
 
 - **Hover:** Row surface tint (`--channel-hover`, `--sidebar-hover`, `--primary-hover`, `--secondary-hover`, `--dock-hover`, `--settings-panel-hover`) and foreground lift (`--primary-text-prominent`) where resting text is soft. Never scale full-width rows on hover (stacking-context overlap) and never mutate padding on hover.
 - **Active:** Compact nav pills (`.SettingsButton`, `.memberListStyle`) may apply `transform: scale(var(--interactive-press-scale))` on `:active:enabled`.
-- **Focus-visible & Container Parity:** Focusable rows pair `:hover` with `:focus-visible` (`outline: var(--focus-ring-width) solid var(--focus); outline-offset: -2px;`). Containers that reveal controls or timestamps on hover (`.voiceUsers > :hover .leave`, `.emojiOption:hover .emojiGridDel`, `.emojiSelect:hover .emojiToneBadge`, `.messagediv:not(.topMessage):hover::after`) MUST pair `:hover` with `:has(:focus-visible)` so keyboard users get the same disclosure without leaving rows stuck highlighted after a mouse click.
+- **Focus-visible & Container Parity:** Focusable rows pair `:hover` with `:focus-visible` (`outline: var(--focus-ring-width) solid var(--focus); outline-offset: -2px;`). Containers that reveal controls or timestamps on hover (`.voiceUsers > :hover .leave`, `.emojiOption:hover .emojiGridDel`, `.emojiSelect:hover .emojiToneBadge`, `.messagediv:not(.topMessage):hover::after`) MUST pair `:hover` with `:has(:focus-visible)` so keyboard users get the same disclosure without leaving rows stuck highlighted after a mouse click on buttons. Because browsers always match `:focus-visible` on editable controls (`input`, `textarea`, `[contenteditable]`), a row or card stays highlighted while an editable descendant inside it is actively focused (e.g. inline message editing in `.messagediv` or renaming an emoji in `.emojiOption`); this is intentional so the actively edited row remains visually distinct until focus leaves.
 
 ### 4. Cards, Grid Tiles, Chips & Interactive Media
 
@@ -61,7 +61,7 @@ Examples: `a`, `.clickable`, `#homeFooter a`, `#VoiceGuild`, `.pinText`, `.usern
 
 ### 6. Non-Control Chrome Pseudo-Elements
 
-Only browser scrollbar pseudo-elements (`::-webkit-scrollbar-track:hover`, `::-webkit-scrollbar-thumb:hover`) are exempt from keyboard-focus parity because scrollbars cannot receive DOM focus. Every other `:hover` rule in `style.css` — including `#sidebarResize` and `.servernoti` unread pills — must have `:focus-visible` or `:has(:focus-visible)`/`:focus-within` parity.
+Only browser scrollbar pseudo-elements (`::-webkit-scrollbar-track:hover`, `::-webkit-scrollbar-thumb:hover`) are exempt from keyboard-focus parity because scrollbars cannot receive DOM focus. Every other `:hover` rule in `style.css` — including `#sidebarResize` and `.servernoti` unread pills — must have `:focus-visible` or `:has(:focus-visible)` parity.
 
 ## Reduced Motion
 
@@ -69,4 +69,4 @@ Only browser scrollbar pseudo-elements (`::-webkit-scrollbar-track:hover`, `::-w
 
 ## Scope & Generalization Note
 
-This document and `src/webpage/interactionStates.test.ts` stay repo-local to Machloket because they encode Machloket's CSS custom properties (`themes.css`), Vite `?inline` + Vitest browser CSSOM harness, and DOM selectors (`app.html`). The underlying accessibility principles (no colour-only state signal, keyboard parity for hover disclosures, WCAG AA in light and dark themes, `>= 24px` target floor) already live in the shared `seyag:accessibility` skill; the general pattern of a CSSOM/stylesheet probe enforcing `:hover` → `:focus-visible`/`:focus-within` parity and token-only interaction states is reusable across web repos.
+This document and `src/webpage/interactionStates.test.ts` stay repo-local to Machloket because they encode Machloket's CSS custom properties (`themes.css`), Vite `?inline` + Vitest browser CSSOM harness, and DOM selectors (`app.html`). The underlying accessibility principles (no colour-only state signal, keyboard parity for hover disclosures, WCAG AA in light and dark themes, `>= 24px` target floor) already live in the shared `seyag:accessibility` skill; the general pattern of a CSSOM/stylesheet probe enforcing `:hover` → `:focus-visible`/`:has(:focus-visible)` parity and token-only interaction states is reusable across web repos.

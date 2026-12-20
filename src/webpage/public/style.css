@@ -975,8 +975,17 @@ input:focus-visible::file-selector-button {
 	background: var(--button-hover);
 }
 
-button:not(.channelbutton):not(.contextbutton):active:enabled,
-input::file-selector-button:active {
+:where(
+	button:not(
+			.channelbutton,
+			.contextbutton,
+			.switchtable,
+			.oauthAccountOption,
+			.logoutButton,
+			.inboxTab
+		):active:enabled
+),
+:where(input)::file-selector-button:active {
 	transform: scale(var(--interactive-press-scale));
 }
 
@@ -3028,6 +3037,10 @@ span.instanceStatus {
 .oauthAuthAppsStatus {
 	margin: 0;
 	color: var(--secondary-text-soft);
+}
+
+.oauthAuthAppsSubtitle:focus:not(:focus-visible) {
+	outline: none;
 }
 
 .oauthAuthAppsError {
@@ -8224,6 +8237,10 @@ fieldset input[type="radio"] {
 
 		#buttonCol {
 			width: 0;
+			visibility: hidden;
+			transition:
+				width 0.2s,
+				visibility 0s linear 0.2s;
 		}
 	}
 
@@ -8263,7 +8280,10 @@ fieldset input[type="radio"] {
 	margin: -4px 0;
 	gap: 2px;
 	overflow: hidden;
-	transition: width 0.2s;
+	visibility: visible;
+	transition:
+		width 0.2s,
+		visibility 0s;
 }
 
 .settingsHTMLArea {

@@ -230,3 +230,98 @@ describe("sliders", () => {
 		expect(rendered({startVal: () => 30}).value).toBe("30");
 	});
 });
+
+describe("LayeredEvent keyboard vs pointer positioning", () => {
+	function makeButton() {
+		const btn = document.createElement("button");
+		btn.type = "button";
+		btn.style.position = "fixed";
+		btn.style.left = "140px";
+		btn.style.top = "200px";
+		btn.style.width = "32px";
+		btn.style.height = "28px";
+		document.body.append(btn);
+		return btn;
+	}
+
+	afterEach(() => {
+		document.body.replaceChildren();
+	});
+
+	it("anchors click events with detail === 0 (keyboard activation) to the trigger even with non-zero coordinates", async () => {
+		const btn = makeButton();
+		const rect = btn.getBoundingClientRect();
+		const menu = new Contextmenu<undefined, undefined>("kbd-click");
+		const opened = vi.spyOn(menu, "makemenu").mockImplementation(() => undefined);
+		menu.bindContextmenu(btn, undefined, undefined, undefined, undefined, "left", "bottom");
+
+		btn.dispatchEvent(
+			new MouseEvent("click", {
+				bubbles: true,
+				cancelable: true,
+				detail: 0,
+				clientX: 75,
+				clientY: 90,
+			}),
+		);
+		await Promise.resolve();
+
+		expect(opened).toHaveBeenCalledTimes(1);
+		expect(opened.mock.calls[0].slice(0, 2)).toEqual([
+			Math.max(1, Math.round(rect.left)),
+			Math.round(rect.top),
+		]);
+	});
+
+	it("keeps pointer coordinates for click events with detail >= 1 even at viewport (0, 0)", async () => {
+		const btn = makeButton();
+		const menu = new Contextmenu<undefined, undefined>("ptr-click-origin");
+		const opened = vi.spyOn(menu, "makemenu").mockImplementation(() => undefined);
+		menu.bindContextmenu(btn, undefined, undefined, undefined, undefined, "left", "top");
+
+		btn.dispatchEvent(
+			new MouseEvent("click", {bubbles: true, cancelable: true, detail: 1, clientX: 0, clientY: 0}),
+		);
+		await Promise.resolve();
+
+		expect(opened).toHaveBeenCalledTimes(1);
+		expect(opened.mock.calls[0].slice(0, 2)).toEqual([0, 0]);
+	});
+
+	it("keeps cursor coordinates on mouse contextmenu events whose detail is 0, and anchors (0, 0) keyboard contextmenu", async () => {
+		const btn = makeButton();
+		const rect = btn.getBoundingClientRect();
+		const menu = new Contextmenu<undefined, undefined>("right-click");
+		const opened = vi.spyOn(menu, "makemenu").mockImplementation(() => undefined);
+		menu.bindContextmenu(btn, undefined, undefined, undefined, undefined, "right", "top");
+
+		btn.dispatchEvent(
+			new MouseEvent("contextmenu", {
+				bubbles: true,
+				cancelable: true,
+				detail: 0,
+				clientX: 250,
+				clientY: 180,
+			}),
+		);
+		await Promise.resolve();
+		expect(opened).toHaveBeenCalledTimes(1);
+		expect(opened.mock.calls[0].slice(0, 2)).toEqual([250, 180]);
+
+		btn.dispatchEvent(
+			new MouseEvent("contextmenu", {
+				bubbles: true,
+				cancelable: true,
+				detail: 0,
+				clientX: 0,
+				clientY: 0,
+			}),
+		);
+		await Promise.resolve();
+		expect(opened).toHaveBeenCalledTimes(2);
+		expect(opened.mock.calls[1].slice(0, 2)).toEqual([
+			Math.max(1, Math.round(rect.left)),
+			Math.round(rect.bottom),
+		]);
+	});
+});

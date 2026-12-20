@@ -1,9 +1,16 @@
-import {expect, it, vi} from "vitest";
+import {afterEach, expect, it, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 const {Localuser} = await import("./localuser");
 const {Channel} = await import("./channel");
+const {I18n} = await import("./i18n");
+const {gatewayUser} = await import("./test/gateway");
+const {captureRequests} = await import("./test/setup");
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 /** A session holding the given channels, by id, each with its waiting files. */
 function session(channels: Record<string, Blob[]>) {
@@ -216,4 +223,145 @@ it("unload collects the open channel before snapshotting keptFiles", () => {
 	expect(order).toEqual(["collectBox", "keepWaitingFiles", "outoffocus"]);
 	expect(user.channelfocus).toBeUndefined();
 	expect(user.takeKeptFiles("c1")).toEqual([collected, htmls]);
+});
+
+it("gottenReady calls clearChannelFocus before keepWaitingFiles snapshots keptFiles (PR #325(3))", async () => {
+	await I18n.done;
+	const origin = "https://kept-ready.test";
+	captureRequests(origin + "/api/v9/policies/instance", () =>
+		Response.json({limits: {message: {maxCharacters: 2000}}}),
+	);
+	captureRequests(origin + "/_spacebar/api/v1/integrations/gif", () =>
+		Response.json({providers: {}}),
+	);
+	const domIds = ["mic", "loading", "load-desc"];
+	const added: HTMLElement[] = [];
+	for (const id of domIds) {
+		if (!document.getElementById(id)) {
+			const el = document.createElement("div");
+			el.id = id;
+			if (id === "loading") el.tabIndex = -1;
+			document.body.append(el);
+			added.push(el);
+		}
+	}
+	try {
+		const collected = [new Blob(["draft attachment"])];
+		const htmls = new WeakMap([[collected[0], document.createElement("div")]]);
+		const order: string[] = [];
+		const channel = {
+			files: [] as Blob[],
+			htmls: new WeakMap<Blob, HTMLElement>(),
+			collectBox: () => {
+				order.push("collectBox");
+				channel.files = collected;
+				channel.htmls = htmls;
+			},
+			infinite: {delete: vi.fn(async () => {})},
+		};
+		const urls = {
+			api: origin + "/api/v9",
+			cdn: origin + "/cdn",
+			gateway: "wss://kept-ready.test/gateway",
+			wellknown: origin,
+		};
+		const user = gatewayUser();
+		Object.assign(user, {
+			info: urls,
+			serverurls: urls,
+			headers: {},
+			inrelation: new Set(),
+			userMap: new Map(),
+			gifProviders: [],
+			keptFiles: new Map(),
+			channelfocus: channel,
+			channelids: new Map([["c1", channel]]),
+			userinfo: {
+				status: undefined,
+				username: "",
+				id: "",
+				pfpsrc: "",
+				localuserStore: {guilds: {}},
+			},
+			mdBox: () => {},
+			handleVoice: () => {},
+			applySavedStatus: () => {},
+			updateMic: () => {},
+			pingEndpoint: () => {},
+		});
+		const origClear = user.clearChannelFocus.bind(user);
+		user.clearChannelFocus = () => {
+			order.push("clearChannelFocus");
+			origClear();
+		};
+		const origKeep = user.keepWaitingFiles.bind(user);
+		user.keepWaitingFiles = () => {
+			order.push("keepWaitingFiles");
+			origKeep();
+		};
+
+		await user.gottenReady({
+			op: 0,
+			t: "READY",
+			s: 1,
+			d: {
+				session_id: "sess-kept",
+				resume_gateway_url: "wss://resume.test",
+				user: {id: "1553128655016763450", username: "alice", discriminator: "0001"},
+				user_settings: {guild_folders: [], status: "online"},
+				guilds: [],
+				private_channels: [],
+				relationships: [],
+			},
+		} as never);
+
+		expect(order).toEqual(["clearChannelFocus", "collectBox", "keepWaitingFiles"]);
+		expect(user.channelfocus).toBeUndefined();
+		expect(user.takeKeptFiles("c1")).toEqual([collected, htmls]);
+	} finally {
+		for (const el of added) el.remove();
+	}
+});
+
+it("loadGuild calls clearChannelFocus when switching guilds, but not on same-guild forceReload (PR #325(3))", () => {
+	const wrap = document.createElement("div");
+	wrap.innerHTML = '<div id="serverName"></div><div id="channels"></div>';
+	document.body.append(wrap);
+	try {
+		const makeGuild = (id: string, name: string) => ({
+			id,
+			properties: {name},
+			html: document.createElement("div"),
+			getHTML: () => document.createElement("div"),
+		});
+		const g1 = makeGuild("g1", "One");
+		const g2 = makeGuild("g2", "Two");
+		const channel = {
+			collectBox: vi.fn(),
+			infinite: {delete: vi.fn(async () => {})},
+		};
+		const user = Object.assign(Object.create(Localuser.prototype), {
+			guildids: new Map([
+				["g1", g1],
+				["g2", g2],
+			]),
+			lookingguild: g1,
+			channelfocus: channel,
+			clearPendingUrlGuild: () => {},
+		}) as InstanceType<typeof Localuser>;
+		const clearSpy = vi.spyOn(user, "clearChannelFocus");
+
+		// Force-reloading the current guild keeps channel focus intact.
+		user.loadGuild("g1", true);
+		expect(clearSpy).not.toHaveBeenCalled();
+		expect(user.channelfocus).toBe(channel);
+
+		// Switching to a different guild clears and collects channel focus.
+		user.loadGuild("g2");
+		expect(clearSpy).toHaveBeenCalledTimes(1);
+		expect(channel.collectBox).toHaveBeenCalledTimes(1);
+		expect(user.channelfocus).toBeUndefined();
+	} finally {
+		wrap.remove();
+	}
 });
