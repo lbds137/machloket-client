@@ -6,6 +6,7 @@ import {
 	type BrowserContext,
 	type Locator,
 	type Page,
+	type WorkerInfo,
 } from "@playwright/test";
 import type {ModalCreateEvent} from "../src/webpage/interactions/modal";
 import type {channeljson} from "../src/webpage/jsontypes";
@@ -78,13 +79,25 @@ async function loginViaUI(page: Page): Promise<void> {
 }
 
 /** Runs the real UI login once per Playwright worker against the default mock and captures
- * its storageState so deep-link specs reuse the exact localStorage written by the built app. */
-async function captureMockAuthState(browser: Browser): Promise<CachedStorageState> {
+ * its storageState so deep-link specs reuse the exact localStorage written by the built app.
+ * Mirrors the active project's device profile so any UA/viewport-dependent storage matches. */
+async function captureMockAuthState(
+	browser: Browser,
+	projectUse: WorkerInfo["project"]["use"],
+): Promise<CachedStorageState> {
 	const context = await browser.newContext({
-		baseURL: MOCK_INSTANCE_ORIGIN,
-		serviceWorkers: "block",
-		locale: "en-US",
-		timezoneId: "UTC",
+		baseURL: projectUse?.baseURL ?? MOCK_INSTANCE_ORIGIN,
+		serviceWorkers: projectUse?.serviceWorkers ?? "block",
+		locale: projectUse?.locale ?? "en-US",
+		timezoneId: projectUse?.timezoneId ?? "UTC",
+		...(projectUse?.userAgent !== undefined ? {userAgent: projectUse.userAgent} : {}),
+		...(projectUse?.screen !== undefined ? {screen: projectUse.screen} : {}),
+		...(projectUse?.viewport !== undefined ? {viewport: projectUse.viewport} : {}),
+		...(projectUse?.deviceScaleFactor !== undefined && projectUse?.viewport !== null
+			? {deviceScaleFactor: projectUse.deviceScaleFactor}
+			: {}),
+		...(projectUse?.isMobile !== undefined ? {isMobile: projectUse.isMobile} : {}),
+		...(projectUse?.hasTouch !== undefined ? {hasTouch: projectUse.hasTouch} : {}),
 	});
 	try {
 		const escaped: string[] = [];
@@ -171,11 +184,11 @@ export const test = base.extend<{
  * Keep login, boot, and full-storage specs on plain `test` + `loginAndOpenChannel`. */
 export const authedTest = test.extend<{}, {_cachedAuthState: CachedStorageState}>({
 	_cachedAuthState: [
-		async ({browser}, use) => {
-			const state = await captureMockAuthState(browser);
+		async ({browser}, use, workerInfo) => {
+			const state = await captureMockAuthState(browser, workerInfo.project.use);
 			await use(state);
 		},
-		{scope: "worker"},
+		{scope: "worker", timeout: 60_000},
 	],
 	storageState: async ({_cachedAuthState}, use) => {
 		await use(_cachedAuthState);

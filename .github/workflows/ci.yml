@@ -3,21 +3,31 @@ name: CI
 on:
   push:
     branches: [main]
+    # Direct pushes to main are backlog-only commits (CLAUDE.md, Workflow); automerged
+    # PRs run CI on main via workflow_dispatch (.github/post-merge-workflows). Never add
+    # paths-ignore under pull_request, where skipping the workflow would hang required `gate`.
+    paths-ignore: ["backlog/**"]
   pull_request:
+  # An automerge (GITHUB_TOKEN) starts no push workflows: the post-merge job in
+  # claude-code-review.yml dispatches this one (listed in .github/post-merge-workflows),
+  # gating main post-merge and seeding the Playwright browser cache for future PRs.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to the same PR makes the running gate moot. Pushes to main each keep their
-# own run (the group is the commit there), so main's history stays fully gated. Automerge
-# only reads runs for the PR's current head SHA, so a cancelled older run never blocks it.
+# A newer push to the same PR makes the running gate moot. Pushes to main and
+# workflow_dispatch runs each keep their own run (keyed on commit SHA), so main's
+# history stays fully gated. Automerge only reads runs for the PR's current head SHA,
+# so a cancelled older run never blocks it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  gate:
+  unit:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -26,7 +36,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run format:check
-      # Browser binaries cached per installed Playwright version (a bump moves the key on
+      - run: npm run check
+      - run: npm run check:e2e
+      - run: bash .claude/cloud/setup.probe.sh
+      # Vitest runs in Playwright browser mode (vite.config.js), so unit needs Chromium too.
+      # Browser binaries are cached per installed Playwright version (a bump moves the key on
       # its own); the install below then skips the download and only adds the system deps.
       # The lookup is its own assignment so a failure fails the step (an empty version
       # would otherwise key a cache that no Playwright owns).
@@ -40,17 +54,61 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
       - run: npx playwright install chromium --with-deps
-      - run: npm run check
-      - run: bash .claude/cloud/setup.probe.sh
       - run: npm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - id: pw
+        shell: bash
+        run: |
+          version=$(node -p "require('playwright-core/package.json').version")
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+      - run: npx playwright install chromium --with-deps
       # No separate `npm run build`: test:e2e's webServer builds first (playwright.config.ts).
-      - run: npm run check:e2e
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-artifacts
+          name: playwright-artifacts-shard-${{ matrix.shard }}
           path: |
             test-results/
             playwright-report/
           if-no-files-found: ignore
+
+  # Required status check context in Repo standard ruleset (26368526).
+  # Uses `if: always()` because GitHub treats a skipped required check as passing:
+  # fail unless every upstream job result is strictly `success` (failure, cancelled,
+  # and skipped all fail the gate).
+  gate:
+    needs: [unit, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify unit and e2e passed
+        env:
+          UNIT_RESULT: ${{ needs.unit.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: |
+          echo "unit: ${UNIT_RESULT}"
+          echo "e2e:  ${E2E_RESULT}"
+          if [ "${UNIT_RESULT}" != "success" ] || [ "${E2E_RESULT}" != "success" ]; then
+            echo "::error::gate failed (unit=${UNIT_RESULT}, e2e=${E2E_RESULT})"
+            exit 1
+          fi

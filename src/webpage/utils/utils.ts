@@ -3598,6 +3598,7 @@ class Directory {
 
 export {Directory};
 
+// Keep in sync with the isMobile check in e2e/fixtures.ts (`openMockChannel`).
 function isMobile(): boolean {
 	return Boolean(
 		/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
