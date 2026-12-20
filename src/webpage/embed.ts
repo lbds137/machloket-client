@@ -376,7 +376,7 @@ class Embed {
 			const a = this.json.author.url ? document.createElement("a") : document.createElement("span");
 			a.textContent = this.json.author.name as string;
 			if (this.json.author.url) {
-				MarkDown.safeLink(a, this.json.author.url);
+				MarkDown.safeLink(a, this.json.author.url, null, {masked: true});
 				a.classList.add("username");
 			}
 
@@ -387,7 +387,7 @@ class Embed {
 			const title = document.createElement("a");
 			title.append(new MarkDown(this.json.title, this.channel).makeHTML());
 			if (this.json.url) {
-				MarkDown.safeLink(title, this.json.url);
+				MarkDown.safeLink(title, this.json.url, null, {masked: true});
 			}
 			title.classList.add("embedtitle");
 			embed.append(title);
@@ -577,7 +577,7 @@ class Embed {
 		if (this.json.url && this.json.title) {
 			const td = document.createElement("td");
 			const a = document.createElement("a");
-			MarkDown.safeLink(a, this.json.url);
+			MarkDown.safeLink(a, this.json.url, null, {masked: true});
 			a.textContent = this.json.title;
 			a.classList.add("embedtitle");
 			td.append(a);
@@ -880,7 +880,7 @@ class Embed {
 		}
 		const a = document.createElement("a");
 		if (this.json.url && this.json.url) {
-			MarkDown.safeLink(a, this.json.url);
+			MarkDown.safeLink(a, this.json.url, null, {masked: !!this.json.title});
 			a.textContent = this.json.title || this.json.url;
 			a.classList.add("embedtitle");
 			div.append(a);
