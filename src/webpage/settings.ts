@@ -2358,6 +2358,7 @@ function closeWhenCancelled(
 	if (!cancelled) return () => {};
 	const close = async () => {
 		prompt.hide();
+		codeForm.close();
 		await codeForm.idle();
 		prompt.onhide();
 	};
@@ -2376,6 +2377,7 @@ function promptLoginCode(
 	extraHeaders?: Record<string, string>,
 	cancelled?: AbortSignal,
 ): Promise<false | any> {
+	if (cancelled?.aborted) return Promise.resolve(false);
 	return new Promise<false | any>((resolution) => {
 		let detach = () => {};
 		const settle = (value: false | any) => {
@@ -2549,6 +2551,7 @@ async function handle2fa(
 	cancelled?: AbortSignal,
 ): Promise<false | any> {
 	if (json.ticket) {
+		if (cancelled?.aborted) return false;
 		if (json.webauthn) {
 			const fallback = keyFallback(json);
 			const result = await runWebauthnAssertion(json.webauthn, cancelled);
@@ -2577,12 +2580,14 @@ async function handle2fa(
 				body: JSON.stringify({code: JSON.stringify(result.assertion), ticket: json.ticket}),
 			}).catch(() => undefined);
 			if (!resObj?.ok) {
-				const body = await resObj?.json().catch(() => null);
-				const msg =
-					typeof body?.message === "string"
-						? body.message
-						: I18n.requestFailed(resObj ? "HTTP " + resObj.status : "offline");
-				onRefused(fallback ? msg + " " + fallback.retry : msg);
+				if (!cancelled?.aborted) {
+					const body = await resObj?.json().catch(() => null);
+					const msg =
+						typeof body?.message === "string"
+							? body.message
+							: I18n.requestFailed(resObj ? "HTTP " + resObj.status : "offline");
+					onRefused(fallback ? msg + " " + fallback.retry : msg);
+				}
 				return false;
 			}
 			let jsonRes: unknown;
@@ -2591,13 +2596,17 @@ async function handle2fa(
 			} catch {
 				// A 2xx body that isn't our JSON (a proxy's error page): say so instead of
 				// rejecting out of the login.
-				onRefused(I18n.requestFailed("HTTP " + resObj.status + ", bad body"));
+				if (!cancelled?.aborted) {
+					onRefused(I18n.requestFailed("HTTP " + resObj.status + ", bad body"));
+				}
 				return false;
 			}
 			// Valid JSON that isn't an object (null, a bare string or number, an array)
 			// is just as unusable as unparseable text: refuse it the same way.
 			if (typeof jsonRes !== "object" || jsonRes === null || Array.isArray(jsonRes)) {
-				onRefused(I18n.requestFailed("HTTP " + resObj.status + ", bad body"));
+				if (!cancelled?.aborted) {
+					onRefused(I18n.requestFailed("HTTP " + resObj.status + ", bad body"));
+				}
 				return false;
 			}
 			return jsonRes;
@@ -2706,11 +2715,13 @@ async function handleMfa(
 		}).catch(() => undefined);
 		const step2Body = await step2Res?.json().catch(() => null);
 		if (!step2Res?.ok || typeof step2Body?.token !== "string" || step2Body.token === "") {
-			onRefused(
-				typeof step2Body?.message === "string"
-					? step2Body.message
-					: I18n.requestFailed(step2Res ? "HTTP " + step2Res.status : "offline"),
-			);
+			if (!cancelled?.aborted) {
+				onRefused(
+					typeof step2Body?.message === "string"
+						? step2Body.message
+						: I18n.requestFailed(step2Res ? "HTTP " + step2Res.status : "offline"),
+				);
+			}
 			return null;
 		}
 		return step2Body.token;
@@ -2729,9 +2740,11 @@ async function handleMfa(
 				if (typeof res?.token === "string" && res.token !== "") {
 					settle(res.token);
 				} else {
-					onRefused(
-						typeof res?.message === "string" ? res.message : I18n.requestFailed("bad body"),
-					);
+					if (!cancelled?.aborted) {
+						onRefused(
+							typeof res?.message === "string" ? res.message : I18n.requestFailed("bad body"),
+						);
+					}
 					settle(null);
 				}
 			},
@@ -3116,6 +3129,15 @@ class Form implements OptionsElement<object> {
 	 * while they are open supersedes them, so the earlier submit settles instead of waiting on a
 	 * prompt that would resend its stale body. */
 	private prompts?: AbortController;
+	/** Set by `close()` once the form has completed its one-shot job (e.g. login or register):
+	 * prevents further submits from starting or sending and cancels any pending prompts. */
+	private closed = false;
+	/** Closes this form after completion: cancels any pending captcha or second-factor prompts
+	 * and prevents further submits from starting or sending. */
+	close() {
+		this.closed = true;
+		this.prompts?.abort();
+	}
 	onFormError = (_: FormError) => {};
 	/** Answers an error response (non-2xx) instead of onSubmit: throw a FormError to show it on a
 	 * field, or return true once handled; otherwise the server's message shows in a popup. */
@@ -3142,7 +3164,7 @@ class Form implements OptionsElement<object> {
 			this.options.subOptions.submit();
 			return;
 		}
-		if (this.subbmitting || this.inFlight.has(this.fetchURL)) return;
+		if (this.closed || this.subbmitting || this.inFlight.has(this.fetchURL)) return;
 		this.subbmitting = true;
 		let sent: object | undefined;
 		const prompts = new AbortController();
@@ -3216,6 +3238,7 @@ class Form implements OptionsElement<object> {
 				this.handleError(unread.reason);
 				return;
 			}
+			if (this.closed) return;
 			let submitHeaders: Record<string, string> | undefined;
 			try {
 				this.preprocessor(build);
@@ -3232,6 +3255,7 @@ class Form implements OptionsElement<object> {
 				}
 				return;
 			}
+			if (this.closed || prompts.signal.aborted) return;
 			if (this.fetchURL !== "") {
 				// Captcha and 2FA retries go to the URL this submit started with, even if the
 				// form is pointed elsewhere meanwhile (login pages re-point it on instance change).
@@ -3248,6 +3272,7 @@ class Form implements OptionsElement<object> {
 				let mfaAttempted = false;
 				let mfaAuthHeader: Record<string, string> | undefined;
 				const onSubmit = async (json: any) => {
+					const superseded = prompts.signal.aborted;
 					try {
 						await this.onSubmit(json, build);
 					} catch (e) {
@@ -3256,6 +3281,12 @@ class Form implements OptionsElement<object> {
 							this.handleError(e);
 						}
 						return;
+					}
+					// A superseded submit's already-sent answer (e.g. a 2FA code or key assertion on
+					// the wire) succeeded late: cancel any re-submit's pending prompts so it doesn't
+					// leave a second 2FA or captcha prompt behind after this submit succeeded.
+					if (superseded && this.prompts !== prompts) {
+						this.prompts?.abort();
 					}
 				};
 				const doFetch = async (): Promise<void> => {
@@ -3291,6 +3322,7 @@ class Form implements OptionsElement<object> {
 							throw new TypeError("expected a JSON object, got " + text.slice(0, 40));
 						}
 					} catch (e) {
+						if (prompts.signal.aborted) return;
 						// No answer, or one that isn't a JSON object (a proxy's error page).
 						console.error(e);
 						this.showPrimError(I18n.requestFailed(e instanceof Error ? e.message : String(e)));
@@ -3301,25 +3333,24 @@ class Form implements OptionsElement<object> {
 					const captcha = await handleCaptcha(json, build, this.captcha, prompts.signal);
 					if (captcha === "dismissed") return;
 					if (captcha === "solved") return await doFetch();
+					const onRefused = (m: string) => {
+						if (!prompts.signal.aborted) this.showPrimError(m);
+					};
 					if (mfaApi && this.tfaCheck) {
-						const tried = await handle2fa(
-							json,
-							mfaApi,
-							(m) => this.showPrimError(m),
-							submitHeaders,
-							prompts.signal,
-						);
+						const tried = await handle2fa(json, mfaApi, onRefused, submitHeaders, prompts.signal);
 						if (tried) {
 							return await onSubmit(tried);
 						}
 						// A second factor cancelled or refused: the first step alone isn't a success.
 						if (json.ticket) return;
 					}
-					if (json.errors && this.errors(json)) {
-						return;
+					if (json.errors) {
+						if (prompts.signal.aborted) return;
+						if (this.errors(json)) return;
 					}
 					// An error answer is never a success: the form's own handler gets it first.
 					if (status < 200 || status >= 300) {
+						if (prompts.signal.aborted) return;
 						if (mfaApi && this.mfaRetry && json?.code === 60003) {
 							if (mfaAttempted) {
 								this.mfaRetry.store?.(null);
@@ -3328,13 +3359,7 @@ class Form implements OptionsElement<object> {
 								const cached = this.mfaRetry.token?.() ?? null;
 								const token =
 									cached ??
-									(await promptMfa(
-										this.mfaRetry,
-										mfaApi,
-										this.headers,
-										(m) => this.showPrimError(m),
-										prompts.signal,
-									));
+									(await promptMfa(this.mfaRetry, mfaApi, this.headers, onRefused, prompts.signal));
 								// Superseded by a re-submit: that one answers for the form. A token
 								// minted meanwhile is kept (promptMfa stores it) for the re-submit,
 								// and this submit's stale body isn't sent again.

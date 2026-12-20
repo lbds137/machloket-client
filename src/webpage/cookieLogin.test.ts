@@ -686,6 +686,440 @@ describe("login's cookie opt-in", () => {
 			getKey.mockRestore();
 		}
 	});
+
+	it("a superseded login whose 2FA code succeeds late closes the re-submit's open 2FA prompt", async () => {
+		addInstance("http://late-close.test", 0, {authCookie: true});
+		const logins = recordRequests("http://late-close.test/api/v9/auth/login", () =>
+			json({ticket: logins.length === 1 ? "tk1" : "tk2", mfa: true, totp: true}),
+		);
+		let answerCode!: () => void;
+		const codeHeld = new Promise<void>((r) => (answerCode = r));
+		const codes = recordRequests("http://late-close.test/api/v9/auth/mfa/totp", async () => {
+			await codeHeld;
+			return json({auth_mode: "cookie", user_id: "7"});
+		});
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			makeLogin(false, "", (u) => void users.push(u));
+			await pickInstance("http://late-close.test");
+			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
+			const loginButton = newest<HTMLButtonElement>("button.createAccount");
+			loginButton.click();
+			await vi.waitUntil(() =>
+				addForm.mock.calls.some((c) =>
+					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+				),
+			);
+			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
+			const codePrompt1 = newest<HTMLElement>(".background");
+			void codeForm1.submit();
+			await vi.waitUntil(() => codes.length === 1);
+
+			const totpCallsBefore = addForm.mock.calls.filter((c) =>
+				(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+			).length;
+			loginButton.click();
+			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
+			expect(logins[1].headers.get("X-Machloket-Auth")).toBeNull();
+			await vi.waitUntil(
+				() =>
+					addForm.mock.calls.filter((c) =>
+						(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+					).length > totpCallsBefore,
+				{timeout: 3000},
+			);
+			const codePrompt2 = newest<HTMLElement>(".background");
+			expect(codePrompt2).not.toBe(codePrompt1);
+			expect(codePrompt2.isConnected).toBe(true);
+
+			answerCode();
+			await vi.waitUntil(() => users.length === 1, {timeout: 3000});
+			await expect.poll(() => codePrompt2.isConnected, {timeout: 3000}).toBe(false);
+			await loginForm.idle();
+
+			expect(users).toHaveLength(1);
+			expect(users[0].authMode).toBe("cookie");
+			expect(await loginHeld("late-close.test")).toBe(false);
+		} finally {
+			answerCode();
+			addForm.mockRestore();
+		}
+	});
+
+	it("a re-submit's login answer arriving after a late 2FA success never opens a second 2FA prompt", async () => {
+		addInstance("http://late-no-open.test", 0, {authCookie: true});
+		let answerResubmit!: () => void;
+		const resubmitHeld = new Promise<void>((r) => (answerResubmit = r));
+		const logins = recordRequests("http://late-no-open.test/api/v9/auth/login", async () => {
+			if (logins.length === 1) return json({ticket: "tk1", mfa: true, totp: true});
+			await resubmitHeld;
+			return json({ticket: "tk2", mfa: true, totp: true});
+		});
+		let answerCode!: () => void;
+		const codeHeld = new Promise<void>((r) => (answerCode = r));
+		const codes = recordRequests("http://late-no-open.test/api/v9/auth/mfa/totp", async () => {
+			await codeHeld;
+			return json({auth_mode: "cookie", user_id: "7"});
+		});
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			makeLogin(false, "", (u) => void users.push(u));
+			await pickInstance("http://late-no-open.test");
+			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
+			const loginButton = newest<HTMLButtonElement>("button.createAccount");
+			loginButton.click();
+			await vi.waitUntil(() =>
+				addForm.mock.calls.some((c) =>
+					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+				),
+			);
+			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
+			void codeForm1.submit();
+			await vi.waitUntil(() => codes.length === 1);
+
+			loginButton.click();
+			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
+			const totpCallsAfterFirst = addForm.mock.calls.filter((c) =>
+				(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+			).length;
+
+			// First code succeeds while re-submit's /auth/login is still on the wire.
+			answerCode();
+			await vi.waitUntil(() => users.length === 1, {timeout: 3000});
+			answerResubmit();
+			await loginForm.idle();
+
+			const totpCallsFinal = addForm.mock.calls.filter((c) =>
+				(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+			).length;
+			expect(totpCallsFinal).toBe(totpCallsAfterFirst);
+			expect(users).toHaveLength(1);
+			expect(users[0].authMode).toBe("cookie");
+			expect(await loginHeld("late-no-open.test")).toBe(false);
+		} finally {
+			answerCode();
+			answerResubmit();
+			addForm.mockRestore();
+		}
+	});
+
+	it("a re-submit's late token answer after a late 2FA cookie success does not log in twice or replace the cookie", async () => {
+		addInstance("http://late-token.test", 0, {authCookie: true});
+		let answerResubmit!: () => void;
+		const resubmitHeld = new Promise<void>((r) => (answerResubmit = r));
+		const logins = recordRequests("http://late-token.test/api/v9/auth/login", async () => {
+			if (logins.length === 1) return json({ticket: "tk1", mfa: true, totp: true});
+			await resubmitHeld;
+			return json({token: "late-header-tok"});
+		});
+		let answerCode!: () => void;
+		const codeHeld = new Promise<void>((r) => (answerCode = r));
+		const codes = recordRequests("http://late-token.test/api/v9/auth/mfa/totp", async () => {
+			await codeHeld;
+			return json({auth_mode: "cookie", user_id: "7"});
+		});
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			makeLogin(false, "", (u) => void users.push(u));
+			await pickInstance("http://late-token.test");
+			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
+			const loginButton = newest<HTMLButtonElement>("button.createAccount");
+			loginButton.click();
+			await vi.waitUntil(() =>
+				addForm.mock.calls.some((c) =>
+					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+				),
+			);
+			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
+			void codeForm1.submit();
+			await vi.waitUntil(() => codes.length === 1);
+
+			loginButton.click();
+			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
+			expect(logins[1].headers.get("X-Machloket-Auth")).toBeNull();
+
+			answerCode();
+			await vi.waitUntil(() => users.length === 1, {timeout: 3000});
+			answerResubmit();
+			await loginForm.idle();
+
+			expect(users).toHaveLength(1);
+			const saved = stored().users[users[0].uid];
+			expect(saved.auth_mode).toBe("cookie");
+			expect(saved.token).toBeUndefined();
+			expect(stored().pendingLogouts?.["late-token.test"]).toBeUndefined();
+		} finally {
+			answerCode();
+			answerResubmit();
+			addForm.mockRestore();
+		}
+	});
+
+	it("a re-submit's late error after a late 2FA success does not show an error popup", async () => {
+		addInstance("http://late-err.test", 0, {authCookie: true});
+		let answerResubmit!: () => void;
+		const resubmitHeld = new Promise<void>((r) => (answerResubmit = r));
+		const logins = recordRequests("http://late-err.test/api/v9/auth/login", async () => {
+			if (logins.length === 1) return json({ticket: "tk1", mfa: true, totp: true});
+			await resubmitHeld;
+			return json({}, 503);
+		});
+		let answerCode!: () => void;
+		const codeHeld = new Promise<void>((r) => (answerCode = r));
+		const codes = recordRequests("http://late-err.test/api/v9/auth/mfa/totp", async () => {
+			await codeHeld;
+			return json({auth_mode: "cookie", user_id: "7"});
+		});
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			makeLogin(false, "", (u) => void users.push(u));
+			await pickInstance("http://late-err.test");
+			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
+			const loginButton = newest<HTMLButtonElement>("button.createAccount");
+			loginButton.click();
+			await vi.waitUntil(() =>
+				addForm.mock.calls.some((c) =>
+					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+				),
+			);
+			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
+			void codeForm1.submit();
+			await vi.waitUntil(() => codes.length === 1);
+
+			loginButton.click();
+			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
+
+			answerCode();
+			await vi.waitUntil(() => users.length === 1, {timeout: 3000});
+			answerResubmit();
+			await loginForm.idle();
+
+			expect(document.body.textContent).not.toContain(I18n.requestFailed("503"));
+		} finally {
+			answerCode();
+			answerResubmit();
+			addForm.mockRestore();
+		}
+	});
+
+	it("a superseded 2FA code that fails leaves the re-submit's 2FA prompt open to complete login", async () => {
+		addInstance("http://late-fail.test", 0, {authCookie: true});
+		const logins = recordRequests("http://late-fail.test/api/v9/auth/login", () =>
+			json({ticket: logins.length === 1 ? "tk1" : "tk2", mfa: true, totp: true}),
+		);
+		let answerCode1!: () => void;
+		const code1Held = new Promise<void>((r) => (answerCode1 = r));
+		const codes = recordRequests("http://late-fail.test/api/v9/auth/mfa/totp", async () => {
+			if (codes.length === 1) {
+				await code1Held;
+				return json({message: "Invalid two-factor code"}, 400);
+			}
+			return json({token: "second-tok"});
+		});
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			makeLogin(false, "", (u) => void users.push(u));
+			await pickInstance("http://late-fail.test");
+			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
+			const loginButton = newest<HTMLButtonElement>("button.createAccount");
+			loginButton.click();
+			await vi.waitUntil(() =>
+				addForm.mock.calls.some((c) =>
+					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+				),
+			);
+			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
+			void codeForm1.submit();
+			await vi.waitUntil(() => codes.length === 1);
+
+			const totpCallsBefore = addForm.mock.calls.filter((c) =>
+				(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+			).length;
+			loginButton.click();
+			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
+			await vi.waitUntil(
+				() =>
+					addForm.mock.calls.filter((c) =>
+						(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+					).length > totpCallsBefore,
+				{timeout: 3000},
+			);
+			const codeForm2 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
+			const codePrompt2 = newest<HTMLElement>(".background");
+
+			// First code fails: its hold releases, and the re-submit's 2FA prompt stays open.
+			answerCode1();
+			await expect.poll(() => loginHeld("late-fail.test"), {timeout: 3000}).toBe(false);
+			expect(codePrompt2.isConnected).toBe(true);
+			expect(users).toHaveLength(0);
+
+			await codeForm2.submit();
+			await loginForm.idle();
+			expect(users).toHaveLength(1);
+			expect(users[0].token).toBe("second-tok");
+		} finally {
+			answerCode1();
+			addForm.mockRestore();
+		}
+	});
+
+	it("when the re-submit's token login wins first, a late cookie 2FA answer is still stored without logging in twice", async () => {
+		addInstance("http://late-cookie-wins.test", 0, {authCookie: true});
+		const logins = recordRequests("http://late-cookie-wins.test/api/v9/auth/login", () =>
+			logins.length === 1
+				? json({ticket: "tk1", mfa: true, totp: true})
+				: json({token: "fast-header-tok"}),
+		);
+		let answerCode!: () => void;
+		const codeHeld = new Promise<void>((r) => (answerCode = r));
+		const codes = recordRequests("http://late-cookie-wins.test/api/v9/auth/mfa/totp", async () => {
+			await codeHeld;
+			return json({auth_mode: "cookie", user_id: "7"});
+		});
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			makeLogin(false, "", (u) => void users.push(u));
+			await pickInstance("http://late-cookie-wins.test");
+			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
+			const loginButton = newest<HTMLButtonElement>("button.createAccount");
+			loginButton.click();
+			await vi.waitUntil(() =>
+				addForm.mock.calls.some((c) =>
+					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+				),
+			);
+			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
+			void codeForm1.submit();
+			await vi.waitUntil(() => codes.length === 1);
+
+			// Re-submit returns a token directly before the first 2FA code resolves.
+			loginButton.click();
+			await vi.waitUntil(() => users.length === 1, {timeout: 3000});
+			expect(users[0].token).toBe("fast-header-tok");
+			expect(await loginHeld("late-cookie-wins.test")).toBe(true);
+
+			// Now the first cookie 2FA code lands: store it so the cookie isn't orphaned,
+			// without firing the login callback a second time.
+			answerCode();
+			await loginForm.idle();
+
+			expect(users).toHaveLength(1);
+			const saved = stored().users[users[0].uid];
+			expect(saved.auth_mode).toBe("cookie");
+			expect(saved.token).toBeUndefined();
+			expect(await loginHeld("late-cookie-wins.test")).toBe(false);
+		} finally {
+			answerCode();
+			addForm.mockRestore();
+		}
+	});
+
+	it("a cancelled in-flight 2FA code that fails with 503 does not show a stale error popup", async () => {
+		addInstance("http://late-code-503.test", 0, {authCookie: true});
+		const logins = recordRequests("http://late-code-503.test/api/v9/auth/login", () =>
+			logins.length === 1
+				? json({ticket: "tk1", mfa: true, totp: true})
+				: json({token: "fast-tok"}),
+		);
+		let answerCode!: () => void;
+		const codeHeld = new Promise<void>((r) => (answerCode = r));
+		const codes = recordRequests("http://late-code-503.test/api/v9/auth/mfa/totp", async () => {
+			await codeHeld;
+			return json({}, 503);
+		});
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			makeLogin(false, "", (u) => void users.push(u));
+			await pickInstance("http://late-code-503.test");
+			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
+			const loginButton = newest<HTMLButtonElement>("button.createAccount");
+			loginButton.click();
+			await vi.waitUntil(() =>
+				addForm.mock.calls.some((c) =>
+					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+				),
+			);
+			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
+			void codeForm1.submit();
+			await vi.waitUntil(() => codes.length === 1);
+
+			// Re-submit succeeds while the superseded TOTP POST is still on the wire.
+			loginButton.click();
+			await vi.waitUntil(() => users.length === 1, {timeout: 3000});
+
+			// The superseded TOTP POST fails with 503: no stale error popup over the logged-in app.
+			answerCode();
+			await loginForm.idle();
+
+			expect(document.body.textContent).not.toContain(I18n.requestFailed("503"));
+			expect(await loginHeld("late-code-503.test")).toBe(false);
+		} finally {
+			answerCode();
+			addForm.mockRestore();
+		}
+	});
+
+	it("a cancelled in-flight WebAuthn assertion that fails with 503 does not show a stale error popup", async () => {
+		addInstance("http://late-key-503.test", 0, {authCookie: true});
+		const challenge = JSON.stringify({
+			publicKey: {challenge: "abc=", allowCredentials: [{id: "id=", type: "public-key"}]},
+		});
+		const logins = recordRequests("http://late-key-503.test/api/v9/auth/login", () =>
+			logins.length === 1
+				? json({ticket: "tk-key", mfa: true, webauthn: challenge, totp: true})
+				: json({token: "fast-tok"}),
+		);
+		let answerKey!: () => void;
+		const keyHeld = new Promise<void>((r) => (answerKey = r));
+		const keyPosts = recordRequests(
+			"http://late-key-503.test/api/v9/auth/mfa/webauthn",
+			async () => {
+				await keyHeld;
+				return json({}, 503);
+			},
+		);
+		const realKey = globalThis.PublicKeyCredential;
+		Object.assign(globalThis, {
+			PublicKeyCredential: {parseRequestOptionsFromJSON: (options: unknown) => options},
+		});
+		const buffer = () => new Uint8Array([1, 2]).buffer;
+		const getKey = vi.spyOn(navigator.credentials, "get").mockResolvedValue({
+			rawId: buffer(),
+			response: {authenticatorData: buffer(), clientDataJSON: buffer(), signature: buffer()},
+		} as never);
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			makeLogin(false, "", (u) => void users.push(u));
+			await pickInstance("http://late-key-503.test");
+			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
+			const loginButton = newest<HTMLButtonElement>("button.createAccount");
+			loginButton.click();
+			await vi.waitUntil(() => keyPosts.length === 1, {timeout: 3000});
+
+			// Re-submit succeeds while the superseded WebAuthn POST is still on the wire.
+			loginButton.click();
+			await vi.waitUntil(() => users.length === 1, {timeout: 3000});
+
+			answerKey();
+			await loginForm.idle();
+
+			expect(document.body.textContent).not.toContain(I18n.requestFailed("HTTP 503"));
+			expect(await loginHeld("late-key-503.test")).toBe(false);
+		} finally {
+			answerKey();
+			addForm.mockRestore();
+			Object.assign(globalThis, {PublicKeyCredential: realKey});
+			getKey.mockRestore();
+		}
+	});
 });
 
 describe("register's cookie opt-in", () => {
