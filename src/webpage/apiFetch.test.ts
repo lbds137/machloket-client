@@ -1436,6 +1436,7 @@ describe("apiFetch wrapper", () => {
 		captureRequests(API + "/applications", () => Response.json([]));
 		captureRequests(API + "/policies/instance/", () => Response.json({instanceName: "T"}));
 		captureRequests(API + "/auth/sessions", () => Response.json({user_sessions: []}));
+		captureRequests(API + "/oauth2/tokens", () => Response.json([]));
 		captureRequests(API + "/users/@me/mfa/webauthn/credentials", () =>
 			Response.json([
 				{id: "k1", name: "YubiKey"},
@@ -1479,6 +1480,91 @@ describe("apiFetch wrapper", () => {
 			);
 			expect(labels).toContain("YubiKey");
 			expect(labels).toContain("Phone Passkey");
+		});
+	});
+
+	it("showusersettings opens without waiting on stalled audio enumeration or /getupdates (TASK-253)", async () => {
+		captureRequests(API + "/users/@me/connections", () => Response.json([]));
+		captureRequests(API + "/connections", () => Response.json({github: {enabled: true}}));
+		captureRequests(API + "/teams", () => Response.json([]));
+		captureRequests(API + "/applications", () => Response.json([]));
+		captureRequests(API + "/policies/instance/", () => Response.json({instanceName: "T"}));
+		captureRequests(API + "/auth/sessions", () => Response.json({user_sessions: []}));
+		captureRequests(API + "/oauth2/tokens", () => Response.json([]));
+
+		let resolveDevices!: (devices: MediaDeviceInfo[]) => void;
+		const devicesPromise = new Promise<MediaDeviceInfo[]>((r) => (resolveDevices = r));
+		vi.spyOn(navigator.mediaDevices, "enumerateDevices").mockReturnValue(devicesPromise);
+
+		let resolveUpdates!: (res: Response) => void;
+		const updatesPromise = new Promise<Response>((r) => (resolveUpdates = r));
+		const baseFetch = globalThis.fetch;
+		vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+			const u = new URL(input instanceof Request ? input.url : String(input), location.href);
+			if (u.origin === location.origin && u.pathname === "/getupdates") {
+				return updatesPromise;
+			}
+			return baseFetch(input, init);
+		});
+
+		const localuser = Object.assign(Object.create(Localuser.prototype), {
+			info: {api: API, cdn: "", wellknown: "http://apifetch.test"},
+			headers: {Authorization: "fake-token"},
+			user: {
+				id: "me",
+				pronouns: "",
+				bio: {rawString: ""},
+				getpfpsrc: () => "",
+				clone: () => ({
+					pronouns: "",
+					bio: "",
+					buildprofile: async () => document.createElement("div"),
+				}),
+			},
+			rights: {allow: 0, hasPermission: () => false},
+			inrelation: new Set(),
+			channelids: new Map(),
+			userinfo: {localuserStore: {guilds: {}, channels: {}, user: {}}},
+			userMap: new Map(),
+			guilds: [],
+			trace: [],
+		}) as unknown as InstanceType<typeof Localuser>;
+
+		let hangTimer: ReturnType<typeof setTimeout> | undefined;
+		const outcome = await Promise.race([
+			localuser.showusersettings().then(() => "opened"),
+			new Promise<string>((r) => {
+				hangTimer = setTimeout(() => r("hung"), 2000);
+			}),
+		]).finally(() => clearTimeout(hangTimer));
+		expect(outcome).toBe("opened");
+
+		// Both deferred panels populate once their async probes settle.
+		[...document.querySelectorAll<HTMLButtonElement>(".SettingsButton")]
+			.find((b) => b.textContent === I18n.localuser.voiceAndVideo())!
+			.click();
+		resolveDevices([
+			{
+				deviceId: "mic-1",
+				groupId: "g-1",
+				kind: "audioinput",
+				label: "USB Mic",
+				toJSON: () => ({}),
+			} as MediaDeviceInfo,
+		]);
+		await vi.waitFor(() => {
+			expect(document.body.textContent).toContain("USB Mic");
+		});
+
+		[...document.querySelectorAll<HTMLButtonElement>(".SettingsButton")]
+			.find((b) => b.textContent === I18n.jankInfo())!
+			.click();
+		expect(document.body.textContent).toContain(
+			I18n.clientDesc("dev", location.origin, "0").split("\n")[0],
+		);
+		resolveUpdates(new Response("rev-42", {headers: {"Content-Type": "text/plain"}}));
+		await vi.waitFor(() => {
+			expect(document.body.textContent).toContain("rev-42");
 		});
 	});
 });

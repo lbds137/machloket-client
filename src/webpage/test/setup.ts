@@ -158,6 +158,11 @@ vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
 	if (url.origin === location.origin && url.pathname === "/instances.json") {
 		return json(localInstances);
 	}
+	// Build-version probe: answer in memory so showusersettings() and other page tests never
+	// hit the Vite SPA fallback or race with service.test.ts's /__test/sw-updates middleware.
+	if (url.origin === location.origin && url.pathname === "/getupdates") {
+		return new Response("dev", {headers: {"Content-Type": "text/plain"}});
+	}
 	if (url.origin !== location.origin) return new Response("not found", {status: 404});
 	return realFetch(input, init);
 });
