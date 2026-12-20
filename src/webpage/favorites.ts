@@ -1,6 +1,7 @@
 import {favandfreq, freq} from "./jsontypes.js";
 import {Localuser} from "./localuser.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {assignableKey} from "./utils/assignableKey.js";
 
 const HALF_LIFE_DAYS = 7;
 const MS_PER_DAY = 86_400_000;
@@ -157,7 +158,7 @@ function recordFrecencyUse(
 ): boolean {
 	// Real frecency keys are numeric snowflake ids (custom emoji, sticker, channel/guild) or
 	// Unicode emoji characters, so reserved prototype/constructor property names can never be valid keys.
-	if (UNSAFE_JSON_KEYS.has(key)) return false;
+	if (UNSAFE_JSON_KEYS.has(key) || !assignableKey(map, key)) return false;
 	const existing = Object.hasOwn(map, key) ? map[key] : undefined;
 	let obj: freq;
 	if (isFreqObject(existing)) {
@@ -398,7 +399,7 @@ export class Favorites {
 		return (this.owner.perminfo.favoriteStore ||= {}) as permStore;
 	}
 	hasGif(gif: string) {
-		return !!this.gifs[gif];
+		return Object.hasOwn(this.gifs, gif) && !!this.gifs[gif];
 	}
 	loadFromLocal() {
 		const store: RecursivePartial<permStore> = isPlainObject(this.store)
@@ -1019,6 +1020,7 @@ export class Favorites {
 		name: string,
 		gif: Omit<favandfreq["favoriteGifs"]["gifs"][""], "order" | "format">,
 	) {
+		if (!assignableKey(this.gifs, name)) return;
 		this.gifs[name] = {
 			...gif,
 			width: Math.round(gif.width),

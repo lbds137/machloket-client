@@ -2080,7 +2080,7 @@ class Localuser {
 	}
 	setUserAudio(id: string, vol: number) {
 		if (!this.perminfo.userAudio) this.perminfo.userAudio = {};
-		this.perminfo.userAudio[id] = vol;
+		if (assignableKey(this.perminfo.userAudio, id)) this.perminfo.userAudio[id] = vol;
 		const v = this.voiceFactory?.currentVoice;
 		if (v) {
 			const u = v.uVolMap.get(id);
@@ -2089,6 +2089,7 @@ class Localuser {
 	}
 	getUserAudio(id: string) {
 		if (!this.perminfo.userAudio) this.perminfo.userAudio = {};
+		if (!assignableKey(this.perminfo.userAudio, id)) return 100;
 
 		return (this.perminfo.userAudio[id] as number) ?? 100;
 	}
@@ -3223,6 +3224,9 @@ class Localuser {
 		);
 		divy.classList.add("guilds-div-folder");
 		folderDiv.append(iconDiv, divy);
+		this.perminfo.folderStates ??= {};
+		const folderKey = String(folder.id);
+		const persistState = assignableKey(this.perminfo.folderStates, folderKey);
 		let height = -1;
 		const toggle = async (fast = false) => {
 			if (height === -1) {
@@ -3231,21 +3235,22 @@ class Localuser {
 				divy.style.height = height + "px";
 				await new Promise((res) => requestAnimationFrame(res));
 				divy.style.height = "0px";
-				this.perminfo.folderStates[folder.id].state = true;
+				if (persistState) this.perminfo.folderStates[folderKey].state = true;
 			} else {
 				divy.style.height = height + "px";
 				if (!fast) await new Promise((res) => setTimeout(res, 200));
 				divy.style.height = "unset";
 				height = -1;
 				divy.style.overflow = "unset";
-				this.perminfo.folderStates[folder.id].state = false;
+				if (persistState) this.perminfo.folderStates[folderKey].state = false;
 			}
 		};
 		iconDiv.onclick = () => toggle();
-		this.perminfo.folderStates ??= {};
-		this.perminfo.folderStates[folder.id] ??= {};
-		if (this.perminfo.folderStates[folder.id].state === true) {
-			toggle(true);
+		if (persistState) {
+			this.perminfo.folderStates[folderKey] ??= {};
+			if (this.perminfo.folderStates[folderKey].state === true) {
+				toggle(true);
+			}
 		}
 		this.makeGuildDragable(folderDiv, folder);
 		return folderDiv;

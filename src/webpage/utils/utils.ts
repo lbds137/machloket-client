@@ -37,6 +37,7 @@ import {
 	endedElsewhere,
 	instanceEndedElsewhere,
 } from "./removalLedger";
+import {assignableKey} from "./assignableKey.js";
 import {MarkDown} from "../markdown.js";
 import {
 	API_TIMEOUT_MS,
@@ -1265,6 +1266,7 @@ export class Specialuser {
 		let rolledBackArrayToken = 0;
 		return new Proxy(e, {
 			set: (target, p, newValue, receiver) => {
+				if (typeof p === "string" && !assignableKey(target, p)) return true;
 				if (
 					Array.isArray(target) &&
 					p === "length" &&
@@ -1313,8 +1315,9 @@ export class Specialuser {
 				return bool;
 			},
 			get: (target, p, receiver) => {
+				if (p === "__proto__" && !Object.hasOwn(target, p)) return undefined;
 				const value = Reflect.get(target, p, receiver) as unknown;
-				if (value instanceof Object) {
+				if (Object.hasOwn(target, p) && value instanceof Object) {
 					return this.proxySave(value);
 				}
 				return value;

@@ -51,6 +51,7 @@ import {wireGuildId} from "./interactions/compontents.js";
 import {Tag} from "./tag.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {NotificationSoundManager} from "./utils/notificationSound.js";
+import {assignableKey} from "./utils/assignableKey.js";
 import {fetchRetryOnce} from "./utils/rateLimit.js";
 import {
 	armRateLimit,
@@ -1008,11 +1009,19 @@ class Channel extends SnowFlake {
 			this.localuser.unknownRead.delete(this.id);
 		}
 	}
+	private volatilePerminfo?: Record<string, any>;
 	get perminfo() {
-		return this.guild.perminfo.channels[this.id];
+		const channels = this.guild.perminfo.channels;
+		if (!assignableKey(channels, this.id)) return (this.volatilePerminfo ??= {});
+		return channels[this.id];
 	}
 	set perminfo(e) {
-		this.guild.perminfo.channels[this.id] = e;
+		const channels = this.guild.perminfo.channels;
+		if (!assignableKey(channels, this.id)) {
+			this.volatilePerminfo = e;
+			return;
+		}
+		channels[this.id] = e;
 	}
 	isAdmin() {
 		return this.guild.isAdmin();
