@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {loginAndOpenChannel, test} from "./fixtures";
+import {openMockChannel, authedTest as test} from "./fixtures";
 import {DEFAULT_SOURCE_REPO} from "../src/webpage/utils/sourceOffer";
 
 test.use({viewport: {width: 1280, height: 800}});
@@ -10,7 +10,7 @@ test("Client information credits Fermo and links the source of this build", asyn
 	mockInstance,
 }) => {
 	void mockInstance;
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.locator("#settings").click();
 	await page
 		.locator('.settingbuttons .cardLink[data-section="Instance Info"]', {

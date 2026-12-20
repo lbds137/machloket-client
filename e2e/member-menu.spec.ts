@@ -9,9 +9,9 @@ import {
 	MOCK_MEMBER,
 	MOCK_MESSAGES,
 	MOCK_USER_ID,
-	loginAndOpenChannel,
+	openMockChannel,
 	permissionBits,
-	test,
+	authedTest as test,
 } from "./fixtures";
 import type {memberjson, messagejson, rolesjson, userjson} from "../src/webpage/jsontypes";
 
@@ -80,7 +80,7 @@ test.beforeEach(({mockInstance}) => {
 test("the member menu orders moderation, then roles, then copy-id, with dividers and red moderation rows", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const aliceRow = page.locator("#sideDiv .memberListStyle", {hasText: "Alice"});
 	await expect(aliceRow).toBeVisible();

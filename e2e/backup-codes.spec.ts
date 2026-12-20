@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 import {expect, type Page} from "@playwright/test";
-import {loginAndOpenChannel, test} from "./fixtures";
+import {openMockChannel, authedTest as test} from "./fixtures";
 
 // The codes screen at phone width, where a stray tap must not close it before the codes are saved. What
 // the server mints and accepts is e2e-real/backup-codes.spec.ts; the rendering is here.
@@ -8,7 +8,7 @@ const CODES = Array.from({length: 10}, (_, i) => `${i}a${i}b${i}c${i}d`);
 const REGEN_CODES = Array.from({length: 10}, (_, i) => `${i}z${i}y${i}x${i}w`);
 
 async function openEnrollment(page: Page): Promise<void> {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	// The channel view covers the sidebar's button at this width; the route there isn't this spec's.
 	await page.locator("#settings").dispatchEvent("click");
 	await page.locator(".settingbuttons .cardLink", {hasText: "Account settings"}).click();
@@ -96,7 +96,7 @@ test("viewing codes from the security grid shows them; regenerate replaces them 
 		return route.fulfill({json: {backup_codes: CODES.map((code) => ({code, consumed: false}))}});
 	});
 
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.locator("#settings").dispatchEvent("click");
 	await page.locator(".settingbuttons .cardLink", {hasText: "Account settings"}).click();
 	await page.getByRole("button", {name: "View backup codes", exact: true}).click();

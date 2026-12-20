@@ -4,8 +4,8 @@ import {
 	MOCK_GUILD_ID,
 	MOCK_INSTANCE_ORIGIN,
 	expectRequests,
-	loginAndOpenChannel,
-	test,
+	openMockChannel,
+	authedTest as test,
 } from "./fixtures";
 
 // The guild icon's right-click menu (src/webpage/guild.ts setupcontextmenu): the Mute and
@@ -37,7 +37,7 @@ test("Mute asks for a duration, mutes the guild icon; Unmute undoes it", async (
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await expect(guildPillar(page)).toHaveCount(0);
 
 	await openGuildMenu(page);
@@ -79,7 +79,7 @@ test("Copy server info puts the guild's name and id on the clipboard", async ({p
 	await context.grantPermissions(["clipboard-read", "clipboard-write"], {
 		origin: MOCK_INSTANCE_ORIGIN,
 	});
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await openGuildMenu(page);
 	await menuRow(page, "Copy server info").click();

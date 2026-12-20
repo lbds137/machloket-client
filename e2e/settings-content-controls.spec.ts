@@ -4,8 +4,8 @@ import {
 	MOCK_GUILD_ID,
 	MOCK_NSFW_CHANNEL_ID,
 	MOCK_SPOILER_MESSAGE,
-	loginAndOpenChannel,
-	test,
+	openMockChannel,
+	authedTest as test,
 } from "./fixtures";
 
 test.use({viewport: {width: 1280, height: 800}});
@@ -54,7 +54,7 @@ test("spoiler media: covered by default, a placeholder on block, raw on show", a
 	mockInstance,
 }) => {
 	void mockInstance;
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const spoiler = page.locator(".messagediv").filter({hasText: "here, one spoiler:"});
 
 	// Default (blur): the cover stands over the attachment.
@@ -75,8 +75,7 @@ test("nsfw channel: the default asks, block refuses, show opens for an allowed a
 	mockInstance,
 }) => {
 	void mockInstance;
-	await loginAndOpenChannel(page);
-	// loginAndOpenChannel leaves the channel drawer open on phone.
+	await openMockChannel(page);
 	const afterDark = page.locator("#channels button.channelbutton", {hasText: "after-dark"});
 
 	// Default (blur): the ask panel stands in for the channel until confirmed.

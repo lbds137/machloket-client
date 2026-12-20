@@ -1,5 +1,10 @@
 import {expect} from "@playwright/test";
-import {MOCK_INSTANCE_ORIGIN, expectRequests, loginAndOpenChannel, test} from "./fixtures";
+import {
+	MOCK_INSTANCE_ORIGIN,
+	expectRequests,
+	openMockChannel,
+	authedTest as test,
+} from "./fixtures";
 
 // The failure half of the /invite/:code?instance=… preview (src/webpage/invite.ts): a 404 or a
 // 200 without a guild marks the invite not found and removes #AcceptInvite; any other HTTP
@@ -10,7 +15,7 @@ const INVITE_URL = `/invite/deadcode?instance=${MOCK_INSTANCE_ORIGIN}`;
 
 test("a dead invite says so and drops the Accept button", async ({page, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	// Registered after mountMockInstance so this handler wins for deadcode over the mock's
 	// catch-all GET /api/v9/invites/:code route.
@@ -30,7 +35,7 @@ test("a dead invite says so and drops the Accept button", async ({page, mockInst
 });
 
 test("a server failure keeps Accept and explains itself", async ({page, mockInstance}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	// Only the preview fails; the join POST still reaches the mock.
 	await page.route(INVITE_ROUTE, (route) =>
@@ -64,7 +69,7 @@ test("a server failure keeps Accept and explains itself", async ({page, mockInst
 
 test("an invite preview without a guild is a dead invite", async ({page, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	// A 200 whose body carries no guild takes the same !json?.guild branch as a 404.
 	await page.route(INVITE_ROUTE, (route) =>

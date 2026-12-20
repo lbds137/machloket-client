@@ -2,7 +2,7 @@ import {mkdirSync} from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {expect, type Page} from "@playwright/test";
-import {loginAndOpenChannel, test} from "./fixtures";
+import {openMockChannel, authedTest as test} from "./fixtures";
 
 // Documentation captures for the emoji/composer comparison rows (scope doc:
 // docs/local/ux-compare/emoji-composer-scope.md, screenshot pass). NOT regression
@@ -32,10 +32,10 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 // The mockInstance fixture arms the mock (Playwright fixtures are lazy — without
-// destructuring it, the instance list never populates). loginAndOpenChannel itself
+// destructuring it, the instance list never populates). openMockChannel itself
 // proves the boot worked; no extra assert needed here.
 test("capture: floating emoji picker + bare rows (phone)", async ({page, mockInstance}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	void mockInstance;
 
 	await page.locator("#typebox").click();
@@ -62,7 +62,7 @@ test.describe("desktop", () => {
 	});
 
 	test("capture: floating emoji picker (desktop)", async ({page, mockInstance}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		void mockInstance;
 
 		await page.locator("#typebox").click();
@@ -85,7 +85,7 @@ test.describe("landing", () => {
 	});
 
 	test("capture: settings (landing feature image)", async ({page, mockInstance}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		void mockInstance;
 
 		await page.locator("#settings").click();
@@ -98,7 +98,7 @@ test.describe("landing", () => {
 });
 
 test("capture: GIF picker (phone)", async ({page, mockInstance}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	void mockInstance;
 
 	// The picker's server-proxied trending call has no mock answer; an empty
@@ -121,7 +121,7 @@ test("capture: GIF picker (phone)", async ({page, mockInstance}) => {
 });
 
 test("capture: sticker picker (phone)", async ({page, mockInstance}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	void mockInstance;
 
 	await page.locator("#stickerTB").click();

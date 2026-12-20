@@ -1,5 +1,5 @@
 import {expect, type Locator, type Page} from "@playwright/test";
-import {MOCK_BOT_MEMBER, MOCK_GUILD_ID, loginAndOpenChannel, test} from "./fixtures";
+import {MOCK_BOT_MEMBER, MOCK_GUILD_ID, openMockChannel, authedTest as test} from "./fixtures";
 import type {rolesjson} from "../src/webpage/jsontypes";
 
 // The user popout on a phone (src/webpage/user.ts buildprofile): the phone stylesheet makes it a
@@ -60,7 +60,7 @@ async function openPopout(page: Page, avatar: Locator): Promise<Locator> {
 test("the popout is a bottom sheet spanning a 412px phone, wherever the avatar was", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const viewport = page.viewportSize()!;
 	expect(viewport.width).toBe(412);
 
@@ -82,7 +82,7 @@ test("the popout is a bottom sheet spanning a 412px phone, wherever the avatar w
 test("a member's bio shows its role mention as @RoleName, and the nick is the name shown", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const popout = await openPopout(page, avatarOf(page, "Choose a notification role:"));
 
 	await expect(popout.locator(".mentionMD")).toHaveText("@Knights");

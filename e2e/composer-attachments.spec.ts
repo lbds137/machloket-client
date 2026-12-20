@@ -1,6 +1,6 @@
 import {expect, type Locator, type Page} from "@playwright/test";
 import type {channeljson} from "../src/webpage/jsontypes";
-import {DESKTOP, loginAndOpenChannel, test} from "./fixtures";
+import {DESKTOP, openMockChannel, authedTest as test} from "./fixtures";
 import {
 	MOCK_CHANNEL,
 	MOCK_CHANNEL_ID,
@@ -81,7 +81,7 @@ async function sendAndReadFiles(page: Page) {
 test("two files waiting in the composer both come back after a channel switch, and both send", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt", "two.txt");
 	await expect(thumbnails(page)).toHaveCount(2);
 
@@ -92,7 +92,7 @@ test("two files waiting in the composer both come back after a channel switch, a
 });
 
 test("tapping the open channel again keeps both files", async ({page}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt", "two.txt");
 
 	await channelRow(page, MOCK_CHANNEL.name).click();
@@ -102,7 +102,7 @@ test("tapping the open channel again keeps both files", async ({page}) => {
 });
 
 test("a file already sent doesn't come back after a channel switch", async ({page}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	expect(await sendAndReadFiles(page)).toEqual(["one.txt"]);
 	await expect(thumbnails(page)).toHaveCount(0);
@@ -113,7 +113,7 @@ test("a file already sent doesn't come back after a channel switch", async ({pag
 });
 
 test("a file cleared with Escape doesn't come back after a channel switch", async ({page}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	await page.locator("#typebox").click();
 	await page.keyboard.press("Escape");
@@ -125,7 +125,7 @@ test("a file cleared with Escape doesn't come back after a channel switch", asyn
 });
 
 test("a spoiler marked after a channel switch is the one that sends", async ({page}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	await awayAndBack(page);
 
@@ -135,7 +135,7 @@ test("a spoiler marked after a channel switch is the one that sends", async ({pa
 });
 
 test("a file removed after a channel switch stays out of the send", async ({page}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt", "two.txt");
 	await awayAndBack(page);
 
@@ -163,7 +163,7 @@ async function refuseSend(page: Page, files: number) {
 test("a spoiler marked on a file a refused send gave back is the one that resends", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	await refuseSend(page, 1);
 
@@ -204,7 +204,7 @@ async function sendHeld(page: Page) {
 test("a file refused after a switch away and back comes back, and its controls still work", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	const refuse = await sendHeld(page);
 
@@ -250,7 +250,7 @@ test("a file a refused send gave back survives a trip to another server", async 
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const otherServer = await addOtherServer(page, mockInstance);
 	await attach(page, "one.txt");
 	await refuseSend(page, 1);
@@ -265,7 +265,7 @@ test("files and text waiting in the composer survive a trip to another server", 
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const otherServer = await addOtherServer(page, mockInstance);
 	await attach(page, "one.txt");
 	await page.locator("#typebox").click();
@@ -282,7 +282,7 @@ test("files and text waiting in the composer survive the home page and then anot
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const otherServer = await addOtherServer(page, mockInstance);
 	await attach(page, "one.txt");
 	await page.locator("#typebox").click();
@@ -302,7 +302,7 @@ test("files and text waiting in the composer survive a reconnect that starts a n
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	await page.locator("#typebox").click();
 	await page.keyboard.type("a draft");
@@ -325,7 +325,7 @@ test("a file left in a channel that isn't open survives a new session, and its c
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	await channelRow(page, OTHER_CHANNEL.name).click();
 	await expect(page.locator("#channelname")).toHaveText("#" + OTHER_CHANNEL.name);
@@ -345,7 +345,7 @@ test("a file left in a channel that isn't open survives a new session, and its c
 });
 
 test("files and text waiting in the composer survive a trip to the home page", async ({page}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	await page.locator("#typebox").click();
 	await page.keyboard.type("a draft");
@@ -382,7 +382,7 @@ async function addEmptyServer(page: Page, mockInstance: MockInstanceHandle) {
 test("leaving to the home page clears the attachment strip and keeps a pasted draft (loadGuild + removePrevChannel)", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	await pasteText(page, "pasted draft");
 
@@ -402,7 +402,7 @@ test("leaving to an empty server clears the attachment strip and keeps a pasted 
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const emptyServer = await addEmptyServer(page, mockInstance);
 	await attach(page, "one.txt");
 	await pasteText(page, "pasted draft");
@@ -423,7 +423,7 @@ test("leaving a DM for the Friends list clears the attachment strip and keeps a 
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const dmId = "1200000000000000299";
 	mockInstance.sendGatewayEvent({
 		op: 0,
@@ -466,7 +466,7 @@ test("switching to another server keeps a pasted draft (Localuser.loadGuild)", a
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const otherServer = await addOtherServer(page, mockInstance);
 	await attach(page, "one.txt");
 	await pasteText(page, "pasted draft");
@@ -482,7 +482,7 @@ test("a fast-retry session-drop reconnect keeps waiting files and a pasted draft
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	await pasteText(page, "pasted draft");
 
@@ -504,7 +504,7 @@ test("an op 9 invalid-session reconnect keeps waiting files and a pasted draft (
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await attach(page, "one.txt");
 	await pasteText(page, "pasted draft");
 

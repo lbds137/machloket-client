@@ -1,5 +1,11 @@
 import {expect} from "@playwright/test";
-import {DESKTOP, joinOtherServer, loginAndOpenChannel, OTHER_GUILD_ID, test} from "./fixtures";
+import {
+	DESKTOP,
+	joinOtherServer,
+	openMockChannel,
+	OTHER_GUILD_ID,
+	authedTest as test,
+} from "./fixtures";
 
 // A server opened while the viewer's own member in it is still on its way: until the member
 // lands every channel reads invisible, so what opens must wait for it.
@@ -10,7 +16,7 @@ test("a server opened before its member arrives opens its channel once the membe
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	mockInstance.holdMembers = true;
 	const icon = await joinOtherServer(page, mockInstance);
 	// A guild built mid-session isn't registered yet when its constructor resolves the member,
@@ -36,7 +42,7 @@ test("a server left before its member arrives doesn't pull the user back when it
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	mockInstance.holdMembers = true;
 	const icon = await joinOtherServer(page, mockInstance);
 	const memberAnswer = page.waitForResponse((res) =>

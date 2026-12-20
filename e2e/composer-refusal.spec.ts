@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {loginAndOpenChannel, test} from "./fixtures";
+import {openMockChannel, authedTest as test} from "./fixtures";
 
 // A refused send says why, above the composer (Channel.showSendError): an invalid-form body
 // (50035) spells out the field's own message. The body is messageSend.test.ts's
@@ -11,7 +11,7 @@ test.beforeEach(({mockInstance}) => {
 });
 
 test("a sent message empties the composer and takes the send button with it", async ({page}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const composer = page.locator(".outerTypeBox");
 	await expect(composer).toHaveClass(/noConent/);
 
@@ -27,7 +27,7 @@ test("a sent message empties the composer and takes the send button with it", as
 test("the same text typed again right after a tap-send still shows the send button", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const composer = page.locator(".outerTypeBox");
 	const typebox = page.locator("#typebox");
 
@@ -46,7 +46,7 @@ test("the same text typed again right after a tap-send still shows the send butt
 test("a too-long message's refusal is spelled out in a notice above the composer", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.route("**/api/v9/channels/*/messages", async (route) => {
 		if (route.request().method() !== "POST") return route.fallback();
 		await route.fulfill({

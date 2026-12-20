@@ -9,8 +9,8 @@ import {
 	MOCK_GUILD_ID,
 	MOCK_INVITE,
 	MOCK_MESSAGES,
-	loginAndOpenChannel,
-	test,
+	openMockChannel,
+	authedTest as test,
 } from "./fixtures";
 
 // An invite embed to another instance (src/webpage/embed.ts generateInvite): the preview is
@@ -84,7 +84,7 @@ test("an invite to another instance contacts it only after a tap", async ({page}
 		return route.fulfill({status: 404, json: {}});
 	});
 
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const card = page.locator(".inviteEmbed");
 	await expect(card).toBeVisible();
 

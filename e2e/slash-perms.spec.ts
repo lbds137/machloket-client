@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {loginAndOpenChannel, pinShot, test} from "./fixtures";
+import {openMockChannel, pinShot, authedTest as test} from "./fixtures";
 import {MOCK_EVERYONE_ROLE, MOCK_GUILD_ID} from "./mock";
 
 // Walk item 1h mechanized: the slash popup's command list is permission-filtered. The
@@ -14,7 +14,7 @@ test("the slash popup lists allowed commands and filters denied ones", async ({
 	mockInstance,
 }) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	// A name fragment searches the commands. The popup renders into #searchOptions above
 	// the composer.
@@ -36,7 +36,7 @@ test("the slash popup lists allowed commands and filters denied ones", async ({
 // branch): the same filter must hold there.
 test("the bare slash browse panel filters the same way", async ({page, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const typebox = page.locator("#typebox");
 	await typebox.click();
@@ -59,7 +59,7 @@ test.describe("a member without USE_APPLICATION_COMMANDS", () => {
 		page,
 		mockInstance,
 	}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 
 		const indexAnswered = page.waitForResponse(/application-command-index/);
 		const typebox = page.locator("#typebox");

@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {MOCK_CHANNEL, MOCK_INSTANCE_NAME, expectRequests, pinShot, test} from "./fixtures";
+import {authedTest as test, expectRequests, openMockChannel, pinShot} from "./fixtures";
 
 // T2 select-sheet pins (fancySelect.ts phone sheet). The fixture message carries a
 // StringSelect with min 1 / max 2 and three described options, none pre-selected.
@@ -13,44 +13,7 @@ const SELECT_BOX =
 const SHEET = ".selectSheetBackdrop .selectSheet";
 
 async function openChannelWithSelect(page: import("@playwright/test").Page): Promise<void> {
-	await page.goto("/");
-
-	const instanceHeading = page.getByRole("heading", {name: MOCK_INSTANCE_NAME, exact: true});
-	await expect(instanceHeading).toBeVisible();
-	await instanceHeading.click();
-
-	await page.getByText("Already have an account?", {exact: true}).click();
-
-	const loginForm = page.locator(".FormSettings", {
-		has: page.getByRole("button", {name: "Login", exact: true}),
-	});
-	const loginSubmit = loginForm.getByRole("button", {name: "Login", exact: true});
-	await expect(loginSubmit).toBeEnabled();
-
-	await loginForm
-		.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
-		.locator("input")
-		.fill("testuser@example.test");
-	await loginForm
-		.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
-		.locator("input")
-		.fill("e2e-mock-password");
-	await loginSubmit.click();
-
-	await expect(page).toHaveURL(/\/channels\/@me$/);
-	await expect(page.locator("#loading")).toHaveClass(/doneloading/);
-
-	const guildIcon = page.locator("#servers img.servericon").filter({visible: true}).first();
-	await expect(guildIcon).toBeVisible();
-	await guildIcon.click();
-
-	const channelButton = page.locator("#channels button.channelbutton", {
-		hasText: MOCK_CHANNEL.name,
-	});
-	await expect(channelButton).toBeVisible();
-	await channelButton.click();
-	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
-
+	await openMockChannel(page);
 	await expect(page.locator(SELECT_BOX)).toBeVisible();
 }
 

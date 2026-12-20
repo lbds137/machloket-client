@@ -3,12 +3,13 @@ import {
 	type CapturedRequest,
 	EN,
 	expectRequests,
-	loginAndOpenChannel,
+	openMockChannel,
 	MOCK_INSTANCE_ORIGIN,
 	MOCK_OAUTH2_APP_NAME,
 	MOCK_OAUTH2_CLIENT_ID,
 	MOCK_OAUTH2_REDIRECT_URI,
 	MOCK_TOKEN,
+	authedTest,
 	test,
 } from "./fixtures";
 
@@ -98,46 +99,46 @@ test("signed-out visitor logs in through goback, reviews scopes, and approves in
 	await expect(page.locator("#cb")).toHaveText("OAuth2 callback landed");
 });
 
-test("signed-in Cancel redirects with access_denied, and unregistered redirect_uri errors inline", async ({
-	page,
-	mockInstance,
-}) => {
-	await page.route(`${MOCK_OAUTH2_REDIRECT_URI}*`, (route) =>
-		route.fulfill({
-			status: 200,
-			contentType: "text/html; charset=utf-8",
-			body: "<!doctype html><html><body><p id='cb'>OAuth2 callback landed</p></body></html>",
-		}),
-	);
+authedTest(
+	"signed-in Cancel redirects with access_denied, and unregistered redirect_uri errors inline",
+	async ({page, mockInstance}) => {
+		await page.route(`${MOCK_OAUTH2_REDIRECT_URI}*`, (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "text/html; charset=utf-8",
+				body: "<!doctype html><html><body><p id='cb'>OAuth2 callback landed</p></body></html>",
+			}),
+		);
 
-	await loginAndOpenChannel(page);
+		await openMockChannel(page);
 
-	// 1. Cancel sends authorize:false and follows the server's access_denied redirect.
-	await page.goto(buildAuthorizeUrl({state: "state-deny"}));
-	await expect(page.locator("#invitename")).toContainText(MOCK_OAUTH2_APP_NAME);
-	await expect(page.locator("#DenyOAuth")).toBeVisible();
+		// 1. Cancel sends authorize:false and follows the server's access_denied redirect.
+		await page.goto(buildAuthorizeUrl({state: "state-deny"}));
+		await expect(page.locator("#invitename")).toContainText(MOCK_OAUTH2_APP_NAME);
+		await expect(page.locator("#DenyOAuth")).toBeVisible();
 
-	const isDecisionPost = (req: CapturedRequest) =>
-		req.method === "POST" && req.pathname === "/api/v9/oauth2/authorize";
-	await page.locator("#DenyOAuth").click();
+		const isDecisionPost = (req: CapturedRequest) =>
+			req.method === "POST" && req.pathname === "/api/v9/oauth2/authorize";
+		await page.locator("#DenyOAuth").click();
 
-	const [denyPost] = await expectRequests(mockInstance, isDecisionPost, 1);
-	expect(denyPost.authorization).toBe(MOCK_TOKEN);
-	expect(denyPost.body).toEqual({authorize: false});
+		const [denyPost] = await expectRequests(mockInstance, isDecisionPost, 1);
+		expect(denyPost.authorization).toBe(MOCK_TOKEN);
+		expect(denyPost.body).toEqual({authorize: false});
 
-	await expect(page).toHaveURL(/\/oauth2-e2e-callback\?/);
-	const deniedUrl = new URL(page.url());
-	expect(deniedUrl.searchParams.get("error")).toBe("access_denied");
-	expect(deniedUrl.searchParams.get("state")).toBe("state-deny");
+		await expect(page).toHaveURL(/\/oauth2-e2e-callback\?/);
+		const deniedUrl = new URL(page.url());
+		expect(deniedUrl.searchParams.get("error")).toBe("access_denied");
+		expect(deniedUrl.searchParams.get("state")).toBe("state-deny");
 
-	// 2. Unregistered redirect_uri renders an inline alert without leaving /oauth2/authorize.
-	await page.goto(
-		buildAuthorizeUrl({redirectUri: "https://evil.example/steal", state: "state-bad"}),
-	);
-	const alert = page.locator(".oauthError");
-	await expect(alert).toBeVisible();
-	await expect(alert).toContainText("Unregistered redirect_uri");
-	await expect(page.locator("#AcceptInvite")).toBeHidden();
-	await expect(page.locator("#DenyOAuth")).toBeHidden();
-	await expect(page).toHaveURL(/\/oauth2\/authorize\?/);
-});
+		// 2. Unregistered redirect_uri renders an inline alert without leaving /oauth2/authorize.
+		await page.goto(
+			buildAuthorizeUrl({redirectUri: "https://evil.example/steal", state: "state-bad"}),
+		);
+		const alert = page.locator(".oauthError");
+		await expect(alert).toBeVisible();
+		await expect(alert).toContainText("Unregistered redirect_uri");
+		await expect(page.locator("#AcceptInvite")).toBeHidden();
+		await expect(page.locator("#DenyOAuth")).toBeHidden();
+		await expect(page).toHaveURL(/\/oauth2\/authorize\?/);
+	},
+);

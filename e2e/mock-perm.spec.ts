@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {loginAndOpenChannel, test} from "./fixtures";
+import {openMockChannel, authedTest as test} from "./fixtures";
 
 // Pins `MockInstanceOptions.extraEveryonePermissions` against the composer "+" menu
 // (`#upload`, bound with `bindContextmenu(..., "left")` in `src/webpage/index.ts:765-796`).
@@ -16,7 +16,7 @@ test.describe("when extraEveryonePermissions grants SEND_POLLS", () => {
 	test.use({mockInstanceOptions: {extraEveryonePermissions: ["SEND_POLLS"]}});
 
 	test('composer "+" menu shows "Make poll" and "Upload"', async ({page, mockInstance}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		// Positive control that the mock actually armed (emoji-button / user-dock pattern).
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
@@ -33,7 +33,7 @@ test('default mount: composer "+" menu omits "Make poll" and shows "Upload"', as
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 	await page.locator("#upload").click();

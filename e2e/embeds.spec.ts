@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {MOCK_SPOILER_MESSAGE, loginAndOpenChannel, pinShot, test} from "./fixtures";
+import {MOCK_SPOILER_MESSAGE, openMockChannel, pinShot, authedTest as test} from "./fixtures";
 
 // The verification tooling's long tail, first item: the embed card look (walk item:
 // "rich embed with a thumbnail — small image top-right in-card") and the YouTube card's
@@ -12,7 +12,7 @@ test("the rich embed shows its thumbnail at the top right, text flowing beside",
 	mockInstance,
 }) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const card = page.locator(".rich-embed");
 	await expect(card).toHaveCount(1);
@@ -54,7 +54,7 @@ test("the video embed swaps its poster for a YouTube player iframe on tap", asyn
 	mockInstance,
 }) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const poster = page.locator("img.bigembedimg");
 	await expect(poster).toBeVisible();
@@ -84,7 +84,7 @@ test("the video embed's poster and player stay on a phone screen and keep their 
 	mockInstance,
 }) => {
 	void mockInstance;
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const viewportWidth = page.viewportSize()!.width;
 
 	const poster = page.locator("img.bigembedimg");
@@ -119,7 +119,7 @@ test("the player's border reset stays on the player, away from other frames", as
 	mockInstance,
 }) => {
 	void mockInstance;
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const border = await page.evaluate(() => {
 		const frame = document.body.appendChild(document.createElement("iframe"));
@@ -162,7 +162,7 @@ test.describe("an article embed whose image reports no size", () => {
 				body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="400"><rect width="1600" height="400" fill="#8a5a2b"/></svg>',
 			}),
 		);
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		const viewportWidth = page.viewportSize()!.width;
 
 		const image = page.locator("img.bigembedimg");

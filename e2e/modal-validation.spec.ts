@@ -1,10 +1,10 @@
 import {expect} from "@playwright/test";
 import {
 	MOCK_REQUIRED_MODAL,
-	loginAndOpenChannel,
+	openMockChannel,
 	openModalViaButton,
 	pinShot,
-	test,
+	authedTest as test,
 } from "./fixtures";
 
 // The validation half of the phone-form work: a bot's form checks its fields CLIENT-side
@@ -30,7 +30,7 @@ test("an empty submit is blocked with per-field errors and nothing sent", async 
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await openModalViaButton(page, mockInstance, MOCK_REQUIRED_MODAL);
 
 	await page.locator(".interactionModalSubmit").tap();
@@ -59,7 +59,7 @@ test("the length window rejects out-of-band values, then a valid submit sends", 
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await openModalViaButton(page, mockInstance, MOCK_REQUIRED_MODAL);
 
 	const windowField = page.locator('[data-custom-id="window"]');

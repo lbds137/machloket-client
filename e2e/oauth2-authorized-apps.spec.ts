@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {EN, loginAndOpenChannel, test} from "./fixtures";
+import {EN, openMockChannel, authedTest as test} from "./fixtures";
 import {MOCK_AUTHORIZED_APPS, MOCK_OAUTH2_APP_NAME, MOCK_OAUTH2_CLIENT_ID} from "./mock";
 
 const OAUTH2_STRINGS = EN.oauth2 as unknown as {
@@ -18,7 +18,7 @@ test("Authorized Apps loads lazily in User Settings, lists scopes, and deauthori
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.locator("#settings").click();
 	await expect(page.locator(".settingbuttons")).toBeVisible();
 
@@ -94,7 +94,7 @@ test("deauthorize server refusal renders inline alert and keeps the app card act
 		return route.fallback();
 	});
 
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await page.locator("#settings").click();
 	await page
 		.locator('.settingbuttons .cardLink[data-section="Your account"]', {

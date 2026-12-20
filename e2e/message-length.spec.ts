@@ -1,5 +1,5 @@
 import {expect, type Page} from "@playwright/test";
-import {DESKTOP, MOCK_FORUM_CHANNEL, loginAndOpenChannel, test} from "./fixtures";
+import {DESKTOP, MOCK_FORUM_CHANNEL, openMockChannel, authedTest as test} from "./fixtures";
 
 // The instance's limit, read from its config: over it, nothing goes to the server and the text
 // stays. Fits or no limit known: the server decides (composer-refusal.spec.ts, which has no limit).
@@ -15,8 +15,8 @@ test.use({
 const tooLongText = (length: number) =>
 	`Your message is too long: ${length} characters, and the limit is ${LIMIT}.`;
 
-/** Logs in, opens the channel and waits for the app's own read of the limit (the login page reads
- * the same route). Returns the POSTs to `path` seen from then on. */
+/** Opens the channel and waits for the app's own read of the instance limit. Returns the
+ * POSTs to `path` seen from then on. */
 async function openWithLimit(page: Page, path = "/messages") {
 	const posts: string[] = [];
 	page.on("request", (request) => {
@@ -31,7 +31,7 @@ async function openWithLimit(page: Page, path = "/messages") {
 			appRead = true;
 		}
 	});
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await expect.poll(() => appRead).toBe(true);
 	return posts;
 }

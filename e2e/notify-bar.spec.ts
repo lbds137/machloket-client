@@ -1,5 +1,5 @@
 import {expect, type Page} from "@playwright/test";
-import {loginAndOpenChannel, pinShot, test} from "./fixtures";
+import {openMockChannel, pinShot, authedTest as test} from "./fixtures";
 
 // T3 phone-layout, second half: the "enable notifications" bar (walk item 1e) — it shows
 // while Notification.permission is genuinely unset, its dismissal sticks, and a granted
@@ -22,7 +22,7 @@ test("the bar shows while permission is unset", async ({page, mockInstance}) => 
 	// handle itself stays unread.
 	void mockInstance;
 	await stubPermissionDefault(page);
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const banner = page.locator("#notifyBanner");
 	await expect(banner).toBeVisible();
@@ -36,7 +36,7 @@ test("the bar shows while permission is unset", async ({page, mockInstance}) => 
 test("dismissing the bar sticks across a reload", async ({page, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
 	await stubPermissionDefault(page);
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const banner = page.locator("#notifyBanner");
 	await expect(banner).toBeVisible();
@@ -58,7 +58,7 @@ test("dismissing the bar sticks across a reload", async ({page, mockInstance}) =
 test("with notifications granted, the bar never shows", async ({page, context, mockInstance}) => {
 	void mockInstance; // mount the mock's routes; the handle stays unread
 	await context.grantPermissions(["notifications"]);
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await expect(page.locator("#notifyBanner")).toBeHidden();
 });

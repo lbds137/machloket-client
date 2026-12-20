@@ -5,7 +5,7 @@ import {
 	MIN_ANSWERS,
 	QUESTION_MAX_CHARS,
 } from "../src/webpage/utils/pollValidation";
-import {MOCK_CHANNEL_ID, expectRequests, loginAndOpenChannel, test} from "./fixtures";
+import {MOCK_CHANNEL_ID, expectRequests, openMockChannel, authedTest as test} from "./fixtures";
 
 test.describe("poll modal validation (SEND_POLLS granted)", () => {
 	test.use({mockInstanceOptions: {extraEveryonePermissions: ["SEND_POLLS"]}});
@@ -14,7 +14,7 @@ test.describe("poll modal validation (SEND_POLLS granted)", () => {
 		page,
 		mockInstance,
 	}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 		await page.locator("#upload").click();
@@ -125,7 +125,7 @@ test('default mount without SEND_POLLS omits "Make poll" and never opens the pol
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	expect(mockInstance.capturedRequests.length).toBeGreaterThan(0);
 
 	await page.locator("#upload").click();

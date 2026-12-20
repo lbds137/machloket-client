@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {loginAndOpenChannel, test} from "./fixtures";
+import {openMockChannel, authedTest as test} from "./fixtures";
 
 // A dead session found mid-use routes to /login (apiFetch.handleUnauthorized). The 401 path
 // engages only for a request whose headers the account builder tagged (TASK-148), so this
@@ -15,7 +15,7 @@ const identifies = (mock: {gatewayFrames: {fromApp: unknown[]}}) =>
 // Gateway close 4004 is the server's "authentication failed": a token that died while the app
 // was closed meets it at the next IDENTIFY. It takes the same verified path (TASK-147).
 test("a gateway closing 4004 on a dead session routes to /login", async ({page, mockInstance}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const probes: string[] = [];
 	await page.route("**/api/v9/users/@me", async (route) => {
 		const req = route.request();
@@ -54,7 +54,7 @@ for (const [name, probeAnswer, retryLine] of [
 		page,
 		mockInstance,
 	}) => {
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 		const retry = page.locator("#gatewayRetry");
 		await expect(retry).toBeHidden();
 		let probes = 0;
@@ -111,7 +111,7 @@ test("a gateway that sends READY then closes 4004 retries once, then offers Retr
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const retry = page.locator("#gatewayRetry");
 	let probes = 0;
 	await page.route("**/api/v9/users/@me", async (route) => {
@@ -135,7 +135,7 @@ test("a gateway that sends READY then closes 4004 retries once, then offers Retr
 });
 
 test("a send refused because the session died routes to /login", async ({page}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const probes: (string | null)[] = [];
 	await page.route("**/api/v9/channels/*/messages", async (route) => {
 		if (route.request().method() !== "POST") return route.fallback();
@@ -160,7 +160,7 @@ test("a send refused because the session died routes to /login", async ({page}) 
 test("a confirmed 401 routes to /login?goback=<current channel> and re-login returns there", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const channelPath = new URL(page.url()).pathname;
 	expect(channelPath).toMatch(/^\/channels\/\d+\/\d+$/);
 

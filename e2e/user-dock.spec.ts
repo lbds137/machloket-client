@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {loginAndOpenChannel, test} from "./fixtures";
+import {openMockChannel, authedTest as test} from "./fixtures";
 
 // The dock sits in the sidebar, which the phone profile keeps under the open main area —
 // and the report is a desktop hover anyway (the Deck's pointer). Width up to desktop;
@@ -17,7 +17,7 @@ test("a hovered dock panel never paints over the mic, whatever the name's width"
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	// Positive control that the mock instance actually armed for this spec — without it the
 	// app boots instance-less and the tail below would fail on setup, not on the geometry.

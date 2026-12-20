@@ -201,7 +201,6 @@ export const MOCK_PING = {
 export const MOCK_POLICIES_CONFIG = {
 	can_recover_account: false,
 	register_dateOfBirth_required: true,
-	register_dateOfBirth_minimum: 13,
 };
 
 // src/webpage/localuser.ts (showusersettings fetches instance policy metadata, connections, sessions, teams)

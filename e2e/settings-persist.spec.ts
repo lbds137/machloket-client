@@ -1,5 +1,5 @@
 import {expect, type Page} from "@playwright/test";
-import {MOCK_CHANNEL_ID, MOCK_GUILD_ID, loginAndOpenChannel, test} from "./fixtures";
+import {MOCK_CHANNEL_ID, MOCK_GUILD_ID, openMockChannel, authedTest as test} from "./fixtures";
 
 test.use({viewport: {width: 1280, height: 800}});
 
@@ -22,7 +22,7 @@ async function openSettingsCard(page: Page, section: string, cardLabel: string, 
 test("theme change in Appearance updates body theme class and persists across a reboot", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await expect(page.locator("body")).toHaveClass(/\bOnyx-theme\b/);
 
 	const appearance = await openSettingsCard(page, "App settings", "Appearance", "#card-appearance");
@@ -48,7 +48,7 @@ test("theme change in Appearance updates body theme class and persists across a 
 test("Privacy spoiler Block selection survives a subsequent preference write and reload", async ({
 	page,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const privacy = await openSettingsCard(page, "Your account", "Privacy", "#card-privacy");
 	const spoilersSelect = privacy

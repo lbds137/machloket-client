@@ -2,12 +2,12 @@ import {expect} from "@playwright/test";
 import {
 	type CapturedRequest,
 	expectRequests,
-	loginAndOpenChannel,
+	openMockChannel,
 	MOCK_INVITE_CODE,
 	MOCK_INSTANCE_ORIGIN,
 	MOCK_TOKEN,
 	pinShot,
-	test,
+	authedTest as test,
 } from "./fixtures";
 
 // The invite page (walk item 1c's mockable half): /invite/:code?instance=… previews the
@@ -17,7 +17,7 @@ import {
 test("the invite page previews the guild, and accept lands in it", async ({page, mockInstance}) => {
 	// A logged-in account first: the page's joinable list comes from stored accounts
 	// whose instance matches ?instance=.
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await page.goto(`/invite/${MOCK_INVITE_CODE}?instance=${MOCK_INSTANCE_ORIGIN}`);
 

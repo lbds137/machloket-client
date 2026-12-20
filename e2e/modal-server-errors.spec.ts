@@ -1,5 +1,10 @@
 import {expect} from "@playwright/test";
-import {MOCK_REQUIRED_MODAL, loginAndOpenChannel, openModalViaButton, test} from "./fixtures";
+import {
+	MOCK_REQUIRED_MODAL,
+	openMockChannel,
+	openModalViaButton,
+	authedTest as test,
+} from "./fixtures";
 
 // The server-refusal half of modal validation: when POST /api/v9/interactions returns non-ok,
 // modal.ts submit() walks errorPaths(body.errors) and maps each field's first _errors message
@@ -41,7 +46,7 @@ test("a refused submit's server errors land under their fields and the modal sta
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await openModalViaButton(page, mockInstance, MOCK_REQUIRED_MODAL);
 
 	// Set after the opener so the button tap's own POST /api/v9/interactions takes the default 204.
@@ -63,7 +68,7 @@ test("a refused submit's server errors land under their fields and the modal sta
 });
 
 test("clearing the server refusal lets the resubmit through", async ({page, mockInstance}) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await openModalViaButton(page, mockInstance, MOCK_REQUIRED_MODAL);
 
 	mockInstance.onInteractions = (route) =>

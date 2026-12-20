@@ -1,5 +1,5 @@
 import {expect, type Page} from "@playwright/test";
-import {DESKTOP, loginAndOpenChannel, pinShot, test} from "./fixtures";
+import {DESKTOP, openMockChannel, pinShot, authedTest as test} from "./fixtures";
 
 // The warning that someone asked to remove this account's second factors: it takes room from
 // the app instead of covering it, on both layouts, and reads gateway frames through the real
@@ -61,7 +61,7 @@ test("with no request pending there's no bar and the app has the whole screen", 
 	mockInstance,
 }) => {
 	void mockInstance;
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await expect(page.locator("#recoveryBanner")).toBeHidden();
 	await expectFullScreenApp(page);
 });
@@ -74,7 +74,7 @@ test("a running hold warns on the phone's chat and channel list, with its date a
 	// A fixed clock: the date is in the shot below.
 	await page.clock.setFixedTime(new Date("2026-11-02T12:00:00Z"));
 	await stubRecovery(page, "2026-11-05T12:00:00Z");
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const bar = page.locator("#recoveryBanner");
 	await expect(bar).toBeVisible();
@@ -101,7 +101,7 @@ test("the phone's full-screen search leaves the warning and its button reachable
 }) => {
 	void mockInstance;
 	await stubRecovery(page, inDays(3));
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const bar = page.locator("#recoveryBanner");
 	await expect(bar).toBeVisible();
 
@@ -115,7 +115,7 @@ test("the phone's full-screen search leaves the warning and its button reachable
 test("a hold whose notice isn't out yet warns with no countdown", async ({page, mockInstance}) => {
 	void mockInstance;
 	await stubRecovery(page, null);
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const bar = page.locator("#recoveryBanner");
 	await expect(bar).toContainText("If this wasn't you, cancel it now.");
@@ -129,7 +129,7 @@ test("cancelling sends the DELETE, and the app takes the room back", async ({
 }) => {
 	void mockInstance;
 	const stub = await stubRecovery(page, inDays(3));
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	await page.getByRole("button", {name: "Cancel removal"}).tap();
 	await expect(page.locator("#recoveryBanner")).toBeHidden();
@@ -144,7 +144,7 @@ test("a refused cancel says so and leaves the warning and its button up", async 
 	void mockInstance;
 	const stub = await stubRecovery(page, inDays(3));
 	stub.deleteStatus = 500;
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 
 	const button = page.getByRole("button", {name: "Cancel removal"});
 	await button.tap();
@@ -158,7 +158,7 @@ test("gateway frames raise and clear the warning on a running session", async ({
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	const bar = page.locator("#recoveryBanner");
 	await expect(bar).toBeHidden();
 
@@ -188,7 +188,7 @@ test("a resumed connection reads the state again, since a drop can miss an event
 	mockInstance,
 }) => {
 	const stub = await stubRecovery(page, inDays(3));
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	await expect(page.locator("#recoveryBanner")).toBeVisible();
 	const before = stub.gets;
 
@@ -202,7 +202,7 @@ test.describe("on a desktop", () => {
 	test("the bar spans the top and the app fills the rest", async ({page, mockInstance}) => {
 		void mockInstance;
 		await stubRecovery(page, inDays(3));
-		await loginAndOpenChannel(page);
+		await openMockChannel(page);
 
 		await expect(page.locator("#recoveryBanner")).toBeVisible();
 		await expectRoomMade(page);

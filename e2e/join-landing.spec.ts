@@ -1,5 +1,11 @@
 import {expect, type Page} from "@playwright/test";
-import {DESKTOP, joinOtherServer, loginAndOpenChannel, OTHER_GUILD_ID, test} from "./fixtures";
+import {
+	DESKTOP,
+	joinOtherServer,
+	openMockChannel,
+	OTHER_GUILD_ID,
+	authedTest as test,
+} from "./fixtures";
 
 // The in-app joins (the pillar "+" dialog, an invite embed's Accept) open the guild like the
 // invite page's fresh boot does: the sidebar switches AND a channel of the new guild opens.
@@ -24,7 +30,7 @@ test("joining a guild the session already knows lands in its channel", async ({
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	// The guild is already known (its GUILD_CREATE arrived earlier): the join's known arm.
 	await joinOtherServer(page, mockInstance);
 	await joinViaDialog(page);
@@ -39,7 +45,7 @@ test("joining a guild before its GUILD_CREATE lands in it when it arrives", asyn
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	// The join POST resolves before the guild exists: the wait-for-arrival arm.
 	const joinAnswered = page.waitForResponse(
 		(res) => new URL(res.url()).pathname === "/api/v9/invites/join-other",
@@ -56,7 +62,7 @@ test("a server clicked before its member arrives shows a loading state, not the 
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	mockInstance.holdMembers = true;
 	const icon = await joinOtherServer(page, mockInstance);
 	const asked = () =>
@@ -80,7 +86,7 @@ test("leaving for home during the member wait clears the loading state", async (
 	page,
 	mockInstance,
 }) => {
-	await loginAndOpenChannel(page);
+	await openMockChannel(page);
 	mockInstance.holdMembers = true;
 	const icon = await joinOtherServer(page, mockInstance);
 	const memberAnswer = page.waitForResponse((res) =>
