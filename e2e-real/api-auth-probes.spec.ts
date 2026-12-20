@@ -44,7 +44,7 @@ async function rawRest(
 	return {status: res.status, location: res.headers.get("location"), json};
 }
 
-// TASK-2(c): real-server probes for login (no redirect under redirect:"error") and
+// TASK-2(c): real-server probes for login (no 3xx under rawRest's redirect:"manual") and
 // wrong-password/wrong-code shapes on delete, disable, and TOTP-verify endpoints (none redirect,
 // none invalidate a live session).
 test("REST probes: login and wrong password/code on delete/disable/TOTP never redirect and keep sessions alive", async () => {

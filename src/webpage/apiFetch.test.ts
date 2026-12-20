@@ -58,6 +58,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	history.replaceState(null, "", savedLocation);
 	// No vi.unstubAllGlobals here: test/setup's fetch interceptor is a module-scope stub this
 	// file's captureRequests calls depend on, and unstubbing it after the first test sends
 	// every later request to the real network (the "offline" failure class).
@@ -1429,7 +1430,7 @@ describe("apiFetch wrapper", () => {
 		expect(fetchSpy.mock.calls[0][1]?.signal).toBeUndefined();
 	});
 
-	it("webauthn credentials list GET renders the keys it fetched", async () => {
+	function stubShowUserSettings(): InstanceType<typeof Localuser> {
 		captureRequests(API + "/users/@me/connections", () => Response.json([]));
 		captureRequests(API + "/connections", () => Response.json({github: {enabled: true}}));
 		captureRequests(API + "/teams", () => Response.json([]));
@@ -1437,13 +1438,7 @@ describe("apiFetch wrapper", () => {
 		captureRequests(API + "/policies/instance/", () => Response.json({instanceName: "T"}));
 		captureRequests(API + "/auth/sessions", () => Response.json({user_sessions: []}));
 		captureRequests(API + "/oauth2/tokens", () => Response.json([]));
-		captureRequests(API + "/users/@me/mfa/webauthn/credentials", () =>
-			Response.json([
-				{id: "k1", name: "YubiKey"},
-				{id: "k2", name: "Phone Passkey"},
-			]),
-		);
-		const localuser = Object.assign(Object.create(Localuser.prototype), {
+		return Object.assign(Object.create(Localuser.prototype), {
 			info: {api: API, cdn: "", wellknown: "http://apifetch.test"},
 			headers: {Authorization: "fake-token"},
 			user: {
@@ -1465,6 +1460,16 @@ describe("apiFetch wrapper", () => {
 			guilds: [],
 			trace: [],
 		}) as unknown as InstanceType<typeof Localuser>;
+	}
+
+	it("webauthn credentials list GET renders the keys it fetched", async () => {
+		const localuser = stubShowUserSettings();
+		captureRequests(API + "/users/@me/mfa/webauthn/credentials", () =>
+			Response.json([
+				{id: "k1", name: "YubiKey"},
+				{id: "k2", name: "Phone Passkey"},
+			]),
+		);
 
 		await localuser.showusersettings();
 		[...document.querySelectorAll<HTMLButtonElement>(".SettingsButton")]
@@ -1484,13 +1489,7 @@ describe("apiFetch wrapper", () => {
 	});
 
 	it("showusersettings opens without waiting on stalled audio enumeration or /getupdates (TASK-253)", async () => {
-		captureRequests(API + "/users/@me/connections", () => Response.json([]));
-		captureRequests(API + "/connections", () => Response.json({github: {enabled: true}}));
-		captureRequests(API + "/teams", () => Response.json([]));
-		captureRequests(API + "/applications", () => Response.json([]));
-		captureRequests(API + "/policies/instance/", () => Response.json({instanceName: "T"}));
-		captureRequests(API + "/auth/sessions", () => Response.json({user_sessions: []}));
-		captureRequests(API + "/oauth2/tokens", () => Response.json([]));
+		const localuser = stubShowUserSettings();
 
 		let resolveDevices!: (devices: MediaDeviceInfo[]) => void;
 		const devicesPromise = new Promise<MediaDeviceInfo[]>((r) => (resolveDevices = r));
@@ -1506,29 +1505,6 @@ describe("apiFetch wrapper", () => {
 			}
 			return baseFetch(input, init);
 		});
-
-		const localuser = Object.assign(Object.create(Localuser.prototype), {
-			info: {api: API, cdn: "", wellknown: "http://apifetch.test"},
-			headers: {Authorization: "fake-token"},
-			user: {
-				id: "me",
-				pronouns: "",
-				bio: {rawString: ""},
-				getpfpsrc: () => "",
-				clone: () => ({
-					pronouns: "",
-					bio: "",
-					buildprofile: async () => document.createElement("div"),
-				}),
-			},
-			rights: {allow: 0, hasPermission: () => false},
-			inrelation: new Set(),
-			channelids: new Map(),
-			userinfo: {localuserStore: {guilds: {}, channels: {}, user: {}}},
-			userMap: new Map(),
-			guilds: [],
-			trace: [],
-		}) as unknown as InstanceType<typeof Localuser>;
 
 		let hangTimer: ReturnType<typeof setTimeout> | undefined;
 		const outcome = await Promise.race([
@@ -1569,41 +1545,12 @@ describe("apiFetch wrapper", () => {
 	});
 
 	it("Voice & Video renders System default only when enumerateDevices rejects (L117)", async () => {
-		captureRequests(API + "/users/@me/connections", () => Response.json([]));
-		captureRequests(API + "/connections", () => Response.json({github: {enabled: true}}));
-		captureRequests(API + "/teams", () => Response.json([]));
-		captureRequests(API + "/applications", () => Response.json([]));
-		captureRequests(API + "/policies/instance/", () => Response.json({instanceName: "T"}));
-		captureRequests(API + "/auth/sessions", () => Response.json({user_sessions: []}));
-		captureRequests(API + "/oauth2/tokens", () => Response.json([]));
+		const localuser = stubShowUserSettings();
 
 		vi.spyOn(navigator.mediaDevices, "enumerateDevices").mockRejectedValue(
 			new DOMException("Permission denied", "NotAllowedError"),
 		);
 		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-		const localuser = Object.assign(Object.create(Localuser.prototype), {
-			info: {api: API, cdn: "", wellknown: "http://apifetch.test"},
-			headers: {Authorization: "fake-token"},
-			user: {
-				id: "me",
-				pronouns: "",
-				bio: {rawString: ""},
-				getpfpsrc: () => "",
-				clone: () => ({
-					pronouns: "",
-					bio: "",
-					buildprofile: async () => document.createElement("div"),
-				}),
-			},
-			rights: {allow: 0, hasPermission: () => false},
-			inrelation: new Set(),
-			channelids: new Map(),
-			userinfo: {localuserStore: {guilds: {}, channels: {}, user: {}}},
-			userMap: new Map(),
-			guilds: [],
-			trace: [],
-		}) as unknown as InstanceType<typeof Localuser>;
 
 		await localuser.showusersettings();
 
@@ -1626,13 +1573,7 @@ describe("apiFetch wrapper", () => {
 	});
 
 	it("Voice & Video logs unexpected errors thrown while building the input-device select (L139)", async () => {
-		captureRequests(API + "/users/@me/connections", () => Response.json([]));
-		captureRequests(API + "/connections", () => Response.json({github: {enabled: true}}));
-		captureRequests(API + "/teams", () => Response.json([]));
-		captureRequests(API + "/applications", () => Response.json([]));
-		captureRequests(API + "/policies/instance/", () => Response.json({instanceName: "T"}));
-		captureRequests(API + "/auth/sessions", () => Response.json({user_sessions: []}));
-		captureRequests(API + "/oauth2/tokens", () => Response.json([]));
+		const localuser = stubShowUserSettings();
 
 		const boom = new Error("hostile device label");
 		const hostileDevice = Object.defineProperty({kind: "audioinput", deviceId: "mic-1"}, "label", {
@@ -1642,29 +1583,6 @@ describe("apiFetch wrapper", () => {
 		}) as unknown as MediaDeviceInfo;
 		vi.spyOn(navigator.mediaDevices, "enumerateDevices").mockResolvedValue([hostileDevice]);
 		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-		const localuser = Object.assign(Object.create(Localuser.prototype), {
-			info: {api: API, cdn: "", wellknown: "http://apifetch.test"},
-			headers: {Authorization: "fake-token"},
-			user: {
-				id: "me",
-				pronouns: "",
-				bio: {rawString: ""},
-				getpfpsrc: () => "",
-				clone: () => ({
-					pronouns: "",
-					bio: "",
-					buildprofile: async () => document.createElement("div"),
-				}),
-			},
-			rights: {allow: 0, hasPermission: () => false},
-			inrelation: new Set(),
-			channelids: new Map(),
-			userinfo: {localuserStore: {guilds: {}, channels: {}, user: {}}},
-			userMap: new Map(),
-			guilds: [],
-			trace: [],
-		}) as unknown as InstanceType<typeof Localuser>;
 
 		await localuser.showusersettings();
 
@@ -3210,99 +3128,89 @@ describe("TASK-2 U-api riders", () => {
 
 	it("confirmed 401 on a deep channel path routes to /login?goback=<current path> and round-trips through postLoginRedirect", async () => {
 		const {postLoginRedirect} = await import("./utils/netUtils");
-		const beforePath = window.location.pathname + window.location.search + window.location.hash;
 		const deepPath = "/channels/111/222?focus=3#msg-4";
 		history.replaceState(null, "", deepPath);
-		try {
-			const nav = vi.spyOn(pageNav, "go").mockImplementation(() => {});
-			const user = adduser({
-				serverurls,
-				email: "goback-401@example.test",
-				token: "fake-goback-token",
-				loggedin: true,
-			});
-			captureRequests(API + "/users/@me/settings", unauthorized);
-			recordRequests(API + "/users/@me", unauthorized);
+		const nav = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+		const user = adduser({
+			serverurls,
+			email: "goback-401@example.test",
+			token: "fake-goback-token",
+			loggedin: true,
+		});
+		captureRequests(API + "/users/@me/settings", unauthorized);
+		recordRequests(API + "/users/@me", unauthorized);
 
-			await apiFetch(API + "/users/@me/settings", {
-				method: "PATCH",
-				headers: buildAccountHeaders(user),
-				body: "{}",
-			});
+		await apiFetch(API + "/users/@me/settings", {
+			method: "PATCH",
+			headers: buildAccountHeaders(user),
+			body: "{}",
+		});
 
-			await vi.waitFor(() => expect(nav).toHaveBeenCalledTimes(1));
-			const dest = nav.mock.calls[0][0];
-			const parsed = new URL(dest, window.location.origin);
-			expect(parsed.pathname).toBe("/login");
-			expect(parsed.searchParams.get("goback")).toBe(deepPath);
-			expect(postLoginRedirect(parsed.searchParams.get("goback"))).toBe(
-				window.location.origin + deepPath,
-			);
-		} finally {
-			history.replaceState(null, "", beforePath);
-		}
+		await vi.waitFor(() => expect(nav).toHaveBeenCalledTimes(1));
+		const dest = nav.mock.calls[0][0];
+		const parsed = new URL(dest, window.location.origin);
+		expect(parsed.pathname).toBe("/login");
+		expect(parsed.searchParams.get("goback")).toBe(deepPath);
+		expect(postLoginRedirect(parsed.searchParams.get("goback"))).toBe(
+			window.location.origin + deepPath,
+		);
 	});
 
 	it("routeToLoginOnce preserves ?goback= on returnable app routes and omits it on default/auth/error routes", async () => {
 		const {claimEndedAccountRoute, noteActiveAccount, routeEndedAccountToLogin, routeToLoginOnce} =
 			await import("./utils/apiFetch");
-		const beforePath = window.location.pathname + window.location.search + window.location.hash;
-		try {
-			const nav = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+		const nav = vi.spyOn(pageNav, "go").mockImplementation(() => {});
 
-			for (const path of [
-				"/channels/@me/333",
-				"/channels/@me?templateID=abc",
-				"/channels/@me#section",
-				"/invite/abc?instance=https%3A%2F%2Fchat.test",
-				"/template/abc?instance=https%3A%2F%2Fchat.test",
-				"/oauth2/authorize?client_id=1&response_type=code",
-				"/audio/",
-			]) {
-				resetUnauthorizedNavForTests();
-				nav.mockClear();
-				history.replaceState(null, "", path);
-				expect(routeToLoginOnce()).toBe("scheduled");
-				expect(nav).toHaveBeenCalledTimes(1);
-				const parsed = new URL(nav.mock.calls[0][0], window.location.origin);
-				expect(parsed.pathname).toBe("/login");
-				expect(parsed.searchParams.get("goback")).toBe(path);
-			}
-
-			for (const path of [
-				"/channels",
-				"/channels/",
-				"/channels/@me",
-				"/channels/@me/",
-				"/channels/@me//",
-				"/channelsfoo",
-				"/",
-				"/register",
-				"/register.html",
-				"/reset",
-				"/reset.html",
-				"/404",
-			]) {
-				resetUnauthorizedNavForTests();
-				nav.mockClear();
-				history.replaceState(null, "", path);
-				expect(routeToLoginOnce()).toBe("scheduled");
-				expect(nav).toHaveBeenCalledWith("/login");
-			}
-
-			// Ended-account routing (D8 cross-tab logout) shares routeToLoginOnce and carries goback too.
+		for (const path of [
+			"/channels/@me/333",
+			"/channels/@me?templateID=abc",
+			"/channels/@me#section",
+			"/invite/abc?instance=https%3A%2F%2Fchat.test",
+			"/template/abc?instance=https%3A%2F%2Fchat.test",
+			"/oauth2/authorize?client_id=1&response_type=code",
+			"/audio/",
+		]) {
 			resetUnauthorizedNavForTests();
 			nav.mockClear();
-			history.replaceState(null, "", "/channels/111/222");
-			noteActiveAccount("acct-d8");
-			const ticket = claimEndedAccountRoute("acct-d8");
-			routeEndedAccountToLogin(ticket);
+			history.replaceState(null, "", path);
+			expect(routeToLoginOnce()).toBe("scheduled");
 			expect(nav).toHaveBeenCalledTimes(1);
-			const d8Parsed = new URL(nav.mock.calls[0][0], window.location.origin);
-			expect(d8Parsed.pathname).toBe("/login");
-			expect(d8Parsed.searchParams.get("goback")).toBe("/channels/111/222");
-		} finally {
-			history.replaceState(null, "", beforePath);
+			const parsed = new URL(nav.mock.calls[0][0], window.location.origin);
+			expect(parsed.pathname).toBe("/login");
+			expect(parsed.searchParams.get("goback")).toBe(path);
 		}
+
+		for (const path of [
+			"/channels",
+			"/channels/",
+			"/channels/@me",
+			"/channels/@me/",
+			"/channels/@me//",
+			"/channelsfoo",
+			"/",
+			"/register",
+			"/register.html",
+			"/reset",
+			"/reset.html",
+			"/404",
+		]) {
+			resetUnauthorizedNavForTests();
+			nav.mockClear();
+			history.replaceState(null, "", path);
+			expect(routeToLoginOnce()).toBe("scheduled");
+			expect(nav).toHaveBeenCalledWith("/login");
+		}
+
+		// Ended-account routing (D8 cross-tab logout) shares routeToLoginOnce and carries goback too.
+		resetUnauthorizedNavForTests();
+		nav.mockClear();
+		history.replaceState(null, "", "/channels/111/222");
+		noteActiveAccount("acct-d8");
+		const ticket = claimEndedAccountRoute("acct-d8");
+		routeEndedAccountToLogin(ticket);
+		expect(nav).toHaveBeenCalledTimes(1);
+		const d8Parsed = new URL(nav.mock.calls[0][0], window.location.origin);
+		expect(d8Parsed.pathname).toBe("/login");
+		expect(d8Parsed.searchParams.get("goback")).toBe("/channels/111/222");
 	});
 });

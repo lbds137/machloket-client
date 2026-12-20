@@ -85,6 +85,8 @@ async function captureMockAuthState(
 	browser: Browser,
 	projectUse: WorkerInfo["project"]["use"],
 ): Promise<CachedStorageState> {
+	// Playwright rejects deviceScaleFactor and isMobile when viewport is explicitly null.
+	const hasViewport = projectUse?.viewport !== null;
 	const context = await browser.newContext({
 		baseURL: projectUse?.baseURL ?? MOCK_INSTANCE_ORIGIN,
 		serviceWorkers: projectUse?.serviceWorkers ?? "block",
@@ -93,10 +95,10 @@ async function captureMockAuthState(
 		...(projectUse?.userAgent !== undefined ? {userAgent: projectUse.userAgent} : {}),
 		...(projectUse?.screen !== undefined ? {screen: projectUse.screen} : {}),
 		...(projectUse?.viewport !== undefined ? {viewport: projectUse.viewport} : {}),
-		...(projectUse?.deviceScaleFactor !== undefined && projectUse?.viewport !== null
+		...(projectUse?.deviceScaleFactor !== undefined && hasViewport
 			? {deviceScaleFactor: projectUse.deviceScaleFactor}
 			: {}),
-		...(projectUse?.isMobile !== undefined ? {isMobile: projectUse.isMobile} : {}),
+		...(projectUse?.isMobile !== undefined && hasViewport ? {isMobile: projectUse.isMobile} : {}),
 		...(projectUse?.hasTouch !== undefined ? {hasTouch: projectUse.hasTouch} : {}),
 	});
 	try {
