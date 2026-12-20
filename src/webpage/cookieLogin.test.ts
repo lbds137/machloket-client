@@ -687,6 +687,38 @@ describe("login's cookie opt-in", () => {
 		}
 	});
 
+	function totpFormCount(addForm: {mock: {calls: unknown[][]}}) {
+		return addForm.mock.calls.filter((c) =>
+			(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
+		).length;
+	}
+
+	async function startFirstCodeLogin(
+		origin: string,
+		addForm: {mock: {calls: unknown[][]; results: {value: unknown}[]}},
+		codes: {length: number},
+		users: SpecialuserT[],
+		initialEmail?: string,
+	) {
+		makeLogin(false, "", (u) => void users.push(u));
+		await pickInstance(origin);
+		const loginForm = addForm.mock.results[0].value as {
+			idle(): Promise<void>;
+			names: Map<string, {value: string}>;
+		};
+		if (initialEmail !== undefined) {
+			loginForm.names.get("login")!.value = initialEmail;
+		}
+		const loginButton = newest<HTMLButtonElement>("button.createAccount");
+		loginButton.click();
+		await vi.waitUntil(() => totpFormCount(addForm) >= 1, {timeout: 3000});
+		const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
+		const codePrompt1 = newest<HTMLElement>(".background");
+		void codeForm1.submit();
+		await vi.waitUntil(() => codes.length === 1, {timeout: 3000});
+		return {loginForm, loginButton, codePrompt1};
+	}
+
 	it("a superseded login whose 2FA code succeeds late closes the re-submit's open 2FA prompt", async () => {
 		addInstance("http://late-close.test", 0, {authCookie: true});
 		const logins = recordRequests("http://late-close.test/api/v9/auth/login", () =>
@@ -701,34 +733,17 @@ describe("login's cookie opt-in", () => {
 		const addForm = vi.spyOn(Options.prototype, "addForm");
 		const users: SpecialuserT[] = [];
 		try {
-			makeLogin(false, "", (u) => void users.push(u));
-			await pickInstance("http://late-close.test");
-			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
-			const loginButton = newest<HTMLButtonElement>("button.createAccount");
-			loginButton.click();
-			await vi.waitUntil(() =>
-				addForm.mock.calls.some((c) =>
-					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-				),
+			const {loginForm, loginButton, codePrompt1} = await startFirstCodeLogin(
+				"http://late-close.test",
+				addForm,
+				codes,
+				users,
 			);
-			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
-			const codePrompt1 = newest<HTMLElement>(".background");
-			void codeForm1.submit();
-			await vi.waitUntil(() => codes.length === 1);
-
-			const totpCallsBefore = addForm.mock.calls.filter((c) =>
-				(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-			).length;
+			const totpBefore = totpFormCount(addForm);
 			loginButton.click();
 			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
 			expect(logins[1].headers.get("X-Machloket-Auth")).toBeNull();
-			await vi.waitUntil(
-				() =>
-					addForm.mock.calls.filter((c) =>
-						(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-					).length > totpCallsBefore,
-				{timeout: 3000},
-			);
+			await vi.waitUntil(() => totpFormCount(addForm) > totpBefore, {timeout: 3000});
 			const codePrompt2 = newest<HTMLElement>(".background");
 			expect(codePrompt2).not.toBe(codePrompt1);
 			expect(codePrompt2.isConnected).toBe(true);
@@ -765,25 +780,15 @@ describe("login's cookie opt-in", () => {
 		const addForm = vi.spyOn(Options.prototype, "addForm");
 		const users: SpecialuserT[] = [];
 		try {
-			makeLogin(false, "", (u) => void users.push(u));
-			await pickInstance("http://late-no-open.test");
-			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
-			const loginButton = newest<HTMLButtonElement>("button.createAccount");
-			loginButton.click();
-			await vi.waitUntil(() =>
-				addForm.mock.calls.some((c) =>
-					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-				),
+			const {loginForm, loginButton} = await startFirstCodeLogin(
+				"http://late-no-open.test",
+				addForm,
+				codes,
+				users,
 			);
-			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
-			void codeForm1.submit();
-			await vi.waitUntil(() => codes.length === 1);
-
 			loginButton.click();
 			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
-			const totpCallsAfterFirst = addForm.mock.calls.filter((c) =>
-				(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-			).length;
+			const totpAfterFirst = totpFormCount(addForm);
 
 			// First code succeeds while re-submit's /auth/login is still on the wire.
 			answerCode();
@@ -791,10 +796,7 @@ describe("login's cookie opt-in", () => {
 			answerResubmit();
 			await loginForm.idle();
 
-			const totpCallsFinal = addForm.mock.calls.filter((c) =>
-				(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-			).length;
-			expect(totpCallsFinal).toBe(totpCallsAfterFirst);
+			expect(totpFormCount(addForm)).toBe(totpAfterFirst);
 			expect(users).toHaveLength(1);
 			expect(users[0].authMode).toBe("cookie");
 			expect(await loginHeld("late-no-open.test")).toBe(false);
@@ -823,20 +825,12 @@ describe("login's cookie opt-in", () => {
 		const addForm = vi.spyOn(Options.prototype, "addForm");
 		const users: SpecialuserT[] = [];
 		try {
-			makeLogin(false, "", (u) => void users.push(u));
-			await pickInstance("http://late-token.test");
-			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
-			const loginButton = newest<HTMLButtonElement>("button.createAccount");
-			loginButton.click();
-			await vi.waitUntil(() =>
-				addForm.mock.calls.some((c) =>
-					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-				),
+			const {loginForm, loginButton} = await startFirstCodeLogin(
+				"http://late-token.test",
+				addForm,
+				codes,
+				users,
 			);
-			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
-			void codeForm1.submit();
-			await vi.waitUntil(() => codes.length === 1);
-
 			loginButton.click();
 			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
 			expect(logins[1].headers.get("X-Machloket-Auth")).toBeNull();
@@ -876,20 +870,12 @@ describe("login's cookie opt-in", () => {
 		const addForm = vi.spyOn(Options.prototype, "addForm");
 		const users: SpecialuserT[] = [];
 		try {
-			makeLogin(false, "", (u) => void users.push(u));
-			await pickInstance("http://late-err.test");
-			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
-			const loginButton = newest<HTMLButtonElement>("button.createAccount");
-			loginButton.click();
-			await vi.waitUntil(() =>
-				addForm.mock.calls.some((c) =>
-					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-				),
+			const {loginForm, loginButton} = await startFirstCodeLogin(
+				"http://late-err.test",
+				addForm,
+				codes,
+				users,
 			);
-			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
-			void codeForm1.submit();
-			await vi.waitUntil(() => codes.length === 1);
-
 			loginButton.click();
 			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
 
@@ -923,32 +909,16 @@ describe("login's cookie opt-in", () => {
 		const addForm = vi.spyOn(Options.prototype, "addForm");
 		const users: SpecialuserT[] = [];
 		try {
-			makeLogin(false, "", (u) => void users.push(u));
-			await pickInstance("http://late-fail.test");
-			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
-			const loginButton = newest<HTMLButtonElement>("button.createAccount");
-			loginButton.click();
-			await vi.waitUntil(() =>
-				addForm.mock.calls.some((c) =>
-					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-				),
+			const {loginForm, loginButton} = await startFirstCodeLogin(
+				"http://late-fail.test",
+				addForm,
+				codes,
+				users,
 			);
-			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
-			void codeForm1.submit();
-			await vi.waitUntil(() => codes.length === 1);
-
-			const totpCallsBefore = addForm.mock.calls.filter((c) =>
-				(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-			).length;
+			const totpBefore = totpFormCount(addForm);
 			loginButton.click();
 			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
-			await vi.waitUntil(
-				() =>
-					addForm.mock.calls.filter((c) =>
-						(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-					).length > totpCallsBefore,
-				{timeout: 3000},
-			);
+			await vi.waitUntil(() => totpFormCount(addForm) > totpBefore, {timeout: 3000});
 			const codeForm2 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
 			const codePrompt2 = newest<HTMLElement>(".background");
 
@@ -968,7 +938,7 @@ describe("login's cookie opt-in", () => {
 		}
 	});
 
-	it("when the re-submit's token login wins first, a late cookie 2FA answer is still stored without logging in twice", async () => {
+	it("when the re-submit's token login wins first, a late cookie 2FA answer records a pending logout instead of replacing the live account", async () => {
 		addInstance("http://late-cookie-wins.test", 0, {authCookie: true});
 		const logins = recordRequests("http://late-cookie-wins.test/api/v9/auth/login", () =>
 			logins.length === 1
@@ -981,39 +951,82 @@ describe("login's cookie opt-in", () => {
 			await codeHeld;
 			return json({auth_mode: "cookie", user_id: "7"});
 		});
+		const logouts = recordRequests("http://late-cookie-wins.test/api/v9/auth/logout");
 		const addForm = vi.spyOn(Options.prototype, "addForm");
 		const users: SpecialuserT[] = [];
 		try {
-			makeLogin(false, "", (u) => void users.push(u));
-			await pickInstance("http://late-cookie-wins.test");
-			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
-			const loginButton = newest<HTMLButtonElement>("button.createAccount");
-			loginButton.click();
-			await vi.waitUntil(() =>
-				addForm.mock.calls.some((c) =>
-					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-				),
+			const {loginForm, loginButton} = await startFirstCodeLogin(
+				"http://late-cookie-wins.test",
+				addForm,
+				codes,
+				users,
 			);
-			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
-			void codeForm1.submit();
-			await vi.waitUntil(() => codes.length === 1);
 
 			// Re-submit returns a token directly before the first 2FA code resolves.
 			loginButton.click();
 			await vi.waitUntil(() => users.length === 1, {timeout: 3000});
 			expect(users[0].token).toBe("fast-header-tok");
+			const liveGen = stored().users[users[0].uid].login_gen;
 			expect(await loginHeld("late-cookie-wins.test")).toBe(true);
 
-			// Now the first cookie 2FA code lands: store it so the cookie isn't orphaned,
-			// without firing the login callback a second time.
+			// Now the first cookie 2FA code lands: keep the live token account and its login_gen
+			// intact, and record a pending logout so the unused cookie is ended at the next start.
 			answerCode();
 			await loginForm.idle();
 
 			expect(users).toHaveLength(1);
 			const saved = stored().users[users[0].uid];
-			expect(saved.auth_mode).toBe("cookie");
-			expect(saved.token).toBeUndefined();
+			expect(saved.token).toBe("fast-header-tok");
+			expect(saved.auth_mode).toBeUndefined();
+			expect(saved.login_gen).toBe(liveGen);
+			expect(stored().pendingLogouts?.["late-cookie-wins.test"]).toBe(
+				"http://late-cookie-wins.test/api/v9",
+			);
 			expect(await loginHeld("late-cookie-wins.test")).toBe(false);
+
+			await runPendingLogouts();
+			expect(logouts).toHaveLength(1);
+			expect(stored().pendingLogouts?.["late-cookie-wins.test"]).toBeUndefined();
+		} finally {
+			answerCode();
+			addForm.mockRestore();
+		}
+	});
+
+	it("attributes a late login to the email it submitted, even if the input was edited before it resolved", async () => {
+		addInstance("http://late-email.test", 0, {authCookie: true});
+		const logins = recordRequests("http://late-email.test/api/v9/auth/login", () =>
+			logins.length === 1
+				? json({ticket: "tk1", mfa: true, totp: true})
+				: json({message: "nope"}, 400),
+		);
+		let answerCode!: () => void;
+		const codeHeld = new Promise<void>((r) => (answerCode = r));
+		const codes = recordRequests("http://late-email.test/api/v9/auth/mfa/totp", async () => {
+			await codeHeld;
+			return json({auth_mode: "cookie", user_id: "7"});
+		});
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			const {loginForm, loginButton} = await startFirstCodeLogin(
+				"http://late-email.test",
+				addForm,
+				codes,
+				users,
+				"first@example.test",
+			);
+			// Edit the email field before re-submitting; the first submit's code then succeeds.
+			loginForm.names.get("login")!.value = "edited@example.test";
+			loginButton.click();
+			await vi.waitUntil(() => logins.length === 2, {timeout: 3000});
+
+			answerCode();
+			await vi.waitUntil(() => users.length === 1, {timeout: 3000});
+			await loginForm.idle();
+
+			expect(users[0].email).toBe("first@example.test");
+			expect(users[0].username).toBe("first@example.test");
 		} finally {
 			answerCode();
 			addForm.mockRestore();
@@ -1036,19 +1049,12 @@ describe("login's cookie opt-in", () => {
 		const addForm = vi.spyOn(Options.prototype, "addForm");
 		const users: SpecialuserT[] = [];
 		try {
-			makeLogin(false, "", (u) => void users.push(u));
-			await pickInstance("http://late-code-503.test");
-			const loginForm = addForm.mock.results[0].value as {idle(): Promise<void>};
-			const loginButton = newest<HTMLButtonElement>("button.createAccount");
-			loginButton.click();
-			await vi.waitUntil(() =>
-				addForm.mock.calls.some((c) =>
-					(c[2] as {fetchURL?: string})?.fetchURL?.endsWith("/mfa/totp"),
-				),
+			const {loginForm, loginButton} = await startFirstCodeLogin(
+				"http://late-code-503.test",
+				addForm,
+				codes,
+				users,
 			);
-			const codeForm1 = addForm.mock.results.at(-1)!.value as {submit(): Promise<void>};
-			void codeForm1.submit();
-			await vi.waitUntil(() => codes.length === 1);
 
 			// Re-submit succeeds while the superseded TOTP POST is still on the wire.
 			loginButton.click();
@@ -1174,6 +1180,65 @@ describe("register's cookie opt-in", () => {
 		expect(regs[0].headers.get("X-Machloket-Auth")).toBe("cookie");
 		expect(logouts).toHaveLength(1);
 		expect(stored().pendingLogouts?.["reg-refused.test"]).toBeUndefined();
+	});
+
+	it("completes once with the submitted fields and records a pending logout if an overlapping cookie register lands late", async () => {
+		addInstance("http://reg-first.test", 0, {authCookie: true});
+		addInstance("http://reg-second.test", 0, {authCookie: true});
+		let answerFirst!: () => void;
+		const firstHeld = new Promise<void>((r) => (answerFirst = r));
+		const firstRegs = recordRequests("http://reg-first.test/api/v9/auth/register", async () => {
+			await firstHeld;
+			return json({auth_mode: "cookie"});
+		});
+		const secondRegs = recordRequests("http://reg-second.test/api/v9/auth/register", () =>
+			json({token: "second-reg-tok"}),
+		);
+		const addForm = vi.spyOn(Options.prototype, "addForm");
+		const users: SpecialuserT[] = [];
+		try {
+			makeRegister(false, "http://reg-first.test", (u) => void users.push(u));
+			await pickInstance("http://reg-first.test");
+			const form = addForm.mock.results.at(-1)!.value as {
+				submit(): Promise<void>;
+				idle(): Promise<void>;
+				names: Map<string, {value: string}>;
+			};
+			const terms = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].at(
+				-1,
+			)!;
+			terms.checked = true;
+			form.names.get("email")!.value = "first-reg@example.test";
+			form.names.get("username")!.value = "firstuser";
+			void form.submit();
+			await vi.waitUntil(() => firstRegs.length === 1, {timeout: 3000});
+
+			// Switch instance and edit fields; second submit wins first with a token.
+			await pickInstance("http://reg-second.test");
+			form.names.get("email")!.value = "second-reg@example.test";
+			form.names.get("username")!.value = "seconduser";
+			await form.submit();
+			expect(secondRegs).toHaveLength(1);
+			expect(users).toHaveLength(1);
+			expect(users[0].email).toBe("second-reg@example.test");
+			expect(users[0].username).toBe("seconduser");
+
+			// Edit inputs again; first submit's late cookie lands and records a pending logout
+			// without firing the callback a second time.
+			form.names.get("email")!.value = "after@example.test";
+			answerFirst();
+			await form.idle();
+
+			expect(users).toHaveLength(1);
+			expect(stored().pendingLogouts?.["reg-first.test"]).toBe("http://reg-first.test/api/v9");
+			const {held = []} = await navigator.locks.query();
+			expect(held.some((lock) => lock.name === "machloket-cookie-login:reg-first.test")).toBe(
+				false,
+			);
+		} finally {
+			answerFirst();
+			addForm.mockRestore();
+		}
 	});
 });
 
