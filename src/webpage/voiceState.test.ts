@@ -60,6 +60,33 @@ it("a heartbeat scheduled before a leave doesn't fire on the next call's socket"
 	expect(send).not.toHaveBeenCalled();
 });
 
+it.each([1, -5, 2 ** 31, undefined])(
+	"a voice heartbeat interval of %s stays bounded between beats",
+	async (heartbeat_interval) => {
+		vi.useFakeTimers();
+		const {voice} = setup();
+		voice.open = true;
+		const ws = new FakeWebSocket("ws://v");
+		ws.readyState = FakeWebSocket.OPEN;
+		voice.ws = ws as unknown as WebSocket;
+		await packet(voice, {op: 8, d: {heartbeat_interval}});
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(ws.sent.filter((m) => m.op === 3)).toHaveLength(1);
+
+		await packet(voice, {op: 6, d: {t: 1}});
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(ws.sent.filter((m) => m.op === 3)).toHaveLength(1);
+		await voice.leave();
+	},
+);
+
+it("an op 8 with no payload falls back to the default interval instead of throwing", async () => {
+	vi.useFakeTimers();
+	const {voice} = setup();
+	await expect(packet(voice, {op: 8})).resolves.toBeUndefined();
+	expect(voice.timeout).toBe(30000);
+});
+
 it("setting the mic up again doesn't start a second speaking check", async () => {
 	vi.useFakeTimers();
 	const {voice} = setup();
