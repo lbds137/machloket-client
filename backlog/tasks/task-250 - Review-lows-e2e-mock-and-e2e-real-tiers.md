@@ -1,9 +1,10 @@
 ---
 id: TASK-250
 title: 'Review lows: e2e mock and e2e-real tiers'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-17T21:20:56Z'
+updated_date: '2026-12-20T15:33:00Z'
 labels:
   - review-lows
 dependencies: []
