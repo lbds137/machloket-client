@@ -594,10 +594,20 @@ class Localuser {
 			code: "canRefresh",
 			host: this.refreshHost,
 		});
-		this.refreshURLListener = async (e) => {
+		// Only the active account answers service-worker link refreshes, and only for URLs on
+		// its own CDN host; other hosts pass through unchanged so the worker still gets a reply.
+		this.refreshURLListener = async (e, stop) => {
+			if (this.swapped) {
+				stop();
+				return;
+			}
+			const own =
+				URL.canParse(e.url) &&
+				URL.canParse(this.info.cdn) &&
+				new URL(e.url).host === new URL(this.info.cdn).host;
 			SW.postMessage({
 				code: "refreshedUrl",
-				url: await this.refreshURL(e.url),
+				url: own ? await this.refreshURL(e.url) : e.url,
 				oldurl: e.url,
 			});
 		};
