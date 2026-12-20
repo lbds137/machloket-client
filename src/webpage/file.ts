@@ -145,10 +145,13 @@ class File {
 			}
 			img.isAnimated().then(async (animated) => {
 				if (!animated || fullScreen) return;
-				if (!img.hasAttribute("aria-label")) {
-					img.setAttribute("aria-label", this.filename || I18n.media.gif());
-				}
 				const mode = await img.getAnimateMode();
+				if (img.getAttribute("role") === "button" && !img.hasAttribute("aria-label")) {
+					img.setAttribute(
+						"aria-label",
+						this.filename.replace(/^SPOILER_/, "") || I18n.media.gif(),
+					);
+				}
 				if (mode === "always" && img.parentNode === div) {
 					const pauseControl = createGifPauseButton((paused) =>
 						img.setPaused(paused, (actual) => pauseControl.setPaused(actual)),

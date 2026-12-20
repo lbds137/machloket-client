@@ -143,13 +143,17 @@ it("on hover, leaving with the pointer doesn't stop a GIF that has keyboard focu
 });
 
 it("a drawn GIF plays as the Play GIFs setting says", async () => {
+	stubReducedMotion(false);
 	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
 	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("always");
 	const alwaysDiv = embed(gifv).generateHTML();
 	document.body.append(alwaysDiv);
 	try {
 		const always = alwaysDiv.querySelector("video");
-		await vi.waitFor(() => expect(always?.autoplay).toBe(true));
+		// Flush Embed.gifPlaybackMode() microtasks before the fake cdn.example URL errors over the network.
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(always?.autoplay).toBe(true);
 		expect(play).toHaveBeenCalled();
 	} finally {
 		alwaysDiv.remove();
@@ -157,7 +161,9 @@ it("a drawn GIF plays as the Play GIFs setting says", async () => {
 
 	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("hover");
 	const hover = embed(gifv).generateHTML().querySelector("video");
-	await vi.waitFor(() => expect(hover?.tabIndex).toBe(0));
+	await Promise.resolve();
+	await Promise.resolve();
+	expect(hover?.tabIndex).toBe(0);
 	expect(hover?.autoplay).toBe(false);
 });
 
@@ -1108,7 +1114,10 @@ it("message teardown and re-render unobserve already-offscreen gifv videos immed
 		document.body.append(div);
 		mounted.push(div);
 		const video = div.querySelector("video")!;
-		await vi.waitFor(() => expect(observe).toHaveBeenCalledWith(video));
+		// Flush Embed.gifPlaybackMode() microtasks before the fake cdn.example URL errors over the network.
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(observe).toHaveBeenCalledWith(video);
 
 		// Scroll offscreen first: removing an already-offscreen video fires no IO callback.
 		ioCallback?.(
@@ -1132,7 +1141,9 @@ it("message teardown and re-render unobserve already-offscreen gifv videos immed
 		document.body.append(div2);
 		mounted.push(div2);
 		const video2 = div2.querySelector("video")!;
-		await vi.waitFor(() => expect(observe).toHaveBeenCalledWith(video2));
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(observe).toHaveBeenCalledWith(video2);
 
 		msg2.embeds = [];
 		msg2.generateMessage(undefined, false, div2);
@@ -1185,7 +1196,7 @@ it("focusable animated embed image has role=button and opens ImagesDisplay on En
 
 	await vi.waitFor(() => expect(img.tabIndex).toBe(0));
 	expect(img.getAttribute("role")).toBe("button");
-	expect(img.getAttribute("aria-label")).toBe(I18n.media.gif());
+	await vi.waitFor(() => expect(img.getAttribute("aria-label")).toBe(I18n.media.gif()));
 
 	const enterEv = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
 	img.dispatchEvent(enterEv);

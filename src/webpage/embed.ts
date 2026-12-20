@@ -526,9 +526,11 @@ class Embed {
 		}
 		img.isAnimated().then(async (animated) => {
 			if (!animated || img.parentNode !== div) return;
-			if (!img.hasAttribute("aria-label")) img.setAttribute("aria-label", I18n.media.gif());
 			const mode = await img.getAnimateMode();
 			if (img.parentNode !== div) return;
+			if (img.getAttribute("role") === "button" && !img.hasAttribute("aria-label")) {
+				img.setAttribute("aria-label", I18n.media.gif());
+			}
 			if (mode === "always") {
 				const pauseControl = createGifPauseButton((paused) =>
 					img.setPaused(paused, (actual) => pauseControl.setPaused(actual)),
