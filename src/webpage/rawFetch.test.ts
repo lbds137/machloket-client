@@ -85,12 +85,6 @@ const ALLOWED: Allowed[] = [
 	},
 	// Same-origin build-version probe.
 	{
-		file: "./channel.ts",
-		snippet: 'fetch("/getupdates"',
-		count: 1,
-		reason: "same-origin build-version probe",
-	},
-	{
 		file: "./localuser.ts",
 		snippet: 'fetch("/getupdates"',
 		count: 1,

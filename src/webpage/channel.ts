@@ -80,20 +80,13 @@ const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
 // is idempotent: a second pass finds no old-prefix keys).
 onIdentityMoved((oldUid, newUid) => moveChannelDraftKeys(oldUid, newUid));
 
-let shortRev: Promise<string> | undefined;
-/** Unique per send: the server answers a repeated nonce with the earlier message, so two sends
- * within a second must not share one. */
-export async function createMachloketNonce(): Promise<string> {
-	shortRev ??= fetch("/getupdates")
-		.then((res) => res.text())
-		.then((rev) => rev.slice(0, 7))
-		.catch(() => {
-			// Offline: no revision, and the next send asks again.
-			shortRev = undefined;
-			return "unknown";
-		});
-	const unique = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
-	return btoa(`machloket-${await shortRev}|${Math.floor(Date.now() / 1000)}|${unique}`);
+/** Unique random nonce per send: the server dedupes repeated nonces and returns them to all
+ * readers, so it carries no client name, build revision, or timestamp (and never blocks on a
+ * `/getupdates` fetch). */
+export function createMachloketNonce(): string {
+	return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
+		b.toString(16).padStart(2, "0"),
+	).join("");
 }
 
 /**
@@ -4865,7 +4858,7 @@ class Channel extends SnowFlake {
 		if (attachments.length === 0) {
 			const body = {
 				content,
-				nonce: nonce || (await createMachloketNonce()),
+				nonce: nonce || createMachloketNonce(),
 				message_reference: undefined,
 				sticker_ids,
 				embeds,
@@ -4916,7 +4909,7 @@ class Channel extends SnowFlake {
 			const formData = new FormData();
 			const body = {
 				content,
-				nonce: nonce || (await createMachloketNonce()),
+				nonce: nonce || createMachloketNonce(),
 				message_reference: undefined,
 				sticker_ids,
 				embeds,
