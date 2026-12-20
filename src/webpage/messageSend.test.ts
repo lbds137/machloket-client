@@ -39,6 +39,7 @@ function fakeXHRSequence(
 	answers: {status: number; response: unknown; headers?: Record<string, string>}[],
 ) {
 	const sent: unknown[] = [];
+	const getHeaderCalls: string[] = [];
 	class FakeXHR {
 		status = 0;
 		response: unknown = null;
@@ -49,7 +50,15 @@ function fakeXHRSequence(
 		private headers = new Headers();
 		open() {}
 		setRequestHeader() {}
+		getAllResponseHeaders() {
+			let out = "";
+			this.headers.forEach((value, key) => {
+				out += `${key}: ${value}\r\n`;
+			});
+			return out;
+		}
 		getResponseHeader(name: string) {
+			getHeaderCalls.push(name);
 			return this.headers.get(name);
 		}
 		send(body: unknown) {
@@ -61,7 +70,7 @@ function fakeXHRSequence(
 			queueMicrotask(() => this.onload?.());
 		}
 	}
-	return {XHR: FakeXHR, sent};
+	return {XHR: FakeXHR, sent, getHeaderCalls};
 }
 
 /** One animation frame: real time, so it still ticks while setTimeout is faked. */
@@ -310,7 +319,7 @@ describe("a send the server rate-limits", () => {
 	it("a send's 429 waits its Retry-After header over the body's shorter window", async () => {
 		mountComposer();
 		const {XHR} = fakeXHRSequence([
-			{status: 429, response: {retry_after: 0.01}, headers: {"Retry-After": "1"}},
+			{status: 429, response: {retry_after: 0.01}, headers: {"Retry-After": "0.3"}},
 			ok,
 		]);
 		vi.stubGlobal("XMLHttpRequest", XHR);
@@ -322,7 +331,49 @@ describe("a send the server rate-limits", () => {
 
 		void channel.sendMessage("hi", {}, (r) => void answers.push(r));
 
-		await vi.waitFor(() => expect(rateLimitRemaining(url, "POST")).toBeGreaterThan(500), {
+		await vi.waitFor(() => expect(rateLimitRemaining(url, "POST")).toBeGreaterThan(100), {
+			interval: 5,
+		});
+		await vi.waitFor(() => expect(answers).toEqual(["Ok"]), {timeout: 2000});
+	});
+
+	it("a send's 429 reads exposed headers via getAllResponseHeaders without calling getResponseHeader for unexposed names", async () => {
+		mountComposer();
+		const {XHR, getHeaderCalls} = fakeXHRSequence([
+			{status: 429, response: {retry_after: 0.01}},
+			ok,
+		]);
+		vi.stubGlobal("XMLHttpRequest", XHR);
+		vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+		const {channel} = focusedChannel();
+		const answers: string[] = [];
+
+		void channel.sendMessage("hi", {}, (r) => void answers.push(r));
+
+		await vi.waitFor(() => expect(answers).toEqual(["Ok"]));
+		expect(getHeaderCalls).toEqual([]);
+	});
+
+	it("a send's 429 with X-RateLimit-Global: true arms the global window for other routes on the same base", async () => {
+		mountComposer();
+		const {XHR} = fakeXHRSequence([
+			{
+				status: 429,
+				response: {retry_after: 0.01},
+				headers: {"X-RateLimit-Global": "true", "Retry-After": "0.3"},
+			},
+			ok,
+		]);
+		vi.stubGlobal("XMLHttpRequest", XHR);
+		vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+		const {channel} = focusedChannel();
+		const otherRoute = "http://send.test/api/v9/channels/999/messages";
+		const {rateLimitRemaining} = await import("./utils/rateLimitWindows");
+		const answers: string[] = [];
+
+		void channel.sendMessage("hi", {}, (r) => void answers.push(r));
+
+		await vi.waitFor(() => expect(rateLimitRemaining(otherRoute, "POST")).toBeGreaterThan(100), {
 			interval: 5,
 		});
 		await vi.waitFor(() => expect(answers).toEqual(["Ok"]), {timeout: 2000});

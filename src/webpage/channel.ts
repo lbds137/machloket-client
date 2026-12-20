@@ -4758,7 +4758,26 @@ class Channel extends SnowFlake {
 					// window (every later send on this route waits it out) and re-sends once when
 					// the window ends, the bubble staying in flight meanwhile.
 					if (limit?.code !== 20016) {
-						const headers = {get: (name: string) => res.getResponseHeader(name)};
+						// Read exposed headers from getAllResponseHeaders() first so cross-origin
+						// 429s that don't expose Retry-After / X-RateLimit-Global don't log
+						// "Refused to get unsafe header" on per-name getResponseHeader() calls.
+						const rawHeaders =
+							typeof res.getAllResponseHeaders === "function" ? res.getAllResponseHeaders() : null;
+						let headers: {get(name: string): string | null};
+						if (typeof rawHeaders === "string") {
+							const exposed = new Map<string, string>();
+							for (const line of rawHeaders.split(/\r?\n/)) {
+								const sep = line.indexOf(":");
+								if (sep <= 0) continue;
+								const key = line.slice(0, sep).trim().toLowerCase();
+								const val = line.slice(sep + 1).trim();
+								const prev = exposed.get(key);
+								exposed.set(key, prev === undefined ? val : `${prev}, ${val}`);
+							}
+							headers = {get: (name: string) => exposed.get(name.toLowerCase()) ?? null};
+						} else {
+							headers = {get: (name: string) => res.getResponseHeader(name)};
+						}
 						armRateLimit(sendUrl(), limit, "POST", headers);
 						if (!rateLimitRetried) {
 							rateLimitRetried = true;

@@ -27,6 +27,7 @@ import {
 	hasServerurlsObject,
 	onCookieSessionAdopted,
 	onIdentityMoved,
+	onServerUrlsChanged,
 	moveLiveSpecialusersInMemory,
 	persistAccountSwitch,
 	SW,
@@ -278,6 +279,21 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 			if (record?.serverurls) moveLiveSpecialusersInMemory(user, user, record.serverurls);
 		}
 	}
+}
+
+/** Full handler for the dev-settings "clear well-knowns" button (TASK-192 r5): refreshes and
+ * re-keys stored accounts (updating live instances and `Localuser.info`/`serverurls`), clears
+ * cached instance discovery and CDN cache, then calls `reload`. Accepts `reload` so tests can
+ * verify the full button glue without killing the test runner. */
+export async function clearWellKnownsAndReload(reload: () => void): Promise<void> {
+	await refreshWellKnownsAndRekey();
+
+	localStorage.removeItem("instanceinfo");
+	await SW.postMessage({
+		code: "clearCdnCache",
+	});
+
+	reload();
 }
 
 class Localuser {
@@ -587,6 +603,7 @@ class Localuser {
 		SW.captureEvent("refreshURL", this.refreshURLListener);
 		this.headers = buildAccountHeaders(this.userinfo);
 		onCookieSessionAdopted(this);
+		onServerUrlsChanged(this);
 		this.favorites = new Favorites(this);
 		const rights = this.perminfo.user.rights || "875069521787904";
 		this.rights = new Rights(rights);
@@ -874,6 +891,14 @@ class Localuser {
 		applyAccountHeaders(this.headers, this.userinfo);
 		if (!this.awaitingAuthVerdict) return;
 		this.reconnectAfterAuth();
+	}
+	/** Keeps `this.info` and `this.serverurls` in sync whenever `this.userinfo` replaces its
+	 * `serverurls` object in memory (e.g. dev-settings clear well-knowns or D3 convergence),
+	 * so nothing reads stale URLs in the window before a reload (TASK-192 r6). */
+	serverUrlsChanged(user: Specialuser) {
+		if (user !== this.userinfo) return;
+		this.serverurls = this.userinfo.serverurls;
+		this.info = this.serverurls;
 	}
 	/** The token the open socket's Identify or Resume carried (undefined for a cookie session). */
 	identifiedToken?: string;
@@ -5611,17 +5636,12 @@ class Localuser {
 				SW.traceInit();
 			};
 
-			devSettings.addButtonInput("", I18n.devSettings.clearWellKnowns(), async () => {
-				await refreshWellKnownsAndRekey();
-
-				localStorage.removeItem("instanceinfo");
-				await SW.postMessage({
-					code: "clearCdnCache",
-				});
-
-				// @ts-ignore - chromium is smelly for not supporting the `forceGet` option (aka skip cache)
-				window.location.reload(true);
-			});
+			devSettings.addButtonInput("", I18n.devSettings.clearWellKnowns(), () =>
+				clearWellKnownsAndReload(() => {
+					// @ts-ignore - chromium is smelly for not supporting the `forceGet` option (aka skip cache)
+					window.location.reload(true);
+				}),
+			);
 		}
 
 		if (this.trace.length && getDeveloperSettings().showTraces) {

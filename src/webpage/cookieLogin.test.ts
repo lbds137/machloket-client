@@ -184,6 +184,20 @@ describe("discovery's authCookie", () => {
 		expect(discUrls?.authCookie).toBe(true);
 		expect(cookieModeHosts.has("disc-port.test")).toBe(true);
 		expect(cookieModeHosts.has("disc-port.test:3001")).toBe(false);
+
+		// syncApiHostCaches (both constructed getBulkUsers and raw-record syncApiHostCachesAfterMove)
+		// keys cookieModeHosts by hostname (shared.test, not shared.test:3001).
+		cookieModeHosts.delete("shared.test");
+		cookieModeHosts.delete("shared.test:3001");
+		const moved = storeAccount("http://before-shared.test", "shared@x", "header", true, false);
+		expect(
+			moved.adoptMovedInstanceUrls({
+				...urlsFor("http://shared.test:3001"),
+				authCookie: true,
+			}),
+		).toBe(true);
+		expect(cookieModeHosts.has("shared.test")).toBe(true);
+		expect(cookieModeHosts.has("shared.test:3001")).toBe(false);
 	});
 
 	it("keepAuthCookie keeps the stored flag when discovery didn't answer, and takes a fresh one", () => {

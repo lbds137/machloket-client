@@ -154,3 +154,24 @@ it("TASK-66: a large write kept on a completely full store does not run a third 
 	const session = JSON.parse(readItem("userinfos")!);
 	expect(session.users[user.uid].localuserStore.kept).toEqual({note: large});
 });
+
+it("PR #316(2): rolling back a direct indexed write does not swallow a later unrelated array length write", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const user = makeUser();
+	user.localuserStore.items = [] as unknown as Record<string, unknown>;
+	const realSetItem = Storage.prototype.setItem;
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+		if (this === localStorage && value.includes("OVERSIZED")) throw quota();
+		return realSetItem.call(this, key, value);
+	});
+
+	const items = user.localuserStore.items as unknown as string[];
+	// Direct indexed write (not Array.prototype.push) rolls back index 0 and restores length 0.
+	items[0] = "OVERSIZED".padEnd(20_000, "x");
+	expect(items.length).toBe(0);
+
+	// After the microtask clears the rollback guard, an explicit length write on the same proxy applies.
+	await Promise.resolve();
+	items.length = 1;
+	expect(items.length).toBe(1);
+});

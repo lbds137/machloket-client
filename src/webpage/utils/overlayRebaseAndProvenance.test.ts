@@ -837,3 +837,121 @@ it("TASK-224: proxySave skips the large-value rollback probe when the session is
 	expect(updateSpy).toHaveBeenCalledTimes(1);
 	expect(JSON.parse(localStorage.getItem("userinfos")!).users[login1.uid].token).toBe("fresh-tok");
 });
+
+it("PR #316(1): updateLocal, adoptMovedInstanceUrls, and healInterleavedMove treat writeAccounts returning false as not landed", () => {
+	const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+
+	const seedOverlayThenWipeOnWrite = (
+		uid: string,
+		record: Record<string, unknown>,
+		wipeOnRead: number,
+		extra?: Record<string, unknown>,
+	) => {
+		resetSettingOverlayForTests();
+		const baseBlob = JSON.stringify({currentuser: uid, users: {[uid]: record}, ...extra});
+		localStorage.setItem("userinfos", baseBlob);
+		// Enter refusal overlay via a quota refusal so writeAccounts will run rebaseAccountsOverlay.
+		let full = true;
+		const setSpy = stubLocalStorageQuota(() => full);
+		expect(() =>
+			writeAccounts(
+				JSON.stringify({currentuser: uid, users: {[uid]: {...record, username: "ov"}}, ...extra}),
+			),
+		).toThrow(DOMException);
+		full = false;
+		setSpy.mockRestore();
+		// Simulate another tab wiping localStorage right before writeAccounts()'s raw read:
+		// earlier readStoredAccounts()/preWrite reads see baseBlob so execution reaches writeAccounts(),
+		// whose raw read #wipeOnRead then sees null -> rebase drops -> writeAccounts returns false.
+		const realGetItem = Storage.prototype.getItem;
+		let reads = 0;
+		const getSpy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+			this: Storage,
+			key: string,
+		) {
+			if (this === localStorage && key === "userinfos") {
+				reads++;
+				if (reads >= wipeOnRead) {
+					localStorage.removeItem("userinfos");
+					return null;
+				}
+			}
+			return realGetItem.call(this, key);
+		});
+		return {
+			getReads: () => reads,
+			restore: () => getSpy.mockRestore(),
+		};
+	};
+
+	// 1. updateLocal: Read 1 = readStoredAccounts, Read 2 = raw preWrite, Read 3 = writeAccounts.
+	//    When writeAccounts returns false, must throw NotFoundError, keep storeKeyUid, and return false.
+	{
+		errorSpy.mockClear();
+		const oldUid = "w1@drop.testhttps://old.w1.test";
+		const u = new Specialuser(accountRecord("w1@drop.test", "new.w1.test", "t1", {id: "1"}));
+		u.storeKeyUid = oldUid;
+		sessionStorage.setItem("currentuser", oldUid);
+		const {getReads, restore} = seedOverlayThenWipeOnWrite(
+			oldUid,
+			{...accountRecord("w1@drop.test", "old.w1.test", "t1", {id: "1"})},
+			3,
+		);
+		try {
+			expect(u.tryUpdateLocal()).toBe(false);
+			expect(getReads()).toBeGreaterThanOrEqual(3);
+			expect(
+				errorSpy.mock.calls.some((call) => String(call[0]).includes("underneath the save")),
+			).toBe(true);
+			expect(u.storeKeyUid).toBe(oldUid);
+			expect(sessionStorage.getItem("currentuser")).toBe(oldUid);
+		} finally {
+			restore();
+		}
+	}
+
+	// 2. adoptMovedInstanceUrls: Read 1 = readStoredAccounts (before), Read 2 = readStoredAccounts (info),
+	//    Read 3 = writeAccounts. When writeAccounts returns false, must return false and arm storeKeyUid.
+	{
+		errorSpy.mockClear();
+		const u = new Specialuser(accountRecord("w2@drop.test", "old.w2.test", "t2", {id: "2"}));
+		const oldUid = u.uid;
+		sessionStorage.setItem("currentuser", oldUid);
+		const {getReads, restore} = seedOverlayThenWipeOnWrite(oldUid, u.toJSON(), 3);
+		try {
+			expect(u.adoptMovedInstanceUrls(urls("new.w2.test"))).toBe(false);
+			expect(getReads()).toBeGreaterThanOrEqual(3);
+			expect(
+				errorSpy.mock.calls.some((call) => String(call[0]).includes("underneath the save")),
+			).toBe(true);
+			expect(u.storeKeyUid).toBe(oldUid);
+			expect(sessionStorage.getItem("currentuser")).toBe(oldUid);
+		} finally {
+			restore();
+		}
+	}
+
+	// 3. healInterleavedMove: Read 1 = readStoredAccounts, Read 2 = writeAccounts.
+	//    When writeAccounts returns false, must return false and keep storeKeyUid/pick.
+	{
+		const oldUid = "w3@drop.testhttps://old.w3.test";
+		const toUid = "w3@drop.testhttps://new.w3.test";
+		const u = new Specialuser(accountRecord("w3@drop.test", "new.w3.test", "t3", {id: "3"}));
+		u.storeKeyUid = oldUid;
+		sessionStorage.setItem("currentuser", oldUid);
+		const {getReads, restore} = seedOverlayThenWipeOnWrite(
+			oldUid,
+			accountRecord("w3@drop.test", "old.w3.test", "t3", {id: "3"}),
+			2,
+		);
+		try {
+			expect(u.healInterleavedMove(oldUid, toUid, {id: "3", token: null}, 1000)).toBe(false);
+			expect(getReads()).toBeGreaterThanOrEqual(2);
+			expect(u.storeKeyUid).toBe(oldUid);
+			expect(sessionStorage.getItem("currentuser")).toBe(oldUid);
+		} finally {
+			restore();
+		}
+	}
+});

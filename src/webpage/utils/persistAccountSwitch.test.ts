@@ -1154,7 +1154,7 @@ it("TASK-224: refuses a refused-window pick superseded by a newer login at its s
 	let result: Awaited<ReturnType<typeof persistAccountSwitch>>;
 	try {
 		result = await persistAccountSwitch(pickedUid, {picked});
-		expect(result).toEqual({refused: "ended-elsewhere"});
+		expect(result).toEqual({refused: "session-superseded"});
 		expect(Localuser.users.currentuser).toBe(storeKey);
 		expect(localStorage.getItem("userinfos")).toBe(seeded);
 		expect(sessionStorage.getItem("currentuser")).toBeNull();
@@ -1162,4 +1162,58 @@ it("TASK-224: refuses a refused-window pick superseded by a newer login at its s
 	} finally {
 		Localuser.users.currentuser = prevCurrent;
 	}
+});
+
+it("PR #316(5): D4 step 3 moving a refused-window pick off windowKey records a rekeys[windowKey] ledger entry for other tabs", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const email = "winledger@example.test";
+	const windowKey = uid(email, "old.winledger.test");
+	const targetUid = uid(email, "new.winledger.test");
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: windowKey,
+			users: {
+				[windowKey]: {
+					serverurls: urls("old.winledger.test"),
+					email,
+					token: "shared-token",
+					id: "user-win",
+				},
+			},
+		}),
+	);
+
+	// Tab A holds the refused-window pick moved in memory to targetUid while raw store sits at windowKey.
+	const picked = new Specialuser({
+		serverurls: urls("new.winledger.test"),
+		email,
+		token: "shared-token",
+		id: "user-win",
+	});
+	picked.storeKeyUid = windowKey;
+
+	const result = await persistAccountSwitch(targetUid, {picked});
+	expect(result).toBe(targetUid);
+	const stored = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(stored.users[windowKey]).toBeUndefined();
+	expect(stored.users[targetUid]?.token).toBe("shared-token");
+	expect(stored.rekeys?.[windowKey]).toMatchObject({
+		to: targetUid,
+		id: "user-win",
+	});
+
+	// Tab B still holding the old windowKey converges via the ledger on its next save instead of
+	// resurrecting a duplicate record at windowKey.
+	const staleTab = new Specialuser({
+		serverurls: urls("old.winledger.test"),
+		email,
+		token: "shared-token",
+		id: "user-win",
+	});
+	staleTab.username = "FromTabB";
+	const afterTabB = JSON.parse(localStorage.getItem("userinfos")!);
+	expect(afterTabB.users[windowKey]).toBeUndefined();
+	expect(afterTabB.users[targetUid]?.username).toBe("FromTabB");
 });

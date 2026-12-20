@@ -884,6 +884,28 @@ function fireIdentityMovedHooks(oldUid: string, newUid: string): void {
 		}
 	}
 }
+type ServerUrlsListener = {serverUrlsChanged(user: Specialuser): void};
+/** Told when a live Specialuser replaces its `serverurls` object (adoptMovedInstanceUrls or
+ * moveIdentityInMemory — including the dev-settings well-known clear): each live Localuser
+ * refreshes `this.info` and `this.serverurls` in place so nothing stays stale until reload. */
+const serverUrlsListeners = new Set<WeakRef<ServerUrlsListener>>();
+export function onServerUrlsChanged(listener: ServerUrlsListener): void {
+	serverUrlsListeners.add(new WeakRef(listener));
+}
+function announceServerUrlsChanged(user: Specialuser): void {
+	for (const ref of serverUrlsListeners) {
+		const listener = ref.deref();
+		if (!listener) {
+			serverUrlsListeners.delete(ref);
+			continue;
+		}
+		try {
+			listener.serverUrlsChanged(user);
+		} catch (error) {
+			console.error("machloket: serverurls-changed listener failed:", error);
+		}
+	}
+}
 /** Landed writes move this tab's session pick when it names one of `fromKeys`; on refusal the
  * stale pick is what still finds the old-key record at reload, so refusals never do — with
  * one exception, judged benign: the D5 fold moves the pick (and the drafts) BEFORE its
@@ -1021,7 +1043,11 @@ export class Specialuser {
 	}
 	/** Removes this account from the store. `orphanedCookieApi`, for a cookie account whose
 	 * session outlived it, records the pending logout in the same write: no state in between
-	 * holds both the live account and the entry (another tab's retry would drop it). */
+	 * holds both the live account and the entry (another tab's retry would drop it).
+	 * Intentionally does NOT gate on `login_gen` (PR #316(7)): `remove()` is only called from
+	 * explicit user actions (switcher logout, account deletion — never automatic background 401
+	 * invalidation, which gates on `holdsCredential`), and blocking an explicit logout would
+	 * leave the button broken and strand a cookie session already revoked by `logout()`. */
 	remove(orphanedCookieApi?: string) {
 		// The refused window of a re-key: the raw store's record sits at the old key while this
 		// account's uid already moved — the pick may name either.
@@ -1228,10 +1254,15 @@ export class Specialuser {
 		this.tryUpdateLocal();
 	}
 	proxySave(e: Object) {
-		// Array.prototype.push sets `proxy[idx] = val` and then follows up with `proxy.length = newLen`.
-		// When the element set is rolled back and `target.length` restored, skip that follow-up length
-		// write so rolling back a refused push leaves no sparse trailing hole (TASK-66).
+		// Array.prototype.push sets `proxy[idx] = val` and then synchronously follows up with
+		// `proxy.length = newLen`. When the element set is rolled back and `target.length`
+		// restored, skip that follow-up length write so rolling back a refused single-arg push
+		// leaves no sparse trailing hole (TASK-66). Cleared in a microtask so a direct
+		// `arr[n] = big` rollback cannot swallow a later unrelated `arr.length = n + 1` write
+		// (PR #316(2)). Multi-arg `push(big, small)` and shifting ops like `unshift(big)` are
+		// outside this single-element rollback.
 		let rolledBackArrayLength: number | undefined;
+		let rolledBackArrayToken = 0;
 		return new Proxy(e, {
 			set: (target, p, newValue, receiver) => {
 				if (
@@ -1241,9 +1272,11 @@ export class Specialuser {
 					newValue === rolledBackArrayLength
 				) {
 					rolledBackArrayLength = undefined;
+					rolledBackArrayToken++;
 					return true;
 				}
 				rolledBackArrayLength = undefined;
+				rolledBackArrayToken++;
 				const had = Object.hasOwn(target, p);
 				const previous = Reflect.get(target, p, receiver) as unknown;
 				const prevLength = Array.isArray(target) ? target.length : -1;
@@ -1262,14 +1295,19 @@ export class Specialuser {
 				else {
 					Reflect.deleteProperty(target, p);
 					if (prevLength >= 0 && (target as unknown[]).length > prevLength) {
+						const token = ++rolledBackArrayToken;
 						rolledBackArrayLength = (target as unknown[]).length;
 						(target as unknown[]).length = prevLength;
+						queueMicrotask(() => {
+							if (rolledBackArrayToken === token) rolledBackArrayLength = undefined;
+						});
 					}
 				}
 				if (this.updateLocalQuietly()) return bool;
 				// The store refuses even the account without it (full): keep it for this session
 				// and restore the overlay (and any pending hand-off) to hold what memory holds.
 				rolledBackArrayLength = undefined;
+				rolledBackArrayToken++;
 				Reflect.set(target, p, newValue, receiver);
 				restoreAccountOverlay(savedOverlay);
 				return bool;
@@ -1534,7 +1572,12 @@ export class Specialuser {
 		// A live landing at this.uid ends any removal recorded there (the D8 invariant) — the
 		// window-closing move above included.
 		clearTombstones(info, [this.uid]);
-		writeAccounts(serialiseForStore(info));
+		if (!writeAccounts(serialiseForStore(info))) {
+			throw new DOMException(
+				"userinfos was cleared or corrupted underneath the save",
+				"NotFoundError",
+			);
+		}
 		// A landed store write ends any refused re-key window: the record lives at this.uid.
 		this.storeKeyUid = undefined;
 		if (windowKey !== undefined) {
@@ -1718,6 +1761,7 @@ export class Specialuser {
 			moved.authCookie = previousUrls.authCookie;
 		}
 		this.uidWellknown = moved.wellknown;
+		announceServerUrlsChanged(this);
 		if (newUid === oldUid) {
 			const landed = this.tryUpdateLocal();
 			if (landed) {
@@ -1833,7 +1877,12 @@ export class Specialuser {
 				info.users,
 			);
 			// One write: the re-key lands whole or not at all.
-			writeAccounts(serialiseForStore(info));
+			if (!writeAccounts(serialiseForStore(info))) {
+				throw new DOMException(
+					"userinfos was cleared or corrupted underneath the save",
+					"NotFoundError",
+				);
+			}
 			this.storeKeyUid = undefined;
 			// This tab's pick follows a landed re-key only: on refusal the stale pick is what
 			// still finds the old-key record at reload.
@@ -1903,6 +1952,7 @@ export class Specialuser {
 			moved.authCookie = previousUrls.authCookie;
 		}
 		this.uidWellknown = moved.wellknown;
+		announceServerUrlsChanged(this);
 		moveActiveAccount(oldUid, newUid, this);
 		return newUid;
 	}
@@ -1995,7 +2045,7 @@ export class Specialuser {
 				},
 				info.users,
 			);
-			writeAccounts(serialiseForStore(info));
+			if (!writeAccounts(serialiseForStore(info))) return false;
 		} catch (error) {
 			if (!isStoreRefusal(error)) throw error;
 			console.error(error);
@@ -2485,11 +2535,12 @@ export function rekeyStoredUsers(info: {
  * adoption write (`isStoreRefusal`) is caught at the adoption call and falls through to the
  * pointer-only / step-3 path below. A pick the store holds no record for, whose picked or
  * resolved key is tombstoned (an account logged out since this tab read it), returns
- * `{refused: "ended-elsewhere"}` with nothing written (design doc D8 item 4). */
+ * `{refused: "ended-elsewhere"}` with nothing written (design doc D8 item 4); a refused-window
+ * pick superseded by a newer login at its store key returns `{refused: "session-superseded"}`. */
 export async function persistAccountSwitch(
 	pickedUid: string,
 	opts?: {picked?: Specialuser},
-): Promise<string | {refused: "ended-elsewhere"}> {
+): Promise<string | {refused: "ended-elsewhere" | "session-superseded"}> {
 	// The Localuser import sits above the first store read: from the read to the write the
 	// seam is synchronous, so a storage event (or any foreign writer) can never slip into a
 	// microtask window between them and be reverted (R3).
@@ -2536,12 +2587,18 @@ export async function persistAccountSwitch(
 		info &&
 		!isStoredRecord(info.users[resolved]) &&
 		(instanceEndedElsewhere(info, targetUid, pickedStoreKey) ||
-			(resolved !== targetUid && endedElsewhere(info, [resolved])) ||
-			(windowKey !== undefined &&
-				pickedRecord !== undefined &&
-				isSupersededByNewerLogin(info.users[windowKey], pickedRecord.json)))
+			(resolved !== targetUid && endedElsewhere(info, [resolved])))
 	) {
 		return {refused: "ended-elsewhere"};
+	}
+	if (
+		info &&
+		!isStoredRecord(info.users[resolved]) &&
+		windowKey !== undefined &&
+		pickedRecord !== undefined &&
+		isSupersededByNewerLogin(info.users[windowKey], pickedRecord.json)
+	) {
+		return {refused: "session-superseded"};
 	}
 	// D4 step 2's adoption sub-case, guarded (R1): only a single-hop walk (with two or more
 	// hops the first hop's entry would land the instance at hop 1 while the pointer goes to
@@ -2612,9 +2669,33 @@ export async function persistAccountSwitch(
 		// rekeys; the whole boot snapshot never rides along).
 		if (pickedRecord !== undefined) {
 			// TASK-226: a refused-window pick moves its record off `storeKeyUid` instead of
-			// duplicating it at `targetUid` while leaving the old store key behind.
+			// duplicating it at `targetUid` while leaving the old store key behind. Record the
+			// move in `rekeys[windowKey]` atomically (D1 / PR #316(5)) whenever `windowKey` was
+			// actually moved off, so another tab still holding `windowKey` converges instead of
+			// resurrecting a duplicate at `windowKey`.
+			const movedWindowKey = windowKey !== undefined && Object.hasOwn(fresh.users, windowKey);
 			if (windowKey !== undefined) delete fresh.users[windowKey];
 			fresh.users[targetUid] = pickedRecord;
+			if (movedWindowKey) {
+				fresh.rekeys = insertRekey(
+					readRekeys(fresh),
+					windowKey,
+					{
+						to: targetUid,
+						serverurls: {
+							api: pickedRecord.serverurls.api,
+							cdn: pickedRecord.serverurls.cdn,
+							gateway: pickedRecord.serverurls.gateway,
+							wellknown: pickedRecord.serverurls.wellknown,
+						},
+						id: typeof pickedRecord.json.id === "string" ? pickedRecord.json.id : undefined,
+						token: pickedRecord.json.token ?? null,
+						authMode: pickedRecord.authMode === "cookie" ? "cookie" : undefined,
+						at: Date.now(),
+					},
+					fresh.users,
+				);
+			}
 			// A live landing at targetUid ends any removal recorded there (the D8 invariant):
 			// e.g. a refused-window pick landing over an older tombstone at its unlanded key.
 			clearTombstones(fresh, [targetUid]);
@@ -2952,6 +3033,15 @@ async function retryPendingLogout(host: string): Promise<void> {
 	if (!navigator.locks) return;
 	await withCookieLock(hostnameOf(host), () => sendPendingLogout(host));
 }
+/** Sends a cookie-authenticated `POST /auth/logout` to `api` (shared by `sendPendingLogout`
+ * and `sendDirectOrphanLogout`). */
+function postCookieLogout(api: string): Promise<Response> {
+	return apiFetch(trimTrailingSlashes(api) + "/auth/logout", {
+		method: "POST",
+		headers: {[CSRF_HEADER]: "1"},
+		credentials: "include",
+	});
+}
 /** `host`'s pending logout, sent by cookie. The caller holds the slot's lock (withCookieLock). */
 async function sendPendingLogout(host: string): Promise<void> {
 	// A cookie login is out on the hostname: the cookie may be its session already. Kept for
@@ -2973,11 +3063,7 @@ async function sendPendingLogout(host: string): Promise<void> {
 	}
 	let res: Response;
 	try {
-		res = await apiFetch(trimTrailingSlashes(api) + "/auth/logout", {
-			method: "POST",
-			headers: {[CSRF_HEADER]: "1"},
-			credentials: "include",
-		});
+		res = await postCookieLogout(api);
 	} catch (e) {
 		console.warn("Pending logout for", host, "got no answer; retrying at the next start", e);
 		return;
@@ -3301,11 +3387,7 @@ async function sendDirectOrphanLogout(api: string, slot: string): Promise<void> 
 	if (await cookieLoginInFlight(slot)) return;
 	let res: Response;
 	try {
-		res = await apiFetch(trimTrailingSlashes(api) + "/auth/logout", {
-			method: "POST",
-			headers: {[CSRF_HEADER]: "1"},
-			credentials: "include",
-		});
+		res = await postCookieLogout(api);
 	} catch (e) {
 		console.warn("Direct logout for orphaned cookie on", slot, "got no answer", e);
 		return;
@@ -3384,7 +3466,8 @@ export async function migrateToCookieSession(user: Specialuser): Promise<void> {
 						await sendPendingLogout(new URL(api).host);
 					} else {
 						// Store is unreadable so no pending logout can be persisted for retry:
-						// still mark the slot and send a direct logout under this held lock.
+						// still mark the slot (in-memory only; does not outlive the page) and
+						// send a direct logout under this held lock.
 						cookieModeHosts.add(slot);
 						await sendDirectOrphanLogout(api, slot);
 					}
