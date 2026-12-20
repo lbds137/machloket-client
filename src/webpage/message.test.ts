@@ -295,6 +295,36 @@ describe("giveData components error isolation (#280 low 4)", () => {
 	});
 });
 
+describe("giveData nonce normalization (PR #317(4))", () => {
+	it("coerces numeric nonces (including 0) to strings and clears null nonces", () => {
+		const m = message({});
+
+		m.giveData({
+			id: "500",
+			author: {id: "300", username: "Someone"},
+			content: "a",
+			nonce: 987654,
+		} as never);
+		expect(m.nonce).toBe("987654");
+
+		m.giveData({
+			id: "500",
+			author: {id: "300", username: "Someone"},
+			content: "b",
+			nonce: 0,
+		} as never);
+		expect(m.nonce).toBe("0");
+
+		m.giveData({
+			id: "500",
+			author: {id: "300", username: "Someone"},
+			content: "c",
+			nonce: null,
+		} as never);
+		expect(m.nonce).toBe("");
+	});
+});
+
 describe("a message in a DM", () => {
 	/** A DM message (the fixture's guild is @me, which has no `member`) saying nothing in
 	 * particular, mentioning `mentions`. */

@@ -1243,6 +1243,76 @@ describe("progressive composer model", () => {
 		}
 	});
 
+	it("empty-query static choices render in definition order with the bot's first choice on top (TASK-209)", () => {
+		const searchOptions = document.createElement("div");
+		searchOptions.id = "searchOptions";
+		document.body.append(searchOptions);
+		const choices = Array.from({length: 10}, (_, i) => ({
+			name: `Choice ${i + 1}`,
+			value: `v${i + 1}`,
+		}));
+		const {channel, command} = flatCommand([
+			{type: 3, name: "pick", description: "", required: true, choices},
+		]);
+		const html = document.createElement("div");
+		document.body.append(html);
+		try {
+			command.render(html, channel as never);
+			const input = html.querySelector(".commandinput input") as HTMLInputElement;
+			// Type a character, then clear back to "" so oninput triggers displayChoices with empty query.
+			input.value = "C";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+			input.value = "";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+
+			const rows = [...searchOptions.querySelectorAll("span")].map((el) => el.textContent);
+			expect(rows).toEqual([
+				"Choice 1",
+				"Choice 2",
+				"Choice 3",
+				"Choice 4",
+				"Choice 5",
+				"Choice 6",
+				"Choice 7",
+				"Choice 8",
+			]);
+		} finally {
+			html.remove();
+			searchOptions.remove();
+		}
+	});
+
+	it("filtered static choices with more than 8 matches keep the best match on top (TASK-209)", () => {
+		const searchOptions = document.createElement("div");
+		searchOptions.id = "searchOptions";
+		document.body.append(searchOptions);
+		const choices = [
+			...Array.from({length: 9}, (_, i) => ({
+				name: `alpha-very-long-option-${i + 1}`,
+				value: `long-${i + 1}`,
+			})),
+			{name: "alpha", value: "exact"},
+		];
+		const {channel, command} = flatCommand([
+			{type: 3, name: "pick", description: "", required: true, choices},
+		]);
+		const html = document.createElement("div");
+		document.body.append(html);
+		try {
+			command.render(html, channel as never);
+			const input = html.querySelector(".commandinput input") as HTMLInputElement;
+			input.value = "alpha";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+
+			const rows = [...searchOptions.querySelectorAll("span")].map((el) => el.textContent);
+			expect(rows).toHaveLength(8);
+			expect(rows[0]).toBe("alpha");
+		} finally {
+			html.remove();
+			searchOptions.remove();
+		}
+	});
+
 	it("text that arrives without a key press counts, in an entity chip", async () => {
 		const searchOptions = document.createElement("div");
 		searchOptions.id = "searchOptions";

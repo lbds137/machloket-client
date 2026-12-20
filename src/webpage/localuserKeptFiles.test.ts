@@ -186,6 +186,20 @@ it("collectBox clears #typebox and markdown.txt, and skips setDraft while curCom
 	}
 });
 
+it("clearChannelFocus and collectBox fail loudly when required runtime fields are missing (PR #325(1))", () => {
+	const userMissingCollect = Object.create(Localuser.prototype) as InstanceType<typeof Localuser>;
+	userMissingCollect.channelfocus = {infinite: {delete: vi.fn(async () => {})}} as never;
+	expect(() => userMissingCollect.clearChannelFocus()).toThrow(TypeError);
+
+	const userMissingInfinite = Object.create(Localuser.prototype) as InstanceType<typeof Localuser>;
+	userMissingInfinite.channelfocus = {collectBox: vi.fn()} as never;
+	expect(() => userMissingInfinite.clearChannelFocus()).toThrow(TypeError);
+
+	const chan = Object.create(Channel.prototype) as InstanceType<typeof Channel>;
+	Object.defineProperty(chan, "localuser", {value: {}});
+	expect(() => chan.collectBox()).toThrow(TypeError);
+});
+
 it("unload collects the open channel before snapshotting keptFiles", () => {
 	const user = Object.create(Localuser.prototype) as InstanceType<typeof Localuser>;
 	const collected = [new Blob(["from composer"])];
@@ -266,6 +280,7 @@ it("gottenReady calls clearChannelFocus before keepWaitingFiles snapshots keptFi
 			wellknown: origin,
 		};
 		const user = gatewayUser();
+		// Stubbed Localuser fields are minimal scaffolding so gottenReady reaches keepWaitingFiles.
 		Object.assign(user, {
 			info: urls,
 			serverurls: urls,

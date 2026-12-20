@@ -16,7 +16,7 @@ function groupDM() {
 		name: "Alice, Bob",
 		users: [{name: "Alice"}, {name: "Bob"}],
 		owner: {
-			localuser: {channelids: new Map(), user: {username: "Dana", name: "Dana"}},
+			localuser: {channelids: new Map(), user: {username: "dana_user", name: "Dana Display"}},
 			roleids: new Map(),
 		},
 		nameSpan: new WeakRef(span),
@@ -95,7 +95,7 @@ describe("a group DM update", () => {
 		expect(span.textContent).toBe("Bob, Carol");
 	});
 
-	it("falls back to the local user's username when the last other recipient leaves an unnamed group (TASK-241)", () => {
+	it("falls back to the local user's display name when the last other recipient leaves an unnamed group (TASK-241, L110-L111)", () => {
 		const {group, span} = groupDM();
 		const [alice, bob] = group.users;
 
@@ -104,13 +104,13 @@ describe("a group DM update", () => {
 		expect(span.textContent).toBe("Bob");
 
 		group.removeRec(bob);
-		expect(group.name).toBe("Dana");
-		expect(span.textContent).toBe("Dana");
+		expect(group.name).toBe("Dana Display");
+		expect(span.textContent).toBe("Dana Display");
 
 		// A later unnamed CHANNEL_UPDATE keeps the fallback instead of blanking it.
 		group.updateChannel(update);
-		expect(group.name).toBe("Dana");
-		expect(span.textContent).toBe("Dana");
+		expect(group.name).toBe("Dana Display");
+		expect(span.textContent).toBe("Dana Display");
 
 		// Adding someone back still treats the fallback as the default name, not a custom title.
 		const carol = {name: "Carol"} as never;
@@ -476,7 +476,7 @@ describe("group DM recipient changes refresh member-avatar icons (TASK-228)", ()
 		document.body.append(list);
 		const group = groupDMWithRealIcon();
 		const carol = makeUser("Carol", "carol");
-		const bob = group.users[1];
+		const [alice, bob] = group.users;
 		try {
 			const row = group.createguildHTML();
 			list.append(row);
@@ -490,7 +490,7 @@ describe("group DM recipient changes refresh member-avatar icons (TASK-228)", ()
 			group.addRec(carol as never);
 			group.removeRec(bob);
 
-			expect(group.users).toEqual([group.users[0], carol]);
+			expect(group.users).toEqual([alice, carol]);
 			expect(group.name).toBe("Alice, Carol");
 			expect(carol.buildpfp).not.toHaveBeenCalled();
 			expectSameNodes(rowIcon?.querySelectorAll("img") ?? [], staleImgs);

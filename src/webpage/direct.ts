@@ -549,7 +549,9 @@ class Group extends Channel {
 		dio.show();
 	}
 	/** An unnamed group's name IS its recipient list: when the current name is still the
-	 * default, membership changes recompute it (updateChannel does the same on its event). */
+	 * default, membership changes recompute it (updateChannel does the same on its event). A
+	 * custom name that happens to equal defaultName() (including the local user's own name when
+	 * empty) is treated as unnamed. */
 	private refreshDefaultNameIfUnnamed(wasDefault: boolean): void {
 		if (!wasDefault) return;
 		this.name = this.defaultName();
@@ -602,7 +604,7 @@ class Group extends Channel {
 		}
 	}
 	defaultName() {
-		return this.users.map((_) => _.name).join(", ") || this.localuser.user.username;
+		return this.users.map((_) => _.name).join(", ") || this.localuser.user.name;
 	}
 	constructor(json: dirrectjson, owner: Direct) {
 		super(-1, owner, json.id);
@@ -622,7 +624,6 @@ class Group extends Channel {
 
 		userSet.add(this.localuser.user);
 
-		this.name ??= this.localuser.user.username;
 		this.parent_id!;
 		this.parent!;
 		this.children = [];

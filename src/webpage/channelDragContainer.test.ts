@@ -87,10 +87,11 @@ function chan(
 }
 
 const bits = (...names: string[]) =>
-	names.reduce(
-		(total, name) => total | (1n << BigInt(Permissions.permisions.indexOf(name as never))),
-		0n,
-	) + "";
+	names.reduce((total, name) => {
+		const index = Permissions.permisions.indexOf(name as never);
+		if (index === -1) throw new Error(`unknown permission: ${name}`);
+		return total | (1n << BigInt(index));
+	}, 0n) + "";
 
 /** A guild whose member holds exactly `perms` (owner overrides via ownerId === "u1"). */
 function memberGuild(perms: string[], ownerId = "u2") {
