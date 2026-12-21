@@ -57,7 +57,32 @@ export const CONTENT_SECURITY_POLICY = CSP_DIRECTIVES.map((directive) => directi
 	"; ",
 );
 
-/** The Cloudflare Pages `_headers` file: the policy on every path (pages, workers, assets). */
+/** Security headers shipped on every static host (Cloudflare Pages `_headers`, Caddy, Vite preview). */
+export const SECURITY_HEADERS: readonly (readonly [string, string])[] = [
+	["Content-Security-Policy", CONTENT_SECURITY_POLICY],
+	["X-Content-Type-Options", "nosniff"],
+	["Referrer-Policy", "strict-origin-when-cross-origin"],
+];
+
+/** The Cloudflare Pages `_headers` file: the security headers on every path (pages, workers, assets). */
 export function pagesHeadersFile(): string {
-	return `/*\n  Content-Security-Policy: ${CONTENT_SECURITY_POLICY}\n`;
+	const lines = SECURITY_HEADERS.map(([name, value]) => `  ${name}: ${value}`);
+	return `/*\n${lines.join("\n")}\n`;
+}
+
+/** The Caddy header snippet imported by `Caddyfile` (Railway / Docker deploys): keeps Caddy's
+ * CSP and security headers in lockstep with `SECURITY_HEADERS`, plus HSTS and `-Server`. */
+export function caddyHeadersFile(): string {
+	const entries: readonly (readonly [string, string])[] = [
+		...SECURITY_HEADERS,
+		["Strict-Transport-Security", "max-age=31536000"],
+	];
+	const lines = entries.map(([name, value]) => {
+		if (/[\s"\\\r\n]/.test(name) || /["\\\r\n]/.test(value)) {
+			throw new Error(`Unsafe Caddy header entry: ${name}`);
+		}
+		return `\t${name} "${value}"`;
+	});
+	lines.push("\t-Server");
+	return `header {\n${lines.join("\n")}\n}\n`;
 }

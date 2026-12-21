@@ -1,0 +1,15 @@
+.git
+node_modules
+dist
+docs/local
+.claude
+backlog
+e2e/*
+!e2e/testTree.ts
+e2e-real
+playwright-report
+test-results
+.vitest
+*.log
+.env
+.env.*

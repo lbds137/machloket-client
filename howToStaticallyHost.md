@@ -1,25 +1,28 @@
-### How to statically host Machloket
+### How to host Machloket
 
-Machloket due to its service worker, will technically work without any of this, but here's what you need to keep in mind for statically hosting it.
+Machloket is a static Vite site (`dist/webpage/`) that ships ready for two hosting paths:
 
-### I will assume the following
+1. **Container / Railway (recommended for launch hosting):** build the root `Dockerfile`, which compiles `dist/webpage/` and serves it from Caddy (`Caddyfile`) with the client's security headers, cache policies, client-route rewrites, and `/healthz` endpoint. See [docs/ops/railway-hosting.md](./docs/ops/railway-hosting.md) for Railway setup and variables.
+2. **Static hosts (e.g. Cloudflare Pages via `wrangler.json`):** run `npm run build` and serve `./dist/webpage/`. The build emits `_headers` and `_redirects` inside `dist/webpage/`.
 
-- `404.html` will be used for 404 responses
-- `index.html` will be used when in that directory
-- stuff like `/app` will just use the html file at `/app.html`
+### Build-time configuration
 
-Here's the other thing you need to do:
+All settings are read during `npm run build` (or passed as Docker `--build-arg` / Railway service variables):
 
-Firstly you'll need to build Machloket like normal and host out the `./dist/webpage` directory.
+- `VER` (or Railway's auto-injected `RAILWAY_GIT_COMMIT_SHA`): build revision embedded in `/getupdates`, `service.js`, stylesheet cache-busting, and the AGPL source link. Falls back to `git rev-parse HEAD`, then `"dev"`.
+- `MACHLOKET_SOURCE_URL`: repository URL linked from Settings → Instance Info → Client information (`<repository>/tree/<revision>`). Required by AGPL-3.0 section 13 if you deploy modified code.
+- `MACHLOKET_DEFAULT_INSTANCE_URL`: default Spacebar server URL placed first in `/instances.json` (e.g. `https://api.machloket.chat`). Optional companions: `MACHLOKET_DEFAULT_INSTANCE_NAME` (defaults to the URL's hostname) and `MACHLOKET_DEFAULT_INSTANCE_DESCRIPTION`. When unset, a local git-ignored `docs/local/instances.json`, if present, still leads `/instances.json` for local development.
+- `MACHLOKET_PUBLIC_ORIGIN`: public client origin (e.g. `https://machloket.chat`) used to rewrite root-relative `og:image` meta tags to absolute URLs for social link previews.
 
-Build from a git checkout: Client information links "Source for this build" to the commit the build was made from (`VER=<revision>` overrides the commit; with neither, it links the repository itself). A build with your own changes in it must offer its users that changed source (AGPL-3.0, section 13): push it, then build with `MACHLOKET_SOURCE_URL=https://your.host/you/your-fork npm run build`. The link is `<repository>/tree/<revision>`.
+### Static-host assumptions and rewrites
 
-You need to make some rewrites, not redirects from these addresses:
+If you serve `./dist/webpage/` on a static host other than the bundled Caddyfile:
 
-- `/channels/*` -> `/app.html`
-- `/invite/*` -> `invite.html`
-- `/template/*` -> `template.html`
-
-Other than these three rewrites, everything else should work as expected!
-
-_(the reason why the service worker can fix this is due to it doing the rewrites on the client side)_
+- Serve `404.html` with HTTP 404 for unknown paths (do **not** fall back missing `/assets/*` files to HTML).
+- Serve `index.html` for directories and `<path>.html` for extensionless page URLs (e.g. `/app` → `/app.html`).
+- Rewrite (HTTP 200, not redirect):
+  - `/channels` and `/channels/*` → `/app.html`
+  - `/invite/*` → `/invite.html`
+  - `/template/*` → `/template.html`
+- Send the security headers emitted in `dist/webpage/_headers` (`Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`) on every response.
+- Do not cache `/getupdates` or `/files.json` (`Cache-Control: no-store`); revalidate HTML pages, `/service.js`, `/instances.json`, and `/manifest.json` (`Cache-Control: no-cache`); cache content-hashed `/assets/*` long-term (`public, max-age=31536000, immutable`).

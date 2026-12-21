@@ -1,0 +1,9 @@
+{
+	"envs": {"dev": "development", "prod": "production"},
+	"protected": ["prod"],
+	"token_env": {
+		"dev": "MACHLOKET_RAILWAY_TOKEN_DEV",
+		"prod": "MACHLOKET_RAILWAY_TOKEN_PROD"
+	},
+	"services": ["client"]
+}

@@ -1,0 +1,67 @@
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT:8080} {
+	root * {$CADDY_ROOT:/srv}
+	encode zstd gzip
+	import {$CADDY_HEADERS_FILE:/etc/caddy/headers.caddy}
+
+	handle /healthz {
+		header Cache-Control "no-store"
+		respond "ok" 200
+	}
+
+	@hostConfig path /_headers /_redirects
+	handle @hostConfig {
+		error 404
+	}
+
+	@noStore path /getupdates /files.json
+	header @noStore Cache-Control "no-store"
+
+	@revalidate path / /service.js /instances.json /manifest.json /channels /channels/* /invite/* /template/* *.html /app /login /register /invite /reset /template /oauth2/authorize /audio /audio/
+	header @revalidate Cache-Control "no-cache"
+
+	# Content-hashed Vite bundles: immutable cache and real 404 on miss (never fall back to HTML).
+	handle /assets/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle /channels {
+		rewrite * /app.html
+		file_server
+	}
+
+	handle /channels/* {
+		rewrite * /app.html
+		file_server
+	}
+
+	handle /invite/* {
+		rewrite * /invite.html
+		file_server
+	}
+
+	handle /template/* {
+		rewrite * /template.html
+		file_server
+	}
+
+	handle {
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
+
+	handle_errors {
+		import {$CADDY_HEADERS_FILE:/etc/caddy/headers.caddy}
+		@404 expression {err.status_code} == 404
+		handle @404 {
+			header Cache-Control "no-cache"
+			rewrite * /404.html
+			file_server
+		}
+	}
+}
