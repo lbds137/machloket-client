@@ -1,10 +1,10 @@
 ---
 id: TASK-50
 title: og:image absolute URL
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-20T02:42:00Z'
+updated_date: '2026-12-21T03:22:00Z'
 labels:
   - branding
   - owner-input
@@ -24,4 +24,6 @@ og:image is relative (speculative; the deploy host is unknown at build time). Fi
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner ruling 2026-11-19 (ask tool): server and client will both be hosted on Railway; timing is the owner's call. Fix og:image against the Railway origin when that hosting unit opens.
+
+Resolved in PR #360 (604669e6): build-time MACHLOKET_PUBLIC_ORIGIN rewrites root-relative og:image URLs via resolveOgImageUrls() in vite.config.js (also ships Dockerfile/Caddyfile/.railway-ops.json for A8).
 <!-- SECTION:NOTES:END -->
