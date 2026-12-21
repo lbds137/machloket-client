@@ -7889,7 +7889,7 @@ class Localuser {
 		if (this.searchMap?.has(chunk.nonce)) {
 			const func = this.searchMap.get(chunk.nonce);
 			this.searchMap.delete(chunk.nonce);
-			if (func) {
+			if (typeof func === "function") {
 				func(chunk);
 				return;
 			}
@@ -7907,7 +7907,7 @@ class Localuser {
 			this.noncebuild.delete(chunk.nonce);
 			const func = this.noncemap.get(chunk.nonce);
 			this.noncemap.delete(chunk.nonce);
-			if (!func) return;
+			if (typeof func !== "function") return;
 			func({members: arr[0], notFound: arr[1], outcome: "answered"});
 		}
 	}
@@ -8052,23 +8052,22 @@ class Localuser {
 						func?.(undefined);
 					}
 				}
-				if (outcome !== "abandoned") {
-					// Any asked id still waiting got neither a member nor an explicit not_found
-					// (the request timed out or the server omitted it): settle as no member and
-					// mark the lookup failed so UI surfaces do not falsely claim the user left.
-					for (const id of build) {
-						if (value.has(id)) {
-							const func = value.get(id);
-							value.delete(id);
-							this.recordFailedMemberLookup(id, guildid);
-							func?.(undefined);
-						}
+				if (outcome === "abandoned") return;
+				// Any asked id still waiting got neither a member nor an explicit not_found
+				// (the request timed out or the server omitted it): settle as no member and
+				// mark the lookup failed so UI surfaces do not falsely claim the user left.
+				for (const id of build) {
+					if (value.has(id)) {
+						const func = value.get(id);
+						value.delete(id);
+						this.recordFailedMemberLookup(id, guildid);
+						func?.(undefined);
 					}
-					if (this.waitingmembers.get(guildid) === value) {
-						this.fetchingmembers.delete(guildid);
-						if (value.size === 0) {
-							this.waitingmembers.delete(guildid);
-						}
+				}
+				if (this.waitingmembers.get(guildid) === value) {
+					this.fetchingmembers.delete(guildid);
+					if (value.size === 0) {
+						this.waitingmembers.delete(guildid);
 					}
 				}
 				if (this.waitingmembers.size > 0) {
