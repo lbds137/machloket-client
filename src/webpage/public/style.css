@@ -3799,6 +3799,10 @@ span.instanceStatus {
 		background: var(--dock-bg);
 	}
 
+	&[hidden] {
+		display: none;
+	}
+
 	div {
 		width: 100%;
 	}

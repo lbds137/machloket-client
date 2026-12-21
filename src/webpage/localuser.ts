@@ -127,7 +127,12 @@ import {
 	QUESTION_MAX_CHARS,
 	validatePoll,
 } from "./utils/pollValidation.js";
-import {fetchMessageLimit} from "./utils/messageLimit.js";
+import {
+	fetchInstanceConfig,
+	isInstanceFeatureEnabled,
+	type InstanceConfig,
+	type InstanceFeatureKey,
+} from "./utils/instanceConfig.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
 import {heartbeatInterval} from "./utils/heartbeatInterval.js";
 import {
@@ -390,6 +395,74 @@ class Localuser {
 	private mfaAuth?: {token: string; exp: number};
 	/** The instance's limit on a message's length; undefined until read, or where it can't be. */
 	messageLimit?: number;
+	/** Cached `/policies/instance/config` projection, refreshed on each READY. */
+	instanceConfig?: InstanceConfig;
+	/** In-flight `/policies/instance/config` fetch for the current READY, awaited by deep-link
+	 * entry points (`/channels/@me/discover`, `?templateID=`) so disabled features don't flash. */
+	instanceConfigPromise?: Promise<void>;
+	private instanceConfigGen = 0;
+	private exploreButton?: HTMLDivElement;
+	isFeatureEnabled(flag: InstanceFeatureKey): boolean {
+		return isInstanceFeatureEnabled(this.instanceConfig, flag);
+	}
+	private refreshInstanceConfig(): Promise<void> {
+		const gen = (this.instanceConfigGen = (this.instanceConfigGen ?? 0) + 1);
+		const p = fetchInstanceConfig(this.info.api).then((cfg) => {
+			if (this.swapped || this.instanceConfigGen !== gen) return;
+			// Preserve last known feature flags on transient refresh failure so a reconnect blip
+			// doesn't re-expose disabled features; messageLimit still drops to undefined on failure.
+			if (cfg !== undefined) this.instanceConfig = cfg;
+			this.messageLimit = cfg?.limits_message_maxCharacters;
+			this.applyInstanceConfig();
+		});
+		this.instanceConfigPromise = p;
+		return p;
+	}
+	private applyInstanceConfig(): void {
+		const voiceEnabled = this.isFeatureEnabled("voice_enabled");
+		this.updateMic();
+		const voiceBox = document.getElementById("VoiceBox");
+		if (voiceBox) voiceBox.hidden = !voiceEnabled;
+		if (!voiceEnabled) {
+			if (this.voiceFactory) {
+				this.voiceFactory.teardown();
+				this.voiceFactory = undefined;
+			}
+			for (const guild of this.guilds) {
+				for (const ch of guild.channels ?? []) {
+					if (ch.voice) ch.voice = undefined;
+					const voiceUsers = ch.voiceUsers?.deref();
+					if (voiceUsers) voiceUsers.innerHTML = "";
+				}
+			}
+			const voiceArea = document.getElementById("voiceArea");
+			if (voiceArea) voiceArea.innerHTML = "";
+			if (this.channelfocus?.type === 2) {
+				const chatArea = document.getElementById("chatArea");
+				if (chatArea && chatArea.style.display === "none") {
+					chatArea.style.removeProperty("display");
+					void this.channelfocus.getHTML(false, true).catch(() => {});
+				}
+			}
+		}
+		const discoveryEnabled = this.isFeatureEnabled("guild_discovery_enabled");
+		if (!discoveryEnabled) {
+			this.exploreButton?.remove();
+			this.exploreButton = undefined;
+			if (window.location.pathname === "/channels/@me/discover") {
+				void this.guildids
+					.get("@me")
+					?.loadChannel(undefined, true)
+					.catch(() => {});
+			}
+		} else if (!this.exploreButton?.isConnected) {
+			const serverlist = document.getElementById("servers");
+			if (serverlist && serverlist.childElementCount > 0) {
+				this.exploreButton = this.makeExploreButton();
+				serverlist.appendChild(this.exploreButton);
+			}
+		}
+	}
 	private recoveryBannerState?: RecoveryBanner;
 	private get recoveryBanner(): RecoveryBanner {
 		return (this.recoveryBannerState ??= new RecoveryBanner(
@@ -631,16 +704,19 @@ class Localuser {
 	inboxBuildToken = 0;
 	readysup = false;
 	get voiceAllowed() {
-		return this.readysup;
+		return this.readysup && this.isFeatureEnabled("voice_enabled");
 	}
 	mute = true;
 	deaf = false;
 	updateOtherMic = () => {};
 	updateMic(updateVoice: boolean = true) {
 		this.updateOtherMic();
-		const mic = document.getElementById("mic") as HTMLElement;
+		const mic = document.getElementById("mic") as HTMLElement | null;
+		if (!mic) return;
+		const voiceEnabled = this.isFeatureEnabled("voice_enabled");
+		if (mic.parentElement) mic.parentElement.hidden = !voiceEnabled;
 		mic.classList.remove("svg-mic", "svg-micmute");
-		if (this.voiceFactory && updateVoice) this.voiceFactory.mute = this.mute;
+		if (voiceEnabled && this.voiceFactory && updateVoice) this.voiceFactory.mute = this.mute;
 		if (this.mute) {
 			mic.classList.add("svg-micmute");
 		} else {
@@ -693,10 +769,8 @@ class Localuser {
 		document.body.style.setProperty("--view-rest", I18n.message.viewrest());
 		this.initialized = true;
 		this.ready = ready;
-		// Each READY, so a reconnect picks up a changed limit.
-		void fetchMessageLimit(this.info.api).then((limit) => {
-			this.messageLimit = limit;
-		});
+		// Each READY, so a reconnect picks up changed limits and feature flags.
+		void this.refreshInstanceConfig();
 		// Not behind the slower fetches below: this warns of an account takeover.
 		if (!this.swapped) void this.recoveryBanner.refresh();
 		// A fresh session: the old one's call can't be reached from the new factory. Ended
@@ -711,16 +785,20 @@ class Localuser {
 
 		this.mdBox();
 
-		this.voiceFactory = new VoiceFactory(
-			{id: this.user.id},
-			(g) => {
-				if (this.ws) {
-					this.ws.send(JSON.stringify(g));
-				}
-			},
-			this.info.api.startsWith("https://"),
-		);
-		this.handleVoice();
+		if (this.isFeatureEnabled("voice_enabled")) {
+			this.voiceFactory = new VoiceFactory(
+				{id: this.user.id},
+				(g) => {
+					if (this.ws) {
+						this.ws.send(JSON.stringify(g));
+					}
+				},
+				this.info.api.startsWith("https://"),
+			);
+			this.handleVoice();
+		} else {
+			this.voiceFactory = undefined;
+		}
 		this.mfa_enabled = ready.d.user.mfa_enabled as boolean;
 		this.userinfo.username = this.user.username;
 		this.userinfo.id = this.user.id;
@@ -742,6 +820,7 @@ class Localuser {
 		this.updateMic();
 		const mic = document.getElementById("mic") as HTMLElement;
 		mic.onclick = () => {
+			if (!this.isFeatureEnabled("voice_enabled")) return;
 			this.mute = !this.mute;
 			this.updateMic();
 		};
@@ -2130,6 +2209,7 @@ class Localuser {
 		return this.perminfo.localuser?.defaultAudio || "default";
 	}
 	async joinVoice(channel: Channel) {
+		if (!this.isFeatureEnabled("voice_enabled")) return;
 		if (!this.voiceFactory) return;
 		if (!this.ws) return;
 		const v = this.voiceFactory.joinVoice(channel.id, channel.guild.id, this.mute);
@@ -2159,6 +2239,16 @@ class Localuser {
 		const VoiceButtons = document.getElementById("VoiceButtons");
 		if (!statuselm || !VoiceGuild || !VoiceButtons) throw new Error("Missing status element");
 
+		const clear = () => {
+			statuselm.textContent = "";
+			VoiceGuild.textContent = "";
+			VoiceButtons.innerHTML = "";
+		};
+		if (!this.isFeatureEnabled("voice_enabled")) {
+			clear();
+			return;
+		}
+
 		statuselm.textContent = I18n.Voice.status[status]();
 		const guildName = document.createElement("span");
 		guildName.textContent = channel.guild.properties.name;
@@ -2181,29 +2271,35 @@ class Localuser {
 			channel.voice?.leave();
 		};
 
-		const screenShare = document.createElement("div");
-		const screenShareIcon = document.createElement("span");
-		const updateStreamIcon = () => {
-			screenShareIcon.classList.remove("svg-stopstream", "svg-stream");
-			if (channel.voice?.isLive()) {
-				screenShareIcon.classList.add("svg-stopstream");
-			} else {
-				screenShareIcon.classList.add("svg-stream");
-			}
-		};
-		updateStreamIcon();
-
-		screenShare.append(screenShareIcon);
-
-		screenShare.onclick = async () => {
-			if (channel.voice?.isLive()) {
-				channel.voice.stopStream();
-			} else {
-				const stream = await navigator.mediaDevices.getDisplayMedia();
-				await channel.voice?.createLive(stream);
-			}
+		const screenShareEnabled = this.isFeatureEnabled("voice_screenShare_enabled");
+		let screenShare: HTMLDivElement | undefined;
+		let updateStreamIcon = () => {};
+		if (screenShareEnabled) {
+			screenShare = document.createElement("div");
+			const screenShareIcon = document.createElement("span");
+			updateStreamIcon = () => {
+				screenShareIcon.classList.remove("svg-stopstream", "svg-stream");
+				if (channel.voice?.isLive()) {
+					screenShareIcon.classList.add("svg-stopstream");
+				} else {
+					screenShareIcon.classList.add("svg-stream");
+				}
+			};
 			updateStreamIcon();
-		};
+
+			screenShare.append(screenShareIcon);
+
+			screenShare.onclick = async () => {
+				if (!this.isFeatureEnabled("voice_screenShare_enabled")) return;
+				if (channel.voice?.isLive()) {
+					channel.voice.stopStream();
+				} else {
+					const stream = await navigator.mediaDevices.getDisplayMedia();
+					await channel.voice?.createLive(stream);
+				}
+				updateStreamIcon();
+			};
+		}
 
 		const video = document.createElement("div");
 		const videoIcon = document.createElement("span");
@@ -2242,13 +2338,12 @@ class Localuser {
 			updateStreamIcon();
 			updateVideoIconIcon();
 		};
-		VoiceButtons.append(leave, video, screenShare);
+		if (screenShare) {
+			VoiceButtons.append(leave, video, screenShare);
+		} else {
+			VoiceButtons.append(leave, video);
+		}
 
-		const clear = () => {
-			statuselm.textContent = "";
-			VoiceGuild.textContent = "";
-			VoiceButtons.innerHTML = "";
-		};
 		const conSet = new Set(["notconnected"]);
 		if (conSet.has(status)) {
 			setTimeout(() => {
@@ -3374,22 +3469,34 @@ class Localuser {
 			div.onclick = (_) => {
 				this.createGuild();
 			};
-			const guilddsdiv = document.createElement("div");
-			const guildDiscoveryContainer = document.createElement("span");
-			guildDiscoveryContainer.classList.add("svgicon", "svg-explore");
-			guilddsdiv.classList.add("home", "servericon");
-			guilddsdiv.appendChild(guildDiscoveryContainer);
-			serverlist.appendChild(guilddsdiv);
-			guildDiscoveryContainer.addEventListener("click", () => {
-				this.guildDiscovery();
-			});
+			if (this.isFeatureEnabled("guild_discovery_enabled")) {
+				this.exploreButton = this.makeExploreButton();
+				serverlist.appendChild(this.exploreButton);
+			} else {
+				this.exploreButton = undefined;
+			}
 		}
 		// The icons are new, and loadGuild returns early for the guild already open.
 		this.lookingguild?.html?.classList.add("serveropen");
 		this.unreads();
 		dirrect.unreaddms();
 	}
-	passTemplateID(id: string) {
+	private makeExploreButton(): HTMLDivElement {
+		const guilddsdiv = document.createElement("div");
+		const guildDiscoveryContainer = document.createElement("span");
+		guildDiscoveryContainer.classList.add("svgicon", "svg-explore");
+		guilddsdiv.classList.add("home", "servericon");
+		guilddsdiv.appendChild(guildDiscoveryContainer);
+		guildDiscoveryContainer.addEventListener("click", () => {
+			this.guildDiscovery();
+		});
+		return guilddsdiv;
+	}
+	async passTemplateID(id: string) {
+		if (this.instanceConfigPromise) {
+			await this.instanceConfigPromise.catch(() => undefined);
+		}
+		if (this.swapped || !this.isFeatureEnabled("templates_enabled")) return;
 		this.createGuild(id);
 	}
 	createGuild(templateID?: string) {
@@ -3459,8 +3566,9 @@ class Localuser {
 				full.hide();
 			});
 		}
-		const guildcreateFromTemplate = buttons.add(I18n.guild.createFromTemplate());
-		{
+		let guildcreateFromTemplate: ReturnType<typeof buttons.add> | undefined;
+		if (this.isFeatureEnabled("templates_enabled")) {
+			guildcreateFromTemplate = buttons.add(I18n.guild.createFromTemplate());
 			const form = guildcreateFromTemplate.addForm(
 				"",
 				() => {
@@ -3490,7 +3598,8 @@ class Localuser {
 				full.show();
 				alert(e.message);
 				const htmlarea = buttons.htmlarea.deref();
-				if (htmlarea) buttons.generateHTMLArea(guildcreateFromTemplate, htmlarea);
+				if (htmlarea && guildcreateFromTemplate)
+					buttons.generateHTMLArea(guildcreateFromTemplate, htmlarea);
 				return true;
 			};
 			form.addPreprocessor((e) => {
@@ -3515,7 +3624,7 @@ class Localuser {
 			});
 		}
 		full.show();
-		if (templateID) {
+		if (templateID && guildcreateFromTemplate) {
 			const htmlarea = buttons.htmlarea.deref();
 			if (htmlarea) buttons.generateHTMLArea(guildcreateFromTemplate, htmlarea);
 		}
@@ -3540,6 +3649,7 @@ class Localuser {
 		return true;
 	}
 	async guildDiscovery() {
+		if (!this.isFeatureEnabled("guild_discovery_enabled")) return;
 		this.clearPendingUrlGuild();
 		this.guildids.get("@me")?.loadChannel("discover");
 	}
@@ -4268,7 +4378,7 @@ class Localuser {
 				{initState: curJoinAvatars},
 			);
 		}
-		{
+		if (this.isFeatureEnabled("voice_enabled")) {
 			const voiceAndVideo = settings.addButton(I18n.localuser.voiceAndVideo());
 			const defaultAudio = this.getDefaultAudio();
 			// Populate audio devices asynchronously so a slow or headless browser audio-service
@@ -4338,13 +4448,15 @@ class Localuser {
 				{initState: !this.perminfo.user.disableIcons},
 			);
 
-			accessibility.addCheckboxInput(
-				I18n.accessibility.decorations(),
-				(t) => {
-					this.perminfo.user.decorations = t;
-				},
-				{initState: this.perminfo.user.decorations},
-			);
+			if (this.isFeatureEnabled("user_avatarDecorations_enabled")) {
+				accessibility.addCheckboxInput(
+					I18n.accessibility.decorations(),
+					(t) => {
+						this.perminfo.user.decorations = t;
+					},
+					{initState: this.perminfo.user.decorations},
+				);
+			}
 			accessibility.addSelect(
 				I18n.accessibility.playGif(),
 				async (i) => {
@@ -5211,7 +5323,7 @@ class Localuser {
 			connections.addHTMLArea(actConDivCont);
 		}
 
-		{
+		if (this.isFeatureEnabled("oauth2_enabled")) {
 			const authorizedApps = settings.addButton(I18n.oauth2.authorizedAppsTitle(), {
 				noSubmit: true,
 			});
@@ -5994,9 +6106,14 @@ class Localuser {
 						instanceInfo.addMDText(new MarkDown(I18n.instanceInfo.publicUrl(json.publicUrl)));
 					if (typeof json.frontPage === "string" && json.frontPage)
 						instanceInfo.addMDText(new MarkDown(I18n.instanceInfo.frontPage(json.frontPage)));
-					instanceInfo.addButtonInput("", I18n.instInfo(), () => {
-						this.instanceStats();
-					});
+					if (
+						this.isFeatureEnabled("security_statsWorldReadable") ||
+						this.rights?.hasPermission("OPERATOR")
+					) {
+						instanceInfo.addButtonInput("", I18n.instInfo(), () => {
+							this.instanceStats();
+						});
+					}
 				});
 		}
 		settings.show();

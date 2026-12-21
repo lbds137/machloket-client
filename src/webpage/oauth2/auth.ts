@@ -14,6 +14,7 @@ import {sameApi, sameInstance} from "../utils/instanceMatch.js";
 import {onImgBroken} from "../utils/imgFallback.js";
 import {authorizeBot, botjsonfetch, fetchBotInvite} from "./botInvite.js";
 import {instanceUnreachableText} from "../utils/instanceUnreachable.js";
+import {fetchInstanceConfig, isInstanceFeatureEnabled} from "../utils/instanceConfig.js";
 import {
 	applicationIconUrl,
 	describeOAuth2Scope,
@@ -182,6 +183,14 @@ async function showCodeAuthorize(
 	if (signal.aborted) return;
 	if (!urls) {
 		await showNoInstance(() => instanceUnreachableText(well), true);
+		return;
+	}
+
+	const config = await fetchInstanceConfig(urls.api, signal);
+	if (signal.aborted) return;
+	if (!isInstanceFeatureEnabled(config, "oauth2_enabled")) {
+		if (title) title.textContent = I18n.oauth2.heading();
+		if (desc) desc.textContent = I18n.oauth2.disabled();
 		return;
 	}
 
