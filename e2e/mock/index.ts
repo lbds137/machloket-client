@@ -1163,6 +1163,7 @@ const PERM_BITS: Record<string, bigint> = {
 	// `src/webpage/permissions.ts` (`Permissions.permisions` index 49, line 90).
 	// Same array: the channel-list drag gate reads it (`src/webpage/channel.ts`, canManageChannels).
 	MANAGE_CHANNELS: 4n,
+	MANAGE_GUILD: 5n,
 	SEND_POLLS: 49n,
 	// The member menu's moderation rows (`src/webpage/user.ts` Kick / Ban / Timeout / roles).
 	KICK_MEMBERS: 1n,
@@ -1198,6 +1199,15 @@ export interface MockInstanceOptions {
 		register_allowNewRegistration?: boolean;
 		register_disabled?: boolean;
 		register_requireInvite?: boolean;
+		voice_enabled?: boolean;
+		voice_screenShare_enabled?: boolean;
+		guild_widget_enabled?: boolean;
+		guild_discovery_enabled?: boolean;
+		templates_enabled?: boolean;
+		oauth2_enabled?: boolean;
+		guild_vanityUrl_enabled?: boolean;
+		user_avatarDecorations_enabled?: boolean;
+		security_statsWorldReadable?: boolean;
 	};
 	/** Whether GET /api/v9/policies/instance/domains offers cookie sessions (`authCookie: true`).
 	 * Defaults to false: the stock answer, a header-token instance. */
@@ -1871,7 +1881,10 @@ export async function mountMockInstance(
 			}
 
 			// 16. Invite preview + accept (src/webpage/invite.ts page, embed.ts
-			// generateInvite, utils/acceptInvite.ts).
+			// generateInvite, utils/acceptInvite.ts) and guild invites list (Guild Settings).
+			if (method === "GET" && /^\/api\/v9\/guilds\/[^/]+\/invites$/.test(pathname)) {
+				return fulfillJson([]);
+			}
 			if (method === "GET" && /^\/api\/v9\/invites\/[^/]+$/.test(pathname)) {
 				return fulfillJson(MOCK_INVITE);
 			}

@@ -63,6 +63,7 @@ import {hideNotifyBanner} from "./notifyBanner.js";
 import {holdsInviteLink, showNewInvite} from "./utils/inviteLink.js";
 import {getSensitiveContentSync} from "./utils/sensitiveContent.js";
 import {tooLongReason} from "./utils/messageLimit.js";
+import {isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {draftIsFree} from "./composerRestore.js";
 import {apiFetch, configureApiXhr, handleUnauthorized} from "./utils/apiFetch.js";
 import {serverReason} from "./utils/refusalText.js";
@@ -783,7 +784,14 @@ class Channel extends SnowFlake {
 				});
 			}
 			if (this.type !== 4 && !this.isThread() && !this.isForum()) {
-				const options = ["voice", "text", "announcement"] as const;
+				const voiceEnabled = isInstanceFeatureEnabled(
+					this.localuser?.instanceConfig,
+					"voice_enabled",
+				);
+				const options: readonly ("voice" | "text" | "announcement")[] =
+					voiceEnabled || this.type === 2
+						? ["voice", "text", "announcement"]
+						: ["text", "announcement"];
 				form.addSelect(
 					I18n.channel["type:"](),
 					"type",
@@ -990,7 +998,11 @@ class Channel extends SnowFlake {
 		} else {
 			this.lastmessageid = undefined;
 		}
-		if (this.type === 2 && this.localuser.voiceFactory) {
+		if (
+			this.type === 2 &&
+			this.localuser.voiceFactory &&
+			isInstanceFeatureEnabled(this.localuser?.instanceConfig, "voice_enabled")
+		) {
 			this.voice = this.localuser.voiceFactory.makeVoice(this.guild.id, this.id, {
 				bitrate: this.bitrate,
 			});
@@ -1426,7 +1438,10 @@ class Channel extends SnowFlake {
 				const toggle = document.getElementById("maintoggle") as HTMLInputElement;
 				toggle.checked = true;
 			};
-			if (this.type === 2) {
+			if (
+				this.type === 2 &&
+				isInstanceFeatureEnabled(this.localuser?.instanceConfig, "voice_enabled")
+			) {
 				const voiceUsers = document.createElement("div");
 				div.append(voiceUsers);
 				this.voiceUsers = new WeakRef(voiceUsers);
@@ -1490,7 +1505,12 @@ class Channel extends SnowFlake {
 	voiceTray = new Map<string, HTMLDivElement>();
 	async updateVoiceUsers() {
 		const voiceUsers = this.voiceUsers.deref();
-		if (!voiceUsers || !this.voice) return;
+		if (!voiceUsers) return;
+		if (!isInstanceFeatureEnabled(this.localuser?.instanceConfig, "voice_enabled")) {
+			voiceUsers.innerHTML = "";
+			return;
+		}
+		if (!this.voice) return;
 
 		const html = (
 			await Promise.all(
@@ -1981,6 +2001,9 @@ class Channel extends SnowFlake {
 		const box = this.liveMap.get(id);
 		if (!box) return;
 		box.innerHTML = "";
+		if (!isInstanceFeatureEnabled(this.localuser?.instanceConfig, "voice_screenShare_enabled")) {
+			return;
+		}
 		const live = this.voice.getLive(id);
 		const self = id === this.localuser.user.id;
 		if (!this.voice.open) {
@@ -2051,10 +2074,14 @@ class Channel extends SnowFlake {
 		}
 
 		const live = this.liveMap.get(id);
-		if (live && !change.live) {
+		const screenShareEnabled = isInstanceFeatureEnabled(
+			this.localuser?.instanceConfig,
+			"voice_screenShare_enabled",
+		);
+		if (live && (!change.live || !screenShareEnabled)) {
 			live.remove();
 			this.liveMap.delete(id);
-		} else if (!live && change.live && box) {
+		} else if (!live && change.live && screenShareEnabled && box) {
 			const livediv = document.createElement("div");
 			this.liveMap.set(id, livediv);
 			livediv.onclick = () => {
@@ -2123,6 +2150,7 @@ class Channel extends SnowFlake {
 	}
 	usersDiv = new WeakRef(document.createElement("div"));
 	async setUpVoiceArea() {
+		if (!isInstanceFeatureEnabled(this.localuser?.instanceConfig, "voice_enabled")) return;
 		if (!this.voice) throw new Error("voice not found?");
 		const voiceArea = document.getElementById("voiceArea") as HTMLElement;
 		const buttonRow = document.createElement("div");
@@ -2220,25 +2248,35 @@ class Channel extends SnowFlake {
 		};
 		video.classList.add("callVoiceIcon");
 
-		const updateLiveIcon = () => {
-			lspan.classList.remove("svg-stream", "svg-stopstream");
-			lspan.classList.add(this.voice?.isLive() ? "svg-stopstream" : "svg-stream");
-		};
-		const live = document.createElement("div");
-		const lspan = document.createElement("span");
-		live.append(lspan);
-		updateLiveIcon();
-		live.onclick = async () => {
-			if (!this.voice?.open) return;
-			if (this.voice?.isLive()) {
-				this.voice?.stopStream();
-			} else {
-				const stream = await navigator.mediaDevices.getDisplayMedia();
-				await this.voice?.createLive(stream);
-			}
+		const screenShareEnabled = isInstanceFeatureEnabled(
+			this.localuser?.instanceConfig,
+			"voice_screenShare_enabled",
+		);
+		let live: HTMLDivElement | undefined;
+		let updateLiveIcon = () => {};
+		if (screenShareEnabled) {
+			live = document.createElement("div");
+			const lspan = document.createElement("span");
+			updateLiveIcon = () => {
+				lspan.classList.remove("svg-stream", "svg-stopstream");
+				lspan.classList.add(this.voice?.isLive() ? "svg-stopstream" : "svg-stream");
+			};
+			live.append(lspan);
 			updateLiveIcon();
-		};
-		live.classList.add("callVoiceIcon");
+			live.onclick = async () => {
+				if (!isInstanceFeatureEnabled(this.localuser?.instanceConfig, "voice_screenShare_enabled"))
+					return;
+				if (!this.voice?.open) return;
+				if (this.voice?.isLive()) {
+					this.voice?.stopStream();
+				} else {
+					const stream = await navigator.mediaDevices.getDisplayMedia();
+					await this.voice?.createLive(stream);
+				}
+				updateLiveIcon();
+			};
+			live.classList.add("callVoiceIcon");
+		}
 
 		const chat = document.createElement("div");
 		const chatspan = document.createElement("span");
@@ -2261,7 +2299,11 @@ class Channel extends SnowFlake {
 		};
 		chat.classList.add("callVoiceIcon");
 
-		buttonRow.append(mute, video, live, call, chat);
+		if (live) {
+			buttonRow.append(mute, video, live, call, chat);
+		} else {
+			buttonRow.append(mute, video, call, chat);
+		}
 
 		const users = document.createElement("div");
 		const mut = new MutationObserver(() => {
@@ -3314,6 +3356,7 @@ class Channel extends SnowFlake {
 		}
 		this.localuser.fileExtange(this.files, this.htmls);
 
+		const voiceEnabled = isInstanceFeatureEnabled(this.localuser?.instanceConfig, "voice_enabled");
 		if (getMessages === undefined) {
 			getMessages = this.type !== 2 || !this.localuser.voiceAllowed;
 		}
@@ -3327,8 +3370,9 @@ class Channel extends SnowFlake {
 
 		const voiceArea = document.getElementById("voiceArea") as HTMLElement;
 		voiceArea.innerHTML = "";
-		if (getMessages && this.type !== 2) {
+		if ((getMessages && this.type !== 2) || (this.type === 2 && !voiceEnabled)) {
 			chatArea.style.removeProperty("display");
+			getMessages = true;
 		} else {
 			if (this.voiceMode === "VoiceOnly") {
 				chatArea.style.setProperty("display", "none");

@@ -14,6 +14,7 @@ import {Discovery} from "./discovery.js";
 import {createImg, mobile} from "./utils/utils.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
 
 class Direct extends Guild {
@@ -95,6 +96,13 @@ class Direct extends Guild {
 	}
 	async loadChannel(id?: string | null | undefined, addstate = true, message?: string) {
 		if (id === "discover") {
+			if (this.localuser.instanceConfigPromise) {
+				await this.localuser.instanceConfigPromise;
+			}
+			if (!isInstanceFeatureEnabled(this.localuser?.instanceConfig, "guild_discovery_enabled")) {
+				await super.loadChannel(undefined, addstate, message);
+				return;
+			}
 			this.removePrevChannel();
 			this.discovery.makeMenu();
 			return;

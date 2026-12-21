@@ -6,6 +6,7 @@ import {I18n} from "./i18n.js";
 import {emojijson, emojiSource} from "./jsontypes.js";
 import {Localuser} from "./localuser.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {BinRead} from "./utils/binaryUtils.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {showRefusal} from "./utils/showRefusal.js";
@@ -188,7 +189,9 @@ class Emoji {
 					guildName.textContent = lookup.guild.name;
 
 					const guildDesc = document.createElement("span");
-					const discoverable = lookup.guild.features.find((_) => _ === "DISCOVERABLE");
+					const discoverable =
+						isInstanceFeatureEnabled(localuser?.instanceConfig, "guild_discovery_enabled") &&
+						lookup.guild.features.find((_) => _ === "DISCOVERABLE");
 					if (discoverable) {
 						if (lookup.guild.description) {
 							guildDesc.textContent = lookup.guild.description;

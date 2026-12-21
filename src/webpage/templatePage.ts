@@ -9,6 +9,7 @@ import {refusalText} from "./utils/refusalText.js";
 import {instanceUnreachableText} from "./utils/instanceUnreachable.js";
 import {isValidTemplateCode} from "./utils/templateCode.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {fetchInstanceConfig, isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {buildAccountHeaders} from "./utils/accountHeaders.js";
 if (window.location.pathname.startsWith("/template"))
 	(async () => {
@@ -73,6 +74,10 @@ if (window.location.pathname.startsWith("/template"))
 			urls = joinable[0].serverurls;
 		}
 		await I18n.done;
+		const config = await fetchInstanceConfig(urls!.api);
+		if (!isInstanceFeatureEnabled(config, "templates_enabled")) {
+			return await showNoInstance(() => I18n.templateDisabled());
+		}
 		labelButton(joinable.length > 0);
 
 		apiFetch(`${urls!.api}/guilds/templates/${code}`, {

@@ -43,6 +43,7 @@ import {commandAllowedFor} from "./commandPermissions.js";
 import {Hover} from "./hover.js";
 import {ReportMenu} from "./reporting/report.js";
 import {getDeveloperSettings} from "./utils/storage/devSettings.js";
+import {isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {assignableKey} from "./utils/assignableKey.js";
 import {API_TIMEOUT_MS, apiFetch} from "./utils/apiFetch.js";
@@ -1041,25 +1042,34 @@ class Guild extends SnowFlake {
 					: "",
 			});
 
-			form.addImageInput(I18n.guild.splash(), "discovery_splash", {
-				clear: true,
-				initImg: this.properties.discovery_splash
-					? `${this.info.cdn}/discovery-splashes/${this.id}/${this.properties.discovery_splash}.png` +
-						new CDNParams({expectedSize: 256})
-					: "",
-				width: 96 * 2,
-			});
+			const discoveryEnabled = isInstanceFeatureEnabled(
+				this.localuser?.instanceConfig,
+				"guild_discovery_enabled",
+			);
+			if (discoveryEnabled) {
+				form.addImageInput(I18n.guild.splash(), "discovery_splash", {
+					clear: true,
+					initImg: this.properties.discovery_splash
+						? `${this.info.cdn}/discovery-splashes/${this.id}/${this.properties.discovery_splash}.png` +
+							new CDNParams({expectedSize: 256})
+						: "",
+					width: 96 * 2,
+				});
+			}
 
 			form.addHR();
 
-			const options = ["DISCOVERABLE", "COMMUNITY", "INVITES_DISABLED"] as const;
+			const options =
+				discoveryEnabled || this.properties.features.includes("DISCOVERABLE")
+					? (["DISCOVERABLE", "COMMUNITY", "INVITES_DISABLED"] as const)
+					: (["COMMUNITY", "INVITES_DISABLED"] as const);
 			const defaultIndex = options.findIndex((_) => this.properties.features.includes(_));
 			form.addSelect(
 				I18n.guild.howJoin(),
 				"features",
 				options.map((_) => I18n.guild[_]()),
 				{
-					defaultIndex: defaultIndex == -1 ? 2 : defaultIndex,
+					defaultIndex: defaultIndex == -1 ? options.length - 1 : defaultIndex,
 				},
 				options,
 			);
@@ -1595,7 +1605,10 @@ class Guild extends SnowFlake {
 			};
 			genOnboard();
 		}
-		if (this.member.hasPermission("MANAGE_GUILD")) {
+		if (
+			this.member.hasPermission("MANAGE_GUILD") &&
+			isInstanceFeatureEnabled(this.localuser?.instanceConfig, "guild_widget_enabled")
+		) {
 			const widgetMenu = settings.addButton(I18n.widget());
 			(async () => {
 				const res = await apiFetch(this.info.api + "/guilds/" + this.id + "/widget", {
@@ -1641,7 +1654,10 @@ class Guild extends SnowFlake {
 			const webhooks = settings.addButton(I18n.webhooks.base());
 			webhookMenu(this, this.info.api + `/guilds/${this.id}/webhooks`, webhooks);
 		}
-		if (this.member.hasPermission("MANAGE_GUILD")) {
+		if (
+			this.member.hasPermission("MANAGE_GUILD") &&
+			isInstanceFeatureEnabled(this.localuser?.instanceConfig, "templates_enabled")
+		) {
 			const template = settings.addButton(I18n.guild.templates());
 			this.loadTemplates(template);
 		}
@@ -2811,9 +2827,12 @@ class Guild extends SnowFlake {
 	createchannels(
 		func: (name: string, type: number) => Promise<boolean> = this.createChannel.bind(this),
 	) {
-		const options = (["text", "announcement", "voice", "forum"] as const).map((e) =>
-			I18n.channel[e](),
-		);
+		const voiceEnabled = isInstanceFeatureEnabled(this.localuser?.instanceConfig, "voice_enabled");
+		const keys = voiceEnabled
+			? (["text", "announcement", "voice", "forum"] as const)
+			: (["text", "announcement", "forum"] as const);
+		const types = voiceEnabled ? [0, 5, 2, 15] : [0, 5, 15];
+		const options = keys.map((e) => I18n.channel[e]());
 
 		const channelselect = new Dialog("");
 		const form = channelselect.options.addForm("", async (e: any) => {
@@ -2822,7 +2841,7 @@ class Guild extends SnowFlake {
 			}
 		});
 
-		form.addSelect(I18n.channel.selectType(), "type", options, {radio: true}, [0, 5, 2, 15]);
+		form.addSelect(I18n.channel.selectType(), "type", options, {radio: true}, types);
 		form.addTextInput(I18n.channel.selectName(), "name", {spaceReplace: "_"});
 		channelselect.show();
 	}
