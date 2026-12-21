@@ -1,0 +1,39 @@
+---
+id: TASK-258
+title: >-
+  service.test opaque-onFetch LRU eviction test: QuotaExceededError in CI
+  chromium, red then green on re-run
+status: To Do
+assignee: []
+created_date: '2026-12-21T22:12:00Z'
+labels:
+  - test-flake
+dependencies: []
+priority: medium
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+First sighting 2026-12-21 on the `unit` job of the CI workflow, run 50910092616 attempt 1, on a PR that changed only `.github/workflows/claude-code-review.yml` (so the code under test was identical to main). Vitest summary: 1 failed / 3568 passed (3569), 1 failed file of 320.
+
+The failing test: `chromium service.test.ts > opaque onFetch puts past the cap evict LRU via in-memory index without rescanning the cache (TASK-14)`. The error is `QuotaExceededError: Quota exceeded.` (a browser storage quota, not a timeout), with a failure screenshot under `src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/`. The `gate` job then failed with `unit=failure, e2e=success`.
+
+The same run, attempt 2 (`gh run rerun --failed`), passed. Main's three CI runs before it were green (checked 2026-12-21). So this is one sighting, not a reproduction.
+
+Not known: whether the quota is the CI runner's origin quota being consumed by earlier tests in the same Chromium profile (compare TASK-248, which found tests skipping `clearAllCaches` in a finally), or a test that writes past a quota it assumes is larger. Both are hypotheses, not checked.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+
+<!-- AC:BEGIN -->
+- [ ] #1 Read the test and the quota it can hit (`QuotaExceededError` from the Cache API or `localStorage`) and name which one threw, from the failure's stack in a rerun that reproduces it.
+- [ ] #2 Fix the cause (clean caches in a finally, or size the test's writes under the quota) or record why it is accepted, with a second sighting count.
+- [ ] #3 Related cards checked first: TASK-14 (the test's origin), TASK-248 (cache cleanup in finally), TASK-71 and TASK-253 (the same file's timeouts under full-suite load).
+<!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Filed by Deck Platform B at Deck's request (2026-12-21). Promote on a second red of this test in a full CI run.
+<!-- SECTION:NOTES:END -->
