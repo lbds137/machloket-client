@@ -1193,7 +1193,12 @@ export interface MockInstanceOptions {
 	/** Suppress the first-run "What's new" changelog modal (src/webpage/changelog.ts). Defaults to true. */
 	suppressChangelog?: boolean;
 	/** Override fields returned by GET /api/v9/policies/instance/config. */
-	policiesConfig?: Partial<typeof MOCK_POLICIES_CONFIG> & {limits_message_maxCharacters?: number};
+	policiesConfig?: Partial<typeof MOCK_POLICIES_CONFIG> & {
+		limits_message_maxCharacters?: number;
+		register_allowNewRegistration?: boolean;
+		register_disabled?: boolean;
+		register_requireInvite?: boolean;
+	};
 	/** Whether GET /api/v9/policies/instance/domains offers cookie sessions (`authCookie: true`).
 	 * Defaults to false: the stock answer, a header-token instance. */
 	authCookie?: boolean;

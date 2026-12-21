@@ -20,12 +20,18 @@ export async function makeRegister(
 	const dialog = new Dialog("");
 	const opt = dialog.options;
 	opt.addTitle(I18n.htmlPages.createAccount());
+	const searchParams = new URLSearchParams(window.location.search);
+	const invite = searchParams.get("invite");
+	const hasTokenParam = searchParams.has("token");
+	const initialToken = searchParams.get("token")?.trim() ?? "";
+
 	// The instance the form currently posts to, and per submit (keyed by the body Form hands to
 	// both the preprocessor and onSubmit) the one that request went to. The session is saved
 	// against its own request's instance: the picker stays editable, and Form allows a second
 	// submit while the first is still out.
 	let registerInstance: InstanceInfo | undefined;
 	const submittedInstances = new WeakMap<object, InstanceInfo>();
+	const submittedTokens = new WeakMap<object, string>();
 	const picker = opt.addInstancePicker(
 		(info) => {
 			registerInstance = info;
@@ -33,22 +39,31 @@ export async function makeRegister(
 			form.api = trimTrailingSlashes(info.api);
 			tosLogic(md, info);
 			apiFetch(trimTrailingSlashes(info.api) + "/policies/instance/config")
-				.then((r) => r.json())
-				.then(
-					(data: {register_dateOfBirth_required?: unknown}) =>
-						data?.register_dateOfBirth_required === false,
-					() => false,
+				.then((r) =>
+					r.ok
+						? (r.json() as Promise<{
+								register_dateOfBirth_required?: unknown;
+								register_allowNewRegistration?: unknown;
+								register_disabled?: unknown;
+								register_requireInvite?: unknown;
+							}>)
+						: null,
 				)
-				.then((hide) => {
-					if (registerInstance === info) {
-						form.setHidden(dob, hide);
-					}
+				.catch(() => null)
+				.then((data) => {
+					if (registerInstance !== info) return;
+					form.setHidden(dob, data?.register_dateOfBirth_required === false);
+					const showSignupCode =
+						hasTokenParam ||
+						data?.register_allowNewRegistration === false ||
+						data?.register_disabled === true ||
+						data?.register_requireInvite === true;
+					form.setHidden(signupCode, !showSignupCode);
 				});
 		},
 		{instance},
 	);
 	dialog.show(trasparentBg).parentElement!.style.zIndex = "200";
-	const invite = new URLSearchParams(window.location.search).get("invite");
 
 	let completed = false;
 	const form = opt.addForm(
@@ -94,7 +109,6 @@ export async function makeRegister(
 			method: "POST",
 			headers: {
 				"Content-type": "application/json; charset=UTF-8",
-				Referrer: window.location.href,
 			},
 			vsmaller: true,
 		},
@@ -109,6 +123,30 @@ export async function makeRegister(
 	const p2 = form.addTextInput(I18n.htmlPages.pw2Field(), "password2", {password: true});
 
 	const dob = form.addDateInput(I18n.htmlPages.dobField(), "date_of_birth");
+	// Added on form.options rather than form.addTextInput so the code never enters form.names or
+	// the JSON POST body; Spacebar reads one-time registration tokens from the Referrer header.
+	const signupCode = form.options.addTextInput(I18n.htmlPages.signupCodeField(), () => {}, {
+		initText: initialToken,
+	});
+	const signupInput = signupCode.input?.deref();
+	if (signupInput) {
+		signupInput.autocomplete = "off";
+		signupInput.autocapitalize = "none";
+		signupInput.spellcheck = false;
+	}
+	if (!hasTokenParam) {
+		form.setHidden(signupCode, true);
+	}
+	form.onErrorBody = (body, status) => {
+		if (
+			status === 404 &&
+			typeof body?.message === "string" &&
+			body.message.includes("ValidRegistrationToken")
+		) {
+			form.setHidden(signupCode, false);
+			throw new FormError(signupCode, I18n.register.invalidSignupCode());
+		}
+	};
 	form.addPreprocessor((e) => {
 		if (p1.value !== p2.value) {
 			throw new FormError(p2, I18n.localuser.PasswordsNoMatch());
@@ -121,8 +159,23 @@ export async function makeRegister(
 		//@ts-expect-error it's there
 		e.consent = check.checked;
 		if (registerInstance) submittedInstances.set(e, registerInstance);
+		const code = form.hiddenInputs.has(signupCode) ? "" : signupCode.value.trim();
+		if (code) submittedTokens.set(e, code);
 	});
 	addCookieOptIn(form, (sent) => submittedInstances.get(sent));
+	const cookieHeaders = form.submitHeaders;
+	form.submitHeaders = async (sent) => {
+		const base = await cookieHeaders?.(sent);
+		const token = submittedTokens.get(sent);
+		if (!token) return base;
+		// Spacebar generates [A-Za-z0-9] registration tokens and extracts `token=` via
+		// `split("token=")[1].split("&")[0]` without URL-decoding; encodeURIComponent leaves
+		// valid alphanumeric tokens unchanged while keeping `&`/control chars out of the header.
+		return {
+			...base,
+			Referrer: `${window.location.origin}/register?token=${encodeURIComponent(token)}`,
+		};
+	};
 	const toshtml = document.createElement("div");
 	const md = document.createElement("span");
 	const check = document.createElement("input");
