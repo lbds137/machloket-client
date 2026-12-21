@@ -1,10 +1,10 @@
 ---
 id: TASK-250
 title: 'Review lows: e2e mock and e2e-real tiers'
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-12-17T21:20:56Z'
-updated_date: '2026-12-20T15:33:00Z'
+updated_date: '2026-12-21T23:39:00Z'
 labels:
   - review-lows
 dependencies: []
@@ -25,3 +25,9 @@ Leftovers from reviews of merged PRs, read against main on 2026-12-17 (carried-l
 - [x] PR #259 e2e: the switcher-opening sequence (#userinfo -> .profile -> Switch accounts -> .accountSwitcher -> row -> .serverURL) is duplicated in two-tab-rekey.spec.ts — extract a local expectOneSwitcherRow(page) helper so both runs stay in sync (no such helper exists — verified). (PR #333)
 - [x] PR #259 e2e: restate the scratch-neuter evidence in the two-tab-rekey.spec.ts comment itself (it points at the commit message; :23 still says see the commit message — verified) so the file holds its own evidence (the red: page 2 post-convergence draft keys at the new uid). (PR #333)
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Status check 12-21: back to To Do. Only the PR #313(2) line is left (no Promise.race in e2e-real/api-auth-probes.spec.ts on main). It needs a live e2e-real run against a throwaway server to confirm the runtime behaviour; nobody has scheduled that run.
+<!-- SECTION:NOTES:END -->

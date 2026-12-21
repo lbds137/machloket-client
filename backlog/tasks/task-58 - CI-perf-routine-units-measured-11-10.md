@@ -1,10 +1,10 @@
 ---
 id: TASK-58
 title: CI/perf routine units (measured 11-10)
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-20T06:27:00Z'
+updated_date: '2026-12-21T23:39:00Z'
 labels:
   - tooling
   - e2e
@@ -35,6 +35,8 @@ Unit A landed 11-29 in PR #242 (be3d3879): GitHub Actions e2e workers 2 (keyed o
 Unit C landed 12-19 in PR #333 (418a5e33): worker-cached Playwright storageState via authedTest + openMockChannel deep links in e2e/fixtures.ts, migrating 51 eligible e2e specs while keeping all 9 unauthenticated/boot/login/full-storage specs (plus oauth2-authorize test 1 and channel-reopen test 1 two-tap path) on UI login; folded 3 TASK-250 e2e-mock lows. Measured: cloud 1-worker e2e 8.1m (task-188) to 4.9m (-39.5%, 213 passed / 5 skipped, 0 retries, run task-58-c-9f8f5353c9-20261220T012852Z); GitHub Actions 2-worker test:e2e 4m29s (PR #332) to 3m31s (-21.6%, gh run view 50566028983) and total gate 6m22s to 5m23s. Remaining: Unit B (CI split — note Ruleset 26368526 requires status check context "gate", so any split must keep a thin gate rollup job; weigh against current 5m23s gate) and F5 (local vitest maxWorkers).
 
 Unit B landed 12-20 in PR #335 (9c1c9687): split .github/workflows/ci.yml into parallel unit (with Playwright browser cache + Chromium for browser-mode Vitest) + 2 e2e shards (fail-fast: false, 108/110 tests split) behind required gate rollup (if: always(), strict success check on unit+e2e for Ruleset 26368526); added workflow_dispatch, push-only paths-ignore [backlog/**], ci.yml in .github/post-merge-workflows (TASK-251), and folded PR #333 lows L122-L125. Red-gate proof on draft PR #334 (gh run view 50589961734): e2e (2) failed, unit + e2e (1) finished green, gate ran and failed. Measured on PR #335 (gh run view 50590856738): unit 1m39s, e2e (1) 2m12s, e2e (2) 2m21s, gate 4s; total CI wall time 5m23s (PR #333) to 2m53s (-46.4%; -62.4% from 7m40s pre-TASK-188). Post-merge workflow_dispatch confirmed on main (gh run view 50591159256). Remaining: F5 (local vitest maxWorkers — unmeasured under cloud-only full-suite rule).
+
+Status check 12-21: back to To Do. Units A, B, C and D are merged; only F5 is left (no maxWorkers setting in vite.config.js on main). Blocker, still in force: measuring F5 needs full local vitest runs before and after, and full suites currently run in the cloud only.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
