@@ -4,6 +4,7 @@ import {captureRequests} from "./test/setup";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 const {Localuser} = await import("./localuser");
+const {MEMBER_LOOKUP_TIMEOUT_MS} = await import("./localuser");
 const {User} = await import("./user");
 const {Member} = await import("./member");
 const {I18n} = await import("./i18n");
@@ -137,6 +138,25 @@ it("a member lookup given up after two socket drops does not claim the user left
 
 	await vi.waitFor(() => expect(user.subName).toHaveBeenCalled());
 	expect(div.textContent).not.toContain(I18n.webhooks.notFound());
+});
+
+it("a gateway member lookup that times out does not claim the user left the guild", async () => {
+	vi.useFakeTimers();
+	try {
+		const {user} = widgetUser({id: "@me"});
+		const guild = {id: "777", localuser: user.localuser, members: new Set()};
+		user.localuser.guildids.set(guild.id, guild as never);
+		user.localuser.ws = {readyState: WebSocket.OPEN, send: () => {}} as never;
+
+		const div = user.createWidget(guild as never);
+		await vi.advanceTimersByTimeAsync(20);
+		await vi.advanceTimersByTimeAsync(MEMBER_LOOKUP_TIMEOUT_MS);
+
+		expect(user.subName).toHaveBeenCalled();
+		expect(div.textContent).not.toContain(I18n.webhooks.notFound());
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 it("a REST member lookup answering 500 does not claim the user left the guild", async () => {
