@@ -172,6 +172,9 @@ const wsCodesTerminal = new Set([4004, 4010, 4011, 4012, 4013, 4014, 4040]);
 const wsCodesDropSession = new Set([4006, 4007, 4009]);
 /** How long a new socket may go without HELLO (op 10) before it is closed and replaced. */
 const HELLO_TIMEOUT_MS = 30_000;
+/** How long an op-8 guild member lookup / search waits for its chunk(s) before settling
+ * unanswered waiters as not found so a silent server refusal cannot wedge a guild's queue. */
+export const MEMBER_LOOKUP_TIMEOUT_MS = 10_000;
 // How long a join waits for its GUILD_CREATE before a late one no longer opens the guild: the
 // window the removed discovery poll used.
 const JOIN_ARRIVAL_WINDOW_MS = 15_000;
@@ -7850,7 +7853,14 @@ class Localuser {
 	memberLookupFailed(userId: string, guildId: string): boolean {
 		return this.failedMemberLookups?.get(guildId)?.has(userId) ?? false;
 	}
-	noncemap: Map<string, (r: [memberjson[], string[]]) => void> = new Map();
+	noncemap: Map<
+		string,
+		(r: {
+			members: memberjson[];
+			notFound: string[];
+			outcome: "answered" | "abandoned" | "timeout";
+		}) => void
+	> = new Map();
 	noncebuild: Map<string, [memberjson[], string[], number[]]> = new Map();
 	searchMap = new Map<
 		string,
@@ -7876,7 +7886,7 @@ class Localuser {
 				this.presences.set(thing.user.id, thing);
 			}
 		}
-		if (this.searchMap.has(chunk.nonce)) {
+		if (this.searchMap?.has(chunk.nonce)) {
 			const func = this.searchMap.get(chunk.nonce);
 			this.searchMap.delete(chunk.nonce);
 			if (func) {
@@ -7887,17 +7897,18 @@ class Localuser {
 		chunk.members ??= [];
 		const arr = this.noncebuild.get(chunk.nonce);
 		if (!arr) return;
+		if (arr[2].includes(chunk.chunk_index)) return;
+		arr[2].push(chunk.chunk_index);
 		arr[0] = arr[0].concat(chunk.members);
 		if (chunk.not_found) {
-			arr[1] = chunk.not_found;
+			arr[1] = arr[1].concat(chunk.not_found);
 		}
-		arr[2].push(chunk.chunk_index);
-		if (arr[2].length === chunk.chunk_count) {
+		if (arr[2].length >= chunk.chunk_count) {
 			this.noncebuild.delete(chunk.nonce);
 			const func = this.noncemap.get(chunk.nonce);
-			if (!func) return;
-			func([arr[0], arr[1]]);
 			this.noncemap.delete(chunk.nonce);
+			if (!func) return;
+			func({members: arr[0], notFound: arr[1], outcome: "answered"});
 		}
 	}
 	/** Settles the member lookups a dropped socket will never answer as "no reply", leaving their
@@ -7908,6 +7919,8 @@ class Localuser {
 		const pending = [...this.noncemap.values()];
 		this.noncemap.clear();
 		this.noncebuild.clear();
+		const pendingSearches = this.searchMap ? [...this.searchMap.values()] : [];
+		this.searchMap?.clear();
 		// A drop with a guild's lookup not in flight breaks that guild's run.
 		for (const guildid of [...this.memberLookupDrops.keys()]) {
 			if (!this.fetchingmembers.has(guildid)) this.memberLookupDrops.delete(guildid);
@@ -7921,18 +7934,22 @@ class Localuser {
 			}
 		}
 		this.fetchingmembers.clear();
-		for (const settle of pending) settle([[], []]);
+		for (const settle of pending) settle({members: [], notFound: [], outcome: "abandoned"});
+		for (const settle of pendingSearches) {
+			settle({chunk_index: 0, chunk_count: 1, nonce: "", members: [], presences: []});
+		}
 	}
 	/** Resolves every queued member waiter for `guildid` with no member and drops its queue. */
 	private giveUpMemberLookups(guildid: string) {
 		const waiting = this.waitingmembers.get(guildid);
 		this.waitingmembers.delete(guildid);
+		this.fetchingmembers?.delete(guildid);
 		this.memberLookupDrops.delete(guildid);
 		if (!waiting) return;
-		for (const userId of waiting.keys()) {
+		const entries = [...waiting.entries()];
+		waiting.clear();
+		for (const [userId, waiter] of entries) {
 			this.recordFailedMemberLookup(userId, guildid);
-		}
-		for (const waiter of waiting.values()) {
 			waiter?.(undefined);
 		}
 	}
@@ -7959,53 +7976,104 @@ class Localuser {
 					this.waitingmembers.delete(guildid);
 					return;
 				}
-				const promise: Promise<[memberjson[], string[]]> = new Promise((res) => {
+				const promise = new Promise<{
+					members: memberjson[];
+					notFound: string[];
+					outcome: "answered" | "abandoned" | "timeout";
+				}>((res) => {
 					const nonce = "" + Math.floor(Math.random() * 100000000000);
-					this.noncemap.set(nonce, res);
+					let settled = false;
+					let timer: ReturnType<typeof setTimeout> | undefined;
+					const finish = (result: {
+						members: memberjson[];
+						notFound: string[];
+						outcome: "answered" | "abandoned" | "timeout";
+					}) => {
+						if (settled) return;
+						settled = true;
+						if (timer !== undefined) {
+							clearTimeout(timer);
+							timer = undefined;
+						}
+						res(result);
+					};
+					this.noncemap.set(nonce, finish);
 					this.noncebuild.set(nonce, [[], [], []]);
-					// The OPEN check above runs in the same synchronous turn; tsc can't see it here.
-					this.ws!.send(
-						JSON.stringify({
-							op: 8,
-							d: {
-								user_ids: build,
-								guild_id: guildid,
-								limit: 100,
-								nonce,
-								presences: true,
-							},
-						}),
-					);
 					this.fetchingmembers.set(guildid, true);
+					// The OPEN check above runs in the same synchronous turn; tsc can't see it here.
+					try {
+						this.ws!.send(
+							JSON.stringify({
+								op: 8,
+								d: {
+									user_ids: build,
+									guild_id: guildid,
+									limit: 100,
+									nonce,
+									presences: true,
+								},
+							}),
+						);
+					} catch {
+						this.noncemap.delete(nonce);
+						this.noncebuild.delete(nonce);
+						this.fetchingmembers.delete(guildid);
+						finish({members: [], notFound: [], outcome: "abandoned"});
+						return;
+					}
+					if (!settled) {
+						timer = setTimeout(() => {
+							timer = undefined;
+							const partial = this.noncebuild.get(nonce);
+							this.noncebuild.delete(nonce);
+							if (!this.noncemap.delete(nonce)) return;
+							finish({
+								members: partial?.[0] ?? [],
+								notFound: partial?.[1] ?? [],
+								outcome: "timeout",
+							});
+						}, MEMBER_LOOKUP_TIMEOUT_MS);
+					}
 				});
-				const prom = await promise;
-				const data = prom[0];
-				// A real answer lists every asked id as found or not found; an abandoned one is empty.
-				if (data.length || prom[1].length) this.memberLookupDrops.delete(guildid);
+				const {members: data, notFound, outcome} = await promise;
+				// A real answer breaks any drop streak for this guild.
+				if (outcome === "answered") this.memberLookupDrops.delete(guildid);
 				for (const thing of data) {
 					if (value.has(thing.id)) {
 						const func = value.get(thing.id);
-						if (!func) {
-							value.delete(thing.id);
-							continue;
-						}
-						func(thing);
 						value.delete(thing.id);
+						func?.(thing);
 					}
 				}
-				for (const thing of prom[1]) {
+				for (const thing of notFound) {
 					if (value.has(thing)) {
 						const func = value.get(thing);
-						if (!func) {
-							value.delete(thing);
-							continue;
-						}
-						func(undefined);
 						value.delete(thing);
+						func?.(undefined);
 					}
 				}
-				this.fetchingmembers.delete(guildid);
-				this.getmembers();
+				if (outcome !== "abandoned") {
+					// Any asked id still waiting got neither a member nor an explicit not_found
+					// (the request timed out or the server omitted it): settle as no member and
+					// mark the lookup failed so UI surfaces do not falsely claim the user left.
+					for (const id of build) {
+						if (value.has(id)) {
+							const func = value.get(id);
+							value.delete(id);
+							this.recordFailedMemberLookup(id, guildid);
+							func?.(undefined);
+						}
+					}
+					if (this.waitingmembers.get(guildid) === value) {
+						this.fetchingmembers.delete(guildid);
+						if (value.size === 0) {
+							this.waitingmembers.delete(guildid);
+						}
+					}
+				}
+				if (this.waitingmembers.size > 0) {
+					this.getmembers();
+				}
 			});
 		}
 	}

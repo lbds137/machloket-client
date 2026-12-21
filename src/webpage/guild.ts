@@ -1,6 +1,6 @@
 import {isolate, isolatedName} from "./utils/bidi.js";
 import {Channel} from "./channel.js";
-import {Localuser} from "./localuser.js";
+import {Localuser, MEMBER_LOOKUP_TIMEOUT_MS} from "./localuser.js";
 import {Contextmenu} from "./contextmenu.js";
 import {Role, RoleList} from "./role.js";
 import {Member} from "./member.js";
@@ -793,22 +793,22 @@ class Guild extends SnowFlake {
 				const nonce = Math.floor(Math.random() * 10 ** 8) + "";
 				const ws = this.localuser.ws;
 				// Disconnected: nothing to ask, so no match rather than a search that never answers.
-				if (!ws) {
+				// Check typeof readyState === "number" so minimal test-stub sockets without it still send.
+				if (!ws || (typeof ws.readyState === "number" && ws.readyState !== WebSocket.OPEN)) {
 					res([]);
 					return;
 				}
-				ws.send(
-					JSON.stringify({
-						op: 8,
-						d: {
-							guild_id: [this.id],
-							query,
-							limit,
-							presences: true,
-							nonce,
-						},
-					}),
-				);
+				let settled = false;
+				let timer: ReturnType<typeof setTimeout> | undefined;
+				const finish = (members: Member[]) => {
+					if (settled) return;
+					settled = true;
+					if (timer !== undefined) {
+						clearTimeout(timer);
+						timer = undefined;
+					}
+					res(members);
+				};
 				this.localuser.searchMap.set(
 					nonce,
 					async (e: {
@@ -819,36 +819,66 @@ class Guild extends SnowFlake {
 						members?: memberjson[];
 						presences: presencejson[];
 					}) => {
-						if (Array.isArray(e.members) && e.members.some(Boolean)) {
-							const missingUsers = e.members.filter(
-								(m) => m && !m.user && m.id && !this.localuser.userMap.has(m.id),
-							);
-							if (missingUsers.length) {
-								await Promise.allSettled(
-									missingUsers.map((thing) => this.localuser.getUser(thing.id)),
+						try {
+							if (Array.isArray(e.members) && e.members.some(Boolean)) {
+								const missingUsers = e.members.filter(
+									(m) => m && !m.user && m.id && !this.localuser.userMap.has(m.id),
 								);
+								if (missingUsers.length) {
+									await Promise.allSettled(
+										missingUsers.map((thing) => this.localuser.getUser(thing.id)),
+									);
+								}
+								finish(
+									(
+										await Promise.all(
+											e.members.map(async (_) => {
+												try {
+													return await Member.new(_, this);
+												} catch (err) {
+													console.error("[searchMembers]", err);
+													return undefined;
+												}
+											}),
+										)
+									).filter((_) => _ !== undefined),
+								);
+							} else {
+								// No match answers with an empty chunk: the search is over.
+								finish([]);
 							}
-							res(
-								(
-									await Promise.all(
-										e.members.map(async (_) => {
-											try {
-												return await Member.new(_, this);
-											} catch (err) {
-												console.error("[searchMembers]", err);
-												return undefined;
-											}
-										}),
-									)
-								).filter((_) => _ !== undefined),
-							);
-						} else {
-							// No match answers with an empty chunk: the search is over.
-							res([]);
+						} catch (err) {
+							console.error("[searchMembers]", err);
+							finish([]);
 						}
 						return [];
 					},
 				);
+				try {
+					ws.send(
+						JSON.stringify({
+							op: 8,
+							d: {
+								guild_id: [this.id],
+								query,
+								limit,
+								presences: true,
+								nonce,
+							},
+						}),
+					);
+				} catch {
+					this.localuser.searchMap.delete(nonce);
+					finish([]);
+					return;
+				}
+				if (!settled) {
+					timer = setTimeout(() => {
+						timer = undefined;
+						this.localuser.searchMap.delete(nonce);
+						finish([]);
+					}, MEMBER_LOOKUP_TIMEOUT_MS);
+				}
 			});
 		}
 		return [];

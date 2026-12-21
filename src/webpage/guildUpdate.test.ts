@@ -1,8 +1,9 @@
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first) — same bootstrap as guildCommands.test.ts.
 await import("./localuser");
+const {MEMBER_LOOKUP_TIMEOUT_MS} = await import("./localuser");
 const {Guild} = await import("./guild");
 
 const GUILD_ID = "1553128655016763450";
@@ -163,5 +164,103 @@ describe("searching members", () => {
 				new Promise((res) => setTimeout(() => res("hung"), 500)),
 			]),
 		).toEqual([]);
+	});
+
+	it("an unanswered search times out with no members and clears searchMap", async () => {
+		vi.useFakeTimers();
+		try {
+			const searchMap = new Map<string, (chunk: unknown) => void>();
+			const ws = {readyState: WebSocket.OPEN, send: () => {}};
+			const guild = Object.assign(Object.create(Guild.prototype), {
+				id: GUILD_ID,
+				owner: {ws, searchMap},
+			}) as InstanceType<typeof Guild>;
+
+			let settled: unknown = "pending";
+			const search = guild.searchMembers(10, "nobody").then((res) => {
+				settled = res;
+			});
+			expect(searchMap.size).toBe(1);
+
+			await vi.advanceTimersByTimeAsync(MEMBER_LOOKUP_TIMEOUT_MS);
+
+			expect(settled).toEqual([]);
+			expect(searchMap.size).toBe(0);
+			await search;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("while a socket is still connecting or closed, a search answers with no members", async () => {
+		const searchMap = new Map<string, (chunk: unknown) => void>();
+		const send = vi.fn();
+		const guild = Object.assign(Object.create(Guild.prototype), {
+			id: GUILD_ID,
+			owner: {ws: {readyState: WebSocket.CONNECTING, send}, searchMap},
+		}) as InstanceType<typeof Guild>;
+
+		expect(
+			await Promise.race([
+				guild.searchMembers(10, "x"),
+				new Promise((res) => setTimeout(() => res("hung"), 500)),
+			]),
+		).toEqual([]);
+		expect(send).not.toHaveBeenCalled();
+		expect(searchMap.size).toBe(0);
+	});
+
+	it("a search whose getUser lookup hangs still settles via the timeout instead of hanging forever", async () => {
+		vi.useFakeTimers();
+		try {
+			const searchMap = new Map<string, (chunk: unknown) => void>();
+			const guild = Object.assign(Object.create(Guild.prototype), {
+				id: GUILD_ID,
+				owner: {
+					ws: {readyState: WebSocket.OPEN, send: () => {}},
+					searchMap,
+					userMap: new Map(),
+					getUser: () => new Promise(() => {}),
+				},
+			}) as InstanceType<typeof Guild>;
+
+			let settled: unknown = "pending";
+			const search = guild.searchMembers(10, "a").then((res) => {
+				settled = res;
+			});
+			const [answer] = searchMap.values();
+			answer({
+				chunk_index: 0,
+				chunk_count: 1,
+				nonce: "n",
+				members: [{id: "u1", roles: []}],
+				presences: [],
+			});
+
+			await vi.advanceTimersByTimeAsync(MEMBER_LOOKUP_TIMEOUT_MS);
+			expect(settled).toEqual([]);
+			await search;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("a synchronous ws.send failure in searchMembers cleans up searchMap and answers empty", async () => {
+		const searchMap = new Map<string, (chunk: unknown) => void>();
+		const guild = Object.assign(Object.create(Guild.prototype), {
+			id: GUILD_ID,
+			owner: {
+				ws: {
+					readyState: WebSocket.OPEN,
+					send() {
+						throw new Error("socket closing");
+					},
+				},
+				searchMap,
+			},
+		}) as InstanceType<typeof Guild>;
+
+		expect(await guild.searchMembers(10, "x")).toEqual([]);
+		expect(searchMap.size).toBe(0);
 	});
 });
