@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {mergeInstanceLists} from "./instanceOverlay";
+import {envInstanceOverlay, mergeInstanceLists} from "./instanceOverlay";
 import publicList from "../public/instances.json";
 
 const own = [
@@ -44,5 +44,54 @@ describe("a deployment's own instances overlay the public list", () => {
 	it("refuses an overlay that isn't a list of named instances with URLs", () => {
 		expect(() => mergeInstanceLists(publicList, {name: "x"} as never)).toThrow();
 		expect(() => mergeInstanceLists(publicList, [{name: "no url"}] as never)).toThrow();
+	});
+});
+
+describe("build-time env instance overlay (MACHLOKET_DEFAULT_INSTANCE_URL)", () => {
+	it("returns undefined when MACHLOKET_DEFAULT_INSTANCE_URL is unset or blank", () => {
+		expect(envInstanceOverlay({})).toBeUndefined();
+		expect(envInstanceOverlay({MACHLOKET_DEFAULT_INSTANCE_URL: "  "})).toBeUndefined();
+	});
+
+	it("builds a single-entry overlay with stripped trailing slash and hostname default name", () => {
+		expect(
+			envInstanceOverlay({MACHLOKET_DEFAULT_INSTANCE_URL: "https://api.machloket.chat/"}),
+		).toEqual([
+			{
+				name: "api.machloket.chat",
+				icon: "/logo.svg",
+				url: "https://api.machloket.chat",
+			},
+		]);
+	});
+
+	it("uses explicit name and description when provided", () => {
+		expect(
+			envInstanceOverlay({
+				MACHLOKET_DEFAULT_INSTANCE_URL: "https://api.machloket.chat",
+				MACHLOKET_DEFAULT_INSTANCE_NAME: "Machloket",
+				MACHLOKET_DEFAULT_INSTANCE_DESCRIPTION: "The public Machloket instance",
+			}),
+		).toEqual([
+			{
+				name: "Machloket",
+				icon: "/logo.svg",
+				description: "The public Machloket instance",
+				url: "https://api.machloket.chat",
+			},
+		]);
+	});
+
+	it.each([
+		["not a URL", "api.machloket.chat"],
+		["non-http scheme", "javascript:alert(1)"],
+		["a query string", "https://api.machloket.chat?a=1"],
+		["a fragment", "https://api.machloket.chat#x"],
+		["embedded credentials", "https://u:p@api.machloket.chat"],
+		["whitespace", "https://api.machloket.chat /"],
+	])("refuses an invalid default instance URL (%s)", (_why, url) => {
+		expect(() => envInstanceOverlay({MACHLOKET_DEFAULT_INSTANCE_URL: url})).toThrow(
+			/MACHLOKET_DEFAULT_INSTANCE_URL/,
+		);
 	});
 });

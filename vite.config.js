@@ -11,13 +11,19 @@ import {
 	rmSync,
 } from "fs";
 import {execSync} from "child_process";
-import {mergeInstanceLists} from "./src/webpage/utils/instanceOverlay.ts";
+import {envInstanceOverlay, mergeInstanceLists} from "./src/webpage/utils/instanceOverlay.ts";
 import {prunePrecacheTree} from "./src/webpage/utils/precacheManifest.ts";
 import {sourceUrl} from "./src/webpage/utils/sourceOffer.ts";
+import {
+	normalizePublicOrigin,
+	resolveBuildVersion,
+	resolveOgImageUrls,
+} from "./src/webpage/utils/buildConfig.ts";
 import {printTestTree} from "./e2e/testTree.ts";
 import {
-	CONTENT_SECURITY_POLICY,
+	caddyHeadersFile,
 	pagesHeadersFile,
+	SECURITY_HEADERS,
 } from "./src/webpage/utils/contentSecurityPolicy.ts";
 
 // Dev and build load this config too, and neither is a test run.
@@ -31,10 +37,17 @@ function servedInstances() {
 	const publicList = JSON.parse(
 		readFileSync(resolve(__dirname, "src/webpage/public/instances.json"), "utf-8"),
 	);
-	const overlay = existsSync(instanceOverlayPath)
+	const envOverlay = envInstanceOverlay(process.env);
+	const fileOverlay = existsSync(instanceOverlayPath)
 		? JSON.parse(readFileSync(instanceOverlayPath, "utf-8"))
 		: undefined;
-	return JSON.stringify(mergeInstanceLists(publicList, overlay), null, "\t") + "\n";
+	return (
+		JSON.stringify(
+			mergeInstanceLists(mergeInstanceLists(publicList, fileOverlay), envOverlay),
+			null,
+			"\t",
+		) + "\n"
+	);
 }
 
 // Extra hostnames the dev/preview servers accept (a reverse proxy may forward the original
@@ -75,13 +88,13 @@ function generateLangs() {
 }
 
 function getBuildVersion() {
-	const ver = process.env.VER;
-	if (ver) return ver.trim();
-	try {
-		return execSync("git rev-parse HEAD", {encoding: "utf-8"}).trim();
-	} catch {
-		return "dev";
-	}
+	return resolveBuildVersion(process.env, () => {
+		try {
+			return execSync("git rev-parse HEAD", {encoding: "utf-8"});
+		} catch {
+			return undefined;
+		}
+	});
 }
 
 function listFilesRecursive(dir) {
@@ -179,14 +192,26 @@ function generateBuildFiles() {
 	writeFileSync(resolve(distDir, "instances.json"), servedInstances());
 	patchStylesheetCacheBusting(distDir, revision);
 
+	const publicOrigin = normalizePublicOrigin(process.env.MACHLOKET_PUBLIC_ORIGIN);
+	if (publicOrigin) {
+		for (const file of listFilesRecursive(distDir)) {
+			if (!file.endsWith(".html")) continue;
+			const html = readFileSync(file, "utf-8");
+			const updated = resolveOgImageUrls(html, publicOrigin);
+			if (updated !== html) writeFileSync(file, updated);
+		}
+	}
+
 	writeFileSync(
 		resolve(distDir, "_redirects"),
 		`/channels/* /app 200
 /invite/* /invite 200
 /template/* /template 200`,
 	);
-	// The Content-Security-Policy, from the same source the preview server sends it from.
+	// Security headers from one source: `_headers` for Cloudflare Pages, and `dist/caddy-headers.caddy`
+	// (outside `dist/webpage`, so never served or precached) for Caddy / Railway deploys.
 	writeFileSync(resolve(distDir, "_headers"), pagesHeadersFile());
+	writeFileSync(resolve(__dirname, "dist/caddy-headers.caddy"), caddyHeadersFile());
 
 	const legacyRuntimeFiles = ["emoji.bin", "manifest.json"];
 	for (const file of legacyRuntimeFiles) {
@@ -680,8 +705,8 @@ export default defineConfig({
 		port: 8081,
 		host: true,
 		allowedHosts,
-		// The deployed policy (the build's _headers file), so the e2e tier runs under it.
-		headers: {"Content-Security-Policy": CONTENT_SECURITY_POLICY},
+		// The deployed security headers (from the same source as `_headers` and Caddy), so the e2e tier runs under them.
+		headers: Object.fromEntries(SECURITY_HEADERS),
 	},
 
 	appType: "spa",
