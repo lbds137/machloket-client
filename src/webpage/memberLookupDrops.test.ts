@@ -424,6 +424,9 @@ it("a duplicate chunk_index does not complete a multi-chunk op-8 before the miss
 it("a synchronous ws.send failure in getmembers cleans up nonce state without wedging the guild", async () => {
 	const user = gatewayUser();
 	const waiter = vi.fn();
+	const send = vi.fn(() => {
+		throw new Error("socket closing");
+	});
 	Object.assign(user, {
 		fetchingmembers: new Map(),
 		memberLookupDrops: new Map(),
@@ -433,15 +436,14 @@ it("a synchronous ws.send failure in getmembers cleans up nonce state without we
 		waitingmembers: new Map([["g1", new Map([["u1", waiter]])]]),
 		ws: {
 			readyState: WebSocket.OPEN,
-			send() {
-				throw new Error("socket closing");
-			},
+			send,
 		},
 	});
 
 	user.getmembers();
-	await vi.advanceTimersByTimeAsync(20);
+	await vi.advanceTimersByTimeAsync(100);
 
+	expect(send).toHaveBeenCalledTimes(1);
 	expect(user.noncemap.size).toBe(0);
 	expect(user.noncebuild.size).toBe(0);
 	expect(user.fetchingmembers.has("g1")).toBe(false);
