@@ -14,6 +14,7 @@ const {Channel} = await import("./channel");
 const {Direct} = await import("./direct");
 const {Emoji} = await import("./emoji");
 const {Rights} = await import("./rights");
+const {Contextmenu} = await import("./contextmenu");
 const {I18n} = await import("./i18n");
 const {instancefetch, getDefaultInstanceUrl, setDefaults} = await import("./utils/utils");
 const {initAuthorizePage} = await import("./oauth2/auth");
@@ -23,7 +24,9 @@ const {fetchInstanceConfig, isInstanceFeatureEnabled, INSTANCE_FEATURE_KEYS} =
 await I18n.done;
 
 const API = "http://flags.test/api/v9";
-const CDN = "http://flags.test/cdn";
+// Use location.origin for CDN so <img src="${CDN}/emojis/..."> hits Vite's in-memory 1x1 PNG
+// stub instead of triggering real DNS/proxy lookups to a non-existent host.
+const CDN = location.origin;
 const WELLKNOWN = "http://flags.test";
 const startPath = location.pathname + location.search;
 
@@ -129,9 +132,14 @@ function stubUserSettingsRoutes() {
 	captureRequests(API + "/oauth2/tokens", () => Response.json([]));
 }
 
-afterEach(() => {
+afterEach(async () => {
+	Contextmenu.declareMenu();
 	history.replaceState(null, "", startPath);
 	document.body.replaceChildren();
+	window.scrollTo(0, 0);
+	// Flush any deferred scroll/layout events queued by tearing down tall Settings overlays
+	// so Contextmenu's window scroll listener never dismisses the next test's popup.
+	await drain();
 	localStorage.removeItem("userinfos");
 	sessionStorage.removeItem("currentuser");
 	vi.restoreAllMocks();
@@ -454,7 +462,7 @@ describe("guild_discovery_enabled gating", () => {
 		expect(asked).toHaveLength(0);
 	});
 
-	it("omits discovery_splash and DISCOVERABLE option in Guild Overview when guild_discovery_enabled is false", () => {
+	it("omits discovery_splash and DISCOVERABLE option in Guild Overview when guild_discovery_enabled is false", async () => {
 		captureRequests(API + "/guilds/g1/widget", () => Response.json({enabled: false}));
 		captureRequests(API + "/guilds/g1/templates", () => Response.json([]));
 		captureRequests(API + "/guilds/g1/invites", () => Response.json([]));
@@ -486,6 +494,7 @@ describe("guild_discovery_enabled gating", () => {
 			(o) => o.textContent,
 		);
 		expect(existingOptions).toContain(I18n.guild.DISCOVERABLE());
+		await drain();
 	});
 
 	it("omits the Join button in Emoji lookup popup when guild_discovery_enabled is false (and shows it when enabled)", async () => {
@@ -508,10 +517,14 @@ describe("guild_discovery_enabled gating", () => {
 		const emojiOn = new Emoji({id: "e1", name: "wave", animated: false} as never, gOn);
 		const elOn = emojiOn.getHTML(false, true);
 		document.body.append(elOn);
-		elOn.click();
-		await vi.waitFor(() => {
-			expect(document.querySelector(".EmojiGuildMenu .emojiJoin")).not.toBeNull();
-		});
+		elOn.dispatchEvent(new MouseEvent("click", {bubbles: true, clientX: 10, clientY: 10}));
+		await vi.waitFor(
+			() => {
+				expect(document.querySelector(".EmojiGuildMenu .emojiJoin")).not.toBeNull();
+			},
+			{timeout: 5000},
+		);
+		Contextmenu.declareMenu();
 		document.body.replaceChildren();
 
 		// Gated: discovery disabled hides the Join button and shows private-guild copy
@@ -520,11 +533,14 @@ describe("guild_discovery_enabled gating", () => {
 		const emojiOff = new Emoji({id: "e1", name: "wave", animated: false} as never, gOff);
 		const elOff = emojiOff.getHTML(false, true);
 		document.body.append(elOff);
-		elOff.click();
+		elOff.dispatchEvent(new MouseEvent("click", {bubbles: true, clientX: 10, clientY: 10}));
 
-		await vi.waitFor(() => {
-			expect(document.querySelector(".EmojiGuildMenu")).not.toBeNull();
-		});
+		await vi.waitFor(
+			() => {
+				expect(document.querySelector(".EmojiGuildMenu")).not.toBeNull();
+			},
+			{timeout: 5000},
+		);
 		expect(document.querySelector(".EmojiGuildMenu .emojiJoin")).toBeNull();
 		expect(document.querySelector(".EmojiGuildMenu")!.textContent).toContain(
 			I18n.emoji.privateGuild(),
