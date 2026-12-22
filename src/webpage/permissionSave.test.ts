@@ -175,6 +175,9 @@ function editorOf(
 	const list = Object.assign(Object.create(RoleList.prototype), {
 		curid: "r1",
 		permission: editing,
+		base: {allow: stored.allow, deny: stored.deny},
+		kept: 0n,
+		pending: [],
 		permissions: [[{id: "r1", name: "Mods"}, stored]],
 		onchange: () => undefined,
 		options: {subOptions: undefined, haschanged: true, changed: () => {}},
@@ -249,6 +252,9 @@ it("opening another role while a save is in flight leaves that role's stored pai
 	const list = Object.assign(Object.create(RoleList.prototype), {
 		curid: "r1",
 		permission: editing,
+		base: {allow: 1n, deny: 0n},
+		kept: 0n,
+		pending: [],
 		permissions: [
 			[{id: "r1", name: "Mods"}, role.permissions],
 			[{id: "r2", name: "Admins"}, storedB],
@@ -282,6 +288,9 @@ it("a refusal that lands after a role switch leaves the editor on the role now s
 	const list = Object.assign(Object.create(RoleList.prototype), {
 		curid: "r1",
 		permission: editing,
+		base: {allow: 1n, deny: 0n},
+		kept: 0n,
+		pending: [],
 		permissions: [
 			[{id: "r1", name: "Mods"}, role.permissions],
 			[{id: "r2", name: "Admins"}, storedB],
@@ -324,6 +333,9 @@ it("a channel with no overwrites: a refused second save keeps the first save's b
 	const list = Object.assign(Object.create(RoleList.prototype), {
 		curid: "g1",
 		permission: editing,
+		base: {allow: 0n, deny: 0n},
+		kept: 0n,
+		pending: [],
 		permissions: [[{id: "g1", name: "@everyone"}, stored]],
 		onchange: channel.updateRolePermissions.bind(channel),
 		options: {subOptions: undefined, haschanged: true, changed: () => {}},

@@ -40,6 +40,7 @@ function listOf(guild: object, roles: InstanceType<typeof Role>[]) {
 		permissions: roles.map((r) => [r, {}]),
 		options: {generateHTML: () => document.createElement("div"), name: ""},
 		permission: {},
+		pending: [],
 		htmlarea: new WeakRef(document.createElement("div")),
 	}) as InstanceType<typeof RoleList>;
 }

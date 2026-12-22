@@ -2954,6 +2954,7 @@ class Guild extends SnowFlake {
 			// Nothing was sent, so the caller must revert rather than record the bits as accepted.
 			return false;
 		}
+		const before = {allow: role.permissions.allow, deny: role.permissions.deny};
 		// Only the permissions: re-sending the rest would send the icon's hash where the server
 		// takes an upload.
 		const res = await apiFetch(this.info.api + "/guilds/" + this.id + "/roles/" + role.id, {
@@ -2965,8 +2966,7 @@ class Guild extends SnowFlake {
 			new Dialog(await refusalText(res)).show();
 			return false;
 		}
-		role.permissions.allow = allow;
-		role.permissions.deny = deny;
+		role.permissions.accept(before, {allow, deny});
 		return true;
 	}
 	/** The apps behind the latest command list asked for (the popup's icons and app names). */
