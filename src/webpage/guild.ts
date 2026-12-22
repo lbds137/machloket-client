@@ -1033,9 +1033,16 @@ class Guild extends SnowFlake {
 		});
 		if (this.member.hasPermission("MANAGE_GUILD")) {
 			const overview = settings.addButton(I18n.guild.overview());
-			const form = overview.addForm("", (_) => {}, {
+			// The next save builds on these, which can be before the server's own update arrives.
+			const saved = (answer: Partial<Guild["properties"]>) => {
+				if (typeof answer.system_channel_flags === "number")
+					this.properties.system_channel_flags = answer.system_channel_flags;
+				if (Array.isArray(answer.features)) this.properties.features = answer.features;
+			};
+			const form = overview.addForm("", saved, {
 				headers: this.headers,
 				traditionalSubmit: true,
+				onlyChanged: true,
 				fetchURL: this.info.api + "/guilds/" + this.id,
 				api: this.info.api,
 				method: "PATCH",
@@ -1120,32 +1127,32 @@ class Guild extends SnowFlake {
 			form.addCheckboxInput(I18n.guild["helpTips?"](), "s3", {
 				initState: !(this.properties.system_channel_flags & 4),
 			});
-			form.addPreprocessor((e: any) => {
-				let bits = 0;
-				bits += (1 - e.s1) * 1;
-				delete e.s1;
-				bits += (1 - e.s2) * 2;
-				delete e.s2;
-				bits += (1 - e.s3) * 4;
-				delete e.s3;
-				bits += (1 - e.s4) * 8;
-				delete e.s4;
-				e.system_channel_flags = bits;
-				let temp = this.properties.features;
-				//@ts-ignore
-				temp = temp.filter((_) => !options.includes(_));
-				temp.push(e.features);
-				if (e.features === "DISCOVERABLE") {
-					temp.push("COMMUNITY");
-				}
-				if (e.invDis) {
-					if (!temp.includes("INVITES_DISABLED")) {
-						temp.push("INVITES_DISABLED");
+			form.addPreprocessor((e: any, changed) => {
+				// Only a switch that moved moves its bit (set = off); the others stay as they are
+				// now, including any this form doesn't know.
+				let flags = this.properties.system_channel_flags ?? 0;
+				for (const [name, bit] of Object.entries({s1: 1, s2: 2, s3: 4, s4: 8})) {
+					if (changed.has(name)) {
+						flags = e[name] ? flags & ~bit : flags | bit;
+						e.system_channel_flags = flags;
 					}
-				} else {
-					temp = temp.filter((_) => _ !== "INVITES_DISABLED");
+					delete e[name];
 				}
+				const {invDis} = e;
 				delete e.invDis;
+				const newJoin = changed.has("features");
+				if (!newJoin && !changed.has("invDis")) return;
+				changed.add("features");
+				const current = this.properties.features;
+				const invitesOff = changed.has("invDis") ? invDis : current.includes("INVITES_DISABLED");
+				let temp = [...current];
+				if (newJoin) {
+					temp = temp.filter((_) => !(options as readonly string[]).includes(_));
+					temp.push(e.features);
+					if (e.features === "DISCOVERABLE") temp.push("COMMUNITY");
+				}
+				temp = temp.filter((_) => _ !== "INVITES_DISABLED");
+				if (invitesOff) temp.push("INVITES_DISABLED");
 				if (temp.includes("COMMUNITY")) {
 					if (!com) {
 						this.addCommunity(settings, textChannels);
@@ -1665,6 +1672,7 @@ class Guild extends SnowFlake {
 					api: this.info.api,
 					headers: this.headers,
 					method: "PATCH",
+					onlyChanged: true,
 				});
 				form.addCheckboxInput(I18n.widgetEnabled(), "enabled", {initState: cur.enabled});
 				const channels = this.channels.filter((_) => _.type !== 4);
@@ -1808,6 +1816,7 @@ class Guild extends SnowFlake {
 			method: "PATCH",
 			headers: this.headers,
 			traditionalSubmit: true,
+			onlyChanged: true,
 		});
 		{
 			com.addMDInput(I18n.guild["description:"](), "description", {
@@ -1815,10 +1824,11 @@ class Guild extends SnowFlake {
 			});
 		}
 		{
-			let defaultIndex = textChannels.findIndex((_) => this.properties.rules_channel_id == _.id);
-			if (defaultIndex === -1) {
-				defaultIndex = textChannels.length;
-			}
+			// One that isn't in the list shows blank, not "none", so that "none" can be picked.
+			const rules = this.properties.rules_channel_id;
+			const defaultIndex = rules
+				? textChannels.findIndex((_) => rules == _.id)
+				: textChannels.length;
 			com.addSelect(
 				I18n.guild.ruleId(),
 				"rules_channel_id",
@@ -1826,7 +1836,7 @@ class Guild extends SnowFlake {
 				{
 					defaultIndex,
 				},
-				[...textChannels.map((_) => _.id), undefined],
+				[...textChannels.map((_) => _.id), null],
 			);
 		}
 		{

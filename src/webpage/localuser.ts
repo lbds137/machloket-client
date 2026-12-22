@@ -6274,6 +6274,7 @@ class Localuser {
 				method: "PATCH",
 				headers: this.headers,
 				traditionalSubmit: true,
+				onlyChanged: true,
 			},
 		);
 		form.addTextInput(I18n.localuser.appName(), "name", {initText: json.name});
@@ -6442,6 +6443,7 @@ class Localuser {
 			api: this.info.api,
 			headers: this.headers,
 			traditionalSubmit: true,
+			onlyChanged: true,
 		});
 		form.addTextInput(I18n.localuser.botUsername(), "username", {
 			initText: bot.username,

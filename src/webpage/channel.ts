@@ -100,6 +100,29 @@ function sendErrorText(body: {code?: number; message?: unknown; errors?: unknown
 	return serverReason(body) || I18n.channel.sendFailed();
 }
 
+/** A menu's times (in order) with the current one added when it isn't among them: a bot or
+ * another client can set any. */
+function withValue(times: number[], current: number) {
+	if (!times.includes(current)) times.push(current);
+	return times.sort((a, b) => a - b);
+}
+
+/** A number of seconds as the time menus write it, e.g. "45s" or "1m 15s". */
+function durationLabel(seconds: number): string {
+	const parts: string[] = [];
+	for (const [unit, size] of [
+		["d", 86400],
+		["h", 3600],
+		["m", 60],
+		["s", 1],
+	] as const) {
+		const count = Math.floor(seconds / size);
+		if (count) parts.push(count + unit);
+		seconds -= count * size;
+	}
+	return parts.join(" ") || "0s";
+}
+
 /** Releases everyone waiting on a history page that won't come. */
 function settleWaiters(waiters: Map<string, () => void>) {
 	for (const res of waiters.values()) res();
@@ -657,6 +680,7 @@ class Channel extends SnowFlake {
 				method: "PATCH",
 				headers: this.headers,
 				traditionalSubmit: true,
+				onlyChanged: true,
 			});
 			form.addTextInput(I18n.channel["name:"](), "name", {
 				initText: this.name,
@@ -687,23 +711,24 @@ class Channel extends SnowFlake {
 				60 * 60 * 2,
 				60 * 60 * 6,
 			];
+			const slowmode = this.rate_limit_per_user ?? 0;
+			withValue(times, slowmode);
 			form.addSelect(
 				I18n.channel.slowmode(),
 				"rate_limit_per_user",
-				["0s", "5s", "10s", "15s", "30s", "1m", "2m", "5m", "10m", "15m", "30m", "1h", "2h", "6h"],
-				{
-					defaultIndex: (times.findIndex((_) => _ === this.rate_limit_per_user) + 1 || 1) - 1,
-				},
+				times.map(durationLabel),
+				{defaultIndex: times.indexOf(slowmode)},
 				times,
 			);
+			// Unset, the server hides threads after three days.
+			const archiveAfter = this.defaultAutoArchiveDuration || 4320;
 			const arcTimes = [60, 60 * 24, 60 * 24 * 3, 60 * 24 * 7];
+			withValue(arcTimes, archiveAfter);
 			form.addSelect(
 				I18n.channel.hideThreads(),
 				"default_auto_archive_duration",
-				["1h", "24h", "3d", "7d"],
-				{
-					defaultIndex: arcTimes.findIndex((_) => _ === (this.defaultAutoArchiveDuration ?? 1440)),
-				},
+				arcTimes.map((minutes) => (minutes === 1440 ? "24h" : durationLabel(minutes * 60))),
+				{defaultIndex: arcTimes.indexOf(archiveAfter)},
 				arcTimes,
 			);
 			if (this.isForum()) {

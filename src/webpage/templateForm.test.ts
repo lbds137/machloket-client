@@ -32,7 +32,7 @@ function templateForm(typed: string) {
 	/** What submitting does with the field: the preprocessor's error, if it raises one. */
 	const preprocess = () => {
 		try {
-			form.preprocessor({});
+			form.preprocessor({}, new Set());
 		} catch (e) {
 			return e;
 		}

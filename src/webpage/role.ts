@@ -392,6 +392,7 @@ class RoleList extends Buttons {
 					method: "PATCH",
 					headers: this.headers,
 					traditionalSubmit: true,
+					onlyChanged: true,
 				},
 			);
 			form.addTextInput(I18n.role.name(), "name", {
@@ -441,6 +442,8 @@ class RoleList extends Buttons {
 					: color;
 
 			const colors = [color, c2, c3];
+			const openCount = count;
+			const openColors = [...colors];
 
 			let colorInputs: ColorInput[] = [colorI];
 			function colorOptGen() {
@@ -493,13 +496,19 @@ class RoleList extends Buttons {
 					: "",
 				clear: true,
 			});
-			form.addPreprocessor((obj: any) => {
+			form.addPreprocessor((obj: any, changed) => {
+				const recoloured =
+					changed.has("color") ||
+					count !== openCount ||
+					colorInputs.some((_, i) => i > 0 && colors[i] !== openColors[i]);
+				if (!recoloured) return;
+				changed.add("color");
 				obj.color = Number("0x" + colorI.colorContent.substring(1));
-				obj.permissions = this.permission.allow.toString();
+				// null, not left out: the server merges `colors` into the ones it has.
 				obj.colors = {
 					primary_color: obj.color,
-					secondary_color: colorInputs[1] ? Number("0x" + colors[1].substring(1)) : undefined,
-					tertiary_color: colorInputs[2] ? Number("0x" + colors[2].substring(1)) : undefined,
+					secondary_color: colorInputs[1] ? Number("0x" + colors[1].substring(1)) : null,
+					tertiary_color: colorInputs[2] ? Number("0x" + colors[2].substring(1)) : null,
 				};
 			});
 		});
