@@ -501,18 +501,18 @@ export class Buttons implements OptionsElement<unknown> {
 		if (this._backButton) this._backButton.style.display = "none";
 	}
 	last?: Options | string;
+	/** Marks the row of the page on show, for the eye and for screen readers. */
+	protected markOpen() {
+		for (const [thing, button] of this.buttonMap) {
+			const open = thing === this.last;
+			button.classList.toggle("activeSetting", open);
+			if (open) button.setAttribute("aria-current", "true");
+			else button.removeAttribute("aria-current");
+		}
+	}
 	generateHTMLArea(buttonInfo: Options | string, htmlarea: HTMLElement) {
-		if (this.last) {
-			const elm = this.buttonMap.get(this.last);
-			if (elm) {
-				elm.classList.remove("activeSetting");
-			}
-		}
 		this.last = buttonInfo;
-		const elm = this.buttonMap.get(buttonInfo);
-		if (elm) {
-			elm.classList.add("activeSetting");
-		}
+		this.markOpen();
 		let html: HTMLElement;
 		if (buttonInfo instanceof Options) {
 			buttonInfo.subOptions = undefined;

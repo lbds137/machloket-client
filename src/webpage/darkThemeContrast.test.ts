@@ -1,8 +1,13 @@
-import {afterEach, expect, it} from "vitest";
+import {afterEach, beforeAll, expect, it} from "vitest";
 
 await import("./localuser");
 const {MarkDown} = await import("./markdown");
 const {UserPreferences} = await import("./utils/storage/userPreferences");
+const {Permissions} = await import("./permissions");
+const {RoleList} = await import("./role");
+const {I18n} = await import("./i18n");
+
+beforeAll(() => I18n.done);
 
 // @ts-expect-error Vite's ?inline import returns the stylesheet text.
 const {default: style} = await import("./public/style.css?inline");
@@ -548,32 +553,102 @@ it("GIF focus halo and pause button hold contrast over arbitrary black-to-white 
 	}
 });
 
-for (const [theme, accents] of [
+/** A channel's permission list as its settings show it, with nothing in transition. */
+function permissionList() {
+	const target = {id: "r1", name: "Mods"};
+	const list = new RoleList(
+		[[target as never, new Permissions("0", "0")]],
+		{info: {}, headers: {}, roleids: new Map(), localuser: {userMap: new Map()}} as never,
+		() => {},
+		{permission_overwrites: new Map(), hasPermission: () => true} as never,
+	);
+	const page = document.createElement("div");
+	page.className = "flexttb menu background";
+	const html = list.generateHTML();
+	html.querySelectorAll(".mobileHidden").forEach((e) => e.classList.remove("mobileHidden"));
+	const still = document.createElement("style");
+	still.textContent = "* { transition: none !important; animation: none !important; }";
+	page.append(still, html);
+	document.body.append(page);
+	return html;
+}
+
+/** The colour behind an element's content: every background from the page up, one over the other. */
+function backdrop(element: Element | null): string {
+	if (!element) return "rgb(255, 255, 255)";
+	return over(getComputedStyle(element).backgroundColor, backdrop(element.parentElement));
+}
+
+/** An element's text colour as it shows, faded by its opacity. */
+function shownColor(element: Element) {
+	const {color, opacity} = getComputedStyle(element);
+	const [r, g, b, a] = channels(color);
+	return over(`rgba(${r}, ${g}, ${b}, ${a * Number(opacity)})`, backdrop(element));
+}
+
+const themeAccents = [
 	["Dark", [DEFAULT_ACCENT]],
 	["WHITE", [DEFAULT_ACCENT]],
 	["Light", [DEFAULT_ACCENT]],
 	["Onyx", [DEFAULT_ACCENT]],
 	["Fuzzy", [DEFAULT_ACCENT]],
 	["Dark-Accent", DARK_ACCENT_TEST_ACCENTS],
-] as const) {
+] as const;
+
+for (const [theme, accents] of themeAccents) {
 	it(`the bar on a permission list's open row stands out at 3:1 on ${theme}`, () => {
 		document.body.className = theme + "-theme";
-		const row = document.createElement("button");
-		row.className = "SettingsButton activeSetting";
-		row.style.transition = "none";
-		row.setAttribute("aria-current", "true");
-		document.body.append(row);
+		const row = permissionList().querySelector<HTMLElement>(".SettingsButton")!;
 		for (const accent of accents) {
 			document.documentElement.style.setProperty("--accent-color", accent);
-			const {borderInlineStartColor: bar, borderInlineStartWidth: width} = getComputedStyle(
-				row,
-				"::before",
-			);
-			const under = getComputedStyle(row).backgroundColor;
-			// A colour the theme lacks drops the whole border, and leaves the text colour here.
-			expect(width).toBe("4px");
-			expect(channels(bar)[3], `${bar} at ${accent}`).toBe(1);
-			expect(contrast(bar, under), `${bar} on ${under} at ${accent}`).toBeGreaterThanOrEqual(3);
+			row.blur();
+			const rest = getComputedStyle(row).backgroundColor;
+			for (const focused of [false, true]) {
+				if (focused) {
+					row.focus({focusVisible: true} as FocusOptions);
+					expect(getComputedStyle(row).backgroundColor, `focused at ${accent}`).not.toBe(rest);
+				}
+				const {borderInlineStartColor: bar, borderInlineStartWidth: width} = getComputedStyle(
+					row,
+					"::before",
+				);
+				const under = backdrop(row);
+				// A colour the theme lacks drops the whole border, and leaves the text colour here.
+				expect(width).toBe("4px");
+				expect(channels(bar)[3], `${bar} at ${accent}`).toBe(1);
+				expect(contrast(bar, under), `${bar} on ${under} at ${accent}`).toBeGreaterThanOrEqual(3);
+			}
+		}
+	});
+
+	it(`a permission's three buttons stand out at 3:1 on ${theme}, picked or not`, () => {
+		document.body.className = theme + "-theme";
+		const group = permissionList().querySelector(".permControl")!;
+		const buttons = [...group.querySelectorAll<HTMLButtonElement>(".permBtn")];
+		expect(buttons).toHaveLength(3);
+		for (const accent of accents) {
+			document.documentElement.style.setProperty("--accent-color", accent);
+			for (const button of buttons) {
+				const other = buttons.find((b) => b !== button)!;
+				for (const picked of [false, true]) {
+					const name = `${button.textContent}${picked ? " picked" : ""} at ${accent}`;
+					(picked ? button : other).click();
+					button.blur();
+					const rest = backdrop(button);
+					expect(contrast(shownColor(button), rest), name).toBeGreaterThanOrEqual(3);
+					// The picked one is a box that stands out from the page; the others have none.
+					const box = contrast(rest, backdrop(group));
+					if (picked) expect(box, `box of ${name}`).toBeGreaterThanOrEqual(3);
+					else expect(box, `box of ${name}`).toBeCloseTo(1);
+
+					button.focus({focusVisible: true} as FocusOptions);
+					const focused = backdrop(button);
+					if (!picked) expect(focused, `${name}, focused`).not.toBe(rest);
+					expect(contrast(shownColor(button), focused), `${name}, focused`).toBeGreaterThanOrEqual(
+						3,
+					);
+				}
+			}
 		}
 	});
 }

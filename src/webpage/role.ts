@@ -169,12 +169,19 @@ import {Emoji} from "./emoji.js";
 import {User} from "./user.js";
 import {Member} from "./member.js";
 import {CDNParams} from "./utils/cdnParams.js";
+/** The three buttons of an overwrite's switch, in order. */
+const overwriteStates = [
+	{state: -1, mark: "✕", kind: "deny"},
+	{state: 0, mark: "/", kind: "unset"},
+	{state: 1, mark: "✓", kind: "allow"},
+] as const;
 class PermissionToggle implements OptionsElement<number> {
 	readonly rolejson: {
 		name: string;
 		readableName: string;
 		description: string;
 	};
+	readonly bit: bigint;
 	permissions: Permissions;
 	owner: Options;
 	value!: number;
@@ -183,22 +190,17 @@ class PermissionToggle implements OptionsElement<number> {
 	/** Whether to say that someone else changed this permission while it was being edited here. */
 	changedElsewhere = false;
 	private note?: HTMLElement;
-	// The rendered controls, kept so a refused save can re-class them from the shared bits.
+	// The rendered controls, kept so a refused save can redraw them from the shared bits.
 	private permBtns?: HTMLButtonElement[];
-	private permStates?: readonly number[];
 	private permToggle?: HTMLButtonElement;
 	constructor(roleJSON: PermissionToggle["rolejson"], permissions: Permissions, owner: Options) {
 		this.rolejson = roleJSON;
+		this.bit = Permissions.bit(roleJSON.name as Parameters<typeof Permissions.bit>[0]);
 		this.permissions = permissions;
 		this.owner = owner;
 	}
-	get bit() {
-		return 1n << BigInt(Permissions.permisions.indexOf(this.rolejson.name as never));
-	}
 	watchForChange() {}
 	generateHTML(): HTMLElement {
-		const state = this.permissions.getPermission(this.rolejson.name);
-
 		const container = document.createElement("div");
 		container.classList.add("permRow");
 
@@ -215,11 +217,9 @@ class PermissionToggle implements OptionsElement<number> {
 		desc.classList.add("permDesc");
 		labelContainer.append(desc);
 
-		// Always there, so a screen reader announces the text when it is filled in.
+		// For the eye only: the list's one status region announces it.
 		this.note = document.createElement("div");
 		this.note.classList.add("permNote");
-		this.note.setAttribute("role", "status");
-		this.showNote();
 		labelContainer.append(this.note);
 
 		container.append(labelContainer);
@@ -228,36 +228,33 @@ class PermissionToggle implements OptionsElement<number> {
 		control.classList.add("permControl");
 
 		if (this.permissions.hasDeny) {
-			const states = [-1, 0, 1];
-			const labels = ["✕", "/", "✓"];
-			const classes = ["permBtn-deny", "permBtn-unset", "permBtn-allow"];
-			const btns: HTMLButtonElement[] = [];
-			for (let i = 0; i < 3; i++) {
+			control.setAttribute("role", "group");
+			control.setAttribute("aria-label", this.rolejson.readableName);
+			this.permBtns = overwriteStates.map(({state, mark, kind}) => {
 				const btn = document.createElement("button");
-				btn.textContent = labels[i];
-				btn.classList.add("permBtn", classes[i]);
-				if (state === states[i]) btn.classList.add("active");
+				btn.textContent = mark;
+				btn.classList.add("permBtn", "permBtn-" + kind);
+				btn.setAttribute("aria-label", I18n.role[kind]());
 				btn.onclick = (_) => {
-					this.permissions.setPermission(this.rolejson.name, states[i]);
-					btns.forEach((b) => b.classList.toggle("active", b === btn));
+					this.permissions.setPermission(this.rolejson.name, state);
+					this.refresh();
 					this.onflip?.();
 					this.owner.changed();
 				};
-				btns.push(btn);
 				control.append(btn);
-			}
-			this.permBtns = btns;
-			this.permStates = states;
+				return btn;
+			});
 			this.permToggle = undefined;
 		} else {
 			const toggle = document.createElement("button");
 			toggle.classList.add("permSwitch");
-			if (state === 1) toggle.classList.add("active");
+			toggle.setAttribute("role", "switch");
+			toggle.setAttribute("aria-label", this.rolejson.readableName);
 			toggle.onclick = (_) => {
 				const curState = this.permissions.getPermission(this.rolejson.name);
 				const newState = curState === 1 ? 0 : 1;
 				this.permissions.setPermission(this.rolejson.name, newState);
-				toggle.classList.toggle("active", newState === 1);
+				this.refresh();
 				this.onflip?.();
 				this.owner.changed();
 			};
@@ -268,6 +265,7 @@ class PermissionToggle implements OptionsElement<number> {
 			this.permToggle = toggle;
 			this.permBtns = undefined;
 		}
+		this.refresh();
 
 		container.append(control);
 
@@ -292,12 +290,13 @@ class PermissionToggle implements OptionsElement<number> {
 	refresh() {
 		this.showNote();
 		const state = this.permissions.getPermission(this.rolejson.name);
-		if (this.permBtns && this.permStates) {
-			const states = this.permStates;
-			this.permBtns.forEach((b, i) => b.classList.toggle("active", state === states[i]));
-		} else if (this.permToggle) {
-			this.permToggle.classList.toggle("active", state === 1);
-		}
+		this.permBtns?.forEach((b, i) => {
+			const selected = state === overwriteStates[i].state;
+			b.classList.toggle("active", selected);
+			b.setAttribute("aria-pressed", String(selected));
+		});
+		this.permToggle?.classList.toggle("active", state === 1);
+		this.permToggle?.setAttribute("aria-checked", String(state === 1));
 	}
 }
 
@@ -321,8 +320,13 @@ class RoleList extends Buttons {
 	private moved = 0n;
 	/** The saves without an answer yet, oldest first. */
 	private pending: PendingSave[] = [];
-	/** Accepted saves whose update from the server hasn't come yet. */
-	private landing: PendingSave[] = [];
+	/** Accepted saves whose update from the server hasn't come yet, with the stored bits they
+	 * wait on. */
+	private landing: LandingSave[] = [];
+	/** Overwrites this list has asked the server to remove. */
+	private removing = new Set<string>();
+	/** Announces the switches someone else changed. One region, always there, for the whole list. */
+	private status?: HTMLElement;
 	/** The save in flight; the next one waits for it, so it builds on what that one stored. */
 	private saving?: Promise<void>;
 	curid?: string;
@@ -434,20 +438,53 @@ class RoleList extends Buttons {
 		this.followStored();
 	}
 	private overwritesRemoved(ids: string[]) {
-		const open = this.permissions.find((r) => r[0].id === this.curid)?.[0];
+		const removed = this.permissions.map((r) => r[0]).filter((target) => ids.includes(target.id));
 		this.permissions = this.permissions.filter((r) => !ids.includes(r[0].id));
 		this.redoButtons();
-		// A missing target's page offers only the removal, which is done: show another entry.
-		if (!(open instanceof MissingTarget && ids.includes(open.id))) return;
+		const asked = ids.filter((id) => this.removing.delete(id));
+		for (const target of removed) {
+			const lost = this.dropUnsent(target.id);
+			const say = !asked.includes(target.id);
+			if (target.id === this.curid) this.closeRemoved(target, lost, say);
+			else if (lost && say) RoleList.sayRemoved(target, true);
+		}
+	}
+	/** Drops the saves still waiting their turn, which would put a removed entry back. Whether
+	 * there were any. */
+	private dropUnsent(id: string): boolean {
+		const before = this.pending.length;
+		this.pending = this.pending.filter((save) => save.sent || save.id !== id);
+		return this.pending.length < before;
+	}
+	/** Moves from the open entry, just removed, to another one. */
+	private closeRemoved(open: OverwriteTarget, lost: boolean, say: boolean) {
+		const unsaved = Boolean(this.unsaved());
+		this.warndiv?.remove();
 		const area = this.htmlarea.deref();
-		if (!area) return;
+		const showing = area?.checkVisibility();
 		const next = this.permissions[0]?.[0].id;
-		if (next) {
+		if (next && area) {
 			this.generateHTMLArea(next, area);
 		} else {
 			this.curid = undefined;
-			area.replaceChildren();
+			this.last = undefined;
+			area?.replaceChildren();
 		}
+		// A missing target's page offers only the removal, so there is nothing to explain.
+		if (open instanceof MissingTarget || !say) return;
+		// On a phone the list can cover the page, and then only lost edits matter. Closing the list
+		// gave up the unsaved ones, but not a save.
+		if (!showing && !lost && !(unsaved && area?.isConnected)) return;
+		RoleList.sayRemoved(open, unsaved || lost);
+	}
+	private static sayRemoved(target: OverwriteTarget, unsaved: boolean) {
+		const text = unsaved ? I18n.role.entryRemovedUnsaved : I18n.role.entryRemoved;
+		const message = text(isolate(target.name));
+		const center = new Dialog(message).show();
+		// It comes unasked, so it has to announce itself; the focus goes to its background.
+		const background = center.parentElement!;
+		background.role = "alertdialog";
+		background.ariaLabel = message;
 	}
 	makeguildmenus(option: Options) {
 		option.addButtonInput("", I18n.role.displaySettings(), () => {
@@ -595,6 +632,9 @@ class RoleList extends Buttons {
 	/** Deletes a channel permission overwrite; a refusal says so. */
 	async removeOverwrite(id: string) {
 		if (!this.channel) return;
+		this.removing.add(id);
+		// Sent after the removal, they would undo it.
+		this.dropUnsent(id);
 		const res = await apiFetch(
 			this.info.api + "/channels/" + this.channel.id + "/permissions/" + id,
 			{
@@ -602,7 +642,12 @@ class RoleList extends Buttons {
 				headers: this.headers,
 			},
 		).catch(() => undefined);
-		if (!res?.ok) await showRefusal(res);
+		if (!res?.ok) {
+			this.removing.delete(id);
+			// The entry stays, without the edits of the dropped saves.
+			this.followStored();
+			await showRefusal(res);
+		}
 	}
 	private static kind(target: OverwriteTarget): MissingTarget["kind"] {
 		if (target instanceof MissingTarget) return target.kind;
@@ -883,20 +928,16 @@ class RoleList extends Buttons {
 			button.onclick = () => this.openEntry(thing[1], html);
 			buttonTable.append(button);
 		}
-		this.markOpenRow();
+		this.markOpen();
 		return buttonTable;
 	}
-	private markOpenRow() {
-		for (const [id, button] of this.buttonMap) {
-			const open = id === this.curid;
-			button.classList.toggle("activeSetting", open);
-			if (open) button.setAttribute("aria-current", "true");
-			else button.removeAttribute("aria-current");
-		}
-	}
-	generateHTMLArea(id: string, htmlarea: HTMLElement) {
-		const html = super.generateHTMLArea(id, htmlarea);
-		this.markOpenRow();
+	generateHTML(hideButtons = false) {
+		const html = super.generateHTML(hideButtons);
+		this.status = document.createElement("div");
+		this.status.classList.add("visually-hidden");
+		this.status.setAttribute("role", "status");
+		html.append(this.status);
+		this.refreshToggles();
 		return html;
 	}
 
@@ -926,6 +967,7 @@ class RoleList extends Buttons {
 		this.kept = 0n;
 		this.moved = 0n;
 		this.seen = this.storedBits(str);
+		this.dropLanded(str, this.seen);
 		this.base = this.settled(str);
 		this.permission.allow = this.base.allow;
 		this.permission.deny = this.base.deny;
@@ -949,14 +991,14 @@ class RoleList extends Buttons {
 	/** A missing target's page: the server refuses any edit to its overwrite but the removal. */
 	private missingPage(target: MissingTarget): HTMLElement {
 		const page = new Options(target.name, this);
-		page.addText(
-			{
-				role: I18n.role.missingRole,
-				member: I18n.role.missingMember,
-				unknown: I18n.role.missingTarget,
-			}[target.kind](),
-		);
-		if (this.canRemoveOverwrite(target.id)) {
+		const removable = this.canRemoveOverwrite(target.id);
+		const [reason, noRemove] = {
+			role: [I18n.role.missingRole, I18n.role.missingNoRemove],
+			member: [I18n.role.missingMember, I18n.role.missingMemberNoRemove],
+			unknown: [I18n.role.missingTarget, I18n.role.missingNoRemove],
+		}[target.kind];
+		page.addText((removable ? reason : noRemove)());
+		if (removable) {
 			page.addButtonInput(
 				"",
 				RoleList.removeLabel(target),
@@ -1003,15 +1045,19 @@ class RoleList extends Buttons {
 		this.moved = (this.moved | others) & this.kept;
 		// A refused save's switches are unsaved again, and then need the note.
 		for (const save of this.pending) if (save.id === id) save.moved |= others & save.edited;
-		this.landing = this.landing.filter(
-			(save) => save.id !== id || editedBits(save.shown, stored) & save.edited,
-		);
+		this.dropLanded(id, stored);
 		this.seen = stored;
 		this.base = this.settled(this.curid);
 		const merged = mergeEdits(this.permission, this.kept, this.base);
 		this.permission.allow = merged.allow;
 		this.permission.deny = merged.deny;
 		this.refreshToggles();
+	}
+
+	/** Stops waiting for the update of an accepted save once the stored bits have changed: either
+	 * that was the update, or it may never come, and the save would hide a later note. */
+	private dropLanded(id: string, stored: PermissionBits) {
+		this.landing = this.landing.filter((s) => s.id !== id || !editedBits(s.waitsOn, stored));
 	}
 
 	/** The switches `stored` has changed since `seen`, but for those a save from here set. */
@@ -1029,6 +1075,13 @@ class RoleList extends Buttons {
 			t.changedElsewhere = Boolean(this.moved & t.bit);
 			t.refresh();
 		}
+		if (!this.status) return;
+		const names = this.permToggles
+			.filter((t) => t.changedElsewhere)
+			.map((t) => t.rolejson.readableName)
+			.join(", ");
+		const text = names && I18n.role.changedElsewhereList(names);
+		if (this.status.textContent !== text) this.status.textContent = text;
 	}
 
 	async save() {
@@ -1052,6 +1105,9 @@ class RoleList extends Buttons {
 		const previous = this.saving;
 		const saving = (async () => {
 			if (previous) await previous;
+			// Its entry can be removed while it waits.
+			if (!this.pending.includes(save)) return;
+			save.sent = true;
 			await this.send(save);
 		})();
 		this.saving = saving;
@@ -1073,7 +1129,8 @@ class RoleList extends Buttons {
 		if (ok !== false) {
 			this.stored(id).accept({allow, deny}, merged);
 			// Someone else's update came first, so the one with this save is still to come.
-			if (editedBits(shown, this.storedBits(id)) & edited) this.landing.push(save);
+			const waitsOn = this.storedBits(id);
+			if (editedBits(shown, waitsOn) & edited) this.landing.push({...save, waitsOn});
 		}
 		this.pending = this.pending.filter((p) => p !== save);
 		// The editor may have moved to another role meanwhile; the switches showing are that one's.
@@ -1095,7 +1152,14 @@ class RoleList extends Buttons {
 type PermissionBits = {allow: bigint; deny: bigint};
 /** A save without an answer yet: the switches it sets, as `shown` has them, and those of them
  * someone else has changed since they were flipped here. */
-type PendingSave = {id: string; shown: PermissionBits; edited: bigint; moved: bigint};
+type PendingSave = {
+	id: string;
+	shown: PermissionBits;
+	edited: bigint;
+	moved: bigint;
+	sent?: true;
+};
+type LandingSave = PendingSave & {waitsOn: PermissionBits};
 /** The switches `now` and `base` disagree on. Allow and deny count together: they are one switch. */
 function editedBits(now: PermissionBits, base: PermissionBits): bigint {
 	return (now.allow ^ base.allow) | (now.deny ^ base.deny);
