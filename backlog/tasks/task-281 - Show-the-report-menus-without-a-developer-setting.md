@@ -1,9 +1,10 @@
 ---
 id: TASK-281
 title: Show the report menus without a developer setting
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T21:31:04Z'
+updated_date: '2026-12-22T22:48:22Z'
 labels: []
 dependencies: []
 priority: high
@@ -18,7 +19,13 @@ Reports must work before launch (owner ruling 2026-12-20). The server stores a r
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 With default settings, Report is offered on another person's message, another user, a bot, a server you don't own and a discovery entry, and never on your own
-- [ ] #2 A report sent from the client against a real server with the reporting route is stored, and the success screen shows
-- [ ] #3 An instance without the reporting route gives a clear refusal, or the entry is hidden there
+- [x] #1 With default settings, Report is offered on another person's message, another user, a bot, a server you don't own and a discovery entry, and never on your own
+- [x] #2 A report sent from the client against a real server with the reporting route is stored, and the success screen shows
+- [x] #3 An instance without the reporting route gives a clear refusal, or the entry is hidden there
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Merged 2026-12-22 as PR #395 (main d596d69e). The developer setting is gone; Report shows on another person's message, user, bot, server and discovery entry, never your own. e2e-real/reports.spec.ts stored all five kinds on a real server (run on e60f2a8e; the review fixes after it were covered by unit tests and the mock tier). A 404 gives a plain refusal. Lows L326-L331. Known gap, server side: some stock menu choices only open a placeholder page and store nothing; Lila chose to merge anyway.
+<!-- SECTION:FINAL_SUMMARY:END -->
