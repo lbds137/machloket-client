@@ -360,6 +360,24 @@ describe("server settings", () => {
 		expect(sent).toEqual([{features: ["BANNER", "COMMUNITY", "INVITES_DISABLED"]}]);
 	});
 
+	// "Invite only", the last way to join, is neither of the others; turning even invites off is
+	// the checkbox.
+	it("picking invite only takes the other ways to join away and leaves invites on", async () => {
+		const {sent, overview} = guildForms({features: ["BANNER", "DISCOVERABLE", "COMMUNITY"]});
+
+		set(overview, "features", 2);
+		await overview.submit();
+
+		expect(sent).toEqual([{features: ["BANNER"]}]);
+	});
+
+	it("a server with none of the ways to join shows as invite only", () => {
+		const {overview} = guildForms({features: ["BANNER"]});
+		const select = overview.names.get("features") as unknown as {index: number; options: string[]};
+
+		expect(select.options[select.index]).toBe(I18n.guild.INVITES_DISABLED());
+	});
+
 	it("taking the rules channel away sends null", async () => {
 		const {sent, community} = guildForms({rules_channel_id: "t1"});
 

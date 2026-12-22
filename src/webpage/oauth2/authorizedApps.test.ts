@@ -258,8 +258,12 @@ describe("Authorized Apps User Settings UI", () => {
 		expect(document.querySelectorAll(".oauthDeauthorizeDialog")).toHaveLength(1);
 		expect(deleteReqs).toHaveLength(0);
 		const dialog = document.querySelector<HTMLElement>(".oauthDeauthorizeDialog")!;
-		expect(dialog.getAttribute("role")).toBe("dialog");
-		expect(dialog.getAttribute("aria-modal")).toBe("true");
+		const labelled = dialog.closest('[role="dialog"]')!;
+		expect(labelled).toBe(dialog.parentElement);
+		expect(labelled.getAttribute("aria-modal")).toBe("true");
+		expect(labelled.getAttribute("aria-label")).toBe(
+			I18n.oauth2.deauthorizeConfirmTitle("<b>Safe App</b>"),
+		);
 		expect(dialog.textContent).toContain(I18n.oauth2.deauthorizeConfirmTitle("<b>Safe App</b>"));
 		expect(dialog.textContent).toContain(I18n.oauth2.deauthorizeConfirmBody("<b>Safe App</b>"));
 

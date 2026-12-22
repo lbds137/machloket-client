@@ -553,14 +553,16 @@ it("GIF focus halo and pause button hold contrast over arbitrary black-to-white 
 	}
 });
 
-/** A channel's permission list as its settings show it, with nothing in transition. */
-function permissionList() {
+/** A channel's permission list as its settings show it, or the server's, with nothing in
+ * transition. */
+function permissionList(kind: "channel" | "server" = "channel") {
 	const target = {id: "r1", name: "Mods"};
+	const channel = {permission_overwrites: new Map(), hasPermission: () => true};
 	const list = new RoleList(
 		[[target as never, new Permissions("0", "0")]],
 		{info: {}, headers: {}, roleids: new Map(), localuser: {userMap: new Map()}} as never,
 		() => {},
-		{permission_overwrites: new Map(), hasPermission: () => true} as never,
+		kind === "channel" && (channel as never),
 	);
 	const page = document.createElement("div");
 	page.className = "flexttb menu background";
@@ -618,6 +620,42 @@ for (const [theme, accents] of themeAccents) {
 				expect(channels(bar)[3], `${bar} at ${accent}`).toBe(1);
 				expect(contrast(bar, under), `${bar} on ${under} at ${accent}`).toBeGreaterThanOrEqual(3);
 			}
+		}
+	});
+
+	it(`a permission's switch stands out at 3:1 on ${theme}, on and off`, () => {
+		document.body.className = theme + "-theme";
+		const control = permissionList("server").querySelector(".permControl")!;
+		const toggle = control.querySelector<HTMLButtonElement>(".permSwitch")!;
+		const thumb = toggle.querySelector(".permSwitchThumb")!;
+		const {width, height} = toggle.getBoundingClientRect();
+		expect(Math.min(width, height)).toBeGreaterThanOrEqual(24);
+		for (const accent of accents) {
+			document.documentElement.style.setProperty("--accent-color", accent);
+			const starts: number[] = [];
+			for (const on of [false, true]) {
+				if ((toggle.getAttribute("aria-checked") === "true") !== on) toggle.click();
+				const name = `${on ? "on" : "off"} at ${accent}`;
+				const page = backdrop(control);
+				const {borderTopColor, borderTopWidth, borderTopStyle} = getComputedStyle(toggle);
+				expect(parseFloat(borderTopWidth), name).toBeGreaterThan(0);
+				expect(borderTopStyle, name).toBe("solid");
+				const edge = contrast(over(borderTopColor, page), page);
+				expect(edge, `edge, ${name}`).toBeGreaterThanOrEqual(3);
+				const track = backdrop(toggle);
+				expect(contrast(backdrop(thumb), track), `thumb, ${name}`).toBeGreaterThanOrEqual(3);
+				// Told apart without colour: the box is filled or not, and the thumb moves.
+				const fill = contrast(track, page);
+				if (on) expect(fill, `fill, ${name}`).toBeGreaterThanOrEqual(3);
+				else expect(fill, `fill, ${name}`).toBeCloseTo(1);
+				const [box, dot] = [toggle, thumb].map((e) => e.getBoundingClientRect());
+				starts.push(dot.left - box.left);
+				expect(dot.top - box.top, name).toBeCloseTo(box.bottom - dot.bottom);
+				// As far from the end when on as from the start when off.
+				if (on) expect(box.right - dot.right, name).toBeCloseTo(starts[0]);
+			}
+			expect(starts[1] - starts[0]).toBeGreaterThan(10);
+			toggle.click();
 		}
 	});
 

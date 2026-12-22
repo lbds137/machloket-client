@@ -10,6 +10,7 @@ const {Permissions} = await import("./permissions");
 const {Role, RoleList} = await import("./role");
 const {Search} = await import("./search");
 const {I18n} = await import("./i18n");
+const {isolate} = await import("./utils/bidi");
 
 const API = "http://concurrent.test/api/v9";
 const ROLE_URL = API + "/guilds/g1/roles/r1";
@@ -794,6 +795,116 @@ describe("the switches a permission list offers", () => {
 
 		expect(sent).toMatchObject([{allow: (KICK | REACT).toString(), deny: ban.toString()}]);
 	});
+});
+
+describe("a role deleted while the server's list is open", () => {
+	/** The list on the page, open on r1. */
+	function openList() {
+		const made = roleEditor(0n);
+		const {list} = made;
+		document.body.append(list.generateHTML());
+		expect(list.curid).toBe("r1");
+		return {list, guild: list.guild};
+	}
+	afterEach(() => document.querySelectorAll(".Buttons, .savediv").forEach((e) => e.remove()));
+	const messages = () =>
+		[...document.querySelectorAll(".background:not(.removeElm)")].map((d) => d.textContent);
+
+	it("gives way to another one and says so", () => {
+		const {list, guild} = openList();
+
+		guild.deleteRole("r1");
+
+		expect(list.curid).toBe("r2");
+		expect(messages()).toEqual([I18n.role.deletedElsewhere(isolate("r1"))]);
+		expect(document.activeElement!.getAttribute("role")).toBe("alertdialog");
+	});
+
+	it("takes the unsaved switches with it, and the message says that", () => {
+		const {list, guild} = openList();
+		flip(list, "ADD_REACTIONS");
+		const bar = list.warndiv;
+		expect(bar.isConnected).toBe(true);
+
+		guild.deleteRole("r1");
+
+		expect(bar.isConnected).toBe(false);
+		expect(messages()).toEqual([I18n.role.deletedElsewhereUnsaved(isolate("r1"))]);
+	});
+
+	it("takes the unsaved display settings with it, and the message says that", () => {
+		const {list, guild} = openList();
+		const page = document.querySelector<HTMLElement>(".settingsHTMLArea")!;
+		[...page.querySelectorAll("button")]
+			.find((b) => b.textContent === I18n.role.displaySettings())!
+			.click();
+		const name = [...page.querySelectorAll("input")].find((i) => i.value === "r1")!;
+		name.value = "renamed";
+		name.dispatchEvent(new Event("input", {bubbles: true}));
+		name.dispatchEvent(new Event("change", {bubbles: true}));
+		expect(list.warndiv.isConnected).toBe(true);
+
+		guild.deleteRole("r1");
+
+		expect(messages()).toEqual([I18n.role.deletedElsewhereUnsaved(isolate("r1"))]);
+	});
+
+	it("another role than the open one goes without a message", () => {
+		const {list, guild} = openList();
+
+		guild.deleteRole("r2");
+
+		expect(list.curid).toBe("r1");
+		expect(messages()).toEqual([]);
+	});
+
+	it("isn't announced once the list is closed", () => {
+		const {guild} = openList();
+		document.querySelector(".Buttons")!.remove();
+
+		guild.deleteRole("r1");
+
+		expect(messages()).toEqual([]);
+	});
+
+	/** Answers "Yes" in the list's own delete dialog. */
+	function confirmDelete(list: RoleListT) {
+		list.deleteRole(list.guild.roleids.get("r1")!);
+		[...document.querySelectorAll<HTMLButtonElement>(".background button")]
+			.find((b) => b.textContent === I18n.yes())!
+			.click();
+	}
+
+	it("by the list itself goes without a message", async () => {
+		const {list, guild} = openList();
+		const sent = captureRequests(ROLE_URL, () => {
+			// The server's own update comes before the answer.
+			guild.deleteRole("r1");
+			return new Response(null, {status: 204});
+		});
+
+		confirmDelete(list);
+		await vi.waitFor(() => expect(messages()).toEqual([]));
+
+		expect(sent).toHaveLength(1);
+		expect(list.curid).toBe("r2");
+	});
+
+	it("is announced after the list's own try was refused", async () => {
+		const {list, guild} = openList();
+		captureRequests(ROLE_URL, () => new Response(null, {status: 403}));
+		confirmDelete(list);
+		await vi.waitFor(() => expect(messages()[0]).toContain(I18n.requestFailed("HTTP 403")));
+
+		guild.deleteRole("r1");
+
+		expect(messages()).toContain(I18n.role.deletedElsewhere(isolate("r1")));
+	});
+});
+
+it("a permission that doesn't exist has no bit", () => {
+	expect(() => Permissions.bit("NOPE" as never)).toThrow("NOPE");
+	expect(Permissions.bit("CREATE_INSTANT_INVITE")).toBe(1n);
 });
 
 it("of two roles with one name, the server's list marks the open one", () => {
