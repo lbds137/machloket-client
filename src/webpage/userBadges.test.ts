@@ -137,3 +137,39 @@ it("a PublicUser constructed without badge_ids does not refetch on USER_UPDATE w
 
 	expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+// TASK-272: some routes (message history authors, invite inviters) send public_flags as a string.
+it.each([1, "1"])("public_flags sent as %j shows its badge", async (public_flags) => {
+	vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+		Response.json({badges: [badge("staff")]}),
+	);
+	const user = userWithBadges([]);
+
+	user.userupdate({public_flags} as never);
+
+	expect((await user.getBadges()).map((b) => b.id)).toEqual(["staff"]);
+});
+
+it.each(["", " ", "x", "-1", "1.5", "0x1", "9".repeat(16), "9".repeat(400), null])(
+	"public_flags sent as %j is ignored",
+	(public_flags) => {
+		const user = userWithBadges([]);
+		user.public_flags = 4;
+
+		user.userupdate({public_flags} as never);
+
+		expect(user.public_flags).toBe(4);
+	},
+);
+
+it.each([
+	["0", 0],
+	["9".repeat(15), 999_999_999_999_999],
+])("public_flags sent as %j replaces the known flags", (public_flags, expected) => {
+	const user = userWithBadges([]);
+	user.public_flags = 4;
+
+	user.userupdate({public_flags} as never);
+
+	expect(user.public_flags).toBe(expected);
+});

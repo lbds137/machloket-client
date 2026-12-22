@@ -410,7 +410,7 @@ type userjson = {
 	discriminator: string;
 	id: string;
 	global_name?: string | null;
-	public_flags?: number;
+	public_flags?: number | string;
 	avatar?: string | null;
 	accent_color?: number | null;
 	banner?: string | null;

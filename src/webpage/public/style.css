@@ -2736,19 +2736,13 @@ span.instanceStatus {
 	margin-top: 32px;
 	padding: 24px 16px;
 	border-top: 1px solid var(--primary-text-soft);
-	opacity: 0.7;
+	color: var(--primary-text-soft);
 	text-align: center;
 	font-size: 0.9rem;
 }
 
 #homeFooter a {
 	color: var(--link);
-	text-decoration: none;
-}
-
-#homeFooter a:hover,
-#homeFooter a:focus-visible {
-	text-decoration: underline;
 }
 
 #homeFooterLinks {

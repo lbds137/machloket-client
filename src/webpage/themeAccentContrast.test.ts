@@ -261,3 +261,46 @@ describe("links in running text", () => {
 		);
 	});
 });
+
+describe("the home page's footer", () => {
+	// Its shape in index.html.
+	function footer() {
+		const foot = document.createElement("div");
+		foot.id = "homeFooter";
+		const links = document.createElement("div");
+		links.id = "homeFooterLinks";
+		const link = document.createElement("a");
+		link.href = "https://a.example/";
+		link.textContent = "GitHub";
+		links.append(link);
+		const text = document.createElement("span");
+		text.textContent = "Machloket";
+		foot.append(links, text);
+		document.body.append(foot);
+		return {foot, link, text};
+	}
+
+	it("underlines its links at rest", () => {
+		use("Dark", ACCENTS[0]);
+		expect(getComputedStyle(footer().link).textDecorationLine).toBe("underline");
+	});
+
+	it.each([...THEMES, "Dark-Accent"])(
+		"keeps its links and text at 4.5:1 in the %s theme, as painted",
+		(theme) => {
+			const readings: Record<string, number> = {};
+			for (const accent of ACCENTS) {
+				use(theme, accent);
+				const {foot, link, text} = footer();
+				const page = rgba(getComputedStyle(document.body).backgroundColor);
+				const faded = Number(getComputedStyle(foot).opacity);
+				for (const [name, el] of Object.entries({link, text})) {
+					const [r, g, b, a] = rgba(getComputedStyle(el).color);
+					readings[`${name} at ${accent}`] = contrast(over([r, g, b, a * faded], page), page);
+				}
+				foot.remove();
+			}
+			expectFloor(4.5, readings);
+		},
+	);
+});
