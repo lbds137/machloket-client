@@ -426,6 +426,7 @@ class RoleList extends Buttons {
 		}
 		this.redoButtons();
 		if (added === 0) this.followStored();
+		if (added === -1 && !this.channel) this.gone(role, !this.removing.delete(role.id));
 	}
 	private croleUpdate(target: OverwriteTarget, perm: Permissions) {
 		// A row shown before it existed on the server (@everyone on a channel with no
@@ -442,12 +443,13 @@ class RoleList extends Buttons {
 		this.permissions = this.permissions.filter((r) => !ids.includes(r[0].id));
 		this.redoButtons();
 		const asked = ids.filter((id) => this.removing.delete(id));
-		for (const target of removed) {
-			const lost = this.dropUnsent(target.id);
-			const say = !asked.includes(target.id);
-			if (target.id === this.curid) this.closeRemoved(target, lost, say);
-			else if (lost && say) RoleList.sayRemoved(target, true);
-		}
+		for (const target of removed) this.gone(target, !asked.includes(target.id));
+	}
+	/** An entry is off the list; `say` when someone else removed it. */
+	private gone(target: OverwriteTarget, say: boolean) {
+		const lost = this.dropUnsent(target.id);
+		if (target.id === this.curid) this.closeRemoved(target, lost, say);
+		else if (lost && say) this.sayRemoved(target, true);
 	}
 	/** Drops the saves still waiting their turn, which would put a removed entry back. Whether
 	 * there were any. */
@@ -458,7 +460,10 @@ class RoleList extends Buttons {
 	}
 	/** Moves from the open entry, just removed, to another one. */
 	private closeRemoved(open: OverwriteTarget, lost: boolean, say: boolean) {
-		const unsaved = Boolean(this.unsaved());
+		// The display settings form has no switches; its unsaved bar tells.
+		const unsaved = Boolean(
+			this.unsaved() || (this.options.subOptions && this.warndiv?.isConnected),
+		);
 		this.warndiv?.remove();
 		const area = this.htmlarea.deref();
 		const showing = area?.checkVisibility();
@@ -475,16 +480,14 @@ class RoleList extends Buttons {
 		// On a phone the list can cover the page, and then only lost edits matter. Closing the list
 		// gave up the unsaved ones, but not a save.
 		if (!showing && !lost && !(unsaved && area?.isConnected)) return;
-		RoleList.sayRemoved(open, unsaved || lost);
+		this.sayRemoved(open, unsaved || lost);
 	}
-	private static sayRemoved(target: OverwriteTarget, unsaved: boolean) {
-		const text = unsaved ? I18n.role.entryRemovedUnsaved : I18n.role.entryRemoved;
-		const message = text(isolate(target.name));
-		const center = new Dialog(message).show();
-		// It comes unasked, so it has to announce itself; the focus goes to its background.
-		const background = center.parentElement!;
-		background.role = "alertdialog";
-		background.ariaLabel = message;
+	private sayRemoved(target: OverwriteTarget, unsaved: boolean) {
+		const [plain, withEdits] = this.channel
+			? [I18n.role.entryRemoved, I18n.role.entryRemovedUnsaved]
+			: [I18n.role.deletedElsewhere, I18n.role.deletedElsewhereUnsaved];
+		const message = (unsaved ? withEdits : plain)(isolate(target.name));
+		new Dialog(message, {alert: true}).show();
 	}
 	makeguildmenus(option: Options) {
 		option.addButtonInput("", I18n.role.displaySettings(), () => {
@@ -698,6 +701,7 @@ class RoleList extends Buttons {
 		opt.addButtonInput("", I18n.yes(), async () => {
 			opt.removeAll();
 			opt.addText(I18n.role.deleting());
+			this.removing.add(role.id);
 			const status = await apiFetch(
 				role.info.api + "/guilds/" + this.guild.id + "/roles/" + role.id,
 				{
@@ -710,6 +714,7 @@ class RoleList extends Buttons {
 			);
 			if (status) {
 				// Refused (e.g. a role above one's own): the role stays, and so does the view.
+				this.removing.delete(role.id);
 				opt.removeAll();
 				opt.addText(I18n.requestFailed(status));
 				opt.addButtonInput("", I18n.ok(), () => dio.hide());
@@ -993,7 +998,7 @@ class RoleList extends Buttons {
 		const page = new Options(target.name, this);
 		const removable = this.canRemoveOverwrite(target.id);
 		const [reason, noRemove] = {
-			role: [I18n.role.missingRole, I18n.role.missingNoRemove],
+			role: [I18n.role.missingRole, I18n.role.missingRoleNoRemove],
 			member: [I18n.role.missingMember, I18n.role.missingMemberNoRemove],
 			unknown: [I18n.role.missingTarget, I18n.role.missingNoRemove],
 		}[target.kind];

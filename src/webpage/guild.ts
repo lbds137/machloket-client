@@ -1097,6 +1097,8 @@ class Guild extends SnowFlake {
 
 			form.addHR();
 
+			// The last one is shown as "Invite only": neither of the others. The server's own
+			// INVITES_DISABLED, which turns even invites off, is the checkbox below.
 			const options =
 				discoveryEnabled || this.properties.features.includes("DISCOVERABLE")
 					? (["DISCOVERABLE", "COMMUNITY", "INVITES_DISABLED"] as const)
