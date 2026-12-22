@@ -1199,7 +1199,6 @@ class EmojiInput implements OptionsElement<Emoji | undefined | null> {
 	/** An input that saves on its own (each pick PATCHes): picks and clears must not raise
 	 * the unsaved-changes bar — it would offer a Save that only re-sends what landed. */
 	immediate: boolean;
-	private emojiEl?: HTMLElement;
 	/** The stable slot the displayed element lives in: a broken emoji image is replaced inside
 	 * it (onImgBroken), so swaps go through the slot, never through a possibly detached element. */
 	private emojiSlot?: HTMLElement;
@@ -1243,7 +1242,6 @@ class EmojiInput implements OptionsElement<Emoji | undefined | null> {
 		slot.classList.add("emojiSlot");
 		this.emojiSlot = slot;
 		const emoji = this.value ? this.value.getHTML() : emptySlot();
-		this.emojiEl = emoji;
 		slot.append(emoji);
 		div.onclick = (e) => {
 			e.preventDefault();
@@ -1252,8 +1250,7 @@ class EmojiInput implements OptionsElement<Emoji | undefined | null> {
 				const emj = await this.localuser.emojiPicker(e.x, e.y, this.guild);
 				if (emj) {
 					this.value = emj;
-					this.emojiEl = emj.getHTML();
-					this.emojiSlot?.replaceChildren(this.emojiEl);
+					this.emojiSlot?.replaceChildren(emj.getHTML());
 					this.onchange(emj);
 					if (!this.immediate) this.owner.changed();
 				}
@@ -1267,7 +1264,6 @@ class EmojiInput implements OptionsElement<Emoji | undefined | null> {
 			button.onclick = () => {
 				this.value = null;
 				const empty = emptySlot();
-				this.emojiEl = empty;
 				this.emojiSlot?.replaceChildren(empty);
 				this.onchange(null);
 				if (!this.immediate) this.owner.changed();
@@ -1295,7 +1291,6 @@ class EmojiInput implements OptionsElement<Emoji | undefined | null> {
 			next = document.createElement("span");
 			next.classList.add("emptyEmoji");
 		}
-		this.emojiEl = next;
 		slot.replaceChildren(next);
 	}
 	submit() {

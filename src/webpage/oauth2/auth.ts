@@ -10,6 +10,7 @@ import {
 	Specialuser,
 } from "../utils/utils.js";
 import {Permissions} from "../permissions.js";
+import {SnowFlake} from "../snowflake.js";
 import {sameApi, sameInstance} from "../utils/instanceMatch.js";
 import {onImgBroken} from "../utils/imgFallback.js";
 import {authorizeBot, botjsonfetch, fetchBotInvite} from "./botInvite.js";
@@ -703,7 +704,7 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 			if (json.bot.avatar !== null) {
 				pfp.src = `${urls.cdn}/avatars/${json.bot.id}/${json.bot.avatar}.png`;
 			} else {
-				const int = Number((BigInt(json.bot.id) >> 22n) % 6n);
+				const int = SnowFlake.defaultAvatarIndex(json.bot.id);
 				pfp.src = `${urls.cdn}/embed/avatars/${int}.png`;
 			}
 			const perms = document.getElementById("permissions") as HTMLDivElement;

@@ -105,7 +105,7 @@ class Role extends SnowFlake {
 			(this as any)[thing] = (json as any)[thing];
 		}
 		this.roleLoad();
-		this.permissions.allow = BigInt(json.permissions);
+		this.permissions.allow = new Permissions(json.permissions).allow;
 	}
 	compare(str: string) {
 		function similar(str2: string | null | undefined) {
@@ -148,7 +148,7 @@ class Role extends SnowFlake {
 		if (a.id === guildId) return -1;
 		if (b.id === guildId) return 1;
 		if (a.position !== b.position) return a.position - b.position;
-		return BigInt(a.id) < BigInt(b.id) ? 1 : -1;
+		return SnowFlake.compareIds(b.id, a.id);
 	}
 	/** Whether this member may edit, delete, grant or take this role: only below their own top role. */
 	canManage() {

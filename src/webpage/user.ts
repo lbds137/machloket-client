@@ -1371,10 +1371,7 @@ class User extends SnowFlake {
 	/** The default avatar this user shows when it has no avatar of its own (or its own is gone). */
 	defaultAvatarSrc(): string {
 		const raw = typeof this.id === "string" ? this.id.replace("#clone", "") : "";
-		let int = 0;
-		if (/^\d+$/.test(raw)) {
-			int = Number((BigInt(raw) >> 22n) % 6n);
-		}
+		const int = SnowFlake.defaultAvatarIndex(raw);
 		return `${this.info.cdn}/embed/avatars/${int}.png`;
 	}
 	async getBadges() {

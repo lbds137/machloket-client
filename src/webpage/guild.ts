@@ -246,7 +246,7 @@ export function makeBanList(banMenu: Options, guild: Guild): HTMLElement {
 				`${guild.info.cdn}/avatars/${ban.user.id}/${ban.user.avatar}.png` +
 				new CDNParams({expectedSize: 96});
 		} else {
-			const int = Number((BigInt(ban.user.id) >> 22n) % 6n);
+			const int = SnowFlake.defaultAvatarIndex(ban.user.id);
 			src = `${guild.info.cdn}/embed/avatars/${int}.png`;
 		}
 		const img = createImg(src);
