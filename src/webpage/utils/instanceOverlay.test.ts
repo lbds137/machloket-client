@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {envInstanceOverlay, mergeInstanceLists} from "./instanceOverlay";
+import {envInstanceOverlay, mergeInstanceLists, servedInstanceList} from "./instanceOverlay";
 import publicList from "../public/instances.json";
 
 const own = [
@@ -65,6 +65,11 @@ describe("build-time env instance overlay (MACHLOKET_DEFAULT_INSTANCE_URL)", () 
 		]);
 	});
 
+	it("keeps a path in the URL", () => {
+		const env = {MACHLOKET_DEFAULT_INSTANCE_URL: "https://machloket.chat/Server/"};
+		expect(envInstanceOverlay(env)?.[0].url).toBe("https://machloket.chat/Server");
+	});
+
 	it("uses explicit name and description when provided", () => {
 		expect(
 			envInstanceOverlay({
@@ -93,5 +98,48 @@ describe("build-time env instance overlay (MACHLOKET_DEFAULT_INSTANCE_URL)", () 
 		expect(() => envInstanceOverlay({MACHLOKET_DEFAULT_INSTANCE_URL: url})).toThrow(
 			/MACHLOKET_DEFAULT_INSTANCE_URL/,
 		);
+	});
+});
+
+describe("the list a build serves", () => {
+	const env = {MACHLOKET_DEFAULT_INSTANCE_URL: "https://api.machloket.chat"};
+	const urls = (list: {url: string}[]) => list.map((i) => i.url);
+
+	it("a build that names its own server drops the public LAN entry", () => {
+		expect(urls(servedInstanceList(publicList, undefined, env))).toEqual([
+			"https://api.machloket.chat",
+			"https://spacebar.chat",
+		]);
+	});
+
+	it("a build that names no server keeps the public LAN entry", () => {
+		expect(servedInstanceList(publicList, undefined, {})).toEqual(publicList);
+		// An unset Docker build argument arrives as an empty string.
+		const blank = {MACHLOKET_DEFAULT_INSTANCE_URL: ""};
+		expect(servedInstanceList(publicList, undefined, blank)).toEqual(publicList);
+		expect(urls(publicList)).toContain("http://{hostname}:3001");
+	});
+
+	it("the deployment's own {hostname} entries stay, after the environment's server", () => {
+		expect(urls(servedInstanceList(publicList, own, env))).toEqual([
+			"https://api.machloket.chat",
+			"https://{hostname}:8443",
+			"http://{hostname}:3001",
+			"https://spacebar.chat",
+		]);
+	});
+
+	it("the environment's entry wins a URL the file lists too, however either is spelled", () => {
+		const served = servedInstanceList(
+			publicList,
+			[{name: "From the file", url: "https://Api.Machloket.chat:443"}],
+			{
+				MACHLOKET_DEFAULT_INSTANCE_URL: "HTTPS://API.machloket.chat:443/",
+				MACHLOKET_DEFAULT_INSTANCE_NAME: "From the environment",
+			},
+		);
+
+		expect(served.map((i) => i.name)).toEqual(["From the environment", "Spacebar"]);
+		expect(served[0].url).toBe("https://api.machloket.chat");
 	});
 });

@@ -11,7 +11,7 @@ All settings are read during `npm run build` (or passed as Docker `--build-arg` 
 
 - `VER` (or Railway's auto-injected `RAILWAY_GIT_COMMIT_SHA`): build revision embedded in `/getupdates`, `service.js`, stylesheet cache-busting, and the AGPL source link. Falls back to `git rev-parse HEAD`, then `"dev"`.
 - `MACHLOKET_SOURCE_URL`: repository URL linked from Settings → Instance Info → Client information (`<repository>/tree/<revision>`). Required by AGPL-3.0 section 13 if you deploy modified code.
-- `MACHLOKET_DEFAULT_INSTANCE_URL`: default Spacebar server URL placed first in `/instances.json` (e.g. `https://api.machloket.chat`). Optional companions: `MACHLOKET_DEFAULT_INSTANCE_NAME` (defaults to the URL's hostname) and `MACHLOKET_DEFAULT_INSTANCE_DESCRIPTION`. When unset, a local git-ignored `docs/local/instances.json`, if present, still leads `/instances.json` for local development.
+- `MACHLOKET_DEFAULT_INSTANCE_URL`: default Spacebar server URL placed first in `/instances.json` (e.g. `https://api.machloket.chat`). Setting it also leaves out the public "Local server" entry, which only makes sense on a LAN. Optional companions: `MACHLOKET_DEFAULT_INSTANCE_NAME` (defaults to the URL's hostname) and `MACHLOKET_DEFAULT_INSTANCE_DESCRIPTION`. When unset, a local git-ignored `docs/local/instances.json`, if present, still leads `/instances.json` for local development.
 - `MACHLOKET_PUBLIC_ORIGIN`: public client origin (e.g. `https://machloket.chat`) used to rewrite root-relative `og:image` meta tags to absolute URLs for social link previews.
 
 ### Static-host assumptions and rewrites
