@@ -7494,12 +7494,29 @@ class Localuser {
 		/** Whether this search has drawn a page, so the panel holds its sort bar. */
 		let shown = false;
 		let asked = 0;
+		/** Threads that didn't load, not asked for again until the next search. */
+		const wontLoad = new Set<string>();
+		/** Loads these threads a few at a time, for as long as `wanted`. */
+		const loadThreads = async (guild: Guild, ids: Set<string>, wanted: () => boolean) => {
+			const left = [...ids].filter((id) => !wontLoad.has(id));
+			const loader = async () => {
+				while (left.length && wanted()) {
+					const id = left.shift()!;
+					// Short: the hits that can be shown wait for this.
+					const thread = await guild.loadThread(id, {timeoutMs: 5000, shouldRetry: wanted});
+					// Overtaken, it may only have been left unasked.
+					if (!thread && wanted()) wontLoad.add(id);
+				}
+			};
+			await Promise.all(Array.from({length: 5}, loader));
+		};
 		const genPage = (page: number) => {
 			const ask = ++asked;
 			/** Not overtaken by another search, or by another page, order or filter of this one. */
 			const latest = () => this.curSearch === searchy && ask === asked;
 			p.set("offset", page * 50 + "");
 			const guildSearch = this.lookingguild?.id !== "@me";
+			const guild = guildSearch ? this.lookingguild : undefined;
 			// A DM search searches the open channel; with none open there's nothing to ask, and
 			// the last search's results don't answer this one.
 			if (!guildSearch && !this.channelfocus) {
@@ -7553,6 +7570,21 @@ class Localuser {
 						sideDiv.scrollTo({top: 0, behavior: "instant"});
 						return;
 					}
+					if (found.length === 0 && page !== 0) {
+						// Past the last page: the one before is drawn instead. The panel stays until
+						// it comes, so a refusal still has the sort bar to sit under.
+						maxpage = page - 1;
+						genPage(page - 1);
+						return;
+					}
+					// The server also searches archived threads, which the gateway doesn't list.
+					const unknown = new Set(
+						found.map(([m]) => m.channel_id).filter((id) => !this.channelids.has(id)),
+					);
+					if (guild && unknown.size) {
+						await loadThreads(guild, unknown, latest);
+						if (!latest()) return;
+					}
 					shown = true;
 					const messages = found
 						.map(([m]) => {
@@ -7564,13 +7596,6 @@ class Localuser {
 							return new Message(m, c, true);
 						})
 						.filter((_) => _ !== undefined);
-					if (found.length === 0 && page !== 0) {
-						// Past the last page: the one before is drawn instead. The panel stays until
-						// it comes, so a refusal still has the sort bar to sit under.
-						maxpage = page - 1;
-						genPage(page - 1);
-						return;
-					}
 					// Worked out from what the server found, before the hits this client can't place are
 					// left out. A total no bigger than a page may count only that page (stock Spacebar),
 					// so it doesn't end the search on a full one.
@@ -7776,7 +7801,14 @@ class Localuser {
 						sideDiv.append(html);
 						htmls.push(html);
 					}
-					if (messages.length === 0) {
+					const unplaced = found.length - messages.length;
+					if (unplaced) {
+						const note = document.createElement("p");
+						note.textContent = I18n.search.unplaced(unplaced + "");
+						note.classList.add("searchUnplaced");
+						sideDiv.append(note);
+						htmls.push(note);
+					} else if (messages.length === 0) {
 						const noMs = document.createElement("h3");
 						noMs.textContent = I18n.search.nofind();
 						noMs.classList.add("searchNoResults");

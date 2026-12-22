@@ -190,3 +190,21 @@ it("an earlier search's slow answer doesn't replace the later one's list", async
 
 	expect(shown()).toEqual(["apricot"]);
 });
+
+it("an overtaken answer doesn't send the next page back over posts already read", async () => {
+	let release = () => {};
+	const held = new Promise<void>((res) => (release = res));
+	let calls = 0;
+	const {forum, view, asked, shown, next} = forumOnServer(many(80, "apple"), () =>
+		calls++ ? Promise.resolve() : held,
+	);
+	const slow = forum.forumSearch("apple", view);
+	await forum.forumSearch("apple", view);
+	release();
+	await slow;
+
+	next().click();
+	await vi.waitFor(() => expect(shown()[0]).toBe("apple 54"));
+
+	expect(asked.map((q) => q.get("offset"))).toEqual(["0", "0", "25", "50"]);
+});
