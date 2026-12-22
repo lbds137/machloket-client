@@ -284,7 +284,6 @@
 		"clearWellKnowns": "Re-fetch .well-known records:",
 		"description": "These are for developers of Spacebar/Machloket, if you don't know what you're doing, please don't mess with these settings.",
 		"gatewayComp": "Disable Gateway compression:",
-		"reportSystem": "Enable experimental reporting system:",
 		"logGateway": "Log received gateway events (log level info):",
 		"name": "Developer settings",
 		"traces": "Expose traces:"
@@ -836,7 +835,9 @@
 		"submit": "Submit",
 		"blockUser": "Block user",
 		"timeout": "Timeout member",
-		"summary": "Report summary:"
+		"summary": "Report summary:",
+		"done": "Done",
+		"unsupported": "This instance doesn't take reports from the app. You can still block people, and server moderators can remove messages."
 	},
 	"messageLink": "Message in # $1",
 	"messagesLoadFailed": "Couldn't load the messages. Open the channel again to retry.",

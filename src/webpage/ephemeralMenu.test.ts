@@ -1,4 +1,4 @@
-import {afterAll, beforeAll, expect, it} from "vitest";
+import {expect, it} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -24,17 +24,6 @@ function messageWith(flags: number) {
 		owner: channel,
 	}) as InstanceType<typeof Message>;
 }
-
-// Report is a developer option; on here so its entry can show at all.
-let developerSettings: string | null;
-beforeAll(() => {
-	developerSettings = localStorage.getItem("developerSettings");
-	localStorage.setItem("developerSettings", JSON.stringify({reportSystem: true}));
-});
-afterAll(() => {
-	if (developerSettings === null) localStorage.removeItem("developerSettings");
-	else localStorage.setItem("developerSettings", developerSettings);
-});
 
 const entry = (label: string) =>
 	(Message.contextmenu.buttons as unknown as Entry[]).find(

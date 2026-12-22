@@ -8,7 +8,6 @@ import {Dialog} from "./settings.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {fetchRetryOnce} from "./utils/rateLimit.js";
 import {refusalText} from "./utils/refusalText.js";
-import {getDeveloperSettings} from "./utils/storage/devSettings.js";
 import {createImg} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
 
@@ -42,8 +41,7 @@ export class Discovery {
 			},
 			{
 				visible: function () {
-					const settings = getDeveloperSettings();
-					return settings.reportSystem;
+					return local.guildids.get(this)?.properties.owner_id !== local.user.id;
 				},
 				color: "red",
 			},

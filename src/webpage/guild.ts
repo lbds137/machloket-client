@@ -43,7 +43,6 @@ import {Command} from "./interactions/commands.js";
 import {commandAllowedFor} from "./commandPermissions.js";
 import {Hover} from "./hover.js";
 import {ReportMenu} from "./reporting/report.js";
-import {getDeveloperSettings} from "./utils/storage/devSettings.js";
 import {isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {assignableKey} from "./utils/assignableKey.js";
@@ -553,8 +552,7 @@ class Guild extends SnowFlake {
 			},
 			{
 				visible: function () {
-					const settings = getDeveloperSettings();
-					return this.properties.owner_id !== this.localuser.user.id && settings.reportSystem;
+					return this.properties.owner_id !== this.localuser.user.id;
 				},
 				color: "red",
 			},

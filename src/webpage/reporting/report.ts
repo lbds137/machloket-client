@@ -4,6 +4,7 @@ import {Localuser} from "../localuser.js";
 import {MarkDown} from "../markdown.js";
 import {Member} from "../member.js";
 import {Message} from "../message.js";
+import {Dialog} from "../settings.js";
 import {User} from "../user.js";
 import {removeAni} from "../utils/utils.js";
 import {apiFetch} from "../utils/apiFetch.js";
@@ -97,10 +98,20 @@ export class ReportMenu {
 		background.tabIndex = 0;
 		background.focus();
 	}
+	close() {
+		const background = this.div?.parentElement;
+		if (background) removeAni(background);
+	}
 	static async makeReport(type: reportTypes, localuser: Localuser, infoMap: InfoMap = {}) {
 		const res = await apiFetch(localuser.info.api + "/reporting/menu/" + type, {
 			headers: localuser.headers,
 		}).catch(() => undefined);
+		if (res?.status === 404) {
+			// The instance's server has no reporting route: its "Not Found" would read as if what's
+			// being reported were gone.
+			new Dialog(I18n.report.unsupported()).show();
+			return;
+		}
 		if (!res?.ok) {
 			await showRefusal(res);
 			return;
@@ -373,10 +384,14 @@ class ReportNode {
 				const cancel = document.createElement("button");
 				cancel.textContent = I18n.report.cancel();
 				buttonDiv.prepend(cancel);
-				cancel.onclick = () => {
-					const div = this.owner.div?.parentElement;
-					if (div) removeAni(div);
-				};
+				cancel.onclick = () => this.owner.close();
+				break;
+			}
+			case "done": {
+				const done = document.createElement("button");
+				done.textContent = I18n.report.done();
+				buttonDiv.append(done);
+				done.onclick = () => this.owner.close();
 				break;
 			}
 		}
@@ -402,6 +417,9 @@ class ReportNode {
 		if (this.isAutoSubmit) this.owner.submit(false);
 
 		this.owner.div?.append(div);
+		// The button that led here leaves with its screen: without focus in the menu, Escape and Tab
+		// would act on the page behind it.
+		this.owner.div?.parentElement?.focus();
 	}
 	gatherElements() {
 		const elms: Record<string, string[]> = {};
@@ -605,8 +623,16 @@ class ReportElement {
 				div.append(dyn());
 				break;
 			}
+			case "success": // the screen's own heading says it
+			case "settings_upsells":
+			case "delete_message":
+			case "leave_guild":
+			case "deauthorize_app": {
+				// Follow-ups Discord offers once a report is in; this client doesn't have them.
+				break;
+			}
 			default:
-				div.textContent = this.json.type;
+				console.warn("report menu: this client can't show a part of this screen:", json.type);
 		}
 
 		return div;
