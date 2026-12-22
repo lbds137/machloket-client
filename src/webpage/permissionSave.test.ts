@@ -9,6 +9,7 @@ const {Channel} = await import("./channel");
 const {Permissions} = await import("./permissions");
 const {Dialog} = await import("./settings");
 const {PermissionToggle, RoleList} = await import("./role");
+const {MissingTarget} = await import("./overwriteTarget");
 const {Contextmenu} = await import("./contextmenu");
 
 const API = "http://perms.test/api/v9";
@@ -130,6 +131,7 @@ it("a channel the server sent keeps each overwrite's type for its saves", async 
 		renderIcon: () => {},
 		slowmode: () => {},
 		fireEvents: () => {},
+		croleUpdate: () => {},
 	}) as InstanceType<typeof Channel>;
 
 	channel.updateChannel({
@@ -412,7 +414,7 @@ it("creating a role from the role list shows a refusal dialog on error and none 
 	expect(shown).not.toHaveBeenCalled();
 });
 
-it("getOverwrites keeps valid role and user overwrites when one user lookup rejects", async () => {
+it("getOverwrites keeps every overwrite when one user lookup rejects, that one as missing", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const role = {id: "r1", name: "Mods"};
 	const alice = {id: "u1", name: "Alice"};
@@ -425,6 +427,11 @@ it("getOverwrites keeps valid role and user overwrites when one user lookup reje
 			["u1", pGood],
 			["u-bad", pBad],
 		],
+		overwriteTypes: new Map([
+			["r1", 0],
+			["u1", 1],
+			["u-bad", 1],
+		]),
 		owner: {
 			roleids: new Map([["r1", role]]),
 			localuser: {
@@ -441,5 +448,6 @@ it("getOverwrites keeps valid role and user overwrites when one user lookup reje
 	expect(result).toEqual([
 		[role, pRole],
 		[alice, pGood],
+		[new MissingTarget("u-bad", "member"), pBad],
 	]);
 });

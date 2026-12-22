@@ -12,6 +12,8 @@ import {I18n} from "./i18n.js";
 import {showRefusal} from "./utils/showRefusal.js";
 import {assignableKey} from "./utils/assignableKey.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {MissingTarget} from "./overwriteTarget.js";
+import type {OverwriteTarget} from "./overwriteTarget.js";
 
 class Role extends SnowFlake {
 	permissions: Permissions;
@@ -280,7 +282,7 @@ class PermissionToggle implements OptionsElement<number> {
 }
 
 class RoleList extends Buttons {
-	permissions: [Role | User, Permissions][];
+	permissions: [OverwriteTarget, Permissions][];
 	permission: Permissions;
 	readonly guild: Guild;
 	readonly channel: false | Channel;
@@ -307,7 +309,7 @@ class RoleList extends Buttons {
 		return this.guild.headers;
 	}
 	constructor(
-		permissions: [Role | User, Permissions][],
+		permissions: [OverwriteTarget, Permissions][],
 		guild: Guild,
 		onchange: (id: string, perms: Permissions) => void,
 		channel: false | Channel,
@@ -350,7 +352,7 @@ class RoleList extends Buttons {
 			deleteBtn.classList.add("roleDeleteBtn");
 			deleteBtn.onclick = () => {
 				const role = this.permissions.find((_) => _[0].id === this.curid)?.[0];
-				if (role) this.deleteRole(role);
+				if (role && !(role instanceof MissingTarget)) this.deleteRole(role);
 			};
 			options.headerActions.push(deleteBtn);
 			this.deleteButton = deleteBtn;
@@ -362,6 +364,7 @@ class RoleList extends Buttons {
 		guild.roleUpdate = this.groleUpdate.bind(this);
 		if (channel) {
 			channel.croleUpdate = this.croleUpdate.bind(this);
+			channel.overwritesRemoved = this.overwritesRemoved.bind(this);
 			channel.overwritesUpdate = this.followStored.bind(this);
 		}
 	}
@@ -377,19 +380,31 @@ class RoleList extends Buttons {
 		this.redoButtons();
 		if (added === 0) this.followStored();
 	}
-	private croleUpdate(role: Role | User, perm: Permissions, added: boolean) {
-		if (added) {
-			// A row shown before it existed on the server (@everyone on a channel with no
-			// overwrites) is replaced by the saved one, not doubled.
-			const existing = this.permissions.findIndex((r) => r[0].id === role.id);
-			if (existing === -1) this.permissions.push([role, perm]);
-			else this.permissions[existing] = [role, perm];
-		} else {
-			this.permissions = this.permissions.filter((r) => r[0] !== role);
-		}
+	private croleUpdate(target: OverwriteTarget, perm: Permissions) {
+		// A row shown before it existed on the server (@everyone on a channel with no
+		// overwrites) is replaced by the saved one, not doubled.
+		const existing = this.permissions.findIndex((r) => r[0].id === target.id);
+		if (existing === -1) this.permissions.push([target, perm]);
+		else this.permissions[existing] = [target, perm];
 		this.redoButtons();
-		// A member's row changes after a lookup, later than the channel's own update.
+		// A member's row is added after a lookup, later than the channel's own update.
 		this.followStored();
+	}
+	private overwritesRemoved(ids: string[]) {
+		const open = this.permissions.find((r) => r[0].id === this.curid)?.[0];
+		this.permissions = this.permissions.filter((r) => !ids.includes(r[0].id));
+		this.redoButtons();
+		// A missing target's page offers only the removal, which is done: show another entry.
+		if (!(open instanceof MissingTarget && ids.includes(open.id))) return;
+		const area = this.htmlarea.deref();
+		if (!area) return;
+		const next = this.permissions[0]?.[0].id;
+		if (next) {
+			this.generateHTMLArea(next, area);
+		} else {
+			this.curid = undefined;
+			area.replaceChildren();
+		}
 	}
 	makeguildmenus(option: Options) {
 		option.addButtonInput("", I18n.role.displaySettings(), () => {
@@ -546,15 +561,13 @@ class RoleList extends Buttons {
 		).catch(() => undefined);
 		if (!res?.ok) await showRefusal(res);
 	}
+	private static isMember(target: OverwriteTarget) {
+		return target instanceof MissingTarget ? target.kind === "member" : target instanceof User;
+	}
 	private static ChannelRoleMenu() {
-		const menu = new Contextmenu<RoleList, Role | User>("role settings");
+		const menu = new Contextmenu<RoleList, OverwriteTarget>("role settings");
 		menu.addButton(
-			function (user) {
-				if (user instanceof User) {
-					return I18n.user.remove();
-				}
-				return I18n.role.remove();
-			},
+			(target) => (RoleList.isMember(target) ? I18n.user.remove() : I18n.role.remove()),
 			function (role) {
 				void this.removeOverwrite(role.id);
 			},
@@ -566,12 +579,7 @@ class RoleList extends Buttons {
 			},
 		);
 		menu.addButton(
-			function (user) {
-				if (user instanceof User) {
-					return I18n.user.copyId();
-				}
-				return I18n.role.copyId();
-			},
+			(target) => (RoleList.isMember(target) ? I18n.user.copyId() : I18n.role.copyId()),
 			function (role) {
 				navigator.clipboard.writeText(role.id);
 			},
@@ -641,9 +649,9 @@ class RoleList extends Buttons {
 	redoButtons() {
 		this.buttons = [];
 		this.permissions.sort(([a], [b]) => {
-			if (b instanceof User) return 1;
-			if (a instanceof User) return -1;
-			return b.position - a.position;
+			// Members and missing targets come first, in the order they are in.
+			if (a instanceof Role && b instanceof Role) return b.position - a.position;
+			return Number(a instanceof Role) - Number(b instanceof Role);
 		});
 		for (const i of this.permissions) {
 			this.buttons.push([i[0].name, i[0].id]);
@@ -743,7 +751,7 @@ class RoleList extends Buttons {
 				if (overwrite) {
 					// A member's row waits for a lookup, so the list may not have it yet.
 					if (!this.permissions.some((r) => r[0].id === found.id))
-						this.croleUpdate(found, overwrite, true);
+						this.croleUpdate(found, overwrite);
 					this.openEntry(found.id, html);
 					return;
 				}
@@ -787,11 +795,14 @@ class RoleList extends Buttons {
 			span.textContent = thing[0];
 			button.append(span);
 			span.classList.add("roleButtonStyle");
-			const role = this.guild.roleids.get(thing[1]) || this.guild.localuser.userMap.get(thing[1]);
+			const role =
+				this.guild.roleids.get(thing[1]) ||
+				this.guild.localuser.userMap.get(thing[1]) ||
+				this.permissions.find((_) => _[0].id === thing[1])?.[0];
 			if (role) {
 				if (role instanceof Role) {
 					if (role.getColor()) button.style.setProperty("--user-bg", `var(--role-${role.id})`);
-				} else {
+				} else if (role instanceof User) {
 					Member.resolveMember(role, this.guild).then((_) => {
 						if (!_) return;
 						const style = _.getColorStyle();
@@ -858,7 +869,20 @@ class RoleList extends Buttons {
 			);
 		}
 		this.options.subOptions = undefined;
+		if (arr?.[0] instanceof MissingTarget) return this.missingPage(arr[0]);
 		return this.options.generateHTML();
+	}
+	/** A missing target's page: the server refuses any edit to its overwrite but the removal. */
+	private missingPage(target: MissingTarget): HTMLElement {
+		const member = RoleList.isMember(target);
+		const page = new Options(target.name, this);
+		page.addText(member ? I18n.role.missingMember() : I18n.role.missingRole());
+		page.addButtonInput(
+			"",
+			member ? I18n.user.remove() : I18n.role.remove(),
+			() => void this.removeOverwrite(target.id),
+		);
+		return page.generateHTML();
 	}
 	/** The entry's bits as the server last reported them. A channel gets new overwrite objects on
 	 * every update, so the list's own pair only stands in for one the server doesn't have yet. */

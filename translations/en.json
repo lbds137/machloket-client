@@ -1081,6 +1081,8 @@
 		"displaySettings": "Display settings",
 		"hoisted": "Display role members separately from online members (they will be hoisted using the highest role group they're a part of):",
 		"mentionable": "Allow anyone to ping this role:",
+		"missingMember": "This user couldn't be loaded, so you can only remove their permissions here. If their account still exists, try again later.",
+		"missingRole": "This role no longer exists. You can only remove its permissions here.",
 		"name": "Role name:",
 		"perms": "Permissions",
 		"remove": "Remove role",
