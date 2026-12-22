@@ -7486,7 +7486,11 @@ class Localuser {
 		let channels = [] as Channel[];
 		/** Whether this search has drawn a page, so the panel holds its sort bar. */
 		let shown = false;
+		let asked = 0;
 		const genPage = (page: number) => {
+			const ask = ++asked;
+			/** Not overtaken by another search, or by another page, order or filter of this one. */
+			const latest = () => this.curSearch === searchy && ask === asked;
 			p.set("offset", page * 50 + "");
 			const guildSearch = this.lookingguild?.id !== "@me";
 			// A DM search searches the open channel; with none open there's nothing to ask, and
@@ -7505,7 +7509,7 @@ class Localuser {
 				{
 					headers: this.headers,
 				},
-				{shouldRetry: () => this.curSearch === searchy},
+				{shouldRetry: latest},
 			)
 				.catch(() => undefined)
 				.then(async (res) => {
@@ -7518,7 +7522,7 @@ class Localuser {
 					const json = answer as {messages?: [messagejson][]; total_results?: number} | null;
 					const found = Array.isArray(json?.messages) ? json.messages : undefined;
 					const refusal = found ? "" : await refusalText(res);
-					if (this.curSearch !== searchy) {
+					if (!latest()) {
 						return;
 					}
 					// Not an answer to this search: say why, rather than leave the last one's results.
@@ -7543,7 +7547,6 @@ class Localuser {
 						return;
 					}
 					shown = true;
-					//FIXME total_results shall be ignored as it's known to be bad, spacebar bug.
 					const messages = found
 						.map(([m]) => {
 							const c = this.channelids.get(m.channel_id);
@@ -7554,15 +7557,19 @@ class Localuser {
 							return new Message(m, c, true);
 						})
 						.filter((_) => _ !== undefined);
-					if (messages.length == 0 && page !== 0) {
+					if (found.length === 0 && page !== 0) {
 						// Past the last page: the one before is drawn instead. The panel stays until
 						// it comes, so a refusal still has the sort bar to sit under.
 						maxpage = page - 1;
 						genPage(page - 1);
 						return;
-					} else if (messages.length !== 50) {
-						maxpage = page;
 					}
+					// Worked out from what the server found, before the hits this client can't place are
+					// left out. A total no bigger than a page may count only that page (stock Spacebar),
+					// so it doesn't end the search on a full one.
+					const total = json?.total_results ?? 0;
+					const more = total > (page + 1) * 50 || (found.length === 50 && total <= 50);
+					if (!more) maxpage = page;
 					sideDiv.innerHTML = "";
 					const sortBar = document.createElement("div");
 					sortBar.classList.add("flexltr", "sortBar");
@@ -7696,6 +7703,8 @@ class Localuser {
 							};
 						d.onhide = () => {
 							deleteMessages();
+							// Other filters, so another last page.
+							maxpage = undefined;
 							genPage(0);
 						};
 						d.show();
