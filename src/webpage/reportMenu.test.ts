@@ -181,13 +181,7 @@ it("a report missing what it's about shows the failure screen", async () => {
 // The stock menus put these on their success screens.
 it("a screen shows no raw type names for the parts this client doesn't draw", async () => {
 	captureRequests(POSTBACK, () => new Response(null, {status: 204}));
-	const types = [
-		"success",
-		"settings_upsells",
-		"delete_message",
-		"leave_guild",
-		"deauthorize_app",
-	];
+	const types = ["success", "settings_upsells", "delete_message", "leave_guild", "deauthorize_app"];
 	guildReport(null, {
 		elements: types.map((type) => ({
 			name: type,
