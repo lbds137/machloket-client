@@ -1,0 +1,263 @@
+import {afterEach, describe, expect, it} from "vitest";
+
+await import("./localuser");
+const {MarkDown} = await import("./markdown");
+const {creditLine} = await import("./utils/sourceOffer");
+
+// @ts-expect-error Vite's ?inline import returns the stylesheet text.
+const {default: style} = await import("./public/style.css?inline");
+// @ts-expect-error Vite's ?inline import returns the stylesheet text.
+const {default: themes} = await import("./themes.css?inline");
+
+// Match app.html load order: style.css first, themes.css second.
+document.head.insertAdjacentHTML("beforeend", `<style>${style}</style><style>${themes}</style>`);
+
+const ACCENTS = [
+	"#5865F2", // the default
+	"#000000",
+	"#ffffff",
+	"#ff0000",
+	"#ffff00",
+	"#00ffff",
+	"#ff00ff",
+	"#00ff00",
+	"#0000ff",
+	"#f5a9b8",
+	"#5800f2",
+	"#800000",
+];
+// Dark-Accent mixes the accent into every surface; darkThemeContrast.test.ts holds its floors.
+const THEMES = ["Dark", "no", "WHITE", "Light", "Onyx", "Fuzzy"];
+
+afterEach(() => {
+	document.body.replaceChildren();
+	document.body.className = "";
+	document.documentElement.style.removeProperty("--accent-color");
+});
+
+function use(theme: string, accent: string) {
+	document.documentElement.style.setProperty("--accent-color", accent);
+	document.body.className = theme + "-theme";
+}
+
+type Rgba = [number, number, number, number];
+const canvas = document.createElement("canvas");
+canvas.width = canvas.height = 1;
+const paint = canvas.getContext("2d", {willReadFrequently: true})!;
+/** What the browser paints for a computed colour, whatever colour space it is written in. */
+function rgba(color: string): Rgba {
+	paint.clearRect(0, 0, 1, 1);
+	paint.fillStyle = "#010203";
+	paint.fillStyle = color;
+	expect(paint.fillStyle, `canvas takes ${color}`).not.toBe("#010203");
+	paint.fillRect(0, 0, 1, 1);
+	const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+	return [r, g, b, a / 255];
+}
+/** A theme colour as an element paints it. */
+function themeColor(name: string): Rgba {
+	const probe = document.createElement("div");
+	probe.style.backgroundColor = `var(${name})`;
+	document.body.append(probe);
+	const color = getComputedStyle(probe).backgroundColor;
+	probe.remove();
+	return rgba(color);
+}
+function over(top: Rgba, under: Rgba): Rgba {
+	const mix = (i: 0 | 1 | 2) => top[i] * top[3] + under[i] * (1 - top[3]);
+	return [mix(0), mix(1), mix(2), 1];
+}
+function luminance([r, g, b]: Rgba) {
+	const lin = (v: number) =>
+		v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+	return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+function contrast(a: Rgba, b: Rgba) {
+	const [x, y] = [luminance(a), luminance(b)];
+	return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+/** Every reading below its floor, so one run shows them all. */
+function expectFloor(floor: number, readings: Record<string, number>) {
+	const low = Object.entries(readings)
+		.filter(([, ratio]) => !(ratio >= floor))
+		.map(([name, ratio]) => `${name}: ${ratio.toFixed(2)}`);
+	expect(low.join("\n")).toBe("");
+}
+/** What a message's text can sit on. */
+function messageBackdrops(): Record<string, Rgba> {
+	const page = themeColor("--primary-bg");
+	const row = document.createElement("div");
+	row.className = "messagediv mentioned";
+	document.body.append(row);
+	const mentioned = rgba(getComputedStyle(row).backgroundColor);
+	row.remove();
+	return {
+		page,
+		hovered: over(themeColor("--primary-hover"), page),
+		mentioned: over(mentioned, page),
+		jumped: over(themeColor("--message-jump-bg"), page),
+	};
+}
+
+// TASK-227 + TASK-132.
+describe.each(THEMES)("the %s theme", (theme) => {
+	it("keeps links and quiet text at 4.5:1 on every panel shade, whatever the accent", () => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const backdrops = messageBackdrops();
+			for (const panel of ["--secondary-bg", "--channels-bg", "--typebox-bg", "--dock-bg"]) {
+				backdrops[panel] = themeColor(panel);
+			}
+			for (const text of ["--link", "--primary-text-soft"]) {
+				for (const [name, backdrop] of Object.entries(backdrops)) {
+					readings[`${text} on ${name} at ${accent}`] = contrast(themeColor(text), backdrop);
+				}
+			}
+		}
+		expectFloor(4.5, readings);
+	});
+
+	it("keeps the focus outline at 3:1 on every panel shade, whatever the accent", () => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const backdrops = messageBackdrops();
+			for (const panel of [
+				"--secondary-bg",
+				"--channels-bg",
+				"--channel-selected",
+				"--typebox-bg",
+				"--dock-bg",
+				"--servers-bg",
+			]) {
+				backdrops[panel] = themeColor(panel);
+			}
+			for (const [name, backdrop] of Object.entries(backdrops)) {
+				readings[`${name} at ${accent}`] = contrast(themeColor("--focus"), backdrop);
+			}
+		}
+		expectFloor(3, readings);
+	});
+
+	it("keeps a mention's text at 4.5:1, at rest and hovered, whatever the accent", () => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const chip = document.createElement("span");
+			chip.className = "mentionMD";
+			document.body.append(chip);
+			const rest = rgba(getComputedStyle(chip, "::before").backgroundColor);
+			const hover = themeColor("--mention");
+			expect(rest[3]).toBeGreaterThan(0);
+			expect(hover[3]).toBeGreaterThan(rest[3]);
+			const text = themeColor("--primary-text");
+			for (const [name, backdrop] of Object.entries(messageBackdrops())) {
+				readings[`rest, ${name}, ${accent}`] = contrast(text, over(rest, backdrop));
+				readings[`hover, ${name}, ${accent}`] = contrast(text, over(hover, backdrop));
+			}
+		}
+		expectFloor(4.5, readings);
+	});
+});
+
+describe.each([...THEMES, "Dark-Accent"])("accent-filled labels in the %s theme", (theme) => {
+	it("keep their text at 4.5:1, whatever the accent", () => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const badge = document.createElement("span");
+			badge.className = "bot";
+			const tabs = document.createElement("div");
+			tabs.className = "gifProviderTabs";
+			const tab = document.createElement("button");
+			tab.className = "active";
+			tabs.append(tab);
+			document.body.append(badge, tabs);
+			const backdrops = {...messageBackdrops(), members: themeColor("--channels-bg")};
+			for (const [label, el] of Object.entries({badge, tab})) {
+				const {color, backgroundColor} = getComputedStyle(el);
+				for (const [name, backdrop] of Object.entries(backdrops)) {
+					const fill = over(rgba(backgroundColor), backdrop);
+					readings[`${label}, ${name}, ${accent}`] = contrast(rgba(color), fill);
+				}
+			}
+			document.body.replaceChildren();
+		}
+		expectFloor(4.5, readings);
+	});
+});
+
+it("the default accent's focus outline, mentions and jump flash keep the accent where it already reads", () => {
+	use("Onyx", "#5865F2");
+	expect(
+		themeColor("--message-jump-bg")
+			.slice(0, 3)
+			.map((v) => Math.round(v / 5)),
+	).toEqual([18, 20, 48]);
+	expect(themeColor("--mention")[3]).toBeCloseTo(0.8, 1);
+});
+
+// TASK-132: colour can't be the only thing that tells a link from the text around it.
+describe("links in running text", () => {
+	const line = (el: Element) => getComputedStyle(el).textDecorationLine;
+	function show(...els: Node[]) {
+		document.body.className = "Dark-theme";
+		const box = document.createElement("div");
+		box.append(...els);
+		document.body.append(box);
+		return box;
+	}
+
+	it("are underlined at rest: bare, in angle brackets, with words, and in a credit line", () => {
+		const box = show(
+			new MarkDown(
+				"see https://a.example/x and <https://b.example/y> or [this](https://c.example/z)",
+			).makeHTML(),
+			creditLine((link) => `Source: ${link}`, "https://d.example/"),
+		);
+		const links = [...box.querySelectorAll("a")];
+		expect(links).toHaveLength(4);
+		expect(links.map(line)).toEqual(Array(4).fill("underline"));
+	});
+
+	it("show no underline while a spoiler hides them", () => {
+		const box = show(new MarkDown("||https://a.example/x||").makeHTML());
+		expect(line(box.querySelector(".spoiler a")!)).toBe("none");
+		box.querySelector<HTMLElement>(".spoiler")!.click();
+		expect(line(box.querySelector(".unspoiled a")!)).toBe("underline");
+	});
+
+	it("show none in a one-line preview, where they can't be clicked", () => {
+		const reply = document.createElement("span");
+		reply.className = "replytext";
+		const inbox = document.createElement("div");
+		inbox.className = "inboxPreview";
+		for (const preview of [reply, inbox]) {
+			preview.append(new MarkDown("https://a.example/x").makeHTML({stdsize: true}));
+		}
+		const box = show(reply, inbox);
+		expect([...box.querySelectorAll("a")].map(line)).toEqual(["none", "none"]);
+	});
+
+	it("leave links that already look like buttons, chips or titles alone", () => {
+		const own = [
+			"mentionMD",
+			"embedtitle",
+			"username",
+			"TitleButtons",
+			"heroCta",
+			"settingsFeedback",
+		];
+		const box = show(
+			...own.map((name) => {
+				const a = document.createElement("a");
+				a.className = name;
+				return a;
+			}),
+		);
+		expect([...box.children].map((a) => `${a.className} ${line(a)}`)).toEqual(
+			own.map((name) => `${name} none`),
+		);
+	});
+});

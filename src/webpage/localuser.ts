@@ -6755,10 +6755,14 @@ class Localuser {
 
 		let tabBar: HTMLDivElement | undefined;
 		const tabButtons: HTMLButtonElement[] = [];
+		const markPicked = (btn: HTMLButtonElement, picked: boolean) => {
+			btn.classList.toggle("active", picked);
+			btn.ariaPressed = String(picked);
+		};
 		const switchProvider = async (provider: string) => {
 			selectedProvider = provider;
 			tabButtons.forEach((btn, i) => {
-				btn.classList.toggle("active", providers[i] === provider);
+				markPicked(btn, providers[i] === provider);
 			});
 			search.placeholder = I18n.searchGifs(provider);
 			const newTrending = await fetchTrending(provider);
@@ -6790,7 +6794,7 @@ class Localuser {
 			for (const provider of providers) {
 				const btn = document.createElement("button");
 				btn.textContent = provider;
-				btn.classList.toggle("active", provider === selectedProvider);
+				markPicked(btn, provider === selectedProvider);
 				btn.onclick = () => switchProvider(provider);
 				tabBar.append(btn);
 				tabButtons.push(btn);
