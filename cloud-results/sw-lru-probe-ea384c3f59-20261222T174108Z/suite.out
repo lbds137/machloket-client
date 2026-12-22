@@ -1,0 +1,663 @@
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=ea384c3f
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| service.test.ts (74 tests | 12 failed) 40102ms
+   × PROBE gap 0 1872ms
+   × PROBE gap 25 1750ms
+   × PROBE gap 50 1801ms
+   × PROBE gap 100 1852ms
+   × PROBE gap 150 1884ms
+   × PROBE gap 200 1933ms
+   × PROBE gap 225 1951ms
+   × PROBE gap 250 1979ms
+   × PROBE gap 275 2002ms
+   × PROBE gap 300 2035ms
+   × PROBE gap 400 2128ms
+   × PROBE gap 600 2312ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 0
+Error: PROBE-RESULT gap=0 tornDown=13 seeded=21 active=41 installing=true waiting=false active=false sameAsOld=false | 42ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 54ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 265ms:probe-0.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-0.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 25
+Error: PROBE-RESULT gap=25 tornDown=13 seeded=46 active=68 installing=true waiting=false active=false sameAsOld=false | 69ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 80ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 269ms:probe-25.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-25.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 50
+Error: PROBE-RESULT gap=50 tornDown=15 seeded=74 active=99 installing=true waiting=false active=false sameAsOld=false | 101ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 112ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 267ms:probe-50.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-50.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 100
+Error: PROBE-RESULT gap=100 tornDown=12 seeded=121 active=146 installing=true waiting=false active=false sameAsOld=false | 147ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 172ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 267ms:probe-100.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-100.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 150
+Error: PROBE-RESULT gap=150 tornDown=13 seeded=172 active=195 installing=true waiting=false active=false sameAsOld=false | 197ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 209ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 268ms:probe-150.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-150.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 200
+Error: PROBE-RESULT gap=200 tornDown=12 seeded=221 active=245 installing=true waiting=false active=false sameAsOld=false | 246ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 258ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 269ms:probe-200.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-200.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 225
+Error: PROBE-RESULT gap=225 tornDown=13 seeded=247 active=270 installing=true waiting=false active=false sameAsOld=false | 271ms:probe-225.png -> 283ms:empty
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-225.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 250
+Error: PROBE-RESULT gap=250 tornDown=13 seeded=270 active=293 installing=true waiting=false active=false sameAsOld=false | 294ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 306ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-250.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 275
+Error: PROBE-RESULT gap=275 tornDown=12 seeded=295 active=319 installing=true waiting=false active=false sameAsOld=false | 320ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 332ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-275.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 300
+Error: PROBE-RESULT gap=300 tornDown=13 seeded=321 active=344 installing=true waiting=false active=false sameAsOld=false | 346ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 357ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-300.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 400
+Error: PROBE-RESULT gap=400 tornDown=11 seeded=419 active=440 installing=true waiting=false active=false sameAsOld=false | 441ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 453ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-400.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 600
+Error: PROBE-RESULT gap=600 tornDown=13 seeded=621 active=643 installing=true waiting=false active=false sameAsOld=false | 645ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 656ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-600.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  12 failed | 62 passed (74)
+   Start at  17:42:24
+   Duration  41.84s (tests 97%, import 1%, worker 1%)
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=ea384c3f
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| service.test.ts (74 tests | 12 failed) 40035ms
+   × PROBE gap 0 1894ms
+   × PROBE gap 25 1753ms
+   × PROBE gap 50 1784ms
+   × PROBE gap 100 1848ms
+   × PROBE gap 150 1894ms
+   × PROBE gap 200 1943ms
+   × PROBE gap 225 1948ms
+   × PROBE gap 250 1983ms
+   × PROBE gap 275 2020ms
+   × PROBE gap 300 2033ms
+   × PROBE gap 400 2118ms
+   × PROBE gap 600 2315ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 0
+Error: PROBE-RESULT gap=0 tornDown=11 seeded=19 active=43 installing=true waiting=false active=false sameAsOld=false | 44ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 56ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 269ms:probe-0.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-0.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 25
+Error: PROBE-RESULT gap=25 tornDown=12 seeded=45 active=69 installing=true waiting=false active=false sameAsOld=false | 71ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 82ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 273ms:probe-25.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-25.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 50
+Error: PROBE-RESULT gap=50 tornDown=13 seeded=71 active=94 installing=true waiting=false active=false sameAsOld=false | 96ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 107ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 273ms:probe-50.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-50.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 100
+Error: PROBE-RESULT gap=100 tornDown=12 seeded=123 active=145 installing=true waiting=false active=false sameAsOld=false | 147ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 158ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 264ms:probe-100.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-100.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 150
+Error: PROBE-RESULT gap=150 tornDown=11 seeded=170 active=193 installing=true waiting=false active=false sameAsOld=false | 194ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 208ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 267ms:probe-150.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-150.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 200
+Error: PROBE-RESULT gap=200 tornDown=13 seeded=221 active=243 installing=true waiting=false active=false sameAsOld=false | 245ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 257ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 269ms:probe-200.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-200.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 225
+Error: PROBE-RESULT gap=225 tornDown=14 seeded=247 active=273 installing=true waiting=false active=false sameAsOld=false | 275ms:probe-225.png -> 287ms:empty
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-225.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 250
+Error: PROBE-RESULT gap=250 tornDown=15 seeded=273 active=296 installing=true waiting=false active=false sameAsOld=false | 298ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 309ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-250.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 275
+Error: PROBE-RESULT gap=275 tornDown=11 seeded=295 active=318 installing=true waiting=false active=false sameAsOld=false | 319ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 330ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-275.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 300
+Error: PROBE-RESULT gap=300 tornDown=12 seeded=321 active=344 installing=true waiting=false active=false sameAsOld=false | 345ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 357ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-300.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 400
+Error: PROBE-RESULT gap=400 tornDown=12 seeded=420 active=442 installing=true waiting=false active=false sameAsOld=false | 444ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 455ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-400.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 600
+Error: PROBE-RESULT gap=600 tornDown=15 seeded=623 active=646 installing=true waiting=false active=false sameAsOld=false | 647ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 658ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-600.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  12 failed | 62 passed (74)
+   Start at  17:43:07
+   Duration  41.38s (tests 97%, import 1%, worker 1%)
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=ea384c3f
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| service.test.ts (74 tests | 12 failed) 40564ms
+   × PROBE gap 0 1898ms
+   × PROBE gap 25 1766ms
+   × PROBE gap 50 1817ms
+   × PROBE gap 100 1851ms
+   × PROBE gap 150 1901ms
+   × PROBE gap 200 1968ms
+   × PROBE gap 225 1993ms
+   × PROBE gap 250 1983ms
+   × PROBE gap 275 2018ms
+   × PROBE gap 300 2035ms
+   × PROBE gap 400 2130ms
+   × PROBE gap 600 2332ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 0
+Error: PROBE-RESULT gap=0 tornDown=11 seeded=19 active=43 installing=true waiting=false active=false sameAsOld=false | 44ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 56ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 273ms:probe-0.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-0.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 25
+Error: PROBE-RESULT gap=25 tornDown=13 seeded=47 active=70 installing=true waiting=false active=false sameAsOld=false | 72ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 83ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 273ms:probe-25.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-25.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 50
+Error: PROBE-RESULT gap=50 tornDown=17 seeded=76 active=101 installing=true waiting=false active=false sameAsOld=false | 102ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 113ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 270ms:probe-50.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-50.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 100
+Error: PROBE-RESULT gap=100 tornDown=12 seeded=121 active=142 installing=true waiting=false active=false sameAsOld=false | 144ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 156ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 275ms:probe-100.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-100.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 150
+Error: PROBE-RESULT gap=150 tornDown=13 seeded=172 active=197 installing=true waiting=false active=false sameAsOld=false | 198ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 211ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 272ms:probe-150.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-150.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 200
+Error: PROBE-RESULT gap=200 tornDown=14 seeded=222 active=246 installing=true waiting=false active=false sameAsOld=false | 248ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 260ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png -> 272ms:probe-200.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-200.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 225
+Error: PROBE-RESULT gap=225 tornDown=13 seeded=255 active=278 installing=true waiting=false active=false sameAsOld=false | 279ms:probe-225.png -> 291ms:empty
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-225.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 250
+Error: PROBE-RESULT gap=250 tornDown=11 seeded=269 active=293 installing=true waiting=false active=false sameAsOld=false | 294ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 306ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-250.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 275
+Error: PROBE-RESULT gap=275 tornDown=15 seeded=298 active=321 installing=true waiting=false active=false sameAsOld=false | 323ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 335ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-275.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 300
+Error: PROBE-RESULT gap=300 tornDown=14 seeded=323 active=346 installing=true waiting=false active=false sameAsOld=false | 349ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 361ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-300.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 400
+Error: PROBE-RESULT gap=400 tornDown=12 seeded=421 active=445 installing=true waiting=false active=false sameAsOld=false | 446ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 457ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-400.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+
+ FAIL  |chromium| service.test.ts > PROBE gap 600
+Error: PROBE-RESULT gap=600 tornDown=12 seeded=620 active=644 installing=true waiting=false active=false sameAsOld=false | 645ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png,orphan.png -> 657ms:seed-0.png,seed-1.png,seed-2.png,seed-3.png,seed-4.png
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-PROBE-gap-600.png
+
+ ❯ service.test.ts:2379:9
+    2377|    await new Promise((r) => setTimeout(r, 10));
+    2378|   }
+    2379|   throw new Error(
+       |         ^
+    2380|    `PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} acti…
+    2381|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  12 failed | 62 passed (74)
+   Start at  17:43:50
+   Duration  42.08s (tests 97%, import 2%, worker 1%)
+
