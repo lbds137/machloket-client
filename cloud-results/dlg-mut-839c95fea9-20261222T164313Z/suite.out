@@ -1,0 +1,461 @@
+=== BASE
+
+> machloket@0.2.0 test
+> vitest run src/webpage/dialogFocus.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=839c95fe
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+   Start at  16:44:38
+   Duration  1.79s (import 55%, worker 39%, tests 4%, setup 2%)
+
+
+> machloket@0.2.0 test
+> vitest run src/webpage/permissionConcurrentEdits.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=839c95fe
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+
+ Test Files  1 passed (1)
+      Tests  50 passed (50)
+   Start at  16:44:42
+   Duration  2.04s (import 38%, tests 36%, worker 25%, setup 1%)
+
+
+> machloket@0.2.0 build
+> vite build
+
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+[36mvite v8.4.3 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 184 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/webpage/assets/dirrWorker-BJwWTiko.js      0.16 kB
+dist/webpage/reset.html                         1.04 kB │ gzip:   0.50 kB
+dist/webpage/login.html                         1.08 kB │ gzip:   0.52 kB
+dist/webpage/register.html                      1.22 kB │ gzip:   0.57 kB
+dist/webpage/template.html                      1.44 kB │ gzip:   0.68 kB
+dist/webpage/audio/index.html                   1.54 kB │ gzip:   0.77 kB
+dist/webpage/invite.html                        1.55 kB │ gzip:   0.71 kB
+dist/webpage/oauth2/authorize.html              1.64 kB │ gzip:   0.79 kB
+dist/webpage/404.html                           2.06 kB │ gzip:   0.87 kB
+dist/webpage/assets/worklet-C4YGe43Z.js         5.18 kB
+dist/webpage/index.html                         5.96 kB │ gzip:   1.92 kB
+dist/webpage/app.html                           7.04 kB │ gzip:   2.12 kB
+dist/webpage/assets/lb-DNIACTWa.json           11.52 kB │ gzip:   3.97 kB
+dist/webpage/assets/hi-wUSaok93.json           13.52 kB │ gzip:   3.86 kB
+dist/webpage/assets/lt-Bab5_Q2r.json           15.74 kB │ gzip:   5.23 kB
+dist/webpage/assets/pms-B_pzc1Nn.json          18.91 kB │ gzip:   6.19 kB
+dist/webpage/assets/ko-DKXXjFy7.json           19.63 kB │ gzip:   6.41 kB
+dist/webpage/assets/tr-C03QCjlo.json           23.09 kB │ gzip:   7.55 kB
+dist/webpage/assets/ja-DUphVMSx.json           23.12 kB │ gzip:   7.92 kB
+dist/webpage/assets/it-Dzk4wooe.json           24.85 kB │ gzip:   8.60 kB
+dist/webpage/assets/zh-hant-CKTTALE1.json      38.31 kB │ gzip:  13.91 kB
+dist/webpage/assets/zh-hans-B-LXlKAm.json      38.33 kB │ gzip:  13.80 kB
+dist/webpage/assets/pl-Ccdn7FKw.json           39.39 kB │ gzip:  13.01 kB
+dist/webpage/assets/pt-br-DyllPg6S.json        40.09 kB │ gzip:  12.98 kB
+dist/webpage/assets/de-UwqhvCKz.json           43.48 kB │ gzip:  14.10 kB
+dist/webpage/assets/ru-Cn521KOg.json           45.05 kB │ gzip:  11.92 kB
+dist/webpage/assets/ga-Do5n383o.json           45.64 kB │ gzip:  14.42 kB
+dist/webpage/assets/nl-oQmn7b_7.json           47.15 kB │ gzip:  15.28 kB
+dist/webpage/assets/cs-B6zj9BUU.json           48.43 kB │ gzip:  16.11 kB
+dist/webpage/assets/fr-DWqTYtYf.json           48.67 kB │ gzip:  15.29 kB
+dist/webpage/assets/es-BVGKGnQE.json           49.15 kB │ gzip:  15.54 kB
+dist/webpage/assets/en-CuVeDd6h.json           56.50 kB │ gzip:  17.63 kB
+dist/webpage/assets/mk-CA1h2PwT.json           57.67 kB │ gzip:  14.91 kB
+dist/webpage/assets/webpage-DADUvJJc.css        9.00 kB │ gzip:   2.13 kB
+dist/webpage/assets/localuser-D-xPwzyv.js       0.05 kB │ gzip:   0.06 kB
+dist/webpage/assets/i18n-COjO6Mm0.js            0.05 kB │ gzip:   0.07 kB
+dist/webpage/assets/settings-BILRiYDx.js        0.23 kB │ gzip:   0.18 kB
+dist/webpage/assets/assetCache-DM7YWfs4.js      0.64 kB │ gzip:   0.42 kB │ map:     2.29 kB
+dist/webpage/assets/trustedTypes-qPz7OBR3.js    1.10 kB │ gzip:   0.48 kB │ map:     8.48 kB
+dist/webpage/assets/utils-DZEM2wsH.js           1.37 kB │ gzip:   0.69 kB
+dist/webpage/assets/page-DSckK4OY.js            7.03 kB │ gzip:   2.15 kB │ map:    27.04 kB
+dist/webpage/service.js                        16.39 kB │ gzip:   5.91 kB │ map:     7.73 kB
+dist/webpage/assets/webpage-Bc259Fug.js        44.28 kB │ gzip:  13.56 kB │ map:   173.02 kB
+dist/webpage/assets/i18n-CwYzCEyJ.js           76.99 kB │ gzip:  28.58 kB │ map:   112.60 kB
+dist/webpage/assets/localuser-lViAGWM_.js     802.15 kB │ gzip: 230.07 kB │ map: 3,136.20 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[39m
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/guild.ts, src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, ..., dynamic import will not move module into another chunk.
+[39m
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[39m
+[33m[plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[39m
+[32m✓ built in 766ms[39m
+e2e: tree=/home/cloudtest/cloud/repo branch=(detached) sha=839c95fe
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[WebServer] [plugin builtin:vite-reporter] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/guild.ts, src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[WebServer] 
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium-phone] › e2e/dialog-focus.spec.ts:9:1 › Escape closes a dialog, then the settings page on a second press (2.4s)
+
+  1 passed (8.4s)
+=== BASE rc=0
+=== MUTANT heldkey
+1567d1566
+< 				ignoreHeldKey();
+
+> machloket@0.2.0 test
+> vitest run src/webpage/dialogFocus.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=839c95fe+dirty
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| dialogFocus.test.ts (15 tests | 3 failed) 542ms
+   ❯ the key press that closed a dialog (3)
+     × doesn't close the settings page behind it 286ms
+     × held down, doesn't close the dialog beneath 99ms
+     × doesn't reach what it was opened from, as Enter in the composer would 128ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > the key press that closed a dialog > doesn't close the settings page behind it
+AssertionError: expected "hide" to not be called at all, but actually been called 1 times[90m
+
+Received:
+
+[1m  1st hide call:
+
+[22m    Array []
+[39m[90m
+
+Number of calls: [1m1[22m
+[39m
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-the-key-press-that-closed-a-dialog---doesn-t-close-the-settings-page-behind-it.png
+
+ ❯ dialogFocus.test.ts:162:20
+    160|   key("keydown", "Escape");
+    161|   key("keyup", "Escape");
+    162|   expect(hide).not.toHaveBeenCalled();
+       |                    ^
+    163|
+    164|   // The next press is a new one.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > the key press that closed a dialog > held down, doesn't close the dialog beneath
+AssertionError: expected "background removeElm" not to contain "removeElm"
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-the-key-press-that-closed-a-dialog---held-down--doesn-t-close-the-dialog-beneath.png
+
+Expected: [32m"background"[39m
+Received: [31m"background[7m removeElm[27m"[39m
+
+ ❯ dialogFocus.test.ts:180:38
+    178|
+    179|   expect(shown(above).classList).toContain("removeElm");
+    180|   expect(shown(below).classList).not.toContain("removeElm");
+       |                                      ^
+    181|  });
+    182|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > the key press that closed a dialog > doesn't reach what it was opened from, as Enter in the composer would
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times[90m
+
+Received:
+
+[1m  1st vi.fn() call:
+
+[22m    Array [
+      KeyboardEvent {
+        "isTrusted": false,
+      },
+    ]
+[39m[90m
+
+Number of calls: [1m1[22m
+[39m
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-the-key-press-that-closed-a-dialog---doesn-t-reach-what-it-was-opened-from--as-Enter-in-the-composer-would.png
+
+ ❯ dialogFocus.test.ts:192:20
+    190|   void dialog.hide();
+    191|   key("keyup", "Enter");
+    192|   expect(seen).not.toHaveBeenCalled();
+       |                    ^
+    193|
+    194|   key("keydown", "Enter");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 12 passed (15)
+   Start at  16:44:56
+   Duration  1.95s (import 36%, tests 32%, worker 31%, setup 1%)
+
+=== MUTANT heldkey rc=1
+=== MUTANT repeat
+1515c1515
+< 	window.addEventListener("keydown", (e) => (e.repeat ? drop(e) : done.abort()), options);
+---
+> 	window.addEventListener("keydown", (e) => (done.abort()), options);
+
+> machloket@0.2.0 test
+> vitest run src/webpage/dialogFocus.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=839c95fe+dirty
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| dialogFocus.test.ts (15 tests | 1 failed) 290ms
+   ❯ the key press that closed a dialog (3)
+     × held down, doesn't close the dialog beneath 254ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > the key press that closed a dialog > held down, doesn't close the dialog beneath
+AssertionError: expected "background removeElm" not to contain "removeElm"
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-the-key-press-that-closed-a-dialog---held-down--doesn-t-close-the-dialog-beneath.png
+
+Expected: [32m"background"[39m
+Received: [31m"background[7m removeElm[27m"[39m
+
+ ❯ dialogFocus.test.ts:180:38
+    178|
+    179|   expect(shown(above).classList).toContain("removeElm");
+    180|   expect(shown(below).classList).not.toContain("removeElm");
+       |                                      ^
+    181|  });
+    182|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 14 passed (15)
+   Start at  16:44:59
+   Duration  1.61s (import 44%, worker 34%, tests 21%, setup 1%)
+
+=== MUTANT repeat rc=1
+=== MUTANT heldkey-e2e
+1567d1566
+< 				ignoreHeldKey();
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[39m
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/guild.ts, src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, ..., dynamic import will not move module into another chunk.
+[39m
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[39m
+[33m[plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[39m
+e2e: tree=/home/cloudtest/cloud/repo branch=(detached) sha=839c95fe+dirty
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[WebServer] [plugin builtin:vite-reporter] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/guild.ts, src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[WebServer] 
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium-phone] › e2e/dialog-focus.spec.ts:9:1 › Escape closes a dialog, then the settings page on a second press (7.2s)
+
+
+  1) [chromium-phone] › e2e/dialog-focus.spec.ts:9:1 › Escape closes a dialog, then the settings page on a second press 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator: getByRole('button', { name: /^Add (a )?new sound$/ })
+    Expected: focused
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeFocused" getByRole('button', { name: /^Add (a )?new sound$/ }) with timeout 5000ms
+      - waiting for getByRole('button', { name: /^Add (a )?new sound$/ })
+
+
+      24 |
+      25 | 	await expect(dialog).toHaveCount(0);
+    > 26 | 	await expect(opener).toBeFocused();
+         | 	                     ^
+      27 | 	await expect(page.locator(".settingbuttons")).toBeVisible();
+      28 | 	await page.keyboard.press("Escape");
+      29 | 	await expect(page.locator(".settingbuttons")).toHaveCount(0);
+        at /home/cloudtest/cloud/repo/e2e/dialog-focus.spec.ts:26:23
+
+    Error Context: test-results/dialog-focus-Escape-closes-e6e1e-ings-page-on-a-second-press-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/dialog-focus-Escape-closes-e6e1e-ings-page-on-a-second-press-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/dialog-focus-Escape-closes-e6e1e-ings-page-on-a-second-press-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium-phone] › e2e/dialog-focus.spec.ts:9:1 › Escape closes a dialog, then the settings page on a second press 
+=== MUTANT heldkey-e2e rc=1
+=== MUTANT asked
+704d703
+< 			this.removing.add(role.id);
+
+> machloket@0.2.0 test
+> vitest run src/webpage/permissionConcurrentEdits.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=839c95fe+dirty
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| permissionConcurrentEdits.test.ts (50 tests | 1 failed) 1932ms
+   ❯ a role deleted while the server's list is open (7)
+     × by the list itself goes without a message 1311ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| permissionConcurrentEdits.test.ts > a role deleted while the server's list is open > by the list itself goes without a message
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/permissionConcurrentEdits.test.ts/chromium-a-role-deleted-while-the-server-s-list-is-open---by-the-list-itself-goes-without-a-message.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "Someone deleted the role ⁨r1⁩.",[39m
+[31m+ ][39m
+
+ ❯ permissionConcurrentEdits.test.ts:888:45
+    886|
+    887|   confirmDelete(list);
+    888|   await vi.waitFor(() => expect(messages()).toEqual([]));
+       |                                             ^
+    889|
+    890|   expect(sent).toHaveLength(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 49 passed (50)
+   Start at  16:45:18
+   Duration  3.43s (tests 62%, import 22%, worker 16%)
+
+=== MUTANT asked rc=1
+=== MUTANT refused
+717d716
+< 				this.removing.delete(role.id);
+
+> machloket@0.2.0 test
+> vitest run src/webpage/permissionConcurrentEdits.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=839c95fe+dirty
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| permissionConcurrentEdits.test.ts (50 tests | 1 failed) 938ms
+   ❯ a role deleted while the server's list is open (7)
+     × is announced after the list's own try was refused 391ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| permissionConcurrentEdits.test.ts > a role deleted while the server's list is open > is announced after the list's own try was refused
+AssertionError: expected [ Array(1) ] to include 'Someone deleted the role \u2068r1\u20…'
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/permissionConcurrentEdits.test.ts/chromium-a-role-deleted-while-the-server-s-list-is-open---is-announced-after-the-list-s-own-try-was-refused.png
+
+ ❯ permissionConcurrentEdits.test.ts:902:22
+    900|   guild.deleteRole("r1");
+    901|
+    902|   expect(messages()).toContain(I18n.role.deletedElsewhere(isolate("r1"…
+       |                      ^
+    903|  });
+    904| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 49 passed (50)
+   Start at  16:45:23
+   Duration  2.48s (tests 43%, import 33%, worker 24%)
+
+=== MUTANT refused rc=1
