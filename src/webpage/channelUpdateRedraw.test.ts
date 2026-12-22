@@ -8,6 +8,7 @@ it("a channel update in the guild on screen redraws its sidebar", () => {
 	const guild = {id: "g1", updateChannel: vi.fn(), redrawChannelList: vi.fn()};
 	const user = Object.assign(Object.create(Localuser.prototype), {
 		guildids: new Map([["g1", guild]]),
+		channelids: new Map(),
 		lookingguild: guild,
 	});
 	// A moderator moved a channel: the open guild's list must show the new order now.

@@ -257,3 +257,33 @@ it("a redraw still waiting when another text is typed doesn't bring the old list
 	await settle();
 	expect(titles()).toEqual(["apple"]);
 });
+
+it("a post answered while the list is being drawn shows its new message count", async () => {
+	const {lu, send, titles, view} = await openForum([post(1)]);
+	vi.spyOn(Channel.prototype, "messageCreate").mockImplementation(async function (this: C) {
+		this.messageCount = (this.messageCount ?? 0) + 1;
+		this.fireEvents();
+	} as never);
+	let release = () => {};
+	const held = new Promise<void>((res) => (release = res));
+	// Only the new post's author has to be looked up, so the other row is done long before.
+	const member = vi.mocked(lu.getMember).mockImplementation((async (user: string) => {
+		if (user === "u2") await held;
+		return {name: "Ann"};
+	}) as never);
+	const answers = () =>
+		view.querySelector(`[data-post="${id(1)}"] .forumMessageRow span:nth-child(2)`)!.textContent;
+	const was = Number(lu.channelids.get(id(1))!.messageCount ?? 0);
+
+	await send("THREAD_CREATE", {...post(2, "new"), owner_id: "u2"});
+	await vi.waitFor(() => expect(member).toHaveBeenCalledWith("u2", "g1"));
+	await settle();
+	await send("MESSAGE_CREATE", {id: id(50), channel_id: id(1), guild_id: "g1"});
+	release();
+
+	await vi.waitFor(() => expect(titles()).toEqual(["new", "post 1"]));
+	await vi.waitFor(() => expect(answers()).toBe(String(was + 1)));
+
+	await send("MESSAGE_CREATE", {id: id(51), channel_id: id(1), guild_id: "g1"});
+	await vi.waitFor(() => expect(answers()).toBe(String(was + 2)));
+});

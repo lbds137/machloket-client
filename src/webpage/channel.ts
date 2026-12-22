@@ -2605,6 +2605,8 @@ class Channel extends SnowFlake {
 			const up = async () => {
 				if (!document.contains(div)) {
 					this.updateEvents.delete(up);
+					// Closed, or not up yet: a list still being drawn has to draw this change too.
+					this.parent?.postsChanged?.();
 					return;
 				}
 				const c = await this.renderThread(false);
