@@ -178,7 +178,7 @@ it("a report missing what it's about shows the failure screen", async () => {
 	expect(menuText()).toContain("Report failed");
 });
 
-// The stock menus put the first five on their success screens.
+// The stock menus put these on their success screens.
 it("a screen shows no raw type names for the parts this client doesn't draw", async () => {
 	captureRequests(POSTBACK, () => new Response(null, {status: 204}));
 	const types = [
@@ -187,7 +187,6 @@ it("a screen shows no raw type names for the parts this client doesn't draw", as
 		"delete_message",
 		"leave_guild",
 		"deauthorize_app",
-		"text_line_resource",
 	];
 	guildReport(null, {
 		elements: types.map((type) => ({
@@ -204,6 +203,32 @@ it("a screen shows no raw type names for the parts this client doesn't draw", as
 
 	expect(menuText()).toContain("Thanks for reporting");
 	expect(types.filter((type) => menuText()!.includes(type))).toEqual([]);
+});
+
+// The stock menu calls the line's heading `header`; the type we inherited says `title`.
+it.each(["header", "title"])("a crisis text line shows, with its heading in `%s`", async (key) => {
+	captureRequests(POSTBACK, () => new Response(null, {status: 204}));
+	const line = {body: "Someone is there now.", sms: "741741", sms_body: "HOME & HELP"};
+	guildReport(null, {
+		elements: [
+			{
+				name: "self_harm_help",
+				type: "text_line_resource",
+				data: {is_localized: true, [key]: "Crisis Text Line", ...line},
+				should_submit_data: false,
+				skip_if_unlocalized: true,
+				is_localized: true,
+			},
+		],
+	});
+
+	await pickScamAndSubmit();
+
+	expect(menuText()).toContain("Crisis Text Line");
+	expect(menuText()).toContain("Someone is there now.");
+	const link = document.querySelector<HTMLAnchorElement>(".reportMenu a")!;
+	expect(link.textContent).toBe("Text HOME & HELP to 741741");
+	expect(link.href).toBe("sms:741741?body=HOME%20%26%20HELP");
 });
 
 it("a finished report's Done button closes the menu", async () => {
@@ -226,7 +251,7 @@ it("an instance with no reporting route says so in words", async () => {
 
 	const menu = await ReportMenu.makeReport("guild", {info: {api: API}, headers: {}} as never);
 
-	expect(document.body.textContent).toContain("This instance doesn't take reports from the app");
+	expect(document.body.textContent).toContain("This instance doesn't take this kind of report");
 	expect(menu).toBeUndefined();
 });
 
