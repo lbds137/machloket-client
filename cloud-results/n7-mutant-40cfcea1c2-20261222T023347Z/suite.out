@@ -1,0 +1,91 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=40cfcea1
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| formSubmit.test.ts (38 tests | 1 failed) 2027ms
+   ❯ WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanup (12)
+     × a code step answered without a token says nothing once its submit is superseded 263ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+stderr | formChanges.test.ts > a form that sends only changes > a saved picture isn't uploaded again, and clearing it is sent
+Form: fetchURL is set without api — second-factor (2FA/MFA) prompts are skipped for this form; pass the instance api base
+stderr | formChanges.test.ts > a form that sends only changes > a saved picture isn't uploaded again, and clearing it is sent
+Form: fetchURL is set without api — second-factor (2FA/MFA) prompts are skipped for this form; pass the instance api base
+ ❯ |chromium| formChanges.test.ts (26 tests | 1 failed) 438ms
+   ❯ a form that sends only changes (8)
+     × a saved picture isn't uploaded again, and clearing it is sent 109ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| formChanges.test.ts > a form that sends only changes > a saved picture isn't uploaded again, and clearing it is sent
+AssertionError: expected "readAsDataURL" to be called 1 times, but got 2 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/formChanges.test.ts/chromium-a-form-that-sends-only-changes---a-saved-picture-isn-t-uploaded-again--and-clearing-it-is-sent.png
+
+ ❯ formChanges.test.ts:157:16
+    155|   await form.submit();
+    156|   // A second read could fail (the file has moved since) and block an …
+    157|   expect(read).toHaveBeenCalledTimes(1);
+       |                ^
+    158|   icon.clearbutton.click();
+    159|   await form.submit();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |chromium| formSubmit.test.ts > WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanup > a code step answered without a token says nothing once its submit is superseded
+AssertionError: expected true to be false // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/formSubmit.test.ts/chromium-WebAuthn-MFA-dedup--unavailable-API--supersede---abort-listener-cleanup---a-code-step-answered-without-a-token-says-nothing-once-its-submit-is-superseded.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+ ❯ formSubmit.test.ts:883:67
+    881|   await first;
+    882|
+    883|   expect(document.body.textContent!.includes("no token for you")).toBe…
+       |                                                                   ^
+    884|   expect(unhandled).toEqual([]);
+    885|  });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 321 passed (323)
+      Tests  2 failed | 3639 passed (3641)
+   Start at  02:35:16
+   Duration  69.50s (tests 78%, import 11%, worker 10%, setup 1%)
+
