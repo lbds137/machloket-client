@@ -208,3 +208,13 @@ it("an overtaken answer doesn't send the next page back over posts already read"
 
 	expect(asked.map((q) => q.get("offset"))).toEqual(["0", "0", "25", "50"]);
 });
+
+it("closing the forum stops it reading on through the archive", async () => {
+	const {forum, view, asked} = forumOnServer(many(200, "post"), async () => view.remove());
+	// No page read is ever enough, so only the closing ends it.
+	vi.spyOn(forum as never as {forumMatches: () => unknown[]}, "forumMatches").mockReturnValue([]);
+
+	await forum.forumSearch("", view);
+
+	expect(asked).toHaveLength(1);
+});
