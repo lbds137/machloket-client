@@ -1,0 +1,62 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=fb238558
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+ ❯ |chromium| channelUpdateRedraw.test.ts (3 tests | 1 failed) 253ms
+   × a channel update in the guild on screen redraws its sidebar 251ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| channelUpdateRedraw.test.ts > a channel update in the guild on screen redraws its sidebar
+TypeError: Cannot read properties of undefined (reading 'get')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/channelUpdateRedraw.test.ts/chromium-a-channel-update-in-the-guild-on-screen-redraws-its-sidebar.png
+
+ ❯ Localuser.updateChannel localuser.ts:2474:20
+    2472|    // the DM list again.
+    2473|    if (guild.id !== "@me") guild.redrawChannelList();
+    2474|    this.channelids.get(json.id)?.parent?.postsChanged?.();
+       |                    ^
+    2475|   }
+    2476|  }
+ ❯ channelUpdateRedraw.test.ts:14:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 333 passed (334)
+      Tests  1 failed | 3908 passed (3909)
+   Start at  19:57:19
+   Duration  70.54s (tests 80%, import 10%, worker 9%, setup 1%)
+
