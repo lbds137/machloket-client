@@ -6,7 +6,9 @@ import {Localuser} from "./localuser.js";
 import type {OutboxEntry} from "./localuser.js";
 import {Permissions} from "./permissions.js";
 import {Dialog, Float, Settings} from "./settings.js";
-import {Role, RoleList} from "./role.js";
+import {RoleList} from "./role.js";
+import {MissingTarget} from "./overwriteTarget.js";
+import type {OverwriteTarget} from "./overwriteTarget.js";
 import {InfiniteScroller} from "./infiniteScroller.js";
 import {SnowFlake} from "./snowflake.js";
 import {closeMembersOnNavigation} from "./utils/membersView.js";
@@ -158,23 +160,27 @@ class Channel extends SnowFlake {
 	get lastreadmessageid() {
 		return this.lastreadmessageidint;
 	}
-	async getOverwrites(): Promise<[User | Role, Permissions][]> {
-		return (
-			await Promise.all(
-				this.permission_overwritesar.map(
-					async ([id, p]): Promise<[User | Role, Permissions] | undefined> => {
-						const role = this.guild.roleids.get(id);
-						if (role) return [role, p];
-						try {
-							return [await this.localuser.getUser(id), p];
-						} catch (e) {
-							console.error("[getOverwrites]", e);
-							return undefined;
-						}
-					},
-				),
-			)
-		).filter((entry): entry is [User | Role, Permissions] => entry !== undefined);
+	async getOverwrites(): Promise<[OverwriteTarget, Permissions][]> {
+		return Promise.all(
+			this.permission_overwritesar.map(async ([id, p]): Promise<[OverwriteTarget, Permissions]> => [
+				await this.overwriteTarget(id),
+				p,
+			]),
+		);
+	}
+	/** Who `id`'s overwrite is for. */
+	private async overwriteTarget(id: string): Promise<OverwriteTarget> {
+		const role = this.guild.roleids.get(id);
+		if (role) return role;
+		if (this.overwriteTypes.get(id) === 0) return new MissingTarget(id, "role");
+		try {
+			const user = await this.localuser.getUser(id);
+			// An unknown user is answered with a stand-in under another id.
+			if (user.id === id) return user;
+		} catch (e) {
+			console.error("[overwriteTarget]", e);
+		}
+		return new MissingTarget(id, "member");
 	}
 	set lastreadmessageid(id: string | undefined) {
 		const cur = this.lastreadmessageidint;
@@ -4238,26 +4244,17 @@ class Channel extends SnowFlake {
 			this.setOverwrites(json.permission_overwrites);
 			const nchange = [...new Set<string>().union(oldover).difference(this.permission_overwrites)];
 			const pchange = [...new Set<string>().union(this.permission_overwrites).difference(oldover)];
-			for (const thing of nchange) {
-				const role = this.guild.roleids.get(thing);
-				if (role) {
-					this.croleUpdate(role, new Permissions("0"), false);
-				} else {
-					const user = this.localuser.getUser(thing);
-					user.then((_) => {
-						if (_) this.croleUpdate(_, new Permissions("0"), false);
-					});
-				}
-			}
-			for (const thing of pchange) {
-				const role = this.guild.roleids.get(thing);
-				const perms = this.permission_overwrites.get(thing);
+			if (nchange.length) this.overwritesRemoved?.(nchange);
+			for (const id of pchange) {
+				const role = this.guild.roleids.get(id);
+				const perms = this.permission_overwrites.get(id);
 				if (role && perms) {
-					this.croleUpdate(role, perms, true);
+					this.croleUpdate(role, perms);
 				} else if (perms) {
-					const user = this.localuser.getUser(thing);
-					user.then((_) => {
-						if (_) this.croleUpdate(_, perms, true);
+					void this.overwriteTarget(id).then((target) => {
+						// It may have been changed or removed again during the lookup.
+						const now = this.permission_overwrites.get(id);
+						if (now) this.croleUpdate(target, now);
 					});
 				}
 			}
@@ -4267,8 +4264,11 @@ class Channel extends SnowFlake {
 		if (json.nsfw !== undefined) this.nsfw = json.nsfw;
 		this.fireEvents();
 	}
-	croleUpdate: (role: Role | User, perm: Permissions, added: boolean) => unknown = () => {};
-	/** Called when an update has replaced the overwrites: croleUpdate only hears of ones added or
+	/** Called when an update has added an overwrite. */
+	croleUpdate: (target: OverwriteTarget, perm: Permissions) => unknown = () => {};
+	/** Called with the ids of the overwrites an update has removed. */
+	overwritesRemoved?: (ids: string[]) => void;
+	/** Called when an update has replaced the overwrites: the two above only hear of ones added or
 	 * removed, not of ones changed. */
 	overwritesUpdate?: () => void;
 	typingstart() {

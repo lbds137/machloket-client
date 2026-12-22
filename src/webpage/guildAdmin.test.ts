@@ -107,10 +107,9 @@ describe("a channel's permission list", () => {
 		}) as {permissions: [unknown, unknown][]};
 		const saved = new Permissions("2048", "0");
 
-		(list as unknown as {croleUpdate: (r: unknown, p: unknown, a: boolean) => void}).croleUpdate(
+		(list as unknown as {croleUpdate: (r: unknown, p: unknown) => void}).croleUpdate(
 			{...everyone},
 			saved,
-			true,
 		);
 
 		expect(list.permissions).toHaveLength(1);
