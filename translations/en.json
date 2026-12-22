@@ -1065,7 +1065,9 @@
 	"requestFailed": "That didn't go through ($1). Try again in a moment.",
 	"retrying": "Retrying…",
 	"role": {
+		"allow": "Allow",
 		"changedElsewhere": "Changed elsewhere while you were editing",
+		"changedElsewhereList": "Changed elsewhere while you were editing: $1",
 		"color": "First color",
 		"colors": {
 			"name": "Color scheme:",
@@ -1080,10 +1082,15 @@
 		"copyUnknownId": "Copy ID",
 		"delete": "Delete Role",
 		"deleting": "Deleting role…",
+		"deny": "Deny",
 		"displaySettings": "Display settings",
+		"entryRemoved": "Someone removed $1 from this channel's permissions.",
+		"entryRemovedUnsaved": "Someone removed $1 from this channel's permissions, so your unsaved changes there are gone.",
 		"hoisted": "Display role members separately from online members (they will be hoisted using the highest role group they're a part of):",
 		"mentionable": "Allow anyone to ping this role:",
 		"missingMember": "This user couldn't be loaded, so you can only remove their permissions here. If their account still exists, try again later.",
+		"missingMemberNoRemove": "This user couldn't be loaded. If their account still exists, try again later. To remove their permissions here, you need the Manage Roles permission.",
+		"missingNoRemove": "This role or user couldn't be found. To remove its permissions here, you need the Manage Roles permission.",
 		"missingRole": "This role no longer exists. You can only remove its permissions here.",
 		"missingTarget": "This role or user couldn't be found. You can only remove its permissions here.",
 		"name": "Role name:",
@@ -1093,7 +1100,8 @@
 		"roleEmoji": "Role emoji:",
 		"roleFileIcon": "Role icon:",
 		"roles": "Roles",
-		"unknownTarget": "Unknown role or user"
+		"unknownTarget": "Unknown role or user",
+		"unset": "Not set"
 	},
 	"upload": "Upload files",
 	"makePoll": "Make poll",

@@ -202,6 +202,8 @@ it("a refused channel overwrite removal shows the dialog", async () => {
 	const shown = vi.spyOn(Dialog.prototype, "show");
 	const list = Object.assign(Object.create(RoleList.prototype), {
 		channel: {id: "c1"},
+		removing: new Set(),
+		pending: [],
 		guild: {info: {api: API}, headers: {}},
 	}) as InstanceType<typeof RoleList>;
 

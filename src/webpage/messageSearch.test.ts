@@ -136,6 +136,30 @@ it("a DM search with no channel open clears the last search's results", async ()
 	expect(sideDiv.textContent).toBe("");
 });
 
+it.each([
+	{where: "a server", lookingguild: {id: "g1", members: new Set(), channels: []}, offered: true},
+	{where: "a DM", lookingguild: {id: "@me"}, offered: false},
+])("$where search's filters offer Mentions: $offered", async ({lookingguild, offered}) => {
+	for (const url of [SEARCH, API + "/channels/dm1/messages/search/"]) {
+		captureRequests(url, () => Response.json({messages: [], total_results: 0}));
+	}
+	const {localuser, sideDiv} = searcher();
+	Object.assign(localuser, {
+		lookingguild,
+		channelfocus: {id: "dm1", users: []},
+		userMap: new Map(),
+	});
+	localuser.mSearch("hello");
+	await vi.waitFor(() => expect(sideDiv.querySelector(".sortBar")).not.toBeNull());
+
+	(sideDiv.querySelector(".sortBar button") as HTMLButtonElement).click();
+
+	const dialog = document.querySelector(".background")!.textContent;
+	expect(dialog).toContain(I18n.search.authors());
+	if (offered) expect(dialog).toContain(I18n.search.mentions());
+	else expect(dialog).not.toContain(I18n.search.mentions());
+});
+
 it("a new search's refused first page doesn't keep the last search's sort bar", async () => {
 	const answers = [
 		Response.json({messages: [], total_results: 0}),

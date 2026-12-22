@@ -42,6 +42,7 @@ function listOf(guild: object, roles: InstanceType<typeof Role>[]) {
 		options: {generateHTML: () => document.createElement("div"), name: ""},
 		permission: {},
 		pending: [],
+		landing: [],
 		htmlarea: new WeakRef(document.createElement("div")),
 	}) as InstanceType<typeof RoleList>;
 }

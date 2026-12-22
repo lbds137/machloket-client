@@ -6971,7 +6971,7 @@ fieldset input[type="radio"] {
 
 /* The open row of a role or permission list. A row's name keeps its role's colour, so a bar marks
    it as well as the background; a border, as forced colours drop backgrounds. */
-.SettingsButton[aria-current="true"]::before {
+.rolesheader ~ .SettingsButton[aria-current="true"]::before {
 	content: "";
 	position: absolute;
 	inset-block: 8px;
@@ -7516,7 +7516,7 @@ fieldset input[type="radio"] {
 	line-height: 1.3;
 }
 
-/* Empty, it takes no room but stays in the accessibility tree, where its text is then announced. */
+/* Empty, it takes no room. */
 .permNote:not(:empty) {
 	margin-top: 4px;
 }
@@ -7525,6 +7525,7 @@ fieldset input[type="radio"] {
 	flex-shrink: 0;
 	display: flex;
 	align-items: center;
+	gap: 4px;
 }
 
 .permDivider {
@@ -7533,11 +7534,14 @@ fieldset input[type="radio"] {
 	background: var(--card-bg);
 }
 
+/* Each hue is mixed with the theme's text colour, which keeps the marks readable on every theme's
+   page (darkThemeContrast.test.ts). */
 .permBtn {
+	--perm-mark: var(--primary-text-soft);
 	width: 28px;
 	height: 28px;
 	padding: 0;
-	border: none;
+	border: 2px solid transparent;
 	border-radius: 4px;
 	cursor: pointer;
 	font-size: 13px;
@@ -7546,43 +7550,35 @@ fieldset input[type="radio"] {
 	align-items: center;
 	justify-content: center;
 	background: transparent;
-	color: var(--primary-text-soft);
-	opacity: 0.35;
-	transition:
-		opacity 0.15s,
-		background 0.15s;
+	color: var(--perm-mark);
+	transition: background 0.15s;
 }
 .permBtn:hover,
 .permBtn:focus-visible {
-	opacity: 1;
 	background: var(--interactive-hover-bg);
 }
+.permBtn:focus-visible {
+	outline-offset: 1px;
+}
+.permBtn-allow {
+	--perm-mark: color-mix(in srgb, rgb(35, 165, 90) 40%, var(--primary-text));
+}
+.permBtn-deny {
+	--perm-mark: color-mix(in srgb, rgb(237, 66, 69) 40%, var(--primary-text));
+}
+/* The selected one is a filled box, not only a colour. */
 .permBtn.active {
-	opacity: 1;
+	background: var(--perm-mark);
+	color: var(--settings-bg);
 }
-
-.permBtn.permBtn-allow {
-	color: rgb(35, 165, 90);
-}
-.permBtn.permBtn-allow.active {
-	background: rgba(35, 165, 90, 0.2);
-	color: rgb(35, 165, 90);
-}
-
-.permBtn.permBtn-deny {
-	color: rgb(237, 66, 69);
-}
-.permBtn.permBtn-deny.active {
-	background: rgba(237, 66, 69, 0.2);
-	color: rgb(237, 66, 69);
-}
-
-.permBtn.permBtn-unset {
-	color: var(--primary-text-soft);
-}
-.permBtn.permBtn-unset.active {
-	background: rgba(128, 132, 142, 0.15);
-	color: var(--primary-text-soft);
+/* Forced colours drop the fill and paint every border, so there the border tells it. */
+@media (forced-colors: active) {
+	.permBtn {
+		border-color: Canvas;
+	}
+	.permBtn.active {
+		border-color: Highlight;
+	}
 }
 
 .permSwitch {

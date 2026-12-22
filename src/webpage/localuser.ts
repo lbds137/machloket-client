@@ -7657,22 +7657,19 @@ class Localuser {
 							authorIds = values;
 						};
 
-						opt.addAsyncMultiSelect(I18n.search.mentions(), () => {}, userSearch, {
-							defaultValues: mentionIds
-								.map((id) => {
-									const g = this.lookingguild;
-									if (!g || g.id === "@me") {
-										return this.userMap.get(id);
-									} else {
+						if (this.lookingguild?.id !== "@me") {
+							opt.addAsyncMultiSelect(I18n.search.mentions(), () => {}, userSearch, {
+								defaultValues: mentionIds
+									.map((id) => {
+										const g = this.lookingguild;
+										if (!g) return this.userMap.get(id);
 										return [...g.members].find(({id: d}) => d === id);
-									}
-								})
-								.filter((_) => _ !== undefined)
-								.map((_) => ({value: _.id, name: _.name})),
-						}).onchange = (values: string[]) => {
-							mentionIds = values;
-						};
-						if (this.lookingguild?.id !== "@me")
+									})
+									.filter((_) => _ !== undefined)
+									.map((_) => ({value: _.id, name: _.name})),
+							}).onchange = (values: string[]) => {
+								mentionIds = values;
+							};
 							opt.addAsyncMultiSelect(
 								I18n.search.channels(),
 								() => {},
@@ -7708,6 +7705,7 @@ class Localuser {
 								if (!g) return;
 								channels = values.map((id) => g.getChannel(id)).filter((_) => _ !== undefined);
 							};
+						}
 						d.onhide = () => {
 							deleteMessages();
 							// Other filters, so another last page.
