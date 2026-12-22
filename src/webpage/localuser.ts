@@ -49,6 +49,8 @@ import {isValidTemplateCode} from "./utils/templateCode.js";
 import {CDN_LINK_MARGIN_MS, cssUrl} from "./utils/netUtils.js";
 import {
 	channeljson,
+	creatPollJSON,
+	embedjson,
 	expSessionJson,
 	guildFolder,
 	memberjson,
@@ -304,6 +306,21 @@ export async function clearWellKnownsAndReload(reload: () => void): Promise<void
 	});
 
 	reload();
+}
+
+export interface OutboxEntry {
+	channelId: string;
+	nonce: string;
+	content: string;
+	/** What the bubble renders (e.g. poll question when content is empty). */
+	displayContent: string;
+	attachments: Blob[];
+	replyjson?: {guild_id?: string; channel_id: string; message_id: string};
+	sticker_ids: string[];
+	embeds: embedjson[];
+	poll?: creatPollJSON;
+	timestamp: string;
+	status: "sending" | "failed";
 }
 
 class Localuser {
@@ -764,6 +781,8 @@ class Localuser {
 		// straight away).
 		this.clearChannelFocus();
 		this.keepWaitingFiles();
+		this.revokeChannelFakeUrls();
+		this.rebuildGen = (this.rebuildGen ?? 0) + 1;
 		this.channelids.clear();
 		this.inrelation.clear();
 		this.userMap.clear();
@@ -937,9 +956,75 @@ class Localuser {
 			if (channel.files.length) this.keptFiles.set(id, [channel.files, channel.htmls]);
 		}
 	}
+	/** Counts non-resumable reconnect wipes and READY rebuilds so in-flight edits/sends can tell
+	 * when their channel/message objects have been orphaned by a rebuild (C2). */
+	rebuildGen = 0;
+	/** Unsent messages (in flight or failed) kept per account across full reconnect / READY
+	 * rebuilds, keyed by channelId -> nonce in insertion order (C2). */
+	private outbox?: Map<string, Map<string, OutboxEntry>>;
+	/** Failed edits captured across a rebuild while their target message was not yet loaded,
+	 * keyed by channelId -> messageId -> unsaved text (C2). */
+	private failedEdits?: Map<string, Map<string, string>>;
+	upsertOutboxEntry(entry: OutboxEntry) {
+		const outbox = (this.outbox ??= new Map());
+		let perChannel = outbox.get(entry.channelId);
+		if (!perChannel) {
+			perChannel = new Map();
+			outbox.set(entry.channelId, perChannel);
+		}
+		perChannel.set(entry.nonce, entry);
+	}
+	getOutboxEntry(channelId: string, nonce: string): OutboxEntry | undefined {
+		return this.outbox?.get(channelId)?.get(nonce);
+	}
+	getOutboxEntries(channelId: string): OutboxEntry[] {
+		const perChannel = this.outbox?.get(channelId);
+		return perChannel ? Array.from(perChannel.values()) : [];
+	}
+	markOutboxFailed(channelId: string, nonce: string): OutboxEntry | undefined {
+		const entry = this.outbox?.get(channelId)?.get(nonce);
+		if (entry) entry.status = "failed";
+		return entry;
+	}
+	markOutboxSending(channelId: string, nonce: string): OutboxEntry | undefined {
+		const entry = this.outbox?.get(channelId)?.get(nonce);
+		if (entry) entry.status = "sending";
+		return entry;
+	}
+	removeOutboxEntry(channelId: string, nonce: string) {
+		const perChannel = this.outbox?.get(channelId);
+		if (!perChannel) return;
+		perChannel.delete(nonce);
+		if (perChannel.size === 0) this.outbox?.delete(channelId);
+	}
+	keepFailedEdit(channelId: string, messageId: string, text: string) {
+		const failedEdits = (this.failedEdits ??= new Map());
+		let perChannel = failedEdits.get(channelId);
+		if (!perChannel) {
+			perChannel = new Map();
+			failedEdits.set(channelId, perChannel);
+		}
+		perChannel.set(messageId, text);
+	}
+	getFailedEdits(channelId: string): Map<string, string> | undefined {
+		return this.failedEdits?.get(channelId);
+	}
+	clearFailedEdit(channelId: string, messageId: string) {
+		const perChannel = this.failedEdits?.get(channelId);
+		if (!perChannel) return;
+		perChannel.delete(messageId);
+		if (perChannel.size === 0) this.failedEdits?.delete(channelId);
+	}
+	private revokeChannelFakeUrls() {
+		if (!this.channelids) return;
+		for (const channel of this.channelids.values()) {
+			channel.revokeFakeAttachmentUrls?.();
+		}
+	}
 	unload(): void {
 		this.clearChannelFocus();
 		this.keepWaitingFiles();
+		this.revokeChannelFakeUrls();
 		this.initialized = false;
 		this.clearPendingUrlGuild();
 		this.recoveryBannerState?.stop();
@@ -1123,6 +1208,7 @@ class Localuser {
 			resume = false;
 		}
 		if (!resume) {
+			this.rebuildGen = (this.rebuildGen ?? 0) + 1;
 			this.messages.clear();
 			this.idToPrev.clear();
 			this.idToNext.clear();

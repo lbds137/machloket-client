@@ -15,7 +15,7 @@ export type ComposerParts = {
 /** Whether a channel that isn't open can keep refused text as its draft: not over a draft or saved
  * files of its own, which would send with it. */
 export function draftIsFree(channel: Channel): boolean {
-	return !channel.textSave && !channel.files.length;
+	return !channel.hasDraft && !channel.files.length;
 }
 
 /** Puts a refused send back where the user can resend it. `focused` is the channel open in
@@ -39,7 +39,10 @@ export function restoreFailedSend(args: {
 	composer: ComposerParts;
 }): boolean {
 	const {channel, focused, content, attachments, replyingTo, composer} = args;
-	if (focused !== channel) {
+	const sameAccount = focused?.localuser === channel.localuser;
+	const sameChannel =
+		focused === channel || (sameAccount && Boolean(focused?.id) && focused?.id === channel.id);
+	if (!sameChannel) {
 		// Not when the send had attachments a draft can't carry, or over a draft written since.
 		if (!attachments.length && draftIsFree(channel)) {
 			channel.setDraft(content);
@@ -47,6 +50,7 @@ export function restoreFailedSend(args: {
 		}
 		return false;
 	}
+	const active = focused!;
 	const {typebox, pasteImageElement, imagesHtml, getImages} = composer;
 	if (typebox.textContent || getImages().length) return false;
 	// A safety net, not an expected path: every writer of the list also sets its thumbnail. But
@@ -58,11 +62,11 @@ export function restoreFailedSend(args: {
 	if (thumbnails.length !== attachments.length) return false;
 	getImages().push(...attachments);
 	pasteImageElement.append(...thumbnails);
-	channel.replyingto = replyingTo;
-	channel.makereplybox();
+	active.replyingto = replyingTo ? (active.messages?.get(replyingTo.id) ?? replyingTo) : null;
+	active.makereplybox();
 	typebox.textContent = content;
 	typebox.markdown.txt = content;
 	typebox.markdown.boxupdate(Infinity);
-	channel.setDraft(content);
+	active.setDraft(content);
 	return true;
 }

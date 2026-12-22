@@ -301,8 +301,12 @@ export async function initChannelsPage() {
 							mres();
 							return;
 						}
+						const targetChannel =
+							channel.localuser === thisUser
+								? (thisUser.channelids.get(channel.id) ?? channel)
+								: channel;
 						const putBack = restoreFailedSend({
-							channel,
+							channel: targetChannel,
 							focused: thisUser.channelfocus,
 							content,
 							attachments,

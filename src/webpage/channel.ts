@@ -3,6 +3,7 @@ import {teardownGifVideos} from "./embed.js";
 import {Contextmenu} from "./contextmenu.js";
 import {Guild, makeInviteMenu} from "./guild.js";
 import {Localuser} from "./localuser.js";
+import type {OutboxEntry} from "./localuser.js";
 import {Permissions} from "./permissions.js";
 import {Dialog, Float, Settings} from "./settings.js";
 import {Role, RoleList} from "./role.js";
@@ -221,6 +222,14 @@ class Channel extends SnowFlake {
 				this.trueLastMessageid = id;
 			}
 		} catch {}
+	}
+	/** Whether the channel's newest known message is `id` or a later one. */
+	isPast(id: string) {
+		try {
+			return BigInt(id) <= BigInt(this.trueLastMessageid || "0");
+		} catch {
+			return false;
+		}
 	}
 	handleUserOverrides(settings: {
 		message_notifications: number;
@@ -2378,6 +2387,16 @@ class Channel extends SnowFlake {
 			return "";
 		}
 	}
+	/** Text this channel's composer would open with. A rebuilt channel that hasn't been opened yet
+	 * has it only in storage. */
+	get hasDraft() {
+		return !!(this.textSave || this.getStoredDraft());
+	}
+	/** This channel as the account has it now: a READY rebuild replaces the object, and work begun
+	 * on the old one finishes after that. */
+	private get live(): Channel {
+		return this.localuser?.channelids?.get(this.id) ?? this;
+	}
 	private setStoredDraft(content: string) {
 		let parsed: {[key: string]: string} = {};
 		try {
@@ -2402,6 +2421,7 @@ class Channel extends SnowFlake {
 	 * or its draft when it isn't open. False when that would overwrite what's there, or join files
 	 * waiting there and send with them. */
 	putBackRefused(content: string): boolean {
+		if (this.live !== this) return this.live.putBackRefused(content);
 		if (this.localuser.channelfocus !== this) {
 			if (!draftIsFree(this)) return false;
 			this.setDraft(content);
@@ -3655,11 +3675,16 @@ class Channel extends SnowFlake {
 	async putmessages() {
 		//TODO swap out with the WS op code
 		if (this.allthewayup) {
+			this.attachOutboxMessages();
+			this.applyPendingFailedEdit();
 			return;
 		}
 		if (this.lastreadmessageid && this.messages.has(this.lastreadmessageid)) {
+			this.attachOutboxMessages();
+			this.applyPendingFailedEdit();
 			return;
 		}
+		const startGen = this.localuser?.rebuildGen;
 		const j = await apiFetch(this.info.api + "/channels/" + this.id + "/messages?limit=100", {
 			headers: this.headers,
 		}).catch(() => undefined);
@@ -3677,6 +3702,12 @@ class Channel extends SnowFlake {
 		if (!Array.isArray(body)) {
 			this.firstPageRefused = true;
 			this.firstPageRefusals = (this.firstPageRefusals ?? 0) + 1;
+			return;
+		}
+		if (startGen !== this.localuser?.rebuildGen) {
+			// A full reconnect cleared the message maps meanwhile. They're shared with the channel
+			// that replaces this one: a page built here would mix into its history.
+			this.firstPageRefused = true;
 			return;
 		}
 		this.firstPageRefused = false;
@@ -3715,6 +3746,22 @@ class Channel extends SnowFlake {
 			this.lastmessageid = undefined;
 			this.lastreadmessageid = undefined;
 		}
+		const newest = response[0]?.id;
+		if (newest && this.lastmessageid && this.lastmessageid !== newest) {
+			// What arrived or was sent while the page loaded linked to the newest id known then,
+			// which the page may not end on: its oldest message goes right after the page.
+			const page = new Set(response.map((message) => message.id));
+			let oldest = this.lastmessageid;
+			let before = this.idToPrev.get(oldest);
+			while (before && this.messages.has(before) && !page.has(before)) {
+				oldest = before;
+				before = this.idToPrev.get(oldest);
+			}
+			this.idToPrev.set(oldest, newest);
+			this.idToNext.set(newest, oldest);
+		}
+		this.attachOutboxMessages();
+		this.applyPendingFailedEdit();
 		await this.slowmode();
 	}
 	delChannel(json: channeljson) {
@@ -3748,8 +3795,10 @@ class Channel extends SnowFlake {
 		if (this.afterProm) return this.waitForAfter(id);
 		const waiter = this.waitForAfter(id);
 		this.afterProm = new Promise(async (res) => {
+			const startGen = this.localuser?.rebuildGen;
 			const messages = await this.fetchHistoryPage("after=" + id);
-			if (!messages) {
+			// A page that outlived a full reconnect is dropped, as in putmessages.
+			if (!messages || startGen !== this.localuser?.rebuildGen) {
 				this.historyFailures++;
 				// As in grabBefore: nothing recorded, every waiter released, asked again later.
 				settleWaiters(this.afterProms);
@@ -3794,6 +3843,7 @@ class Channel extends SnowFlake {
 						this.afterProms.delete(previd);
 					}
 				}
+				this.applyPendingFailedEdit();
 				res();
 				this.afterProm = undefined;
 				if (this.afterProms.size !== 0) {
@@ -3844,8 +3894,10 @@ class Channel extends SnowFlake {
 		// Registered before the fetch starts, under the id the page links from.
 		const waiter = this.waitForBefore(id);
 		this.beforeProm = new Promise<void>(async (res) => {
+			const startGen = this.localuser?.rebuildGen;
 			const messages = await this.fetchHistoryPage("before=" + id);
-			if (!messages) {
+			// A page that outlived a full reconnect is dropped, as in putmessages.
+			if (!messages || startGen !== this.localuser?.rebuildGen) {
 				this.historyFailures++;
 				// A failed page (network, 429, 5xx) records nothing: the ids stay unlinked, so
 				// the scroller asks again on the next scroll instead of waiting forever.
@@ -3896,6 +3948,7 @@ class Channel extends SnowFlake {
 						this.beforeProms.delete(previd);
 					}
 				}
+				this.applyPendingFailedEdit();
 				this.beforeProm = undefined;
 				res();
 				if (this.beforeProms.size !== 0) {
@@ -4241,6 +4294,46 @@ class Channel extends SnowFlake {
 	}
 	fakeMessages = new WeakMap<Message, HTMLElement>();
 	nonceMap = new Map<string, string>();
+	/** Preview object URLs created for fake bubbles on this channel, revoked on cleanup/rebuild. */
+	private fakeAttachmentUrls?: Set<string>;
+	/** Materialized outbox bubble handles on this channel, keyed by nonce (C2). */
+	private outboxBubbles?: Map<
+		string,
+		{
+			progress: (total: number, sofar: number) => void;
+			failed: (retry: () => void) => Promise<void>;
+			void: () => void;
+		}
+	>;
+	private revokeFakeUrl(url: string) {
+		this.fakeAttachmentUrls?.delete(url);
+		try {
+			URL.revokeObjectURL(url);
+		} catch {}
+	}
+	revokeFakeAttachmentUrls() {
+		if (!this.fakeAttachmentUrls) return;
+		for (const url of this.fakeAttachmentUrls) {
+			try {
+				URL.revokeObjectURL(url);
+			} catch {}
+		}
+		this.fakeAttachmentUrls.clear();
+	}
+	private createFakeAttachmentPreviews(attachments: Blob[]): filejson[] {
+		const urls = (this.fakeAttachmentUrls ??= new Set());
+		return attachments.map((blob) => {
+			const url = URL.createObjectURL(blob);
+			urls.add(url);
+			return {
+				id: "string",
+				filename: blob instanceof globalThis.File ? blob.name : "",
+				content_type: blob.type,
+				size: blob.size,
+				url,
+			};
+		});
+	}
 	destroyFakeMessage(id: string) {
 		const message = this.messages.get(id);
 		if (!message) return;
@@ -4250,12 +4343,128 @@ class Channel extends SnowFlake {
 		div?.remove();
 		this.fakeMessages.delete(message);
 		this.messages.delete(id);
+		if (message.nonce && this.nonceMap.get(message.nonce) === id) {
+			this.nonceMap.delete(message.nonce);
+		}
+		if (message.nonce) {
+			this.outboxBubbles?.delete(message.nonce);
+		}
 
 		for (const {url} of message.attachments) {
-			try {
-				URL.revokeObjectURL(url);
-			} catch {}
+			this.revokeFakeUrl(url);
 		}
+	}
+	/** Materializes any unsent outbox entries for this channel onto the bottom of its loaded
+	 * history chain, idempotently across re-opens and rebuilds (C2). */
+	attachOutboxMessages() {
+		const entries = this.localuser?.getOutboxEntries?.(this.id);
+		if (!entries?.length) return;
+		for (const entry of entries) {
+			if (this.nonces.has(entry.nonce)) {
+				this.localuser.removeOutboxEntry(this.id, entry.nonce);
+				continue;
+			}
+			if (this.outboxBubbles?.has(entry.nonce)) continue;
+			this.createFakeBubble(
+				entry.displayContent,
+				this.createFakeAttachmentPreviews(entry.attachments),
+				entry.replyjson,
+				entry.sticker_ids,
+				entry.nonce,
+				entry.embeds,
+				{
+					timestamp: entry.timestamp,
+					initialFailed:
+						entry.status === "failed"
+							? {retry: () => void this.retryOutboxEntry(entry)}
+							: undefined,
+				},
+			);
+		}
+	}
+	/** Reopens an editor for a failed edit carried across a READY rebuild once its target
+	 * message has loaded into this channel (C2). */
+	applyPendingFailedEdit() {
+		if (this.editing) return;
+		const pending = this.localuser?.getFailedEdits?.(this.id);
+		if (!pending?.size) return;
+		for (const [messageId, text] of pending) {
+			const msg = this.messages.get(messageId);
+			if (!msg) continue;
+			this.localuser.clearFailedEdit(this.id, messageId);
+			msg.editDraft = text;
+			msg.setEdit();
+			break;
+		}
+	}
+	/** Transitions an in-flight outbox bubble on this (rebuilt) channel to failed (C2). */
+	markOutboxBubbleFailed(nonce: string) {
+		if (this.nonces.has(nonce)) {
+			this.localuser?.removeOutboxEntry?.(this.id, nonce);
+			return;
+		}
+		const entry = this.localuser?.getOutboxEntry?.(this.id, nonce);
+		if (!entry) return;
+		const existing = this.outboxBubbles?.get(nonce);
+		// No bubble yet means the first page hasn't loaded: attachOutboxMessages draws it, failed,
+		// after that page. Drawn now, it would have no history to link to.
+		void existing?.failed(() => void this.retryOutboxEntry(entry));
+	}
+	/** A loaded message shows that an unsent one landed after all (its request errored, or its
+	 * answer or gateway event was lost): nothing is left to retry (C2). */
+	outboxLanded(nonce: string) {
+		if (!this.localuser?.getOutboxEntry?.(this.id, nonce)) return;
+		if (this.live !== this) {
+			this.live.outboxLanded(nonce);
+			return;
+		}
+		this.nonces.add(nonce);
+		this.localuser.removeOutboxEntry(this.id, nonce);
+		// The caller can be halfway through linking a page: the bubble leaves the chain after it.
+		queueMicrotask(() => this.voidOutboxBubble(nonce));
+	}
+	/** Removes a loading outbox bubble on this (rebuilt) channel after an in-flight refusal was
+	 * restored to the composer/draft (C2). */
+	voidOutboxBubble(nonce: string) {
+		const existing = this.outboxBubbles?.get(nonce);
+		if (existing) {
+			existing.void();
+			return;
+		}
+		const id = this.nonceMap.get(nonce);
+		if (id) this.destroyFakeMessage(id);
+	}
+	/** Retries a restored outbox entry on the live rebuilt channel with the original payload and
+	 * nonce (C2). */
+	private async retryOutboxEntry(entry: OutboxEntry) {
+		if (this.nonces.has(entry.nonce)) {
+			this.localuser?.removeOutboxEntry?.(this.id, entry.nonce);
+			return;
+		}
+		const liveEntry = this.localuser?.getOutboxEntry?.(this.id, entry.nonce);
+		if (!liveEntry || liveEntry.status === "sending") return;
+		this.localuser.markOutboxSending(this.id, entry.nonce);
+		const existingId = this.nonceMap.get(entry.nonce);
+		if (existingId) {
+			// Out of the scroller first, as in failed(): its row removal finishes in a later task,
+			// and the new bubble is drawn after the scroller's last row.
+			await this.infinite?.deleteId(existingId);
+			this.destroyFakeMessage(existingId);
+		}
+		void this.sendMessage(
+			entry.content,
+			{
+				attachments: entry.attachments,
+				embeds: entry.embeds,
+				sticker_ids: entry.sticker_ids,
+				nonce: entry.nonce,
+				poll: entry.poll,
+				messageReference: entry.replyjson,
+				skipMentionResolve: true,
+				timestamp: entry.timestamp,
+			},
+			() => false,
+		);
 	}
 
 	/**
@@ -4324,15 +4533,21 @@ class Channel extends SnowFlake {
 		return m;
 	}
 
-	async makeFakeMessage(
+	private createFakeBubble(
 		content: string,
 		files: filejson[] = [],
-		reply = undefined,
+		reply: {guild_id?: string; channel_id: string; message_id: string} | undefined = undefined,
 		sticker_ids: string[],
 		nonce: string,
 		embeds: embedjson[] = [],
+		opts?: {timestamp?: string; initialFailed?: {retry: () => void}},
 	) {
-		if (this.nonces.has(nonce)) return;
+		if (this.nonces.has(nonce)) {
+			for (const {url} of files) {
+				this.revokeFakeUrl(url);
+			}
+			return undefined;
+		}
 		const m = new Message(
 			{
 				author: this.localuser.user.tojson(),
@@ -4340,7 +4555,7 @@ class Channel extends SnowFlake {
 				guild_id: this.guild.id,
 				id: "fake" + Math.random(),
 				content: content.trim(),
-				timestamp: new Date().toISOString(),
+				timestamp: opts?.timestamp ?? new Date().toISOString(),
 				edited_timestamp: null,
 				mentions: [],
 				mention_roles: [],
@@ -4379,7 +4594,7 @@ class Channel extends SnowFlake {
 		const html = m.buildhtml(prev, true);
 		html.classList.add("messagediv", "loadingMessage");
 		this.fakeMessages.set(m, html);
-		let loadingP = document.createElement("span");
+		const loadingP = document.createElement("span");
 
 		const buttons = document.createElement("div");
 		buttons.classList.add("flexltr");
@@ -4392,23 +4607,29 @@ class Channel extends SnowFlake {
 		dont.onclick = (_) => {
 			m.deleteEvent();
 			this.fakeMessages.delete(m);
+			if (this.nonceMap.get(nonce) === m.id) this.nonceMap.delete(nonce);
+			this.outboxBubbles?.delete(nonce);
+			this.localuser?.removeOutboxEntry?.(this.id, nonce);
 			html.remove();
 			for (const {url} of m.attachments) {
-				URL.revokeObjectURL(url);
+				this.revokeFakeUrl(url);
 			}
 		};
 		dont.style.marginLeft = "4px";
 		buttons.append(retryB, dont);
 
-		if (this === this.localuser.channelfocus) {
-			if (!this.infinitefocus) {
-				await this.tryfocusinfinate();
-			}
-			await this.infinite.addedBottom();
-			this.focus(m.id, false);
+		if (opts?.initialFailed) {
+			const retry = opts.initialFailed.retry;
+			html.append(buttons);
+			retryB.onclick = () => {
+				retry();
+				html.classList.remove("erroredMessage");
+				buttons.remove();
+			};
+			html.classList.add("erroredMessage");
 		}
 
-		return {
+		const handle = {
 			progress: (total: number, sofar: number) => {
 				if (total < 20000 || sofar === total) {
 					loadingP.remove();
@@ -4444,9 +4665,41 @@ class Channel extends SnowFlake {
 			},
 			void: () => {
 				m.deleteEvent();
+				this.fakeMessages.delete(m);
+				if (this.nonceMap.get(nonce) === m.id) this.nonceMap.delete(nonce);
+				this.outboxBubbles?.delete(nonce);
 				html.remove();
+				for (const {url} of m.attachments) {
+					this.revokeFakeUrl(url);
+				}
 			},
 		};
+		(this.outboxBubbles ??= new Map()).set(nonce, handle);
+		return {m, handle};
+	}
+
+	async makeFakeMessage(
+		content: string,
+		files: filejson[] = [],
+		reply: {guild_id?: string; channel_id: string; message_id: string} | undefined = undefined,
+		sticker_ids: string[],
+		nonce: string,
+		embeds: embedjson[] = [],
+		opts?: {timestamp?: string; initialFailed?: {retry: () => void}},
+	) {
+		const created = this.createFakeBubble(content, files, reply, sticker_ids, nonce, embeds, opts);
+		if (!created) return;
+		const {m, handle} = created;
+
+		if (this === this.localuser.channelfocus) {
+			if (!this.infinitefocus) {
+				await this.tryfocusinfinate();
+			}
+			await this.infinite.addedBottom();
+			this.focus(m.id, false);
+		}
+
+		return handle;
 	}
 	async uploadFile(files: globalThis.File[], ids?: string[]) {
 		const slots = await fetchRetryOnce(this.info.api + "/channels/" + this.id + "/attachments", {
@@ -4680,17 +4933,23 @@ class Channel extends SnowFlake {
 		{
 			attachments = [],
 			replyingto = null,
+			messageReference = undefined,
 			embeds = [],
 			sticker_ids = [],
 			nonce = undefined,
 			poll = undefined,
+			skipMentionResolve = false,
+			timestamp = undefined,
 		}: {
 			attachments?: Blob[];
 			embeds?: embedjson[];
 			replyingto?: Message | null;
+			messageReference?: {guild_id?: string; channel_id: string; message_id: string};
 			sticker_ids?: string[];
 			nonce?: string;
 			poll?: creatPollJSON;
+			skipMentionResolve?: boolean;
+			timestamp?: string;
 		},
 		// Returning false on "NotOk" says the text didn't go back, so a failed bubble must keep it.
 		// With no caller to take it back, nothing does.
@@ -4714,7 +4973,7 @@ class Channel extends SnowFlake {
 		// Typed-mention resolution is best-effort enrichment: a half-loaded guild or a
 		// test-fixture shell may not carry a real member Set, and a send must never
 		// break on it. The `@` check keeps memberless sends allocation-free.
-		if (content.includes("@")) {
+		if (!skipMentionResolve && content.includes("@")) {
 			const memberCandidates =
 				this.guild.members instanceof Set
 					? [...this.guild.members].map((m) => ({
@@ -4732,6 +4991,13 @@ class Channel extends SnowFlake {
 					: memberCandidates,
 			);
 		}
+		const currentFocus = () => {
+			const focused = this.localuser?.channelfocus;
+			if (!focused) return undefined;
+			return focused === this || (Boolean(focused.id) && focused.id === this.id)
+				? focused
+				: undefined;
+		};
 		// Over the instance's limit (as sent, so after the mentions grow): refused as the server
 		// would, without asking it. When the text can't go back it does go, since the server's
 		// refusal leaves a failed bubble holding it and there's no bubble yet to do that here.
@@ -4744,11 +5010,12 @@ class Channel extends SnowFlake {
 				console.error(e);
 			}
 			if (putBack !== false) {
-				if (this.localuser?.channelfocus === this) Channel.showSendError(tooLong);
+				if (currentFocus()) Channel.showSendError(tooLong);
 				return;
 			}
 		}
-		let replyjson: any;
+		let replyjson: {guild_id?: string; channel_id: string; message_id: string} | undefined =
+			messageReference;
 		if (replyingto) {
 			replyjson = {
 				// A DM reply names no guild ("@me" is the client's pseudo-guild, not a wire id).
@@ -4757,6 +5024,10 @@ class Channel extends SnowFlake {
 				message_id: replyingto.id,
 			};
 		}
+		const msgNonce = nonce || createMachloketNonce();
+		const displayContent = content || poll?.question.text || "";
+		const msgTimestamp = timestamp ?? new Date().toISOString();
+		const liveChannel = () => this.localuser?.channelids?.get(this.id);
 
 		let prom: Promise<void>;
 		let res: XMLHttpRequest;
@@ -4794,13 +5065,20 @@ class Channel extends SnowFlake {
 		const retryByHand = () => {
 			rateLimitRetried = false;
 			ticket = rateLimitTicket();
+			this.localuser?.markOutboxSending?.(this.id, msgNonce);
 			void (async () => {
 				await waitRateLimit(sendUrl(), "POST", ticket);
 				resend();
 			})().catch(() => fail());
 		};
 		const fail = () => {
-			funcs?.failed(retryByHand);
+			this.localuser?.markOutboxFailed?.(this.id, msgNonce);
+			const live = liveChannel();
+			if (live && live !== this) {
+				live.markOutboxBubbleFailed(msgNonce);
+			} else {
+				funcs?.failed(retryByHand);
+			}
 		};
 
 		const promiseHandler = (resolve: () => void) => {
@@ -4867,14 +5145,28 @@ class Channel extends SnowFlake {
 					const body = res.response as {code?: number; message?: unknown; errors?: unknown} | null;
 					// Only over this channel's composer: a reply that lands after the user moved on
 					// would otherwise sit under another channel's box.
-					if (this.localuser?.channelfocus === this) {
+					const focused = currentFocus();
+					if (focused) {
 						if (body?.code === 20016) {
-							this.slowmode(true);
+							focused.slowmode(true);
 						} else {
 							Channel.showSendError(sendErrorText(body));
 						}
 					}
 				} else {
+					this.localuser?.removeOutboxEntry?.(this.id, msgNonce);
+					const live = liveChannel();
+					const target = live ?? this;
+					const createdId = (res.response as {id?: unknown} | null)?.id;
+					// The bubble waits for the message's gateway event, unless that can't come any more:
+					// the message is loaded, or the channel is already past it (the server answers a
+					// retry of a send it has stored with that message, and sends no event).
+					if (
+						typeof createdId === "string" &&
+						(target.messages?.has(createdId) || target.isPast(createdId))
+					) {
+						target.voidOutboxBubble(msgNonce);
+					}
 					ressy("Ok");
 					onRes("Ok");
 					if (!resOnce && res?.status) {
@@ -4895,14 +5187,39 @@ class Channel extends SnowFlake {
 		maybeUpdate();
 		ressy = async (e) => {
 			if (e == "NotOk") {
+				this.localuser?.removeOutboxEntry?.(this.id, msgNonce);
 				funcs?.void();
+				const live = liveChannel();
+				if (live && live !== this) {
+					live.voidOutboxBubble(msgNonce);
+				}
 				return;
 			}
 		};
+		this.localuser?.upsertOutboxEntry?.({
+			channelId: this.id,
+			nonce: msgNonce,
+			content,
+			displayContent,
+			attachments,
+			replyjson,
+			sticker_ids,
+			embeds,
+			poll,
+			timestamp: msgTimestamp,
+			status: "sending",
+		});
 		if (attachments.length === 0) {
-			const body = {
+			const body: {
+				content: string;
+				nonce: string;
+				message_reference: {guild_id?: string; channel_id: string; message_id: string} | undefined;
+				sticker_ids: string[];
+				embeds: embedjson[];
+				poll: creatPollJSON | undefined;
+			} = {
 				content,
-				nonce: nonce || createMachloketNonce(),
+				nonce: msgNonce,
 				message_reference: undefined,
 				sticker_ids,
 				embeds,
@@ -4926,12 +5243,13 @@ class Channel extends SnowFlake {
 			setXhrAccountHeaders(res, this.headers, url);
 			funcs = await this.makeFakeMessage(
 				// The bubble doesn't draw a poll: its question says which one a failed bubble is.
-				content || poll?.question.text || "",
+				displayContent,
 				[],
 				body.message_reference,
 				sticker_ids,
 				body.nonce,
 				embeds,
+				{timestamp: msgTimestamp},
 			);
 			await new Promise((resolve) => requestAnimationFrame(resolve));
 
@@ -4951,9 +5269,16 @@ class Channel extends SnowFlake {
 			*/
 		} else {
 			const formData = new FormData();
-			const body = {
+			const body: {
+				content: string;
+				nonce: string;
+				message_reference: {guild_id?: string; channel_id: string; message_id: string} | undefined;
+				sticker_ids: string[];
+				embeds: embedjson[];
+				poll: creatPollJSON | undefined;
+			} = {
 				content,
-				nonce: nonce || createMachloketNonce(),
+				nonce: msgNonce,
 				message_reference: undefined,
 				sticker_ids,
 				embeds,
@@ -4981,17 +5306,13 @@ class Channel extends SnowFlake {
 			setXhrAccountHeaders(res, this.headers, url);
 
 			funcs = await this.makeFakeMessage(
-				content,
-				attachments.map((_) => ({
-					id: "string",
-					filename: "",
-					content_type: _.type,
-					size: _.size,
-					url: URL.createObjectURL(_),
-				})),
+				displayContent,
+				this.createFakeAttachmentPreviews(attachments),
 				body.message_reference,
 				sticker_ids,
 				body.nonce,
+				embeds,
+				{timestamp: msgTimestamp},
 			);
 			await new Promise((resolve) => requestAnimationFrame(resolve));
 			// A send on a rate-limited route waits out the window before it goes (the bubble is up).
@@ -5042,6 +5363,7 @@ class Channel extends SnowFlake {
 		if (messagep.d.nonce != null) {
 			const nonce = String(messagep.d.nonce);
 			this.nonces.add(nonce);
+			this.localuser?.removeOutboxEntry?.(this.id, nonce);
 			setTimeout(
 				() => {
 					this.nonces.delete(nonce);
