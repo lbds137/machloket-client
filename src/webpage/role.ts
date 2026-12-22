@@ -323,7 +323,7 @@ class RoleList extends Buttons {
 	/** Accepted saves whose update from the server hasn't come yet, with the stored bits they
 	 * wait on. */
 	private landing: LandingSave[] = [];
-	/** Overwrites this list has asked the server to remove. */
+	/** Overwrites, or roles, this list has asked the server to remove. */
 	private removing = new Set<string>();
 	/** Announces the switches someone else changed. One region, always there, for the whole list. */
 	private status?: HTMLElement;
