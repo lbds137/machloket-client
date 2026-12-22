@@ -3242,7 +3242,7 @@ class Form implements OptionsElement<object> {
 						// A picker closed without a file leaves the field unchanged.
 						if (input.value?.length === 0) continue;
 						// An earlier save sent this pick, and its file may have moved since.
-						
+
 						if (input.value) {
 							const reader = new FileReader();
 							const promise = new Promise<void>((res, rej) => {
