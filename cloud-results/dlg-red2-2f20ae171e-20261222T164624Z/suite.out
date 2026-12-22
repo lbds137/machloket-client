@@ -1,0 +1,38 @@
+
+> machloket@0.2.0 test
+> vitest run src/webpage/dialogFocus.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=2f20ae17
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| dialogFocus.test.ts (16 tests | 1 failed) 257ms
+   × a double click beside a dialog closes it once 224ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > a double click beside a dialog closes it once
+AssertionError: expected "vi.fn()" to be called once, but got 2 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-a-double-click-beside-a-dialog-closes-it-once.png
+
+ ❯ dialogFocus.test.ts:208:24
+    206|  shown(dialog).click();
+    207|
+    208|  expect(dialog.onhide).toHaveBeenCalledOnce();
+       |                        ^
+    209| });
+    210|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 15 passed (16)
+   Start at  16:47:19
+   Duration  1.89s (import 47%, worker 31%, tests 21%, setup 1%)
+
