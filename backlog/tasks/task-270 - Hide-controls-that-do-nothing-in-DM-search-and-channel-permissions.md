@@ -1,10 +1,12 @@
 ---
 id: TASK-270
-title: Hide controls that do nothing: Mentions in DM search, server-wide switches in channel permissions
+title: >-
+  Hide controls that do nothing: Mentions in DM search, server-wide switches in
+  channel permissions
 status: To Do
 assignee: []
 created_date: '2026-12-22T06:22:25Z'
-updated_date: '2026-12-22T06:22:25Z'
+updated_date: '2026-12-22T14:36:24Z'
 labels: []
 dependencies: []
 priority: low
@@ -20,6 +22,12 @@ DM search offers a Mentions filter, but the channel search route doesn't read it
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 DM search doesn't offer the Mentions filter
-- [ ] #2 A channel's permission editor offers only the switches that work on a channel
-- [ ] #3 Saving a channel override keeps any hidden bits it already had
+- [x] #2 A channel's permission editor offers only the switches that work on a channel
+- [x] #3 Saving a channel override keeps any hidden bits it already had
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+AC 2-3 shipped in PR #387: a channel list leaves out the 12 permissions with no channel type, and a save keeps bits it has no switch for. AC 1 (DM search) is open.
+<!-- SECTION:NOTES:END -->

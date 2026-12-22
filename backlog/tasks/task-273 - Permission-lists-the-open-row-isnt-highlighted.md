@@ -1,9 +1,10 @@
 ---
 id: TASK-273
 title: 'Permission lists: the open row isn''t highlighted'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T12:50:07Z'
+updated_date: '2026-12-22T14:35:28Z'
 labels:
   - permissions
 dependencies: []
@@ -19,5 +20,11 @@ Found in the TASK-117 review (code reading, not run). RoleList.buttonListGen (sr
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The open row is marked in both lists, by more than colour, and stays marked after the list redraws
+- [x] #1 The open row is marked in both lists, by more than colour, and stays marked after the list redraws
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+PR #387. The open row carries a bar and aria-current, keyed by id, and keeps them on redraw; two roles of one name no longer share the mark.
+<!-- SECTION:FINAL_SUMMARY:END -->
