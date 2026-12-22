@@ -196,3 +196,14 @@ describe("the key press that closed a dialog", () => {
 		expect(seen).toHaveBeenCalledOnce();
 	});
 });
+
+it("a double click beside a dialog closes it once", () => {
+	const dialog = new Dialog("Sure?");
+	dialog.onhide = vi.fn();
+	dialog.show();
+
+	shown(dialog).click();
+	shown(dialog).click();
+
+	expect(dialog.onhide).toHaveBeenCalledOnce();
+});
