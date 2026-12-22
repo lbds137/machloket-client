@@ -1,9 +1,10 @@
 ---
 id: TASK-274
 title: 'Permission switches: the ✕ / ✓ buttons are too faint in every state'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T14:21:39Z'
+updated_date: '2026-12-22T16:18:56Z'
 labels:
   - permissions
   - accessibility
@@ -20,6 +21,12 @@ Seen in screenshots taken for TASK-273; measured from their pixels (best pixel o
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each of the three buttons meets 3:1 against its background, selected and not, in all six themes, checked in darkThemeContrast.test.ts
-- [ ] #2 The selected button is told apart by more than colour
+- [x] #1 Each of the three buttons meets 3:1 against its background, selected and not, in all six themes, checked in darkThemeContrast.test.ts
+- [x] #2 The selected button is told apart by more than colour
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Shipped in PR #389 (25487c6f), 2026-12-22. The off state of the on/off switch is a separate task, TASK-276.
+<!-- SECTION:NOTES:END -->
