@@ -251,7 +251,7 @@ async function webhookMenu(
 				} catch {}
 			}
 			form.addButtonInput("", I18n.webhooks.deleteWebhook(), () => {
-				const d = new Dialog("areYouSureDelete");
+				const d = new Dialog("");
 				const opt = d.options;
 				opt.addTitle(I18n.webhooks.areYouSureDelete(isolate(hookName)));
 				const opt2 = opt.addOptions("", {ltr: true});
