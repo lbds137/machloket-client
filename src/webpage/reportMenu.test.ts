@@ -32,7 +32,7 @@ const node = (id: number, header: string, extra: Record<string, unknown> = {}) =
 });
 
 /** Root → "Spam" → a reasons checklist with Submit; success and fail screens. */
-function guildReport(rootButton: unknown = null) {
+function guildReport(rootButton: unknown = null, success: Record<string, unknown> = {}) {
 	const json = {
 		version: "1.0",
 		name: "guild",
@@ -60,7 +60,7 @@ function guildReport(rootButton: unknown = null) {
 					},
 				],
 			}),
-			3: node(3, "Thanks for reporting"),
+			3: node(3, "Thanks for reporting", success),
 			4: node(4, "Report failed"),
 		},
 	};
@@ -144,6 +144,21 @@ it("Escape closes the menu", async () => {
 	expect(document.querySelector(".reportMenu")).toBeNull();
 });
 
+it("Escape closes the menu from a later screen", async () => {
+	guildReport();
+	const choice = button("Spam");
+	choice.focus();
+	choice.click();
+	await after(600); // the first screen, and the button that had focus, are gone
+
+	document.activeElement!.dispatchEvent(
+		new KeyboardEvent("keydown", {key: "Escape", bubbles: true}),
+	);
+	await after(600);
+
+	expect(document.querySelector(".reportMenu")).toBeNull();
+});
+
 it("a Next button can lead to screen 0", () => {
 	guildReport({type: "next", target: 0});
 
@@ -161,6 +176,58 @@ it("a report missing what it's about shows the failure screen", async () => {
 
 	expect(sent).toEqual([]);
 	expect(menuText()).toContain("Report failed");
+});
+
+// The stock menus put the first five on their success screens.
+it("a screen shows no raw type names for the parts this client doesn't draw", async () => {
+	captureRequests(POSTBACK, () => new Response(null, {status: 204}));
+	const types = [
+		"success",
+		"settings_upsells",
+		"delete_message",
+		"leave_guild",
+		"deauthorize_app",
+		"text_line_resource",
+	];
+	guildReport(null, {
+		elements: types.map((type) => ({
+			name: type,
+			type,
+			data: null,
+			should_submit_data: false,
+			skip_if_unlocalized: false,
+			is_localized: true,
+		})),
+	});
+
+	await pickScamAndSubmit();
+
+	expect(menuText()).toContain("Thanks for reporting");
+	expect(types.filter((type) => menuText()!.includes(type))).toEqual([]);
+});
+
+it("a finished report's Done button closes the menu", async () => {
+	captureRequests(POSTBACK, () => new Response(null, {status: 204}));
+	guildReport(null, {button: {type: "done", target: null}});
+	await pickScamAndSubmit();
+	expect(menuText()).toContain("Thanks for reporting");
+
+	expect(button("Done")).toBeDefined();
+	button("Done").click();
+	await after(600);
+
+	expect(document.querySelector(".reportMenu")).toBeNull();
+});
+
+it("an instance with no reporting route says so in words", async () => {
+	captureRequests(API + "/reporting/menu/guild", () =>
+		Response.json({message: "404: Not Found", code: 0}, {status: 404}),
+	);
+
+	const menu = await ReportMenu.makeReport("guild", {info: {api: API}, headers: {}} as never);
+
+	expect(document.body.textContent).toContain("This instance doesn't take reports from the app");
+	expect(menu).toBeUndefined();
 });
 
 it("a refused report-menu GET says why and returns undefined", async () => {
