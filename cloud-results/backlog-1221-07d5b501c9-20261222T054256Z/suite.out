@@ -1,0 +1,63 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=07d5b501
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+ ❯ |chromium| roleDelete.test.ts (2 tests | 1 failed) 482ms
+   × the header's delete button hides for @everyone and for roles one can't manage 476ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| roleDelete.test.ts > the header's delete button hides for @everyone and for roles one can't manage
+TypeError: Cannot read properties of undefined (reading 'filter')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/roleDelete.test.ts/chromium-the-header-s-delete-button-hides-for--everyone-and-for-roles-one-can-t-manage.png
+
+ ❯ RoleList.settled role.ts:878:5
+    876|   const {allow, deny} = this.stored(id);
+    877|   return this.pending
+    878|    .filter((save) => save.id === id)
+       |     ^
+    879|    .reduce((bits, save) => mergeEdits(save.shown, save.edited, bits), …
+    880|  }
+ ❯ RoleList.handleString role.ts:845:20
+ ❯ roleDelete.test.ts:75:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 323 passed (324)
+      Tests  1 failed | 3668 passed (3669)
+   Start at  05:44:26
+   Duration  73.74s (tests 75%, import 12%, worker 11%, setup 1%)
+
