@@ -59,6 +59,7 @@ function addRole(guild: InstanceType<typeof Guild>, id: string, allow: bigint) {
 		mentionable: false,
 		permissions: new Permissions(allow.toString()),
 		canManage: () => false,
+		info: guild.info,
 		owner: guild,
 	}) as InstanceType<typeof Role>;
 	guild.roles.push(role);

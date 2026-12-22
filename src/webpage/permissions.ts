@@ -101,7 +101,9 @@ class Permissions {
 	] as const;
 	/** The permission's bit: its place in the list is its bit number. */
 	static bit(name: (typeof this.permisions)[number]): bigint {
-		return 1n << BigInt(this.permisions.indexOf(name));
+		const index = this.permisions.indexOf(name);
+		if (index === -1) throw new Error(name + " is not a permission");
+		return 1n << BigInt(index);
 	}
 	/** Permissions that only count server-wide: a channel overwrite of one does nothing. They are the
 	 * ones Discord's permission table lists no channel type for. */
