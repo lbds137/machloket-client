@@ -1,0 +1,637 @@
+
+> machloket@0.2.0 test
+> vitest run src/webpage/dialogFocus.test.ts src/webpage/permissionConcurrentEdits.test.ts src/webpage/missingOverwrite.test.ts src/webpage/formChanges.test.ts src/webpage/oauth2/authorizedApps.test.ts src/webpage/darkThemeContrast.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=98f59001
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| darkThemeContrast.test.ts (60 tests | 6 failed) 1682ms
+   × a permission's switch stands out at 3:1 on Dark, on and off 455ms
+   × a permission's switch stands out at 3:1 on WHITE, on and off 197ms
+   × a permission's switch stands out at 3:1 on Light, on and off 122ms
+   × a permission's switch stands out at 3:1 on Onyx, on and off 144ms
+   × a permission's switch stands out at 3:1 on Fuzzy, on and off 122ms
+   × a permission's switch stands out at 3:1 on Dark-Accent, on and off 187ms
+ ❯ |chromium| oauth2/authorizedApps.test.ts (9 tests | 1 failed) 1840ms
+   ❯ Authorized Apps User Settings UI (7)
+     × loads lazily only when Your account / Authorized Apps opens, lists apps, and deauthorizes with double-click guard 675ms
+ ❯ |chromium| missingOverwrite.test.ts (35 tests | 1 failed) 469ms
+   × without Manage Roles, a missing target's page has no Remove 139ms
+ ❯ |chromium| permissionConcurrentEdits.test.ts (50 tests | 6 failed) 3589ms
+   ❯ a role deleted while the server's list is open (7)
+     × gives way to another one and says so 346ms
+     × takes the unsaved switches with it, and the message says that 153ms
+     × takes the unsaved display settings with it, and the message says that 157ms
+     × by the list itself goes without a message 1172ms
+     × is announced after the list's own try was refused 1129ms
+   × a permission that doesn't exist has no bit 131ms
+ ❯ |chromium| dialogFocus.test.ts (15 tests | 13 failed) 1441ms
+   ❯ a dialog's role and name (5)
+     × are on the element that gets the focus 130ms
+     × without a name of its own, it takes its title's 117ms
+     × takes the title of a form in it 122ms
+     × without any title, it takes its first text 124ms
+     × one that comes unasked is an alert 112ms
+   ❯ closing a dialog gives focus back to what opened it (7)
+     × by Escape 100ms
+     × by a click beside it 101ms
+     × by its own button 100ms
+     × through a dialog that closed in between 93ms
+     × or to the page it was on, once the opener is gone 111ms
+     × each time it is shown 109ms
+   ❯ the key press that closed a dialog (3)
+     × doesn't close the settings page behind it 118ms
+     × doesn't reach what it was opened from, as Enter in the composer would 99ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 27 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Dark, on and off
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on WHITE, on and off
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Light, on and off
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Onyx, on and off
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Fuzzy, on and off
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Dark-Accent, on and off
+AssertionError: expected 22 to be greater than or equal to 24
+
+Failure screenshots:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Dark--on-and-off.png
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-WHITE--on-and-off.png
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Light--on-and-off.png
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Onyx--on-and-off.png
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Fuzzy--on-and-off.png
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Dark-Accent--on-and-off.png
+
+ ❯ darkThemeContrast.test.ts:632:35
+    630|   const thumb = toggle.querySelector(".permSwitchThumb")!;
+    631|   const {width, height} = toggle.getBoundingClientRect();
+    632|   expect(Math.min(width, height)).toBeGreaterThanOrEqual(24);
+       |                                   ^
+    633|   for (const accent of accents) {
+    634|    document.documentElement.style.setProperty("--accent-color", accent…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > a dialog's role and name > are on the element that gets the focus
+AssertionError: expected null to be 'dialog' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-a-dialog-s-role-and-name---are-on-the-element-that-gets-the-focus.png
+
+[32m- Expected:[39m
+"dialog"
+
+[31m+ Received:[39m
+null
+
+ ❯ dialogFocus.test.ts:41:46
+     39|
+     40|   expect(document.activeElement).toBe(shown(dialog));
+     41|   expect(shown(dialog).getAttribute("role")).toBe("dialog");
+       |                                              ^
+     42|   expect(shown(dialog).getAttribute("aria-label")).toBe("Delete it?");
+     43|  });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > a dialog's role and name > without a name of its own, it takes its title's
+AssertionError: expected null to be 'Create an invite' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-a-dialog-s-role-and-name---without-a-name-of-its-own--it-takes-its-title-s.png
+
+[32m- Expected:[39m
+"Create an invite"
+
+[31m+ Received:[39m
+null
+
+ ❯ dialogFocus.test.ts:51:52
+     49|   dialog.show();
+     50|
+     51|   expect(shown(dialog).getAttribute("aria-label")).toBe("Create an inv…
+       |                                                    ^
+     52|  });
+     53|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > a dialog's role and name > takes the title of a form in it
+AssertionError: expected null to be 'Report a bug' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-a-dialog-s-role-and-name---takes-the-title-of-a-form-in-it.png
+
+[32m- Expected:[39m
+"Report a bug"
+
+[31m+ Received:[39m
+null
+
+ ❯ dialogFocus.test.ts:59:52
+     57|   dialog.show();
+     58|
+     59|   expect(shown(dialog).getAttribute("aria-label")).toBe("Report a bug"…
+       |                                                    ^
+     60|  });
+     61|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > a dialog's role and name > without any title, it takes its first text
+AssertionError: expected null to be 'Something went wrong' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-a-dialog-s-role-and-name---without-any-title--it-takes-its-first-text.png
+
+[32m- Expected:[39m
+"Something went wrong"
+
+[31m+ Received:[39m
+null
+
+ ❯ dialogFocus.test.ts:68:52
+     66|   dialog.show();
+     67|
+     68|   expect(shown(dialog).getAttribute("aria-label")).toBe("Something wen…
+       |                                                    ^
+     69|  });
+     70|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > a dialog's role and name > one that comes unasked is an alert
+AssertionError: expected null to be 'alertdialog' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-a-dialog-s-role-and-name---one-that-comes-unasked-is-an-alert.png
+
+[32m- Expected:[39m
+"alertdialog"
+
+[31m+ Received:[39m
+null
+
+ ❯ dialogFocus.test.ts:75:46
+     73|   dialog.show();
+     74|
+     75|   expect(shown(dialog).getAttribute("role")).toBe("alertdialog");
+       |                                              ^
+     76|  });
+     77| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > closing a dialog gives focus back to what opened it > by Escape
+ FAIL  |chromium| dialogFocus.test.ts > closing a dialog gives focus back to what opened it > by a click beside it
+ FAIL  |chromium| dialogFocus.test.ts > closing a dialog gives focus back to what opened it > by its own button
+AssertionError: expected <div …(2)>…(1)</div> to be <button class="opener"></button> // Object.is equality
+
+Failure screenshots:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-closing-a-dialog-gives-focus-back-to-what-opened-it---by-Escape.png
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-closing-a-dialog-gives-focus-back-to-what-opened-it---by-a-click-beside-it.png
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-closing-a-dialog-gives-focus-back-to-what-opened-it---by-its-own-button.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- <button[39m
+[32m-   class="opener"[39m
+[31m+ <div[39m
+[31m+   class="background removeElm"[39m
+[31m+   tabindex="0"[39m
+[31m+ >[39m
+[31m+   <div[39m
+[31m+     class="flexttb centeritem nonimagecenter dialogModal"[39m
+[2m    >[22m
+[32m-   Open[39m
+[32m- </button>[39m
+[31m+     <h2[39m
+[31m+       class="settingstitle"[39m
+[31m+     >[39m
+[31m+       <span>[39m
+[31m+         Sure?[39m
+[31m+       </span>[39m
+[31m+     </h2>[39m
+[31m+     <div[39m
+[31m+       class="flexttb flexspace"[39m
+[31m+     />[39m
+[31m+   </div>[39m
+[31m+ </div>[39m
+
+ ❯ dialogFocus.test.ts:93:35
+     91|    close(dialog);
+     92|
+     93|    expect(document.activeElement).toBe(button);
+       |                                   ^
+     94|   });
+     95|  }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > closing a dialog gives focus back to what opened it > through a dialog that closed in between
+AssertionError: expected <div …(2)>…(1)</div> to be <button class="opener"></button> // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-closing-a-dialog-gives-focus-back-to-what-opened-it---through-a-dialog-that-closed-in-between.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- <button[39m
+[32m-   class="opener"[39m
+[31m+ <div[39m
+[31m+   class="background removeElm"[39m
+[31m+   tabindex="0"[39m
+[31m+ >[39m
+[31m+   <div[39m
+[31m+     class="flexttb centeritem nonimagecenter dialogModal"[39m
+[2m    >[22m
+[32m-   Open[39m
+[32m- </button>[39m
+[31m+     <h2[39m
+[31m+       class="settingstitle"[39m
+[31m+     >[39m
+[31m+       <span>[39m
+[31m+         Second[39m
+[31m+       </span>[39m
+[31m+     </h2>[39m
+[31m+     <div[39m
+[31m+       class="flexttb flexspace"[39m
+[31m+     />[39m
+[31m+   </div>[39m
+[31m+ </div>[39m
+
+ ❯ dialogFocus.test.ts:119:34
+    117|   void second.hide();
+    118|
+    119|   expect(document.activeElement).toBe(button);
+       |                                  ^
+    120|  });
+    121|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > closing a dialog gives focus back to what opened it > or to the page it was on, once the opener is gone
+AssertionError: expected <div …(2)>…(1)</div> to be <div class="background" …(1)>…(1)</div> // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-closing-a-dialog-gives-focus-back-to-what-opened-it---or-to-the-page-it-was-on--once-the-opener-is-gone.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[33m@@ -1,17 +1,17 @@[39m
+[2m  <div[22m
+[32m-   class="background"[39m
+[31m+   class="background removeElm"[39m
+[2m    tabindex="0"[22m
+[2m  >[22m
+[2m    <div[22m
+[2m      class="flexttb centeritem nonimagecenter dialogModal"[22m
+[2m    >[22m
+[2m      <h2[22m
+[2m        class="settingstitle"[22m
+[2m      >[22m
+[2m        <span>[22m
+[32m-         Page[39m
+[31m+         Delete it?[39m
+[2m        </span>[22m
+[2m      </h2>[22m
+[2m      <div[22m
+[2m        class="flexttb flexspace"[22m
+[2m      />[22m
+
+ ❯ dialogFocus.test.ts:131:34
+    129|   void dialog.hide();
+    130|
+    131|   expect(document.activeElement).toBe(shown(page));
+       |                                  ^
+    132|  });
+    133|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > closing a dialog gives focus back to what opened it > each time it is shown
+AssertionError: expected <div …(2)>…(1)</div> to be <button class="opener"></button> // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-closing-a-dialog-gives-focus-back-to-what-opened-it---each-time-it-is-shown.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- <button[39m
+[32m-   class="opener"[39m
+[31m+ <div[39m
+[31m+   class="background removeElm"[39m
+[31m+   tabindex="0"[39m
+[31m+ >[39m
+[31m+   <div[39m
+[31m+     class="flexttb centeritem nonimagecenter dialogModal"[39m
+[2m    >[22m
+[32m-   Open[39m
+[32m- </button>[39m
+[31m+     <h2[39m
+[31m+       class="settingstitle"[39m
+[31m+     >[39m
+[31m+       <span>[39m
+[31m+         Sure?[39m
+[31m+       </span>[39m
+[31m+     </h2>[39m
+[31m+     <div[39m
+[31m+       class="flexttb flexspace"[39m
+[31m+     />[39m
+[31m+   </div>[39m
+[31m+ </div>[39m
+
+ ❯ dialogFocus.test.ts:140:34
+    138|   dialog.show();
+    139|   void dialog.hide();
+    140|   expect(document.activeElement).toBe(one);
+       |                                  ^
+    141|
+    142|   two.focus();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > the key press that closed a dialog > doesn't close the settings page behind it
+AssertionError: expected "hide" to be called once, but got 0 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-the-key-press-that-closed-a-dialog---doesn-t-close-the-settings-page-behind-it.png
+
+ ❯ dialogFocus.test.ts:167:16
+    165|   key("keydown", "Escape");
+    166|   key("keyup", "Escape");
+    167|   expect(hide).toHaveBeenCalledOnce();
+       |                ^
+    168|  });
+    169|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/20]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > the key press that closed a dialog > doesn't reach what it was opened from, as Enter in the composer would
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-the-key-press-that-closed-a-dialog---doesn-t-reach-what-it-was-opened-from--as-Enter-in-the-composer-would.png
+
+ ❯ dialogFocus.test.ts:196:16
+    194|   key("keydown", "Enter");
+    195|   key("keyup", "Enter");
+    196|   expect(seen).toHaveBeenCalledOnce();
+       |                ^
+    197|  });
+    198| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/20]⎯
+
+ FAIL  |chromium| missingOverwrite.test.ts > without Manage Roles, a missing target's page has no Remove
+AssertionError: expected '@unknown-role (\u2068r-gone\u2069)Thi…' to contain 'This role no longer exists. To remove…'
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/missingOverwrite.test.ts/chromium-without-Manage-Roles--a-missing-target-s-page-has-no-Remove.png
+
+Expected: [32m"[7mThis role no longer exists[27m. To remove its permissions here, you need the Manage Roles permission."[39m
+Received: [31m"[7m@unknown-role (⁨r-gone⁩)This role or user couldn't be found[27m. To remove its permissions here, you need the Manage Roles permission."[39m
+
+ ❯ missingOverwrite.test.ts:440:27
+    438|  rows()[0].open();
+    439|
+    440|  expect(area.textContent).toContain(I18n.role.missingRoleNoRemove());
+       |                           ^
+    441|  expect(area.textContent).not.toContain(I18n.role.missingRole());
+    442|  expect(buttons()).toEqual([]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/20]⎯
+
+ FAIL  |chromium| permissionConcurrentEdits.test.ts > a role deleted while the server's list is open > gives way to another one and says so
+AssertionError: expected 'r1' to be 'r2' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/permissionConcurrentEdits.test.ts/chromium-a-role-deleted-while-the-server-s-list-is-open---gives-way-to-another-one-and-says-so.png
+
+Expected: [32m"r[7m2[27m"[39m
+Received: [31m"r[7m1[27m"[39m
+
+ ❯ permissionConcurrentEdits.test.ts:818:22
+    816|   guild.deleteRole("r1");
+    817|
+    818|   expect(list.curid).toBe("r2");
+       |                      ^
+    819|   expect(messages()).toEqual([I18n.role.deletedElsewhere(isolate("r1")…
+    820|   expect(document.activeElement!.getAttribute("role")).toBe("alertdial…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/20]⎯
+
+ FAIL  |chromium| permissionConcurrentEdits.test.ts > a role deleted while the server's list is open > takes the unsaved switches with it, and the message says that
+AssertionError: expected true to be false // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/permissionConcurrentEdits.test.ts/chromium-a-role-deleted-while-the-server-s-list-is-open---takes-the-unsaved-switches-with-it--and-the-message-says-that.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+ ❯ permissionConcurrentEdits.test.ts:831:27
+    829|   guild.deleteRole("r1");
+    830|
+    831|   expect(bar.isConnected).toBe(false);
+       |                           ^
+    832|   expect(messages()).toEqual([I18n.role.deletedElsewhereUnsaved(isolat…
+    833|  });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/20]⎯
+
+ FAIL  |chromium| permissionConcurrentEdits.test.ts > a role deleted while the server's list is open > takes the unsaved display settings with it, and the message says that
+AssertionError: expected [] to deeply equal [ Array(1) ]
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/permissionConcurrentEdits.test.ts/chromium-a-role-deleted-while-the-server-s-list-is-open---takes-the-unsaved-display-settings-with-it--and-the-message-says-that.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [[39m
+[32m-   "Someone deleted the role ⁨r1⁩, so your unsaved changes to it are gone.",[39m
+[32m- ][39m
+[31m+ [][39m
+
+ ❯ permissionConcurrentEdits.test.ts:849:22
+    847|   guild.deleteRole("r1");
+    848|
+    849|   expect(messages()).toEqual([I18n.role.deletedElsewhereUnsaved(isolat…
+       |                      ^
+    850|  });
+    851|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/20]⎯
+
+ FAIL  |chromium| permissionConcurrentEdits.test.ts > a role deleted while the server's list is open > by the list itself goes without a message
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/permissionConcurrentEdits.test.ts/chromium-a-role-deleted-while-the-server-s-list-is-open---by-the-list-itself-goes-without-a-message.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "Are you sure you want to delete ⁨r1⁩?Deleting role…",[39m
+[31m+ ][39m
+
+ ❯ permissionConcurrentEdits.test.ts:887:45
+    885|
+    886|   confirmDelete(list);
+    887|   await vi.waitFor(() => expect(messages()).toEqual([]));
+       |                                             ^
+    888|
+    889|   expect(sent).toHaveLength(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/20]⎯
+
+ FAIL  |chromium| permissionConcurrentEdits.test.ts > a role deleted while the server's list is open > is announced after the list's own try was refused
+AssertionError: expected 'Are you sure you want to delete \u206…' to contain 'That didn\'t go through (HTTP 403). T…'
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/permissionConcurrentEdits.test.ts/chromium-a-role-deleted-while-the-server-s-list-is-open---is-announced-after-the-list-s-own-try-was-refused.png
+
+Expected: [32m"That didn't go through (HTTP 403). Try again in a moment."[39m
+Received: [31m"Are you sure you want to delete ⁨r1⁩?Deleting role…"[39m
+
+ ❯ permissionConcurrentEdits.test.ts:897:48
+    895|   captureRequests(ROLE_URL, () => new Response(null, {status: 403}));
+    896|   confirmDelete(list);
+    897|   await vi.waitFor(() => expect(messages()[0]).toContain(I18n.requestF…
+       |                                                ^
+    898|
+    899|   guild.deleteRole("r1");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/20]⎯
+
+ FAIL  |chromium| permissionConcurrentEdits.test.ts > a permission that doesn't exist has no bit
+AssertionError: expected [Function] to throw an error
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/permissionConcurrentEdits.test.ts/chromium-a-permission-that-doesn-t-exist-has-no-bit.png
+
+[32m- Expected:[39m
+null
+
+[31m+ Received:[39m
+undefined
+
+ ❯ permissionConcurrentEdits.test.ts:906:49
+    904|
+    905| it("a permission that doesn't exist has no bit", () => {
+    906|  expect(() => Permissions.bit("NOPE" as never)).toThrow("NOPE");
+       |                                                 ^
+    907|  expect(Permissions.bit("CREATE_INSTANT_INVITE")).toBe(1n);
+    908| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/20]⎯
+
+ FAIL  |chromium| oauth2/authorizedApps.test.ts > Authorized Apps User Settings UI > loads lazily only when Your account / Authorized Apps opens, lists apps, and deauthorizes with double-click guard
+AssertionError: expected <div …(4)>…(2)</div> to be <div class="background" …(1)>…(1)</div> // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/authorizedApps.test.ts/chromium-Authorized-Apps-User-Settings-UI---loads-lazily-only-when-Your-account---Authorized-Apps-opens--lists-apps--and-deauthorizes-with-double-click-guard.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[33m@@ -1,10 +1,6 @@[39m
+[2m  <div[22m
+[32m-   class="background"[39m
+[32m-   tabindex="0"[39m
+[32m- >[39m
+[32m-   <div[39m
+[2m    aria-label="Deauthorize <b>Safe App</b>?"[22m
+[2m    aria-modal="true"[22m
+[2m    class="flexttb centeritem nonimagecenter dialogModal oauthDeauthorizeDialog"[22m
+[2m    role="dialog"[22m
+[2m  >[22m
+[33m@@ -53,11 +49,10 @@[39m
+[2m                <button[22m
+[2m                  class="oauthDeauthorizeConfirmButton"[22m
+[2m                >[22m
+[2m                  Deauthorize[22m
+[2m                </button>[22m
+[32m-               </div>[39m
+[2m              </div>[22m
+[2m            </div>[22m
+[2m          </div>[22m
+[2m        </div>[22m
+[2m      </div>[22m
+
+ ❯ oauth2/authorizedApps.test.ts:262:20
+    260|   const dialog = document.querySelector<HTMLElement>(".oauthDeauthoriz…
+    261|   const labelled = dialog.closest('[role="dialog"]')!;
+    262|   expect(labelled).toBe(dialog.parentElement);
+       |                    ^
+    263|   expect(labelled.getAttribute("aria-modal")).toBe("true");
+    264|   expect(labelled.getAttribute("aria-label")).toBe(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/20]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 2 unhandled errors during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯
+TypeError: Cannot read properties of undefined (reading 'api')
+ ❯ ButtonInput.onClick role.ts:702:15
+    700|    opt.addText(I18n.role.deleting());
+    701|    const status = await apiFetch(
+    702|     role.info.api + "/guilds/" + this.guild.id + "/roles/" + role.id,
+       |               ^
+    703|     {
+    704|      method: "DELETE",
+ ❯ ButtonInput.onClickEvent settings.ts:816:8
+ ❯ confirmDelete permissionConcurrentEdits.test.ts:875:5
+ ❯ permissionConcurrentEdits.test.ts:886:3
+
+This error originated in "permissionConcurrentEdits.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "by the list itself goes without a message". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+
+⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯
+TypeError: Cannot read properties of undefined (reading 'api')
+ ❯ ButtonInput.onClick role.ts:702:15
+    700|    opt.addText(I18n.role.deleting());
+    701|    const status = await apiFetch(
+    702|     role.info.api + "/guilds/" + this.guild.id + "/roles/" + role.id,
+       |               ^
+    703|     {
+    704|      method: "DELETE",
+ ❯ ButtonInput.onClickEvent settings.ts:816:8
+ ❯ confirmDelete permissionConcurrentEdits.test.ts:875:5
+ ❯ permissionConcurrentEdits.test.ts:896:3
+
+This error originated in "permissionConcurrentEdits.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "is announced after the list's own try was refused". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  5 failed | 1 passed (6)
+      Tests  27 failed | 170 passed (197)
+     Errors  2 errors
+   Start at  16:40:14
+   Duration  6.28s (tests 65%, import 20%, worker 15%)
+
