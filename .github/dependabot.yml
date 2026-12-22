@@ -12,6 +12,13 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    # playwright must match the version @playwright/test pins, or its own browser build is missing
+    # at test time, so the two bump in one PR.
+    groups:
+      playwright:
+        patterns:
+          - "playwright"
+          - "@playwright/test"
     commit-message:
       prefix: "chore(deps)"
       include: "scope"

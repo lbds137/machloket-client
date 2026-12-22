@@ -70,7 +70,9 @@ describe("getApiUrlsV1 with a typed address", () => {
 			);
 
 			await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 5_000);
-			expect(outcome.verdict).toBe("settled");
+			// The fallback's 404 body is read in real time, which advancing fake timers doesn't wait
+			// for; waitFor polls on the real clock.
+			await vi.waitFor(() => expect(outcome.verdict).toBe("settled"));
 			expect(outcome.urls).toBeNull();
 			expect(seen.some((u) => u.includes("/policies/instance/domains"))).toBe(true);
 		} finally {
@@ -109,10 +111,7 @@ describe("getApiUrlsV1 with a typed address", () => {
 
 			// Let /.well-known/spacebar's Response.json() settle so the /policies/instance/domains
 			// discoveryJson call arms its timer before advancing the full budget.
-			for (let i = 0; i < 10 && !domainsRequested; i++) {
-				await vi.advanceTimersByTimeAsync(1);
-			}
-			expect(domainsRequested).toBe(true);
+			await vi.waitFor(() => expect(domainsRequested).toBe(true));
 			await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 5_000);
 			expect(outcome.verdict).toBe("settled");
 			expect(outcome.urls).toBeNull();
