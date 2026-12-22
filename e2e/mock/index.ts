@@ -1196,6 +1196,7 @@ export interface MockInstanceOptions {
 	/** Override fields returned by GET /api/v9/policies/instance/config. */
 	policiesConfig?: Partial<typeof MOCK_POLICIES_CONFIG> & {
 		limits_message_maxCharacters?: number;
+		limits_message_maxAttachmentSize?: number;
 		register_allowNewRegistration?: boolean;
 		register_disabled?: boolean;
 		register_requireInvite?: boolean;

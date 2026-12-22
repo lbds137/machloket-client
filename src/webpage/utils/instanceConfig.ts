@@ -20,6 +20,7 @@ export type InstanceFeatureFlags = {
 
 export interface InstanceConfig extends InstanceFeatureFlags {
 	limits_message_maxCharacters?: number;
+	limits_message_maxAttachmentSize?: number;
 }
 
 /** Reads the instance's public `/policies/instance/config` block (unauthenticated so operators
@@ -35,10 +36,11 @@ export async function fetchInstanceConfig(
 	if (!json || typeof json !== "object" || Array.isArray(json)) return undefined;
 
 	const out: InstanceConfig = {};
-	const limit = json.limits_message_maxCharacters;
-	if (Number.isInteger(limit) && (limit as number) > 0) {
-		out.limits_message_maxCharacters = limit as number;
+	for (const key of ["limits_message_maxCharacters", "limits_message_maxAttachmentSize"] as const) {
+		const limit = json[key];
+		if (Number.isInteger(limit) && (limit as number) > 0) out[key] = limit as number;
 	}
+
 	for (const key of INSTANCE_FEATURE_KEYS) {
 		const val = json[key];
 		if (typeof val === "boolean") {

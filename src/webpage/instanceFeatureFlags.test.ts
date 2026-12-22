@@ -559,6 +559,7 @@ describe("guild_discovery_enabled gating", () => {
 				? new Response("unavailable", {status: 503})
 				: Response.json({
 						limits_message_maxCharacters: 1234,
+						limits_message_maxAttachmentSize: 5678,
 						voice_enabled: false,
 						guild_discovery_enabled: false,
 					}),
@@ -592,6 +593,7 @@ describe("guild_discovery_enabled gating", () => {
 		await refresh.call(u);
 
 		expect(u.messageLimit).toBe(1234);
+		expect(u.attachmentLimit).toBe(5678);
 		expect(teardown).toHaveBeenCalledTimes(1);
 		expect(u.voiceFactory).toBeUndefined();
 		expect(voiceCh.voice).toBeUndefined();
@@ -604,6 +606,7 @@ describe("guild_discovery_enabled gating", () => {
 		failNext = true;
 		await refresh.call(u);
 		expect(u.messageLimit).toBeUndefined();
+		expect(u.attachmentLimit).toBeUndefined();
 		expect(u.isFeatureEnabled("voice_enabled")).toBe(false);
 		expect(u.isFeatureEnabled("guild_discovery_enabled")).toBe(false);
 		expect(document.querySelector("#servers .svg-explore")).toBeNull();
