@@ -1499,18 +1499,83 @@ class Float {
 		return html;
 	}
 }
+/** A page or dialog on its way out. */
+const CLOSING = ".removeElm, .bgRemove";
+/** What the button and the page behind still get of a key press that closed a dialog: held down it
+ * repeats, and let go it can close the settings page or send the draft in the composer. Drops both,
+ * until a key is pressed anew. */
+function ignoreHeldKey() {
+	const done = new AbortController();
+	const options = {capture: true, signal: done.signal};
+	const drop = (e: KeyboardEvent) => {
+		if (!["Escape", "Enter", " "].includes(e.key)) return;
+		e.preventDefault();
+		e.stopImmediatePropagation();
+	};
+	window.addEventListener("keydown", (e) => (e.repeat ? drop(e) : done.abort()), options);
+	window.addEventListener("keyup", drop, options);
+}
+/** Where focus was when a dialog opened, and the page or dialog that was in. */
+type Opener = {element: HTMLElement; page: HTMLElement | null};
 class Dialog {
+	/** By the dialog's background. Kept after it closes: a dialog opened from it may outlive it. */
+	private static openers = new WeakMap<HTMLElement, Opener>();
 	float: Float;
 	above = false;
+	/** For a message that comes unasked, which then announces itself. */
+	private alert: boolean;
 	get options() {
 		return this.float.options;
 	}
 	background = new WeakRef(document.createElement("div"));
-	constructor(name: string, {ltr = false, noSubmit = true, goAbove = false} = {}) {
+	constructor(name: string, {ltr = false, noSubmit = true, goAbove = false, alert = false} = {}) {
 		this.float = new Float(name, {ltr, noSubmit});
 		this.above = goAbove;
+		this.alert = alert;
 	}
 	onhide = () => {};
+	/** The first title in the dialog or, without one, its first text. */
+	private static nameOf(center: HTMLElement) {
+		for (const title of center.querySelectorAll("h1, h2, h3")) {
+			const text = title.textContent.trim();
+			if (text) return text;
+		}
+		const texts = document.createTreeWalker(center, NodeFilter.SHOW_TEXT);
+		while (texts.nextNode()) {
+			const text = texts.currentNode.textContent?.trim();
+			if (text) return text;
+		}
+		return undefined;
+	}
+	/** Gives focus back to where it was before the dialog, unless it has moved on. */
+	private static returnFocus(background: HTMLElement) {
+		const active = document.activeElement;
+		const free =
+			!active ||
+			active === document.body ||
+			background.contains(active) ||
+			active.closest(CLOSING) !== null;
+		if (!free) return;
+		const seen = new Set<Opener>();
+		let opener = Dialog.openers.get(background);
+		while (opener && !seen.has(opener)) {
+			seen.add(opener);
+			for (const element of [opener.element, opener.page]) {
+				if (!element?.isConnected || element.closest(CLOSING)) continue;
+				element.focus({preventScroll: true});
+				if (document.activeElement !== element) continue;
+				ignoreHeldKey();
+				return;
+			}
+			opener = opener.page ? Dialog.openers.get(opener.page) : undefined;
+		}
+	}
+	private static async close(background: HTMLElement) {
+		if (background.matches(CLOSING)) return;
+		const gone = removeAni(background);
+		Dialog.returnFocus(background);
+		await gone;
+	}
 	show(hideOnClick = true) {
 		const background = document.createElement("div");
 		background.classList.add("background");
@@ -1520,11 +1585,22 @@ class Dialog {
 		center.classList.add("centeritem", "nonimagecenter", "dialogModal");
 		center.classList.remove("titlediv");
 		background.append(center);
+		// On the background, which gets the focus.
+		background.setAttribute("role", this.alert ? "alertdialog" : "dialog");
+		const name = this.options.name || Dialog.nameOf(center);
+		if (name) background.setAttribute("aria-label", name);
+		const active = document.activeElement;
+		if (active instanceof HTMLElement && active !== document.body) {
+			Dialog.openers.set(background, {
+				element: active,
+				page: active.closest<HTMLElement>(".background"),
+			});
+		}
 		document.body.append(background);
 		this.background = new WeakRef(background);
 		background.onclick = (_) => {
 			if (hideOnClick && _.target === background) {
-				removeAni(background);
+				void Dialog.close(background);
 				this.onhide();
 			}
 		};
@@ -1532,16 +1608,16 @@ class Dialog {
 		background.focus();
 		background.onkeydown = (e) => {
 			if (e.key === "Escape" && hideOnClick) {
-				removeAni(background);
+				void Dialog.close(background);
 				this.onhide();
 			}
 		};
 		return center;
 	}
-	hide() {
+	/** Resolves once the dialog is off the page. */
+	async hide() {
 		const background = this.background.deref();
-		if (!background) return;
-		removeAni(background);
+		if (background) await Dialog.close(background);
 	}
 }
 class InstancePicker implements OptionsElement<InstanceInfo | null> {

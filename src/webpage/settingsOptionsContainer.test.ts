@@ -3,7 +3,7 @@ import {expect, it} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("./localuser");
-const {Dialog} = await import("./settings");
+const {Dialog, Settings} = await import("./settings");
 const {I18n} = await import("./i18n");
 await I18n.done;
 
@@ -61,4 +61,23 @@ it("an Options rendered and then dropped still opens a sub-form", () => {
 	expect(() => {
 		options.addSubForm("Sub", () => {});
 	}).not.toThrow();
+});
+
+it("a settings menu marks the row of the page on show, and only that one", () => {
+	const settings = new Settings("Settings");
+	settings.addButton("First");
+	settings.addButton("Second");
+	settings.show();
+	try {
+		const rows = [...document.querySelectorAll<HTMLElement>(".settingbuttons .SettingsButton")];
+		const marks = () => rows.map((row) => row.getAttribute("aria-current"));
+		expect(rows.map((row) => row.textContent)).toEqual(["First", "Second"]);
+
+		rows[0].click();
+		expect(marks()).toEqual(["true", null]);
+		rows[1].click();
+		expect(marks()).toEqual([null, "true"]);
+	} finally {
+		document.querySelectorAll(".background").forEach((e) => e.remove());
+	}
 });

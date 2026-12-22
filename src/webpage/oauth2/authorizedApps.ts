@@ -243,9 +243,7 @@ export function mountAuthorizedApps(
 		};
 		const center = dialog.show();
 		center.classList.add("oauthDeauthorizeDialog");
-		center.setAttribute("role", "dialog");
-		center.setAttribute("aria-modal", "true");
-		center.setAttribute("aria-label", title);
+		center.parentElement!.setAttribute("aria-modal", "true");
 		cancelInput.buttonHtml?.classList.add("oauthDeauthorizeCancelButton");
 		confirmInput.buttonHtml?.classList.add("oauthDeauthorizeConfirmButton");
 		cancelInput.buttonHtml?.focus();

@@ -1,7 +1,6 @@
 import {I18n} from "../i18n.js";
 import {MarkDown} from "../markdown.js";
 import {Dialog} from "../settings.js";
-import {removeAni} from "../utils/utils.js";
 import {fetchRetryOnce} from "../utils/rateLimit.js";
 import type {Channel} from "../channel.js";
 import type {Localuser} from "../localuser.js";
@@ -483,8 +482,7 @@ export class InteractionModal {
 	}
 
 	async close() {
-		const background = this.dialog?.background.deref();
-		if (background) await removeAni(background);
+		await this.dialog?.hide();
 	}
 }
 
