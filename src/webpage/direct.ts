@@ -549,6 +549,7 @@ class Group extends Channel {
 			api: this.info.api,
 			headers: this.headers,
 			method: "PATCH",
+			onlyChanged: true,
 		});
 		form.addTextInput(I18n.channel["name:"](), "name", {
 			initText: this.isUnnamed() ? "" : this.name,

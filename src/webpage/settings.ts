@@ -1837,6 +1837,7 @@ class Options implements OptionsElement<void> {
 			traditionalSubmit = false,
 			tfaCheck = true,
 			mfaRetry = undefined as MfaRetry | undefined,
+			onlyChanged = false,
 		} = {},
 	) {
 		const options = new Form(name, this, onSubmit, {
@@ -1849,6 +1850,7 @@ class Options implements OptionsElement<void> {
 			traditionalSubmit,
 			tfaCheck,
 			mfaRetry,
+			onlyChanged,
 		});
 		this.subOptions = options;
 		this.genTop();
@@ -2028,6 +2030,7 @@ class Options implements OptionsElement<void> {
 			traditionalSubmit = false,
 			vsmaller = false,
 			mfaRetry = undefined as MfaRetry | undefined,
+			onlyChanged = false,
 		} = {},
 	) {
 		const options = new Form(name, this, onSubmit, {
@@ -2040,6 +2043,7 @@ class Options implements OptionsElement<void> {
 			traditionalSubmit,
 			vsmaller,
 			mfaRetry,
+			onlyChanged,
 		});
 		this.options.push(options);
 		this.generate(options);
@@ -2823,6 +2827,13 @@ class Form implements OptionsElement<object> {
 	values: {[key: string]: any} = {};
 	tfaCheck: boolean;
 	mfaRetry?: MfaRetry;
+	/** For a form that edits something that exists: a save sends only the fields changed since
+	 * the form opened or last saved, so it can't undo what someone else changed meanwhile, or
+	 * write back a value the form couldn't show. With nothing changed it sends no request and
+	 * finishes with an empty answer. Leave it off where the route requires fields. */
+	readonly onlyChanged: boolean;
+	/** What each field held when the form opened or last saved. */
+	private readonly baseline = new Map<string, unknown>();
 	constructor(
 		name: string,
 		owner: Options,
@@ -2838,12 +2849,14 @@ class Form implements OptionsElement<object> {
 			vsmaller = false,
 			tfaCheck = true,
 			mfaRetry = undefined as MfaRetry | undefined,
+			onlyChanged = false,
 		} = {},
 	) {
 		this.traditionalSubmit = traditionalSubmit;
 		this.name = name;
 		this.tfaCheck = tfaCheck;
 		this.mfaRetry = mfaRetry;
+		this.onlyChanged = onlyChanged;
 		this.method = method;
 		this.submitText = submitText;
 		this.options = new Options(name, this, {ltr, vsmaller});
@@ -2853,6 +2866,16 @@ class Form implements OptionsElement<object> {
 		this.headers = headers;
 		this.ltr = ltr;
 		this.onSubmit = onSubmit;
+	}
+	private addField(name: string, input: OptionsElement<any>) {
+		this.names.set(name, input);
+		this.baseline.set(name, this.fieldValue(input));
+	}
+	/** What a field would send, except that a file field gives its list of files. */
+	private fieldValue(input: OptionsElement<any>): unknown {
+		if (input instanceof SelectInput) return this.selectMap.get(input)?.[input.value];
+		if (input instanceof EmojiInput && input.value) return input.value.id || input.value.emoji;
+		return input.value;
 	}
 	setValue(key: string, value: any) {
 		//the value can't really be anything, but I don't care enough to fix this
@@ -2888,6 +2911,7 @@ class Form implements OptionsElement<object> {
 			method = "POST",
 			traditionalSubmit = false,
 			mfaRetry = undefined as MfaRetry | undefined,
+			onlyChanged = false,
 		} = {},
 	) {
 		if (this.button && this.button.deref()) {
@@ -2902,6 +2926,7 @@ class Form implements OptionsElement<object> {
 			method,
 			traditionalSubmit,
 			mfaRetry,
+			onlyChanged,
 		});
 	}
 	generateContainer() {
@@ -2923,7 +2948,7 @@ class Form implements OptionsElement<object> {
 			radio,
 		});
 		this.selectMap.set(select, correct);
-		this.names.set(formName, select);
+		this.addField(formName, select);
 		if (required) {
 			this.required.add(select);
 		}
@@ -2938,7 +2963,7 @@ class Form implements OptionsElement<object> {
 		const FI = this.options.addFileInput(label, (_) => {}, {clear});
 		if (files !== "one" && files !== "multi") throw new Error("files should equal one or multi");
 		this.fileOptions.set(FI, {files});
-		this.names.set(formName, FI);
+		this.addField(formName, FI);
 		if (required) {
 			this.required.add(FI);
 		}
@@ -2952,7 +2977,7 @@ class Form implements OptionsElement<object> {
 		const FI = this.options.addImageInput(label, (_) => {}, {clear, initImg, width, objectFit});
 		if (files !== "one" && files !== "multi") throw new Error("files should equal one or multi");
 		this.fileOptions.set(FI, {files});
-		this.names.set(formName, FI);
+		this.addField(formName, FI);
 		if (required) {
 			this.required.add(FI);
 		}
@@ -2977,14 +3002,14 @@ class Form implements OptionsElement<object> {
 		if (required) {
 			this.required.add(emoji);
 		}
-		this.names.set(formName, emoji);
+		this.addField(formName, emoji);
 		return emoji;
 	}
 	addDateInput(label: string, formName: string, {initText = "", required = false} = {}) {
 		const dateInput = this.options.addDateInput(label, (_) => {}, {
 			initText,
 		});
-		this.names.set(formName, dateInput);
+		this.addField(formName, dateInput);
 		if (required) {
 			this.required.add(dateInput);
 		}
@@ -3011,7 +3036,7 @@ class Form implements OptionsElement<object> {
 			password,
 			spaceReplace,
 		});
-		this.names.set(formName, textInput);
+		this.addField(formName, textInput);
 		if (required) {
 			this.required.add(textInput);
 		}
@@ -3021,7 +3046,7 @@ class Form implements OptionsElement<object> {
 		const colorInput = this.options.addColorInput(label, (_) => {}, {
 			initColor,
 		});
-		this.names.set(formName, colorInput);
+		this.addField(formName, colorInput);
 		if (required) {
 			this.required.add(colorInput);
 		}
@@ -3030,7 +3055,7 @@ class Form implements OptionsElement<object> {
 
 	addMDInput(label: string, formName: string, {initText = "", required = false} = {}) {
 		const mdInput = this.options.addMDInput(label, (_) => {}, {initText});
-		this.names.set(formName, mdInput);
+		this.addField(formName, mdInput);
 		if (required) {
 			this.required.add(mdInput);
 		}
@@ -3056,7 +3081,7 @@ class Form implements OptionsElement<object> {
 		{initState = false, required = false, disabled = false} = {},
 	) {
 		const box = this.options.addCheckboxInput(label, (_) => {}, {initState, disabled});
-		this.names.set(formName, box);
+		this.addField(formName, box);
 		if (required) {
 			this.required.add(box);
 		}
@@ -3113,8 +3138,11 @@ class Form implements OptionsElement<object> {
 			this.owner.changed();
 		}
 	}
-	preprocessor: (obj: Object) => void = () => {};
-	addPreprocessor(func: (obj: Object) => void) {
+	preprocessor: (obj: Object, changed: Set<string>) => void = () => {};
+	/** `func` sees every field, and the names of those changed since the form opened or last
+	 * saved. An `onlyChanged` form then drops the fields not in `changed`, so a preprocessor that
+	 * works a field out from others adds its name; keys that aren't fields always go out. */
+	addPreprocessor(func: (obj: Object, changed: Set<string>) => void) {
 		this.preprocessor = func;
 	}
 	/** Headers for one submit's requests, second-factor steps included, worked out after the
@@ -3187,6 +3215,15 @@ class Form implements OptionsElement<object> {
 				}
 			}
 			const promises: Promise<void>[] = [];
+			const values = new Map<string, unknown>();
+			const changed = new Set<string>();
+			for (const [name, input] of this.names) {
+				// Not sent, so an edit to it is still unsaved after this.
+				if (this.hiddenInputs.has(input)) continue;
+				const value = this.fieldValue(input);
+				values.set(name, value);
+				if (value !== this.baseline.get(name)) changed.add(name);
+			}
 			for (const thing of this.names.keys()) {
 				if (thing === "") continue;
 				const input = this.names.get(thing) as OptionsElement<any>;
@@ -3204,6 +3241,8 @@ class Form implements OptionsElement<object> {
 					if (options.files === "one") {
 						// A picker closed without a file leaves the field unchanged.
 						if (input.value?.length === 0) continue;
+						// An earlier save sent this pick, and its file may have moved since.
+						if (this.onlyChanged && !changed.has(thing)) continue;
 						if (input.value) {
 							const reader = new FileReader();
 							const promise = new Promise<void>((res, rej) => {
@@ -3241,7 +3280,7 @@ class Form implements OptionsElement<object> {
 			if (this.closed) return;
 			let submitHeaders: Record<string, string> | undefined;
 			try {
-				this.preprocessor(build);
+				this.preprocessor(build, changed);
 				// A send is going out: an earlier submit still on a prompt gives up, and its
 				// submitSettled releases what it held (login's cookie hold) as early as it can.
 				this.prompts?.abort();
@@ -3272,6 +3311,8 @@ class Form implements OptionsElement<object> {
 				let mfaAttempted = false;
 				let mfaAuthHeader: Record<string, string> | undefined;
 				const onSubmit = async (json: any) => {
+					// Saved: from here a field put back to its old value is a change again.
+					for (const [name, value] of values) this.baseline.set(name, value);
 					try {
 						await this.onSubmit(json, build);
 					} catch (e) {
@@ -3282,6 +3323,20 @@ class Form implements OptionsElement<object> {
 						return;
 					}
 				};
+				// Worked out for each send: solving a captcha adds its answer to `build`.
+				const body = () =>
+					this.onlyChanged
+						? Object.fromEntries(
+								Object.entries(build).filter(
+									([key, value]) =>
+										value !== undefined && (changed.has(key) || !this.names.has(key)),
+								),
+							)
+						: build;
+				if (this.onlyChanged && Object.keys(body()).length === 0) {
+					await onSubmit({});
+					return;
+				}
 				const doFetch = async (): Promise<void> => {
 					let json: any;
 					let status: number;
@@ -3300,7 +3355,7 @@ class Form implements OptionsElement<object> {
 							fetchURL,
 							{
 								method: this.method,
-								body: JSON.stringify(build),
+								body: JSON.stringify(body()),
 								headers: deriveHeaders(this.headers, {
 									extra: {...submitHeaders, ...mfaAuthHeader},
 								}),

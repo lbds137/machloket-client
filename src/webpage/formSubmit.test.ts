@@ -843,6 +843,47 @@ describe("WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanu
 		expect(unhandled).toEqual([]);
 	});
 
+	it.each([
+		["shows its refusal", false],
+		["says nothing once its submit is superseded", true],
+	])("a code step answered without a token %s", async (_, superseded) => {
+		const targetURL = api + "/users/@me/mfa-code-refused-" + superseded;
+		let targetCount = 0;
+		captureRequests(targetURL, () =>
+			++targetCount === 1
+				? json({code: 60003, message: "Two factor required"}, 400)
+				: json({ok: "second"}),
+		);
+		let answerCode!: () => void;
+		const codeHeld = new Promise<void>((r) => (answerCode = r));
+		const codeSent = captureRequests(api + "/users/@me/mfa/totp", async () => {
+			await codeHeld;
+			return json({message: "no token for you"});
+		});
+		const form = new Dialog("").options.addForm("", () => {}, {
+			fetchURL: targetURL,
+			api,
+			method: "POST",
+			mfaRetry: {factor: "totp"},
+		});
+
+		const first = form.submit();
+		await expect.poll(() => document.querySelectorAll(".background").length).toBe(1);
+		const prompt = document.querySelector<HTMLElement>(".background")!;
+		const input = prompt.querySelector<HTMLInputElement>("input")!;
+		input.value = "123456";
+		input.dispatchEvent(new Event("input"));
+		[...prompt.querySelectorAll("button")].find((b) => b.textContent?.trim())!.click();
+		await expect.poll(() => codeSent.length).toBe(1);
+
+		if (superseded) await form.submit();
+		answerCode();
+		await first;
+
+		expect(document.body.textContent!.includes("no token for you")).toBe(!superseded);
+		expect(unhandled).toEqual([]);
+	});
+
 	it("malformed WebAuthn challenge refuses visibly in both handle2fa and handleMfa", async () => {
 		const loginURL = api + "/auth/login-bad-challenge";
 		captureRequests(loginURL, () => json({ticket: "tk", mfa: true, webauthn: "{not-json"}));
