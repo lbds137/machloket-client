@@ -2002,7 +2002,7 @@ class Guild extends SnowFlake {
 		this.redrawForRoles(member);
 		// Your own roles changed: redraw the open guild for them; another guild redraws when opened.
 		if (member === this.member && this.localuser.lookingguild === this) {
-			this.localuser.loadGuild(this.id, true);
+			this.redrawChannelList();
 		}
 	}
 	deleteRole(id: string) {
@@ -2310,13 +2310,11 @@ class Guild extends SnowFlake {
 	private layoutSeq?: number;
 	private reordersInFlight?: number;
 	private reorderLost?: boolean;
-	private redrawChannelList() {
-		if (this.localuser.lookingguild === this) {
-			// In place: loadGuild would also close an open search panel.
-			const channels = document.getElementById("channels") as HTMLDivElement;
-			channels.innerHTML = "";
-			channels.appendChild(this.buildChannelList());
-		}
+	/** Redraws the open guild's channel list in place, for a change nobody here navigated for:
+	 * loadGuild would also close an open search. */
+	redrawChannelList() {
+		if (this.localuser.lookingguild !== this) return;
+		document.getElementById("channels")?.replaceChildren(this.buildChannelList());
 	}
 	/** With nothing in flight, a refusal no snapshot could put back re-reads the server's layout. */
 	private async settleReorders() {

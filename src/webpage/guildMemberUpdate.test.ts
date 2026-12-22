@@ -10,17 +10,18 @@ const {Guild} = await import("./guild");
 function guildWithMembers(viewing: boolean) {
 	const me = {id: "me", update: vi.fn()};
 	const other = {id: "u2", update: vi.fn()};
-	const loadGuild = vi.fn();
-	const owner = {loadGuild, memberListQue: vi.fn(), lookingguild: undefined as unknown};
+	const redrawChannelList = vi.fn();
+	const owner = {memberListQue: vi.fn(), lookingguild: undefined as unknown};
 	const guild = Object.assign(Object.create(Guild.prototype), {
 		id: "g1",
 		members: new Set([me, other]),
 		member: me,
+		redrawChannelList,
 		// `localuser` is a getter on the prototype: it reads the owner.
 		owner,
 	});
 	owner.lookingguild = viewing ? guild : {id: "g2"};
-	return {guild, me, other, loadGuild};
+	return {guild, me, other, redrawChannelList};
 }
 
 it("a member update keyed by its user (Discord's shape, no top-level id) reaches the member", () => {
@@ -32,20 +33,20 @@ it("a member update keyed by its user (Discord's shape, no top-level id) reaches
 });
 
 it("an update to your own member in another guild doesn't switch the view to it", () => {
-	const {guild, me, loadGuild} = guildWithMembers(false);
+	const {guild, me, redrawChannelList} = guildWithMembers(false);
 
 	guild.memberupdate({user: {id: "me"}, roles: ["r1"]} as never);
 
 	expect(me.update).toHaveBeenCalled();
-	expect(loadGuild).not.toHaveBeenCalled();
+	expect(redrawChannelList).not.toHaveBeenCalled();
 });
 
 it("an update to your own member in the open guild redraws it", () => {
-	const {guild, loadGuild} = guildWithMembers(true);
+	const {guild, redrawChannelList} = guildWithMembers(true);
 
 	guild.memberupdate({user: {id: "me"}, roles: ["r1"]} as never);
 
-	expect(loadGuild).toHaveBeenCalledWith("g1", true);
+	expect(redrawChannelList).toHaveBeenCalled();
 });
 
 it("a member update with a top-level id (the member routes' shape) still reaches the member", () => {
