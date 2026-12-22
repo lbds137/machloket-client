@@ -1598,19 +1598,18 @@ class Dialog {
 		}
 		document.body.append(background);
 		this.background = new WeakRef(background);
+		const dismiss = () => {
+			if (!hideOnClick || background.matches(CLOSING)) return;
+			void Dialog.close(background);
+			this.onhide();
+		};
 		background.onclick = (_) => {
-			if (hideOnClick && _.target === background) {
-				void Dialog.close(background);
-				this.onhide();
-			}
+			if (_.target === background) dismiss();
 		};
 		background.tabIndex = 0;
 		background.focus();
 		background.onkeydown = (e) => {
-			if (e.key === "Escape" && hideOnClick) {
-				void Dialog.close(background);
-				this.onhide();
-			}
+			if (e.key === "Escape") dismiss();
 		};
 		return center;
 	}
