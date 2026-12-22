@@ -89,7 +89,7 @@ interface readyjson {
 		api_code_version: number;
 		friend_suggestion_count: number;
 		analytics_token: string;
-		tutorial: boolean;
+		tutorial: number | null;
 		session_type: string;
 		auth_session_id_hash: string;
 		notification_settings: {
@@ -568,7 +568,10 @@ type guildjson = {
 	member_count: number;
 	premium_subscription_count: number;
 	properties: {
-		region: string | null;
+		/** Both only on a whole guild (GUILD_UPDATE, discovery): the `properties` of READY and
+		 * GUILD_CREATE carry neither. */
+		member_count?: number;
+		region?: string | null;
 		name: string;
 		description: string | null;
 		icon: string | null;
@@ -580,7 +583,6 @@ type guildjson = {
 		application_id: string | null;
 		afk_channel_id: string | null;
 		afk_timeout: number;
-		member_count: number;
 		system_channel_id: string | null;
 		verification_level: number;
 		explicit_content_filter: number;
@@ -636,6 +638,7 @@ interface stickerJson {
 type extendedProperties = guildjson["properties"] & {
 	emojis: emojipjson[];
 	large: boolean;
+	member_count: number;
 };
 type startTypingjson = {
 	d: {
@@ -1128,7 +1131,8 @@ export interface relationJson {
 	id: string;
 	type: 0 | 1 | 2 | 3 | 4;
 	nickname: string | null;
-	user: userjson;
+	/** The server sends a partial user: no bio, pronouns, theme colours or badges. */
+	user: Pick<userjson, "id" | "username" | "discriminator" | "avatar"> & Partial<userjson>;
 }
 type roleCreate = {
 	op: 0;
