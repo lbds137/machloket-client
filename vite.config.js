@@ -11,7 +11,7 @@ import {
 	rmSync,
 } from "fs";
 import {execSync} from "child_process";
-import {envInstanceOverlay, mergeInstanceLists} from "./src/webpage/utils/instanceOverlay.ts";
+import {servedInstanceList} from "./src/webpage/utils/instanceOverlay.ts";
 import {prunePrecacheTree} from "./src/webpage/utils/precacheManifest.ts";
 import {sourceUrl} from "./src/webpage/utils/sourceOffer.ts";
 import {
@@ -29,24 +29,19 @@ import {
 // Dev and build load this config too, and neither is a test run.
 if (process.env.VITEST) printTestTree("vitest");
 
-// A deployment's own instances (git-ignored, so public builds and CI never see one) lead the
-// served instance list: the picker's default is then that deployment's instance. See
-// instanceOverlay.ts. The public file itself is never rewritten.
+// A deployment's own instances (from this git-ignored file, or MACHLOKET_DEFAULT_INSTANCE_URL
+// in the environment) lead the served instance list: the picker's default is then that
+// deployment's instance. See instanceOverlay.ts. The public file itself is never rewritten.
 const instanceOverlayPath = resolve(__dirname, "docs/local/instances.json");
 function servedInstances() {
 	const publicList = JSON.parse(
 		readFileSync(resolve(__dirname, "src/webpage/public/instances.json"), "utf-8"),
 	);
-	const envOverlay = envInstanceOverlay(process.env);
 	const fileOverlay = existsSync(instanceOverlayPath)
 		? JSON.parse(readFileSync(instanceOverlayPath, "utf-8"))
 		: undefined;
 	return (
-		JSON.stringify(
-			mergeInstanceLists(mergeInstanceLists(publicList, fileOverlay), envOverlay),
-			null,
-			"\t",
-		) + "\n"
+		JSON.stringify(servedInstanceList(publicList, fileOverlay, process.env), null, "\t") + "\n"
 	);
 }
 
