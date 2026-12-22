@@ -7598,7 +7598,6 @@ fieldset input[type="radio"] {
 	flex-shrink: 0;
 }
 /* Not every button's hover fill, which would make off look on. */
-.permSwitch:hover,
 .permSwitch:focus-visible {
 	background: transparent;
 	outline-offset: 1px;

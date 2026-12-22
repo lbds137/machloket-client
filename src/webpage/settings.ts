@@ -1576,7 +1576,7 @@ class Dialog {
 		}
 		// Opened from a menu, which is gone by now, or while nothing had the focus.
 		const pages = [...document.querySelectorAll<HTMLElement>(".background")];
-		take(pages.filter((page) => !page.matches(CLOSING)).at(-1));
+		take(pages.filter((page) => !page.matches(CLOSING)).at(0));
 	}
 	private static async close(background: HTMLElement) {
 		if (background.matches(CLOSING)) return;
