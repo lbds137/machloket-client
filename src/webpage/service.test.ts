@@ -16,15 +16,26 @@ afterEach(async () => {
 	await clearAllCaches();
 });
 
-/** Unregisters every worker. */
+/** Unregisters every worker, once it can no longer write to the caches. An unregistered worker
+ * lives on until its pending work is done, so the /save write it batches 250 ms after a CDN put
+ * used to land on top of what the next test had seeded (TASK-278). clearCdnCache cancels that
+ * write and voids CDN puts still in flight; awaitActivate answers once the clear has finished. */
 async function retireWorkers(): Promise<void> {
 	for (const registration of await navigator.serviceWorker.getRegistrations()) {
-		await registration.unregister();
+		try {
+			const worker = registration.active;
+			if (worker) {
+				worker.postMessage({code: "clearCdnCache"});
+				await waitForWorkerActivate(worker);
+			}
+		} finally {
+			await registration.unregister();
+		}
 	}
 }
 
-// First in the file: a full worker from an earlier test can still be writing its caches after
-// its registration is gone.
+// First in the file, so no full worker (a test can unregister its own without retiring it) has
+// written to the caches before it.
 it("registered for notifications only (the default mode, Android), it leaves the caches alone", async () => {
 	for (const name of await caches.keys()) await caches.delete(name);
 	await activated(await SW.register(true));
