@@ -3,9 +3,10 @@ id: TASK-261
 title: >-
   getApiUrlsV1 asks the wrong host when the well-known lookup fails for a bare
   origin
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T03:12:00Z'
+updated_date: '2026-12-22T12:39:39Z'
 labels:
   - bug
 dependencies: []
@@ -21,6 +22,12 @@ Read in the code, not reproduced against a server (2026-12-21, found by the revi
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A failing test first: with the well-known refused, the second request for https://host.example goes to https://host.example/api/policies/instance/domains
-- [ ] #2 An address whose path already includes api keeps its URL unchanged
+- [x] #1 A failing test first: with the well-known refused, the second request for https://host.example goes to https://host.example/api/policies/instance/domains
+- [x] #2 An address whose path already includes api keeps its URL unchanged
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The v1 domains request now joins /api with its slash, for a typed address and for a well-known api answer without a path (the same bad join). Tests assert the exact URLs, each seen failing on the wrong host first; the api-path case was already right and is pinned. Not run against a live v1-only server.
+<!-- SECTION:FINAL_SUMMARY:END -->

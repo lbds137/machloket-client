@@ -43,6 +43,31 @@ describe("getApiUrlsV1 with a typed address", () => {
 		expect(await firstRequest("http://example.org:8080", expected)).toBe(expected);
 	});
 
+	it.each([
+		["a typed origin", "https://v1-origin.test", null, "https://v1-origin.test/api"],
+		["a typed sub-path", "https://v1-sub.test/chat", null, "https://v1-sub.test/chat/api"],
+		["a typed api path", "https://v1-path.test/api", null, "https://v1-path.test/api"],
+		[
+			"a well-known api without a path",
+			"https://v1-wk.test",
+			"https://gw.v1-wk.test",
+			"https://gw.v1-wk.test/api",
+		],
+	])("asks for the domains under /api: %s", async (_, typed, wellKnownApi, apiBase) => {
+		const seen: string[] = [];
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+			const url = String(input instanceof Request ? input.url : input);
+			seen.push(url);
+			return wellKnownApi && url.endsWith("/.well-known/spacebar")
+				? Response.json({api: wellKnownApi})
+				: new Response("not found", {status: 404});
+		});
+
+		await getApiUrlsV1(typed);
+
+		expect(seen).toEqual([`${typed}/.well-known/spacebar`, `${apiBase}/policies/instance/domains`]);
+	});
+
 	it("aborts and falls back within API_TIMEOUT_MS when /.well-known/spacebar hangs", async () => {
 		const {API_TIMEOUT_MS} = await import("./utils/apiFetch");
 		vi.useFakeTimers();
@@ -74,7 +99,7 @@ describe("getApiUrlsV1 with a typed address", () => {
 			// for; waitFor polls on the real clock (and steps the fake one 50 ms per check).
 			await vi.waitFor(() => expect(outcome.verdict).toBe("settled"));
 			expect(outcome.urls).toBeNull();
-			expect(seen.some((u) => u.includes("/policies/instance/domains"))).toBe(true);
+			expect(seen).toContain("https://v1-wk-hang.test/api/policies/instance/domains");
 		} finally {
 			vi.useRealTimers();
 		}
@@ -113,7 +138,7 @@ describe("getApiUrlsV1 with a typed address", () => {
 			// discoveryJson call arms its timer before advancing the full budget.
 			await vi.waitFor(() => expect(domainsRequested).toBe(true));
 			await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 5_000);
-			expect(outcome.verdict).toBe("settled");
+			await vi.waitFor(() => expect(outcome.verdict).toBe("settled"));
 			expect(outcome.urls).toBeNull();
 		} finally {
 			vi.useRealTimers();

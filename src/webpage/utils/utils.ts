@@ -4111,7 +4111,7 @@ export async function getApiUrlsV1(str: string): Promise<InstanceUrls | null> {
 	try {
 		const info = asRecord(
 			await discoveryJson(
-				`${api}${url.pathname.includes("api") ? "" : "api"}/policies/instance/domains`,
+				`${api}${url.pathname.includes("api") ? "" : "/api"}/policies/instance/domains`,
 			),
 		);
 		if (
