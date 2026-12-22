@@ -36,6 +36,7 @@ import {Guild} from "./guild.js";
 import {showChangelogPopup} from "./changelog.js";
 import {NotificationHandler} from "./notificationHandler.js";
 import {installNotifyBanner} from "./notifyBanner.js";
+import {splitBySize} from "./utils/attachmentLimit.js";
 import {pickFiles} from "./utils/filePicker.js";
 import {restoreFailedSend} from "./composerRestore.js";
 import {
@@ -578,18 +579,25 @@ export async function initChannelsPage() {
 	let images: Blob[] = [];
 	let imagesHtml = new WeakMap<Blob, HTMLElement>();
 
-	document.addEventListener("paste", async (e: ClipboardEvent) => {
-		if (!thisUser.channelfocus) return;
-		if (!e.clipboardData) return;
-
-		for (const file of Array.from(e.clipboardData.files)) {
-			const fileInstance = File.initFromBlob(file);
-			e.preventDefault();
-			const html = fileInstance.upHTML(images, imagesHtml, file);
+	/** Adds files to the open channel's draft, leaving out any the instance would refuse for size. */
+	function attachFiles(files: globalThis.File[]) {
+		const {fits, refused} = splitBySize(files, thisUser.attachmentLimit);
+		for (const file of fits) {
+			const html = File.initFromBlob(file).upHTML(images, imagesHtml, file);
 			pasteImageElement.appendChild(html);
 			images.push(file);
 			imagesHtml.set(file, html);
 		}
+		if (refused) Channel.showSendError(refused);
+	}
+
+	document.addEventListener("paste", async (e: ClipboardEvent) => {
+		if (!thisUser.channelfocus) return;
+		if (!e.clipboardData) return;
+
+		const files = Array.from(e.clipboardData.files);
+		if (files.length) e.preventDefault();
+		attachFiles(files);
 	});
 
 	await setTheme();
@@ -782,13 +790,7 @@ export async function initChannelsPage() {
 			const isfile = data.types.includes("Files") || data.types.includes("application/x-moz-file");
 			if (isfile) {
 				e.preventDefault();
-				for (const file of Array.from(data.files)) {
-					const fileInstance = File.initFromBlob(file);
-					const html = fileInstance.upHTML(images, imagesHtml, file);
-					pasteImageElement.appendChild(html);
-					images.push(file);
-					imagesHtml.set(file, html);
-				}
+				attachFiles(Array.from(data.files));
 			}
 		}
 	});
@@ -818,15 +820,7 @@ export async function initChannelsPage() {
 	umenu.addButton(I18n.upload(), () => {
 		// No open channel: no picker, rather than one whose picks go nowhere.
 		if (!thisUser.channelfocus) return;
-		pickFiles((files) => {
-			for (const file of files) {
-				const fileInstance = File.initFromBlob(file);
-				const html = fileInstance.upHTML(images, imagesHtml, file);
-				pasteImageElement.appendChild(html);
-				images.push(file);
-				imagesHtml.set(file, html);
-			}
-		});
+		pickFiles(attachFiles);
 	});
 	umenu.bindContextmenu(
 		document.getElementById("upload")!,

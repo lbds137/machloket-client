@@ -415,6 +415,8 @@ class Localuser {
 	private mfaAuth?: {token: string; exp: number};
 	/** The instance's limit on a message's length; undefined until read, or where it can't be. */
 	messageLimit?: number;
+	/** The instance's limit on one attachment's size in bytes; undefined like `messageLimit`. */
+	attachmentLimit?: number;
 	/** Cached `/policies/instance/config` projection, refreshed on each READY. */
 	instanceConfig?: InstanceConfig;
 	/** In-flight `/policies/instance/config` fetch for the current READY, awaited by deep-link
@@ -430,9 +432,10 @@ class Localuser {
 		const p = fetchInstanceConfig(this.info.api).then((cfg) => {
 			if (this.swapped || this.instanceConfigGen !== gen) return;
 			// Preserve last known feature flags on transient refresh failure so a reconnect blip
-			// doesn't re-expose disabled features; messageLimit still drops to undefined on failure.
+			// doesn't re-expose disabled features; the limits still drop to undefined on failure.
 			if (cfg !== undefined) this.instanceConfig = cfg;
 			this.messageLimit = cfg?.limits_message_maxCharacters;
+			this.attachmentLimit = cfg?.limits_message_maxAttachmentSize;
 			this.applyInstanceConfig();
 		});
 		this.instanceConfigPromise = p;
