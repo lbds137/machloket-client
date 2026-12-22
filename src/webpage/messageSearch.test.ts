@@ -1,5 +1,5 @@
-import {afterEach, expect, it, vi} from "vitest";
-import {captureRequests} from "./test/setup";
+import {afterEach, expect, it, onTestFinished, vi} from "vitest";
+import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -225,4 +225,99 @@ it("an answer to a search the user has replaced is dropped, refusal or not", asy
 	await new Promise((r) => setTimeout(r, 50));
 
 	expect(sideDiv.textContent).toBe("");
+});
+
+/** Runs a search answered with these pages, as [hits, how many of them are in a channel this
+ * client doesn't know, the server's total]; returns the Next button of the page on show. */
+async function paged(...pages: [hits: number, unknown: number, total: number][]) {
+	const {localuser, sideDiv} = searcher();
+	channelWithHit(localuser);
+	const asked = captureRequests(SEARCH, () => {
+		const [hits, unknown, total_results] = pages.shift()!;
+		const messages = Array.from({length: hits}, (_, i) => [
+			{id: "m1", channel_id: i < unknown ? "archived" : "c1"},
+		]);
+		return Response.json({messages, total_results});
+	});
+	const next = () =>
+		sideDiv.querySelector<HTMLButtonElement>(".searchNavButtons button:last-child")!;
+	localuser.mSearch("hello");
+	await vi.waitFor(() => expect(next()).not.toBeNull());
+	return {next, asked, sideDiv};
+}
+
+it("a hit in a channel this client doesn't know doesn't end the search early", async () => {
+	const {next} = await paged([50, 1, 120]);
+	expect(next().disabled).toBe(false);
+});
+
+it("the server's total ends the search on a full last page", async () => {
+	const {next, asked} = await paged([50, 0, 100], [50, 0, 100]);
+	const first = next();
+	first.click();
+	await vi.waitFor(() => expect(next()).not.toBe(first));
+	expect(asked).toHaveLength(2);
+	expect(next().disabled).toBe(true);
+});
+
+it("a page with no hit this client can place isn't taken for the end", async () => {
+	const {next, asked} = await paged([50, 0, 120], [50, 50, 120], [20, 0, 120]);
+	const first = next();
+	first.click();
+	await vi.waitFor(() => expect(next()).not.toBe(first));
+	expect(asked).toHaveLength(2);
+	expect(next().disabled).toBe(false);
+});
+
+it("a total that only counts the page (stock Spacebar) still offers the next one", async () => {
+	const {next} = await paged([50, 0, 50]);
+	expect(next().disabled).toBe(false);
+});
+
+it("a short page is the last one", async () => {
+	const {next} = await paged([20, 0, 20]);
+	expect(next().disabled).toBe(true);
+});
+
+it("lifting a filter that left one page offers the next page again", async () => {
+	const {next, asked, sideDiv} = await paged([20, 0, 20], [50, 0, 120]);
+	const first = next();
+	expect(first.disabled).toBe(true);
+	[...sideDiv.querySelectorAll("button")]
+		.find((b) => b.textContent === I18n.search.settings())!
+		.click();
+	document.querySelector<HTMLElement>(".background")!.click();
+	await vi.waitFor(() => expect(next()).not.toBe(first));
+	expect(asked).toHaveLength(2);
+	expect(next().disabled).toBe(false);
+});
+
+it("a slow answer to the old order doesn't replace the new order's results", async () => {
+	const {localuser, sideDiv} = searcher();
+	channelWithHit(localuser);
+	const hits = (n: number) =>
+		Response.json({
+			messages: Array.from({length: n}, () => [{id: "m1", channel_id: "c1"}]),
+			total_results: n,
+		});
+	let slow!: (r: Response) => void;
+	const answers: (Response | Promise<Response>)[] = [
+		hits(1),
+		new Promise<Response>((resolve) => (slow = resolve)),
+		hits(3),
+	];
+	vi.spyOn(globalThis, "fetch").mockImplementation(async () => answers.shift()!);
+	onTestFinished(() => void vi.restoreAllMocks());
+	const shown = () => sideDiv.textContent!.split("old hit").length - 1;
+	localuser.mSearch("hello");
+	await vi.waitFor(() => expect(shown()).toBe(1));
+	const [newest, oldest] = [...sideDiv.querySelectorAll<HTMLElement>(".sortBar button")].slice(-2);
+
+	oldest.click();
+	newest.click();
+	await vi.waitFor(() => expect(shown()).toBe(3));
+	slow(hits(2));
+	await drain();
+
+	expect(shown()).toBe(3);
 });
