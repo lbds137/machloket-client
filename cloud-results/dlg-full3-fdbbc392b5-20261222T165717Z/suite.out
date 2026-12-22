@@ -1,0 +1,60 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=fdbbc392
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| service.test.ts (62 tests | 1 failed) 23043ms
+   × opaque onFetch puts past the cap evict LRU via in-memory index without rescanning the cache (TASK-14) 5583ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| service.test.ts > opaque onFetch puts past the cap evict LRU via in-memory index without rescanning the cache (TASK-14)
+Error: timed out waiting for startup finished indexing and pruned orphan after 5033 ms
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-opaque-onFetch-puts-past-the-cap-evict-LRU-via-in-memory-index-without-rescanning-the-cache--TASK-14-.png
+
+ ❯ until service.test.ts:231:10
+    229|     }
+    230|    }
+    231|    throw new Error(`timed out waiting for ${what} after ${elapsed} ms$…
+       |          ^
+    232|   }
+    233|   await new Promise((res) => setTimeout(res, 50));
+ ❯ service.test.ts:1100:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 331 passed (332)
+      Tests  1 failed | 3870 passed (3871)
+   Start at  16:58:24
+   Duration  71.94s (tests 79%, import 10%, worker 9%, setup 1%)
+
