@@ -6,10 +6,11 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-21T22:12:00Z'
+updated_date: '2026-12-22T02:17:00Z'
 labels:
   - test-flake
 dependencies: []
-priority: medium
+priority: high
 ---
 
 ## Description
@@ -36,4 +37,8 @@ Not known: whether the quota is the CI runner's origin quota being consumed by e
 
 <!-- SECTION:NOTES:BEGIN -->
 Filed by Deck Platform B at Deck's request (2026-12-21). Promote on a second red of this test in a full CI run.
+
+Promoted 2026-12-21 on repeat reds. Same QuotaExceededError in two more full-suite runs that day: PR #321's unit job (the opaque onFetch LRU test, 1 failed / 3568 passed) and a cloud suite run on c47ffd56 (a DIFFERENT test, 'startup CDN eviction bounds opaque CDN entries by a quota-derived working-set cap', 1 failed / 3640 passed). So the cause is shared, not one test's.
+
+Read, not reproduced: both tests bulk-put opaque responses into the cdn cache, sized by expectedOpaqueCap() from navigator.storage.estimate().quota at 7 MB each. Both already call clearAllCaches first and in a finally, so a missing cleanup in these two is not it. Hypothesis: the reported quota is larger than the enforced one, or space from earlier deleted caches is not reclaimed in time. Check first: log estimate() (quota and usage) right before the puts and at the throw. If the reported quota is wrong, the worker's own cap in service.ts (same formula) is wrong for real users too.
 <!-- SECTION:NOTES:END -->
