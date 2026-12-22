@@ -74,6 +74,7 @@ import {refusalText, showRefusal} from "./utils/showRefusal.js";
 import {resolveTypedMentions} from "./utils/typedMentions.js";
 import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
 import {isolate} from "./utils/bidi.js";
+import {holdPlace} from "./utils/holdPlace.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
 
@@ -2594,9 +2595,13 @@ class Channel extends SnowFlake {
 	isForum() {
 		return this.type === 15 || this.type === 16;
 	}
+	/** What keeps this post's row up to date: one at a time, as only one list shows it. */
+	private rowUpdate?: () => void;
 	async renderThread(update = true) {
 		let div = document.createElement("div");
+		div.dataset.post = this.id;
 		if (update) {
+			if (this.rowUpdate) this.updateEvents.delete(this.rowUpdate);
 			const up = async () => {
 				if (!document.contains(div)) {
 					this.updateEvents.delete(up);
@@ -2609,6 +2614,7 @@ class Channel extends SnowFlake {
 				div = c;
 			};
 			this.updateEvents.add(up);
+			this.rowUpdate = up;
 		}
 		div.classList.add("flexttb", "forumPostBody");
 		div.onclick = (e) => {
@@ -2980,6 +2986,8 @@ class Channel extends SnowFlake {
 	}
 	/** The list drawn or on its way last: an earlier one, answered late, isn't drawn over it. */
 	private forumPage?: symbol;
+	/** Says a post of this forum came, went or changed: its open list, if any, draws itself again. */
+	postsChanged?: () => void;
 
 	async forumSearch(text: string, div: HTMLDivElement) {
 		if (!this.hasFetchedForForum) {
@@ -3009,14 +3017,37 @@ class Channel extends SnowFlake {
 			}
 		}
 		let offset = 0;
-		const flipPage = async (by: number) => {
+		const drawPage = async (redraw: boolean): Promise<void> => {
+			const asked = (this.forumPage = Symbol("forum page"));
+			const latest = () => this.forumPage === asked && div.isConnected;
+			const [match, more] = await this.findMatches(text, offset, latest);
+			if (!latest()) return;
+			// Every post of this page has gone: the page before it is the last one now.
+			if (!match.length && offset) return flipPage(-25);
+			await renderDiv(match, more, latest, redraw);
+		};
+		const flipPage = (by: number) => {
 			offset += by;
 			div.scrollTop = 0;
-			const asked = (this.forumPage = Symbol("forum page"));
-			const latest = () => this.forumPage === asked;
-			const [match, more] = await this.findMatches(text, offset, latest);
-
-			if (latest()) await renderDiv(match, more, latest);
+			return drawPage(false);
+		};
+		let stale = false;
+		let following = false;
+		// One redraw at a time, for everything that changed before it: a burst of new posts
+		// neither draws once each nor keeps overtaking a draw that waits on a member lookup.
+		this.postsChanged = async () => {
+			stale = true;
+			if (following) return;
+			following = true;
+			try {
+				while (stale && div.isConnected) {
+					await new Promise((res) => setTimeout(res, 100));
+					stale = false;
+					if (div.isConnected) await drawPage(true);
+				}
+			} finally {
+				following = false;
+			}
 		};
 		// A changed filter or sort is a new list: it starts at its first page.
 		const refilter = () => {
@@ -3024,12 +3055,16 @@ class Channel extends SnowFlake {
 			return flipPage(0);
 		};
 
-		const renderDiv = async (threads: Channel[], more: boolean, latest: () => boolean) => {
-			div.innerHTML = "";
-
+		const renderDiv = async (
+			threads: Channel[],
+			more: boolean,
+			latest: () => boolean,
+			redraw: boolean,
+		) => {
 			const sortRow = document.createElement("div");
 			sortRow.classList.add("flexltr", "forumSortRow");
-			div.append(sortRow);
+			// A redraw the reader didn't ask for leaves the old list up until the new one is ready.
+			if (!redraw) div.replaceChildren(sortRow);
 
 			const cMenu = new Contextmenu<void, void>("sortAndStuff");
 			const opts = I18n.forum.sortOptions;
@@ -3175,7 +3210,6 @@ class Channel extends SnowFlake {
 
 			const posts = await Promise.all(threads.map((_) => _.renderThread()));
 			if (!latest()) return;
-			div.append(...posts);
 
 			const buttonRow = document.createElement("div");
 			buttonRow.classList.add("flexltr", "forumButtonRow");
@@ -3195,7 +3229,9 @@ class Channel extends SnowFlake {
 			back.onclick = () => flip(-25);
 
 			buttonRow.append(back, next);
-			div.append(buttonRow);
+			const restore = redraw ? holdPlace(div) : undefined;
+			div.replaceChildren(sortRow, ...posts, buttonRow);
+			restore?.();
 		};
 		await flipPage(0);
 	}
