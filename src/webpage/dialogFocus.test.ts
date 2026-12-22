@@ -10,7 +10,7 @@ beforeAll(() => I18n.done);
 afterEach(() => {
 	document.querySelectorAll(".background, .opener").forEach((e) => e.remove());
 	// Ends whatever a closed dialog still ignores of its key press.
-	key("keydown", "Shift");
+	key("keydown", "Escape");
 });
 
 /** A key event where the browser would send it: at the focused element. */
