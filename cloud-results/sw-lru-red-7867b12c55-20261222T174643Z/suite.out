@@ -1,0 +1,126 @@
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=7867b12c
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| service.test.ts (64 tests | 1 failed) 18105ms
+   × a retired worker does not write its batched /save over what the next test seeds (TASK-278) 1094ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| service.test.ts > a retired worker does not write its batched /save over what the next test seeds (TASK-278)
+AssertionError: expected { …(1) } to deeply equal { 'next-test-seed': 1 }
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-a-retired-worker-does-not-write-its-batched--save-over-what-the-next-test-seeds--TASK-278-.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[32m-   "next-test-seed": 1,[39m
+[31m+   "http://localhost:23315/emojis/retired-worker.png": 1797961658413,[39m
+[2m  }[22m
+
+ ❯ service.test.ts:641:33
+    639|   // Well past the 250 ms batch, so a surviving write would have lande…
+    640|   await new Promise((res) => setTimeout(res, 700));
+    641|   expect(await readSwStorage()).toEqual({"next-test-seed": 1});
+       |                                 ^
+    642|  } finally {
+    643|   await clearAllCaches();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 63 passed (64)
+   Start at  17:47:34
+   Duration  19.95s (tests 94%, import 3%, worker 3%)
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=7867b12c
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| service.test.ts (64 tests | 1 failed) 17994ms
+   × a retired worker does not write its batched /save over what the next test seeds (TASK-278) 1097ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| service.test.ts > a retired worker does not write its batched /save over what the next test seeds (TASK-278)
+AssertionError: expected { …(1) } to deeply equal { 'next-test-seed': 1 }
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-a-retired-worker-does-not-write-its-batched--save-over-what-the-next-test-seeds--TASK-278-.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[32m-   "next-test-seed": 1,[39m
+[31m+   "http://localhost:23315/emojis/retired-worker.png": 1797961679123,[39m
+[2m  }[22m
+
+ ❯ service.test.ts:641:33
+    639|   // Well past the 250 ms batch, so a surviving write would have lande…
+    640|   await new Promise((res) => setTimeout(res, 700));
+    641|   expect(await readSwStorage()).toEqual({"next-test-seed": 1});
+       |                                 ^
+    642|  } finally {
+    643|   await clearAllCaches();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 63 passed (64)
+   Start at  17:47:55
+   Duration  19.35s (tests 94%, import 3%, worker 2%)
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=7867b12c
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| service.test.ts (64 tests | 1 failed) 18051ms
+   × a retired worker does not write its batched /save over what the next test seeds (TASK-278) 1079ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| service.test.ts > a retired worker does not write its batched /save over what the next test seeds (TASK-278)
+AssertionError: expected { …(1) } to deeply equal { 'next-test-seed': 1 }
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-a-retired-worker-does-not-write-its-batched--save-over-what-the-next-test-seeds--TASK-278-.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[32m-   "next-test-seed": 1,[39m
+[31m+   "http://localhost:23315/emojis/retired-worker.png": 1797961699847,[39m
+[2m  }[22m
+
+ ❯ service.test.ts:641:33
+    639|   // Well past the 250 ms batch, so a surviving write would have lande…
+    640|   await new Promise((res) => setTimeout(res, 700));
+    641|   expect(await readSwStorage()).toEqual({"next-test-seed": 1});
+       |                                 ^
+    642|  } finally {
+    643|   await clearAllCaches();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 63 passed (64)
+   Start at  17:48:16
+   Duration  19.29s (tests 95%, import 3%, worker 2%)
+
