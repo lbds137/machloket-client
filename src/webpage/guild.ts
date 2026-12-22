@@ -1252,7 +1252,9 @@ class Guild extends SnowFlake {
 			const containdiv = document.createElement("div");
 			containdiv.classList.add("stickersDiv", "emojiGrid");
 			// The rename box that's open, if any, and whether the grid changed while it was: a
-			// redraw would take the box away and save what's typed so far.
+			// redraw would take the box away and save what's typed so far. Someone else renaming
+			// the same emoji doesn't close the box, unlike a sticker's form: a name is all it
+			// holds, and only one you typed is sent.
 			let renaming: {id: string; input: HTMLInputElement} | undefined;
 			let outdated = false;
 			const genDiv = () => {
@@ -1349,11 +1351,13 @@ class Guild extends SnowFlake {
 				}
 			};
 			this.onEmojiUpdate = () => {
-				if (!document.body.contains(containdiv)) {
+				// Asked of the window, not the grid: the grid is off the page while another
+				// settings page is open, and must be up to date when this one is opened again.
+				if (!settings.html?.isConnected) {
 					this.onEmojiUpdate = () => {};
 					return;
 				}
-				if (renaming && this.emojis.some(({id}) => id === renaming?.id)) {
+				if (renaming?.input.isConnected && this.emojis.some(({id}) => id === renaming?.id)) {
 					outdated = true;
 					return;
 				}
@@ -1427,7 +1431,7 @@ class Guild extends SnowFlake {
 							// The save's own event came first and closed the form.
 							if (emoji.subOptions !== form) return;
 							const now = this.stickers.find(({id}) => id === sticker.id);
-							// An edit that changed nothing isn't sent, so has no answer to take.
+							// An answer without the sticker leaves the list to the save's event.
 							if (now && "name" in json) {
 								const {name, description, tags} = new Sticker(json as stickerJson, this);
 								Object.assign(now, {name, description, tags});
@@ -1489,6 +1493,11 @@ class Guild extends SnowFlake {
 				}
 			};
 			this.onStickerUpdate = () => {
+				// The window, not the list: see onEmojiUpdate. An open form hides the list too.
+				if (!settings.html?.isConnected) {
+					this.onStickerUpdate = () => {};
+					return;
+				}
 				if (editing && emoji.subOptions === editing.form) {
 					const {id, name, description, tags} = editing.sticker;
 					const same = this.stickers.some(
@@ -1503,10 +1512,6 @@ class Guild extends SnowFlake {
 					}
 				}
 				emoji.returnFromSub();
-				if (!document.body.contains(containdiv)) {
-					this.onStickerUpdate = () => {};
-					return;
-				}
 				genDiv();
 			};
 			genDiv();

@@ -251,3 +251,31 @@ it("a server-sent webhook url that matches no known path pattern and lacks a tok
 	expect(text).toContain(customUrl);
 	expect(button(I18n.webhooks.copyURL())).toBeDefined();
 });
+
+it.each([
+	["a javascript: address", "javascript:alert(1)//"],
+	["a javascript: address shaped like a webhook path", "javascript:/api/webhooks/1/tok"],
+	["an address that doesn't parse", "http://"],
+])("%s from the server is not offered as the webhook's URL (L148)", async (_, url) => {
+	const {token: _token, ...tokenless} = hook;
+	captureRequests(LIST, () => Response.json([{...tokenless, url}]));
+
+	openPane();
+	await vi.waitFor(() => expect(document.querySelector(".webhookArea")).not.toBeNull());
+	(document.querySelector(".webhookArea") as HTMLElement).click();
+
+	expect(document.body.textContent).toContain(I18n.webhooks.deleteWebhook());
+	expect(document.body.textContent).not.toContain(url);
+	expect(button(I18n.webhooks.copyURL())).toBeUndefined();
+});
+
+it("a webhook with a token and an unusable address gets the URL its token makes (L148)", async () => {
+	captureRequests(LIST, () => Response.json([{...hook, url: "javascript:/api/webhooks/1/tok"}]));
+
+	openPane();
+	await vi.waitFor(() => expect(document.querySelector(".webhookArea")).not.toBeNull());
+	(document.querySelector(".webhookArea") as HTMLElement).click();
+
+	expect(document.body.textContent).toContain(`${API}/webhooks/${hook.id}/${hook.token}`);
+	expect(document.body.textContent).not.toContain("javascript:");
+});
