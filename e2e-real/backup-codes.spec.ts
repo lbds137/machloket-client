@@ -3,6 +3,7 @@ import {
 	addVirtualAuthenticator,
 	codePrompt,
 	currentTotp,
+	enableTotpInSettings,
 	expect,
 	expectLoggedIn,
 	instanceSql,
@@ -71,26 +72,7 @@ test("TOTP set up in settings shows its codes on setup; one logs in, mangled as 
 }) => {
 	const me = await newAccount("codestotp");
 	await logIn(page, me);
-	await openSettingsCard(page, "Account settings");
-	await page.getByRole("button", {name: "Enable 2FA", exact: true}).click();
-
-	const form = page.locator(".FormSettings", {
-		has: page.getByText("Your TOTP secret is:", {exact: false}),
-	});
-	const secret = /secret is: ([A-Z2-7]+)\./.exec(
-		(await form.getByText("Your TOTP secret is:", {exact: false}).textContent())!,
-	)![1];
-	await form
-		.locator("div", {has: page.getByText("Password", {exact: true})})
-		.locator("input[type=password]")
-		.last()
-		.fill(me.password);
-	await form
-		.locator("div", {has: page.getByText("Code:", {exact: true})})
-		.locator("input")
-		.last()
-		.fill(await currentTotp(secret));
-	await form.getByRole("button", {name: "Submit", exact: true}).click();
+	await enableTotpInSettings(page, me);
 
 	const [first, second] = await takeCodes(page);
 

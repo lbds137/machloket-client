@@ -22,7 +22,6 @@ test("deleting an application asks for a code, and a bot token reset in the same
 	page,
 }) => {
 	const owner = await newAccount("mfaowner");
-	const secret = await enableTotp(owner);
 	const doomed = await rest<{id: string; name: string}>(owner.token, "POST", "/applications", {
 		name: "Doomed app",
 	});
@@ -30,6 +29,8 @@ test("deleting an application asks for a code, and a bot token reset in the same
 		name: "Kept app",
 	});
 	await rest(owner.token, "POST", `/applications/${kept.id}/bot`);
+	// After the bot: the server asks a second factor of an MFA owner who creates one.
+	const secret = await enableTotp(owner);
 
 	// What the server itself says to a wrong code, so the field's error is checked against it.
 	const refusal = await rest(owner.token, "POST", "/users/@me/mfa/totp", {
@@ -43,7 +44,10 @@ test("deleting an application asks for a code, and a bot token reset in the same
 
 	await page.locator("#app-list-container h2", {hasText: "Doomed app"}).click();
 	await page.getByRole("button", {name: "Delete Application", exact: true}).click();
-	await expect(page.getByText("Are you sure you want to delete Doomed app?")).toBeVisible();
+	// The question closes the name off in invisible direction marks (utils/bidi.ts).
+	await expect(
+		page.getByText("Are you sure you want to delete \u2068Doomed app\u2069?"),
+	).toBeVisible();
 	await page.getByRole("button", {name: "Delete", exact: true}).click();
 
 	// 60003: the client asks for a code.

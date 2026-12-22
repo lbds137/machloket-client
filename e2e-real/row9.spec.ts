@@ -176,7 +176,9 @@ test("a command the validator refuses names the field it rejected", async ({page
 		await page.locator('.commandinput[commandname="note"] input').fill("x");
 		await page.locator("#mobileSend").tap();
 
-		await expect(page.locator(".commandError")).toHaveText("400: Invalid Form Body (not_a_field)");
+		await expect(page.locator(".commandError")).toHaveText(
+			"That didn't go through (Invalid Form Body (not_a_field)). Try again in a moment.",
+		);
 	} finally {
 		world.close();
 	}

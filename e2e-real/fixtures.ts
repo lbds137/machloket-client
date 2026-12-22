@@ -290,6 +290,30 @@ export async function openSettingsCard(page: Page, label: string): Promise<void>
 	await expect(page.locator("#card-" + label.replace(/\s+/g, "-").toLowerCase())).toBeVisible();
 }
 
+/** Turns TOTP on through the settings form, up to its submit, as a person would. */
+export async function enableTotpInSettings(page: Page, who: RealAccount): Promise<void> {
+	await openSettingsCard(page, "Account settings");
+	await page.getByRole("button", {name: "Enable 2FA", exact: true}).click();
+
+	const form = page.locator(".FormSettings", {
+		has: page.getByText("Your TOTP secret is:", {exact: false}),
+	});
+	const secret = /secret is: ([A-Z2-7]+)\./.exec(
+		(await form.getByText("Your TOTP secret is:", {exact: false}).textContent())!,
+	)![1];
+	await form
+		.locator("div", {has: page.getByText("Password", {exact: true})})
+		.locator("input[type=password]")
+		.last()
+		.fill(who.password);
+	await form
+		.locator("div", {has: page.getByText("Code:", {exact: true})})
+		.locator("input")
+		.last()
+		.fill(await currentTotp(secret));
+	await form.getByRole("button", {name: "Submit", exact: true}).click();
+}
+
 /** Closes the settings overlay with its X. */
 export async function closeSettings(page: Page): Promise<void> {
 	await page.locator(".menu.background > .exitsettings.svg-x").click();
