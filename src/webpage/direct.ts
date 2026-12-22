@@ -59,16 +59,21 @@ class Direct extends Guild {
 	getHTML() {
 		const voiceArea = document.getElementById("voiceArea") as HTMLElement;
 		voiceArea.innerHTML = "";
-		const sideContainDiv = document.getElementById("sideContainDiv");
-		if (sideContainDiv) {
-			sideContainDiv.classList.remove("searchDiv");
-			sideContainDiv.classList.remove("hideSearchDiv");
-		}
-		const searchBox = document.getElementById("searchBox");
-		if (searchBox) searchBox.textContent = "";
-
+		return super.getHTML();
+	}
+	redrawChannelList() {
+		const friendsOpen = this.freindDiv?.classList.contains("viewChannel");
+		super.redrawChannelList();
+		// Unlike a guild's channels, every row here is built new: mark the open one again.
+		if (friendsOpen) this.freindDiv?.classList.add("viewChannel");
+		const open = this.localuser.channelfocus;
+		if (open?.guild === this) open.myhtml?.classList.add("viewChannel");
+	}
+	/** The DM list, with the Friends and new-DM rows above it. */
+	buildChannelList() {
 		const ddiv = document.createElement("div");
-		const build = super.getHTML();
+		const build = super.buildChannelList();
+
 		const freindDiv = document.createElement("div");
 		freindDiv.classList.add("liststyle", "flexltr", "friendsbutton");
 

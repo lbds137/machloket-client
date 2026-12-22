@@ -12,6 +12,7 @@ function session(guildId = "g1") {
 	const guild = {
 		id: guildId,
 		delChannel: vi.fn((json: {id: string}) => channelids.delete(json.id)),
+		redrawChannelList: vi.fn(),
 		loadChannel: vi.fn(async () => {}),
 	};
 	const channel = {id: "c1", guild};
@@ -44,11 +45,11 @@ it("deleting the open channel leaves it for the guild's default channel", async 
 
 // A pin, not red-first: the old code did this too.
 it("deleting another channel of the open guild redraws the list and stays put", async () => {
-	const {lu, guild, loadGuild} = session();
+	const {lu, guild} = session();
 
 	await lu.handleEvent(event("CHANNEL_DELETE", {id: "c2", guild_id: "g1"}));
 
-	expect(loadGuild).toHaveBeenCalledWith("g1", true);
+	expect(guild.redrawChannelList).toHaveBeenCalled();
 	expect(guild.loadChannel).not.toHaveBeenCalled();
 });
 

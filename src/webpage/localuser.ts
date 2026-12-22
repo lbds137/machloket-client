@@ -2465,12 +2465,9 @@ class Localuser {
 			this.guildids.get("@me");
 		if (guild) {
 			guild.updateChannel(json);
-			// Forced: the guild is already open, so a plain load would skip the redraw. Skip @me:
-			// Group.updateChannel updates DM rows in place, and reloading Direct would wipe
-			// #voiceArea, drop .viewChannel, and rebuild the DM list DOM.
-			if (guild.id !== "@me" && guild.id === this.lookingguild?.id) {
-				this.loadGuild(guild.id, true);
-			}
+			// Skip @me: Group.updateChannel updates DM rows in place, so there's no need to build
+			// the DM list again.
+			if (guild.id !== "@me") guild.redrawChannelList();
 		}
 	}
 	createChannel(json: channeljson): undefined | Channel {
@@ -2484,9 +2481,7 @@ class Localuser {
 		if (!guild) return;
 		if (guild.channels.find((_) => _.id === json.id)) return;
 		const channel = guild.createChannelpac(json);
-		if (json.guild_id === this.lookingguild?.id) {
-			this.loadGuild(json.guild_id, true);
-		}
+		guild.redrawChannelList();
 		if (channel.id === this.gotoid) {
 			guild.loadGuild();
 			guild.loadChannel(channel.id).then(() => {
@@ -2844,7 +2839,9 @@ class Localuser {
 		const focused = this.channelfocus !== undefined && this.channelfocus.id === json.id;
 		guild.delChannel(json);
 		if (guild !== this.lookingguild) return;
-		this.loadGuild(guild.id, true);
+		// A DM search asks about the open DM alone, so it closes with it.
+		if (focused && guild.id === "@me") this.loadGuild(guild.id, true);
+		else guild.redrawChannelList();
 		// The open channel is gone: on to the guild's default one (the friends list in the DMs).
 		if (focused) guild.loadChannel().catch(console.error);
 	}
