@@ -75,13 +75,9 @@ export class ReportMenu {
 		const background = document.createElement("div");
 		background.classList.add("background");
 		background.onkeydown = (e) => {
-			if (e.key == "Escape") {
-				removeAni(background);
-			}
+			if (e.key == "Escape") this.close();
 		};
-		background.onclick = () => {
-			removeAni(background);
-		};
+		background.onclick = () => this.close();
 
 		const div = document.createElement("div");
 		div.classList.add("flexttb", "reportMenu");
@@ -107,8 +103,8 @@ export class ReportMenu {
 			headers: localuser.headers,
 		}).catch(() => undefined);
 		if (res?.status === 404) {
-			// The instance's server has no reporting route: its "Not Found" would read as if what's
-			// being reported were gone.
+			// The instance's server has no reporting route, or no menu of this kind: its "Not Found"
+			// would read as if what's being reported were gone.
 			new Dialog(I18n.report.unsupported()).show();
 			return;
 		}
@@ -603,6 +599,21 @@ class ReportElement {
 				const p = document.createElement("p");
 				p.textContent = json.data.body;
 				div.append(h4, p);
+				break;
+			}
+			case "text_line_resource": {
+				const {header, title, body, sms, sms_body} = json.data;
+				const h4 = document.createElement("h4");
+				h4.textContent = header ?? title ?? "";
+				const p = document.createElement("p");
+				p.textContent = body;
+				const link = document.createElement("a");
+				link.textContent = sms_body ? I18n.report.textLine(sms_body, sms) : sms;
+				link.href =
+					"sms:" +
+					encodeURIComponent(sms) +
+					(sms_body ? "?body=" + encodeURIComponent(sms_body) : "");
+				div.append(h4, p, link);
 				break;
 			}
 			case "guild_preview": {

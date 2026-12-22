@@ -133,13 +133,17 @@ interface selfHarmHelp extends reportElementBase {
 	type: "text_line_resource";
 	data: {
 		is_localized: boolean;
-		title: string;
+		/**
+		 * The server's stock menu names the heading `header`
+		 */
+		header?: string;
+		title?: string;
 		body: string;
 		sms: string;
 		/**
 		 * The information to send in the text message
 		 */
-		sms_body: string;
+		sms_body: string | null;
 	};
 	should_submit_data: false;
 }

@@ -837,7 +837,8 @@
 		"timeout": "Timeout member",
 		"summary": "Report summary:",
 		"done": "Done",
-		"unsupported": "This instance doesn't take reports from the app. You can still block people, and server moderators can remove messages."
+		"textLine": "Text $1 to $2",
+		"unsupported": "This instance doesn't take this kind of report. You can still block people, and server moderators can remove messages."
 	},
 	"messageLink": "Message in # $1",
 	"messagesLoadFailed": "Couldn't load the messages. Open the channel again to retry.",
