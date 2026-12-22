@@ -36,6 +36,7 @@ function guildWith() {
 
 function listOf(guild: object, roles: InstanceType<typeof Role>[]) {
 	return Object.assign(Object.create(RoleList.prototype), {
+		permToggles: [],
 		guild,
 		permissions: roles.map((r) => [r, {}]),
 		options: {generateHTML: () => document.createElement("div"), name: ""},

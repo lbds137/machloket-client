@@ -4,6 +4,7 @@ import {afterEach, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Role, RoleList} = await import("./role");
+const {I18n} = await import("./i18n");
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -96,6 +97,14 @@ it("a channel's overwrite for a role above one's own can still be removed (no hi
 });
 
 it("a channel's overwrites can't be removed where that channel withholds MANAGE_ROLES", () => {
-	const {bound} = channelList(false);
-	expect(bound).not.toHaveBeenCalled();
+	const offered = (granted: boolean) => {
+		const {list, above} = channelList(granted);
+		const menu = document.createElement("div");
+		for (const part of RoleList.channelrolemenu.buttons) {
+			part.makeContextHTML(list, above, menu, [], new WeakSet());
+		}
+		return [...menu.querySelectorAll("button")].map((b) => b.textContent);
+	};
+	expect(offered(true)).toEqual([I18n.role.remove(), I18n.role.copyId()]);
+	expect(offered(false)).toEqual([I18n.role.copyId()]);
 });
