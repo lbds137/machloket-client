@@ -1197,8 +1197,12 @@
 	"spoiler": "Spoiler",
 	"spoilerBlocked": "Spoiler blocked in your settings.",
 	"sticker": {
+		"changedElsewhere": "Someone changed the sticker $1.",
+		"changedElsewhereUnsaved": "Someone changed the sticker $1, so your unsaved changes to it are gone.",
 		"confirmDel": "Are you sure you want to delete this sticker?",
 		"del": "Delete sticker",
+		"deletedElsewhere": "Someone deleted the sticker $1.",
+		"deletedElsewhereUnsaved": "Someone deleted the sticker $1, so your unsaved changes to it are gone.",
 		"desc": "Description",
 		"errEmjMust": "Must pair an emoji with your sticker",
 		"errFileMust": "Must include an image for your sticker",
