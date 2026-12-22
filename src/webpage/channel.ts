@@ -3035,20 +3035,23 @@ class Channel extends SnowFlake {
 		let following = false;
 		// One redraw at a time, for everything that changed before it: a burst of new posts
 		// neither draws once each nor keeps overtaking a draw that waits on a member lookup.
-		this.postsChanged = async () => {
+		const follow = async () => {
 			stale = true;
 			if (following) return;
 			following = true;
+			// Not once the forum is closed or another text typed: that search has its own list.
+			const open = () => this.postsChanged === follow && div.isConnected;
 			try {
-				while (stale && div.isConnected) {
+				while (stale && open()) {
 					await new Promise((res) => setTimeout(res, 100));
 					stale = false;
-					if (div.isConnected) await drawPage(true);
+					if (open()) await drawPage(true);
 				}
 			} finally {
 				following = false;
 			}
 		};
+		this.postsChanged = follow;
 		// A changed filter or sort is a new list: it starts at its first page.
 		const refilter = () => {
 			offset = 0;
