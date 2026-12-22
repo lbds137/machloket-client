@@ -2332,3 +2332,52 @@ it("up-to-date Enabled check syncs /disabled-rev so switching to Disabled still 
 		await clearAllCaches();
 	}
 }, 20000);
+
+// PROBE (scratch branch only): what the next test sees after a CDN put and an immediate teardown.
+for (const gap of [0, 25, 50, 100, 150, 200, 225, 250, 275, 300, 400, 600]) {
+	it(`PROBE gap ${gap}`, async () => {
+		const {controller, frame} = await cachingWorker();
+		const {port, messages} = connectPort(controller);
+		port.postMessage({code: "canRefresh", host: location.host});
+		await pingPort(port, messages);
+		const t0 = performance.now();
+		const at = () => Math.round(performance.now() - t0);
+		await frame.contentWindow!.fetch(`/emojis/probe-${gap}.png`);
+		// The same teardown as a finally block plus afterEach.
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+		for (const registration of await navigator.serviceWorker.getRegistrations()) {
+			await registration.unregister();
+		}
+		await clearAllCaches();
+		const tornDown = at();
+		await new Promise((r) => setTimeout(r, gap));
+		const cdn = await caches.open("cdn");
+		const seed: Record<string, number> = {};
+		for (let i = 0; i < 5; i++) {
+			const key = `${location.origin}/emojis/seed-${i}.png`;
+			seed[key] = 1000 + i;
+			await cdn.put(key, new Response("x", {headers: {"Content-Length": "1"}}));
+		}
+		seed[`${location.origin}/emojis/orphan.png`] = 9;
+		await (await caches.open("save")).put("/save", new Response(JSON.stringify(seed)));
+		const seeded = at();
+		const reg = await SW.register();
+		const fresh = `installing=${!!reg.installing} waiting=${!!reg.waiting} active=${!!reg.active} sameAsOld=${reg.active === controller}`;
+		await activated(reg);
+		const active = at();
+		const timeline: string[] = [];
+		let last = "";
+		while (at() < active + 1500) {
+			const saved = Object.keys(await readSwStorage()).map((k) => k.split("/").pop());
+			const now = saved.join(",") || "empty";
+			if (now !== last) timeline.push(`${at()}ms:${now}`);
+			last = now;
+			await new Promise((r) => setTimeout(r, 10));
+		}
+		throw new Error(
+			`PROBE-RESULT gap=${gap} tornDown=${tornDown} seeded=${seeded} active=${active} ${fresh} | ${timeline.join(" -> ")}`,
+		);
+	}, 20000);
+}
