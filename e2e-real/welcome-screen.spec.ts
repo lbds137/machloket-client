@@ -24,6 +24,9 @@ type Welcome = {
 	}[];
 };
 
+/** The title closes the server's name off in invisible direction marks (utils/bidi.ts). */
+const welcomeTitle = (guild: string) => new RegExp(`Welcome to \\u2068${guild}\\u2069!`);
+
 async function textChannels(token: string, guildId: string): Promise<Channel[]> {
 	const all = await rest<Channel[]>(token, "GET", `/guilds/${guildId}/channels`);
 	return all.filter((c) => c.type === 0);
@@ -120,7 +123,7 @@ test("a welcome screen set up in the editor greets a new member, and one with no
 		await joinByCode(memberPage, invite.code);
 
 		const dialog = memberPage.locator(".dialogModal", {
-			has: memberPage.getByText("Welcome to Greeters!", {exact: false}),
+			has: memberPage.getByText(welcomeTitle("Greeters")),
 		});
 		await expect(dialog).toBeVisible({timeout: 30_000});
 		await expect(dialog).toContainText("Say hello and read the rules");
@@ -179,7 +182,7 @@ test("a welcome screen set up in the editor greets a new member, and one with no
 		await (await welcomeFetched).finished();
 		await expect(thirdPage.locator("#serverName")).toHaveText("Quiet");
 		await thirdPage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
-		await expect(thirdPage.getByText("Welcome to Quiet!", {exact: false})).toHaveCount(0);
+		await expect(thirdPage.getByText(welcomeTitle("Quiet"))).toHaveCount(0);
 		await expect(thirdPage.locator(".dialogModal")).toHaveCount(0);
 	});
 });

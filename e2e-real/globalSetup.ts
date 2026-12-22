@@ -1,4 +1,5 @@
 import {pathToFileURL} from "node:url";
+import {COOKIE_ORIGIN} from "./cookieOrigin";
 
 // The server's harness boots a throwaway instance: postgres in a container, a synced schema
 // and the checkout's built server on ephemeral localhost ports. It lives outside this repo,
@@ -25,7 +26,10 @@ export default async function globalSetup() {
 	// Every spec registers its own accounts, and the default instance-wide cap is reached within
 	// one run of this tier.
 	const inst = await bootInstance({
-		config: {limits: {absoluteRate: {register: {enabled: false}}}},
+		config: {
+			limits: {absoluteRate: {register: {enabled: false}}},
+			security: {clientOrigins: [COOKIE_ORIGIN]},
+		},
 	});
 	// Workers inherit this process's environment.
 	process.env.MACHLOKET_E2E_PORT = String(inst.port);

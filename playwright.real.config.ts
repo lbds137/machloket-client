@@ -1,4 +1,5 @@
 import {defineConfig, devices} from "@playwright/test";
+import {CLIENT_PORT} from "./e2e-real/cookieOrigin";
 import {printTestTree} from "./e2e/testTree";
 
 // Workers load this config too and stay quiet; every other load prints, `--list` included.
@@ -9,7 +10,7 @@ if (process.env.TEST_WORKER_INDEX === undefined) printTestTree("e2e-real");
 // it needs podman and a built checkout of the server; MACHLOKET_SERVER_HARNESS names that
 // checkout's instance harness file.
 // Each run boots one instance (e2e-real/globalSetup.ts); specs register their own accounts.
-const PORT = 4175;
+const PORT = CLIENT_PORT;
 
 export default defineConfig({
 	testDir: "./e2e-real",
@@ -30,7 +31,7 @@ export default defineConfig({
 	},
 	projects: [{name: "chromium-phone", use: {...devices["Pixel 7"]}}],
 	webServer: {
-		command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+		command: `npm run build && npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
 		port: PORT,
 		timeout: 180_000,
 		reuseExistingServer: process.env.PW_REUSE_SERVER === "1",
