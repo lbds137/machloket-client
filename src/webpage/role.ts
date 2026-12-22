@@ -176,6 +176,8 @@ class PermissionToggle implements OptionsElement<number> {
 	permissions: Permissions;
 	owner: Options;
 	value!: number;
+	/** Told of every click on the switch, before its owner is. */
+	onflip?: () => void;
 	// The rendered controls, kept so a refused save can re-class them from the shared bits.
 	private permBtns?: HTMLButtonElement[];
 	private permStates?: readonly number[];
@@ -223,6 +225,7 @@ class PermissionToggle implements OptionsElement<number> {
 				btn.onclick = (_) => {
 					this.permissions.setPermission(this.rolejson.name, states[i]);
 					btns.forEach((b) => b.classList.toggle("active", b === btn));
+					this.onflip?.();
 					this.owner.changed();
 				};
 				btns.push(btn);
@@ -240,6 +243,7 @@ class PermissionToggle implements OptionsElement<number> {
 				const newState = curState === 1 ? 0 : 1;
 				this.permissions.setPermission(this.rolejson.name, newState);
 				toggle.classList.toggle("active", newState === 1);
+				this.onflip?.();
 				this.owner.changed();
 			};
 			const thumb = document.createElement("span");
@@ -283,8 +287,16 @@ class RoleList extends Buttons {
 	declare buttons: [string, string][];
 	readonly options: Options;
 	onchange: (id: string, perms: Permissions) => boolean | Promise<boolean> | void;
-	/** The permission rows this list rendered, for a refused save's re-sync. */
+	/** The permission rows this list rendered, re-classed when the bits change under them. */
 	permToggles: PermissionToggle[] = [];
+	/** What the open entry's switches would show without unsaved edits (see `settled`). */
+	private base: PermissionBits = {allow: 0n, deny: 0n};
+	/** Unsaved edits a newer `base` may agree with by chance, so comparing alone would lose them. */
+	private kept = 0n;
+	/** The saves without an answer yet, oldest first. */
+	private pending: PendingSave[] = [];
+	/** The save in flight; the next one waits for it, so it builds on what that one stored. */
+	private saving?: Promise<void>;
 	curid?: string;
 	/** The header's "Delete Role" (guild roles only), shown only for a role one may delete. */
 	deleteButton?: HTMLButtonElement;
@@ -325,6 +337,9 @@ class RoleList extends Buttons {
 				const info = Array.from(Permissions.info()).find((_) => _.name === permName);
 				if (!info) continue;
 				const t = new PermissionToggle(info, this.permission, catOptions);
+				const bit = 1n << BigInt(Permissions.permisions.indexOf(permName));
+				// Set back to what the server has, it is no longer an edit; else `unsaved` finds it.
+				t.onflip = () => (this.kept &= ~bit);
 				catOptions.options.push(t);
 				this.permToggles.push(t);
 			}
@@ -347,6 +362,7 @@ class RoleList extends Buttons {
 		guild.roleUpdate = this.groleUpdate.bind(this);
 		if (channel) {
 			channel.croleUpdate = this.croleUpdate.bind(this);
+			channel.overwritesUpdate = this.followStored.bind(this);
 		}
 	}
 	private groleUpdate(role: Role, added: 1 | 0 | -1) {
@@ -359,6 +375,7 @@ class RoleList extends Buttons {
 			this.permissions = this.permissions.filter((r) => r[0] !== role);
 		}
 		this.redoButtons();
+		if (added === 0) this.followStored();
 	}
 	private croleUpdate(role: Role | User, perm: Permissions, added: boolean) {
 		if (added) {
@@ -371,6 +388,8 @@ class RoleList extends Buttons {
 			this.permissions = this.permissions.filter((r) => r[0] !== role);
 		}
 		this.redoButtons();
+		// A member's row changes after a lookup, later than the channel's own update.
+		this.followStored();
 	}
 	makeguildmenus(option: Options) {
 		option.addButtonInput("", I18n.role.displaySettings(), () => {
@@ -718,6 +737,16 @@ class RoleList extends Buttons {
 				const found = await search.find(box.left, box.top);
 
 				if (!found) return;
+				// Already has an overwrite (a listed member, or one another moderator just added):
+				// open it, where writing an empty one would wipe it.
+				const overwrite = this.channel.permission_overwrites.get(found.id);
+				if (overwrite) {
+					// A member's row waits for a lookup, so the list may not have it yet.
+					if (!this.permissions.some((r) => r[0].id === found.id))
+						this.croleUpdate(found, overwrite, true);
+					this.openEntry(found.id, html);
+					return;
+				}
 				this.onchange(found.id, new Permissions("0", "0"));
 			} else {
 				const div = document.createElement("div");
@@ -783,22 +812,24 @@ class RoleList extends Buttons {
 					}
 				}
 			}
-			button.onclick = (_) => {
-				this.generateHTMLArea(thing[1], html);
-				if (this.warndiv) {
-					this.warndiv.remove();
-				}
-				if (window.innerWidth <= 1012) {
-					button.closest(".settingbuttons")?.classList.add("mobileHidden");
-					html.classList.remove("mobileHidden");
-					const settingsPanel = button.closest(".background");
-					const backBtn = settingsPanel?.querySelector(".settingsback") as HTMLElement;
-					if (backBtn) backBtn.style.display = "";
-				}
-			};
+			button.onclick = () => this.openEntry(thing[1], html);
 			buttonTable.append(button);
 		}
 		return buttonTable;
+	}
+
+	/** Shows an entry's switches, dropping the previous entry's unsaved bar. */
+	private openEntry(id: string, html: HTMLElement) {
+		this.generateHTMLArea(id, html);
+		if (this.warndiv) {
+			this.warndiv.remove();
+		}
+		if (window.innerWidth <= 1012) {
+			html.closest(".Buttons")?.querySelector(".settingbuttons")?.classList.add("mobileHidden");
+			html.classList.remove("mobileHidden");
+			const backBtn = html.closest(".background")?.querySelector<HTMLElement>(".settingsback");
+			if (backBtn) backBtn.style.display = "";
+		}
 	}
 
 	generateButtons(html: HTMLElement): HTMLDivElement {
@@ -810,15 +841,13 @@ class RoleList extends Buttons {
 	handleString(str: string): HTMLElement {
 		this.curid = str;
 		const arr = this.permissions.find((_) => _[0].id === str);
+		this.kept = 0n;
+		this.base = this.settled(str);
+		this.permission.allow = this.base.allow;
+		this.permission.deny = this.base.deny;
 		if (arr) {
-			const perm = arr[1];
-			this.permission.deny = perm.deny;
-			this.permission.allow = perm.allow;
-			const role = this.permissions.find((e) => e[0].id === str);
-			if (role) {
-				this.options.name = role[0].name;
-				this.options.haschanged = false;
-			}
+			this.options.name = arr[0].name;
+			this.options.haschanged = false;
 		}
 		if (this.deleteButton) {
 			const role = arr?.[0];
@@ -831,40 +860,103 @@ class RoleList extends Buttons {
 		this.options.subOptions = undefined;
 		return this.options.generateHTML();
 	}
-	async save() {
-		if (this.options.subOptions || !this.curid) return;
-		// The role this save is for: the editor may open another role while the save is in flight.
-		const id = this.curid;
-		const sentAllow = this.permission.allow;
-		const sentDeny = this.permission.deny;
-		const ok = await this.onchange(id, this.permission);
-		if (ok !== false) {
-			// The server took the sent bits: they become the stored pair, so a later refusal
-			// reverts to them and not to the bits before this save.
-			const arr = this.permissions.find((_) => _[0].id === id);
-			if (arr) {
-				arr[1].allow = sentAllow;
-				arr[1].deny = sentDeny;
-			}
-			return;
-		}
-		// The editor may have moved to another role while the save was in flight; a revert
-		// would rewrite the role now showing, and the saved role's stored pair is untouched.
-		if (this.curid !== id) return;
-		// Flips made while the save was in flight are newer than the refusal; only an
-		// untouched editor goes back to the stored bits.
-		if (this.permission.allow !== sentAllow || this.permission.deny !== sentDeny) return;
-		this.refusedSave(id);
+	/** The entry's bits as the server last reported them. A channel gets new overwrite objects on
+	 * every update, so the list's own pair only stands in for one the server doesn't have yet. */
+	private stored(id: string): Permissions {
+		return (
+			(this.channel && this.channel.permission_overwrites.get(id)) ||
+			this.permissions.find((_) => _[0].id === id)?.[1] ||
+			new Permissions("0", "0")
+		);
 	}
 
-	/** A refused save: the editor was showing the refused bits; back to the stored ones. */
-	private refusedSave(id: string) {
-		const arr = this.permissions.find((_) => _[0].id === id);
-		if (!arr) return;
-		this.permission.allow = arr[1].allow;
-		this.permission.deny = arr[1].deny;
-		this.options.haschanged = false;
+	/** The entry's switches without unsaved edits: the stored bits, under what the saves still
+	 * waiting for an answer set. */
+	private settled(id: string): PermissionBits {
+		const {allow, deny} = this.stored(id);
+		return this.pending
+			.filter((save) => save.id === id)
+			.reduce((bits, save) => mergeEdits(save.shown, save.edited, bits), {allow, deny});
+	}
+
+	/** The switches this user has changed and not saved. */
+	private unsaved(): bigint {
+		return this.kept | editedBits(this.permission, this.base);
+	}
+
+	/** Brings the open entry up to the stored bits, keeping the switches this user has changed. */
+	private followStored() {
+		if (!this.curid) return;
+		this.kept = this.unsaved();
+		this.base = this.settled(this.curid);
+		const merged = mergeEdits(this.permission, this.kept, this.base);
+		this.permission.allow = merged.allow;
+		this.permission.deny = merged.deny;
 		for (const t of this.permToggles) t.refresh();
 	}
+
+	async save() {
+		if (this.options.subOptions || !this.curid) return;
+		const edited = this.unsaved();
+		if (!edited) return;
+		// What this save is for: the editor may open another role, or take more flips, while the
+		// save waits or is in flight.
+		const save: PendingSave = {
+			id: this.curid,
+			shown: {allow: this.permission.allow, deny: this.permission.deny},
+			edited,
+		};
+		this.pending.push(save);
+		// From here on only later flips count as unsaved.
+		this.kept = 0n;
+		this.base = save.shown;
+		const previous = this.saving;
+		const saving = (async () => {
+			if (previous) await previous;
+			await this.send(save);
+		})();
+		this.saving = saving;
+		try {
+			await saving;
+		} finally {
+			if (this.saving === saving) this.saving = undefined;
+		}
+	}
+
+	/** Saves the edited switches over the bits stored now, so what someone else changed since the
+	 * editor opened stays. */
+	private async send(save: PendingSave) {
+		const {id, shown, edited} = save;
+		const {allow, deny} = this.stored(id);
+		const merged = mergeEdits(shown, edited, {allow, deny});
+		const sent = new Permissions(merged.allow.toString(), merged.deny.toString());
+		const ok = await this.onchange(id, sent);
+		if (ok !== false) this.stored(id).accept({allow, deny}, merged);
+		this.pending = this.pending.filter((p) => p !== save);
+		// The editor may have moved to another role meanwhile; the switches showing are that one's.
+		if (this.curid !== id) return;
+		if (ok === false) {
+			// With newer flips waiting to be saved, the refused ones wait with them, but for those a
+			// later save sets.
+			const later = this.pending.reduce((bits, p) => (p.id === id ? bits | p.edited : bits), 0n);
+			if (this.unsaved()) this.kept |= edited & ~later;
+			else this.options.haschanged = false;
+		}
+		this.followStored();
+	}
+}
+type PermissionBits = {allow: bigint; deny: bigint};
+/** A save without an answer yet: the switches it sets, as `shown` has them. */
+type PendingSave = {id: string; shown: PermissionBits; edited: bigint};
+/** The switches `now` and `base` disagree on. Allow and deny count together: they are one switch. */
+function editedBits(now: PermissionBits, base: PermissionBits): bigint {
+	return (now.allow ^ base.allow) | (now.deny ^ base.deny);
+}
+/** `stored`, with the `edited` switches as `from` has them. */
+function mergeEdits(from: PermissionBits, edited: bigint, stored: PermissionBits): PermissionBits {
+	return {
+		allow: (stored.allow & ~edited) | (from.allow & edited),
+		deny: (stored.deny & ~edited) | (from.deny & edited),
+	};
 }
 export {RoleList, PermissionToggle};

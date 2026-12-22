@@ -17,6 +17,13 @@ class Permissions {
 			);
 		}
 	}
+	/** Takes the bits a save sent, unless an update already replaced the ones it was sent over: the
+	 * server can report a save, and changes after it, before it answers that save. */
+	accept(before: {allow: bigint; deny: bigint}, sent: {allow: bigint; deny: bigint}) {
+		if (this.allow !== before.allow || this.deny !== before.deny) return;
+		this.allow = sent.allow;
+		this.deny = sent.deny;
+	}
 	getPermissionbit(b: number, big: bigint): boolean {
 		return Boolean((big >> BigInt(b)) & 1n);
 	}

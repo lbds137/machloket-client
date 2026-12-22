@@ -4261,12 +4261,16 @@ class Channel extends SnowFlake {
 					});
 				}
 			}
+			this.overwritesUpdate?.();
 		}
 		if (json.topic !== undefined) this.topic = json.topic ?? "";
 		if (json.nsfw !== undefined) this.nsfw = json.nsfw;
 		this.fireEvents();
 	}
 	croleUpdate: (role: Role | User, perm: Permissions, added: boolean) => unknown = () => {};
+	/** Called when an update has replaced the overwrites: croleUpdate only hears of ones added or
+	 * removed, not of ones changed. */
+	overwritesUpdate?: () => void;
 	typingstart() {
 		if (this.typing > Date.now()) {
 			return;
@@ -5536,6 +5540,8 @@ class Channel extends SnowFlake {
 		// The editor keeps mutating `perms` (another role opened mid-save); keep what was sent.
 		const {allow, deny} = perms;
 		const type = this.overwriteType(id);
+		const stored = this.permission_overwrites.get(id);
+		const before = stored && {allow: stored.allow, deny: stored.deny};
 		const res = await apiFetch(this.info.api + "/channels/" + this.id + "/permissions/" + id, {
 			method: "PUT",
 			headers: this.headers,
@@ -5552,13 +5558,8 @@ class Channel extends SnowFlake {
 			return false;
 		}
 		this.overwriteTypes.set(id, type);
-		const permission = this.permission_overwrites.get(id);
-		if (permission) {
-			permission.allow = allow;
-			permission.deny = deny;
-		} else {
-			//this.permission_overwrites.set(id,perms);
-		}
+		// A new overwrite is left to the channel update that brings it.
+		if (before) this.permission_overwrites.get(id)?.accept(before, {allow, deny});
 		return true;
 	}
 }
