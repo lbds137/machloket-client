@@ -1,0 +1,179 @@
+
+> machloket@0.2.0 test
+> vitest run src/webpage/dialogFocus.test.ts src/webpage/darkThemeContrast.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=137885a7
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| darkThemeContrast.test.ts (66 tests | 6 failed) 1966ms
+   × the pointer on a permission's switch doesn't fill it on Dark 393ms
+   × the pointer on a permission's switch doesn't fill it on WHITE 204ms
+   × the pointer on a permission's switch doesn't fill it on Light 207ms
+   × the pointer on a permission's switch doesn't fill it on Onyx 208ms
+   × the pointer on a permission's switch doesn't fill it on Fuzzy 205ms
+   × the pointer on a permission's switch doesn't fill it on Dark-Accent 214ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > the pointer on a permission's switch doesn't fill it on Dark
+AssertionError: expected 'rgb(107, 113, 116)' to be 'rgba(0, 0, 0, 0)' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-the-pointer-on-a-permission-s-switch-doesn-t-fill-it-on-Dark.png
+
+Expected: [32m"rgb[7ma(0, 0, 0, 0[27m)"[39m
+Received: [31m"rgb[7m(107, 113, 116[27m)"[39m
+
+ ❯ darkThemeContrast.test.ts:681:27
+    679|   const {backgroundColor} = getComputedStyle(toggle);
+    680|   await userEvent.unhover(toggle);
+    681|   expect(backgroundColor).toBe("rgba(0, 0, 0, 0)");
+       |                           ^
+    682|  });
+    683|
+
+
+Trace:
+  step   locator                                         start  duration  location
+  hover  getByLabel('View channels', { exact: false })   +14ms     143ms  darkThemeContrast.test.ts:677:19
+  hover  locator('body')                                +157ms      48ms  darkThemeContrast.test.ts:680:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > the pointer on a permission's switch doesn't fill it on WHITE
+AssertionError: expected 'rgb(179, 179, 196)' to be 'rgba(0, 0, 0, 0)' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-the-pointer-on-a-permission-s-switch-doesn-t-fill-it-on-WHITE.png
+
+Expected: [32m"rgb[7ma(0, 0, 0, 0[27m)"[39m
+Received: [31m"rgb[7m(179, 179, 196[27m)"[39m
+
+ ❯ darkThemeContrast.test.ts:681:27
+    679|   const {backgroundColor} = getComputedStyle(toggle);
+    680|   await userEvent.unhover(toggle);
+    681|   expect(backgroundColor).toBe("rgba(0, 0, 0, 0)");
+       |                           ^
+    682|  });
+    683|
+
+
+Trace:
+  step   locator                                        start  duration  location
+  hover  getByLabel('View channels', { exact: false })   +8ms      57ms  darkThemeContrast.test.ts:677:19
+  hover  locator('body')                                +66ms      43ms  darkThemeContrast.test.ts:680:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > the pointer on a permission's switch doesn't fill it on Light
+AssertionError: expected 'rgb(156, 159, 191)' to be 'rgba(0, 0, 0, 0)' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-the-pointer-on-a-permission-s-switch-doesn-t-fill-it-on-Light.png
+
+Expected: [32m"rgb[7ma(0, 0, 0, 0[27m)"[39m
+Received: [31m"rgb[7m(156, 159, 191[27m)"[39m
+
+ ❯ darkThemeContrast.test.ts:681:27
+    679|   const {backgroundColor} = getComputedStyle(toggle);
+    680|   await userEvent.unhover(toggle);
+    681|   expect(backgroundColor).toBe("rgba(0, 0, 0, 0)");
+       |                           ^
+    682|  });
+    683|
+
+
+Trace:
+  step   locator                                        start  duration  location
+  hover  getByLabel('View channels', { exact: false })   +8ms      58ms  darkThemeContrast.test.ts:677:19
+  hover  locator('body')                                +67ms      43ms  darkThemeContrast.test.ts:680:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > the pointer on a permission's switch doesn't fill it on Onyx
+AssertionError: expected 'rgb(42, 43, 47)' to be 'rgba(0, 0, 0, 0)' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-the-pointer-on-a-permission-s-switch-doesn-t-fill-it-on-Onyx.png
+
+Expected: [32m"rgb[7ma(0, 0, 0, 0[27m)"[39m
+Received: [31m"rgb[7m(42, 43, 47[27m)"[39m
+
+ ❯ darkThemeContrast.test.ts:681:27
+    679|   const {backgroundColor} = getComputedStyle(toggle);
+    680|   await userEvent.unhover(toggle);
+    681|   expect(backgroundColor).toBe("rgba(0, 0, 0, 0)");
+       |                           ^
+    682|  });
+    683|
+
+
+Trace:
+  step   locator                                        start  duration  location
+  hover  getByLabel('View channels', { exact: false })   +8ms      58ms  darkThemeContrast.test.ts:677:19
+  hover  locator('body')                                +67ms      45ms  darkThemeContrast.test.ts:680:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > the pointer on a permission's switch doesn't fill it on Fuzzy
+AssertionError: expected 'rgb(33, 38, 38)' to be 'rgba(0, 0, 0, 0)' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-the-pointer-on-a-permission-s-switch-doesn-t-fill-it-on-Fuzzy.png
+
+Expected: [32m"rgb[7ma(0, 0, 0, 0[27m)"[39m
+Received: [31m"rgb[7m(33, 38, 38[27m)"[39m
+
+ ❯ darkThemeContrast.test.ts:681:27
+    679|   const {backgroundColor} = getComputedStyle(toggle);
+    680|   await userEvent.unhover(toggle);
+    681|   expect(backgroundColor).toBe("rgba(0, 0, 0, 0)");
+       |                           ^
+    682|  });
+    683|
+
+
+Trace:
+  step   locator                                        start  duration  location
+  hover  getByLabel('View channels', { exact: false })   +8ms      57ms  darkThemeContrast.test.ts:677:19
+  hover  locator('body')                                +66ms      46ms  darkThemeContrast.test.ts:680:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > the pointer on a permission's switch doesn't fill it on Dark-Accent
+AssertionError: expected 'color(srgb 0.345098 0.36651 0.598745)' to be 'rgba(0, 0, 0, 0)' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-the-pointer-on-a-permission-s-switch-doesn-t-fill-it-on-Dark-Accent.png
+
+Expected: [32m"[7mrgba(0, 0, 0, 0[27m)"[39m
+Received: [31m"[7mcolor(srgb 0.345098 0.36651 0.598745[27m)"[39m
+
+ ❯ darkThemeContrast.test.ts:681:27
+    679|   const {backgroundColor} = getComputedStyle(toggle);
+    680|   await userEvent.unhover(toggle);
+    681|   expect(backgroundColor).toBe("rgba(0, 0, 0, 0)");
+       |                           ^
+    682|  });
+    683|
+
+
+Trace:
+  step   locator                                        start  duration  location
+  hover  getByLabel('View channels', { exact: false })   +9ms      61ms  darkThemeContrast.test.ts:677:19
+  hover  locator('body')                                +71ms      47ms  darkThemeContrast.test.ts:680:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  6 failed | 80 passed (86)
+   Start at  17:08:52
+   Duration  3.88s (tests 46%, import 34%, worker 19%, setup 1%)
+
