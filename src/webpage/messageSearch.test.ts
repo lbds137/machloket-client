@@ -4,6 +4,7 @@ import {captureRequests, drain} from "./test/setup";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 const {Localuser} = await import("./localuser");
+const {Guild} = await import("./guild");
 const {I18n} = await import("./i18n");
 await I18n.done;
 
@@ -33,9 +34,18 @@ function searcher(shown = "") {
 	const localuser = Object.assign(Object.create(Localuser.prototype), {
 		info: {api: API},
 		headers: {Authorization: "t"},
-		lookingguild: {id: "g1"},
 		channelids: new Map(),
+		messages: new Map(),
+		// What a new channel reads of its account.
+		takeKeptFiles: () => undefined,
+		perminfo: {guilds: {g1: {channels: {}}}},
+		unknownRead: new Map(),
 	}) as InstanceType<typeof Localuser>;
+	localuser.lookingguild = Object.assign(Object.create(Guild.prototype), {
+		id: "g1",
+		owner: localuser,
+		headers: {Authorization: "t"},
+	});
 	return {localuser, sideDiv};
 }
 
@@ -256,6 +266,7 @@ it("an answer to a search the user has replaced is dropped, refusal or not", asy
 async function paged(...pages: [hits: number, unknown: number, total: number][]) {
 	const {localuser, sideDiv} = searcher();
 	channelWithHit(localuser);
+	captureRequests(API + "/channels/archived", () => new Response(null, {status: 404}));
 	const asked = captureRequests(SEARCH, () => {
 		const [hits, unknown, total_results] = pages.shift()!;
 		const messages = Array.from({length: hits}, (_, i) => [
@@ -344,4 +355,123 @@ it("a slow answer to the old order doesn't replace the new order's results", asy
 	await drain();
 
 	expect(shown()).toBe(3);
+});
+
+/** Answers a search with `each` hits in every one of these threads, none of them loaded here; a
+ * hit renders as "hit <thread>-<n>;". `answer` is what the server says when asked for a thread. */
+function hitsInThreads(
+	localuser: InstanceType<typeof Localuser>,
+	ids: string[],
+	answer: (id: string) => Response | Promise<Response>,
+	each = 1,
+) {
+	const asked: string[] = [];
+	const messages = ids.flatMap((id) => {
+		captureRequests(API + "/channels/" + id, () => {
+			asked.push(id);
+			return answer(id);
+		});
+		return Array.from({length: each}, (_, i) => {
+			const m = `${id}-${i}`;
+			localuser.messages.set(m, {
+				get channel() {
+					return localuser.channelids.get(id);
+				},
+				buildhtml: () => Object.assign(document.createElement("div"), {textContent: `hit ${m};`}),
+			} as never);
+			return [{id: m, channel_id: id}];
+		});
+	});
+	captureRequests(SEARCH, () => Response.json({messages, total_results: messages.length}));
+	return asked;
+}
+
+const threadAnswer = (id: string) =>
+	Response.json({id, type: 11, guild_id: "g1", parent_id: "c1", name: "thread " + id});
+
+it("hits in a thread this client hasn't loaded are shown under its name, asking for it once", async () => {
+	const {localuser, sideDiv} = searcher();
+	const asked = hitsInThreads(localuser, ["t1"], threadAnswer, 3);
+
+	localuser.mSearch("hello");
+
+	await vi.waitFor(() => expect(sideDiv.querySelector(".sortBar")).not.toBeNull());
+	expect(sideDiv.querySelector("h3.channelSTitle")?.textContent).toBe("thread t1");
+	expect(sideDiv.textContent).toContain("hit t1-0;hit t1-1;hit t1-2;");
+	expect(sideDiv.querySelector(".searchUnplaced")).toBeNull();
+	expect(asked).toEqual(["t1"]);
+});
+
+it("hits whose thread won't load are counted, not reported as nothing found", async () => {
+	const {localuser, sideDiv} = searcher();
+	const gone = () => Response.json({code: 10003, message: "Unknown Channel"}, {status: 404});
+	hitsInThreads(localuser, ["t1"], gone, 2);
+
+	localuser.mSearch("hello");
+
+	await vi.waitFor(() => expect(sideDiv.querySelector(".sortBar")).not.toBeNull());
+	expect(sideDiv.textContent).not.toContain(I18n.search.nofind());
+	expect(sideDiv.querySelector(".searchUnplaced")?.textContent).toBe(I18n.search.unplaced("2"));
+});
+
+it("one thread that won't load leaves the other hits on show", async () => {
+	const {localuser, sideDiv} = searcher();
+	hitsInThreads(localuser, ["t1", "t2"], (id) =>
+		id === "t1" ? Promise.reject(new TypeError("Failed to fetch")) : threadAnswer(id),
+	);
+
+	localuser.mSearch("hello");
+
+	await vi.waitFor(() => expect(sideDiv.querySelector(".sortBar")).not.toBeNull());
+	expect(sideDiv.textContent).toContain("hit t2-0;");
+	expect(sideDiv.querySelector(".searchUnplaced")?.textContent).toBe(I18n.search.unplaced("1"));
+});
+
+it("a rate-limited thread is asked for again once the server's window is over", async () => {
+	const {localuser, sideDiv} = searcher();
+	const limited = Response.json(
+		{message: "You are being rate limited.", retry_after: 0.01},
+		{status: 429},
+	);
+	const answers = [limited, threadAnswer("t1")];
+	hitsInThreads(localuser, ["t1"], () => answers.shift()!);
+
+	localuser.mSearch("hello");
+
+	await vi.waitFor(() => expect(sideDiv.textContent).toContain("hit t1-0;"));
+	expect(sideDiv.querySelector(".searchUnplaced")).toBeNull();
+});
+
+it("a page of hits in many unloaded threads asks for a few at a time", async () => {
+	const {localuser, sideDiv} = searcher();
+	let out = 0;
+	let most = 0;
+	const ids = Array.from({length: 20}, (_, i) => "t" + i);
+	const asked = hitsInThreads(localuser, ids, async (id) => {
+		most = Math.max(most, ++out);
+		await new Promise((r) => setTimeout(r, 5));
+		out--;
+		return threadAnswer(id);
+	});
+
+	localuser.mSearch("hello");
+
+	await vi.waitFor(() => expect(sideDiv.querySelectorAll("h3.channelSTitle")).toHaveLength(20));
+	expect(asked).toHaveLength(20);
+	expect(most).toBeLessThanOrEqual(5);
+});
+
+it("a search replaced while its threads load draws nothing", async () => {
+	const {localuser, sideDiv} = searcher();
+	let answer: (res: Response) => void = () => {};
+	const held = () => new Promise<Response>((res) => (answer = res));
+	const asked = hitsInThreads(localuser, ["t1"], held);
+
+	localuser.mSearch("first");
+	await vi.waitFor(() => expect(asked).toHaveLength(1));
+	localuser.curSearch = Symbol("a newer search");
+	answer(threadAnswer("t1"));
+	await drain();
+
+	expect(sideDiv.textContent).toBe("");
 });

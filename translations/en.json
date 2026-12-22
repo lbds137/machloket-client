@@ -1150,7 +1150,8 @@
 		"includensfw": "Include NSFW:",
 		"authors": "Authors:",
 		"mentions": "Mentions:",
-		"channels": "Channels:"
+		"channels": "Channels:",
+		"unplaced": "{{PLURAL:$1|$1 result isn't shown: its channel or thread couldn't be loaded.|$1 results aren't shown: their channels or threads couldn't be loaded.}}"
 	},
 	"searchGifs": "Search $1",
 	"failedToLoadGifs": "Failed to load GIFs.",
