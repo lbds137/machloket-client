@@ -715,8 +715,7 @@ class User extends SnowFlake {
 			},
 			{
 				visible: function () {
-					const settings = getDeveloperSettings();
-					return this.id !== this.localuser.user.id && settings.reportSystem;
+					return this.id !== this.localuser.user.id;
 				},
 				color: "red",
 			},
@@ -731,8 +730,7 @@ class User extends SnowFlake {
 			},
 			{
 				visible: function () {
-					const settings = getDeveloperSettings();
-					return this.bot && settings.reportSystem;
+					return this.bot && this.id !== this.localuser.user.id;
 				},
 				color: "red",
 			},

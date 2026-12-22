@@ -8,7 +8,6 @@ export class DeveloperSettings {
 	interceptApiTraces: boolean = false;
 	cacheSourceMaps: boolean = false;
 	logBannedFields: boolean = false;
-	reportSystem = false;
 
 	constructor(data: Partial<DeveloperSettings> = {}) {
 		Object.assign(this, data);

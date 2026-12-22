@@ -5864,16 +5864,6 @@ class Localuser {
 				SW.traceInit();
 			};
 
-			const box7 = devSettings.addCheckboxInput(I18n.devSettings.reportSystem(), () => {}, {
-				initState: getDeveloperSettings().reportSystem,
-			});
-			box7.onchange = (e) => {
-				const settings = getDeveloperSettings();
-				settings.reportSystem = e;
-				setDeveloperSettings(settings);
-				SW.traceInit();
-			};
-
 			devSettings.addButtonInput("", I18n.devSettings.clearWellKnowns(), () =>
 				clearWellKnownsAndReload(() => {
 					// @ts-ignore - chromium is smelly for not supporting the `forceGet` option (aka skip cache)

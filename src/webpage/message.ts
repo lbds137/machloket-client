@@ -28,7 +28,6 @@ import {Sticker} from "./sticker.js";
 import {Components} from "./interactions/compontents.js";
 import {ImagesDisplay} from "./disimg";
 import {ReportMenu} from "./reporting/report.js";
-import {getDeveloperSettings} from "./utils/storage/devSettings.js";
 import {BOT_HIDE_TAG, getBotConfigs} from "./utils/storage/botConfigs.js";
 import {drawerOwnsTouch} from "./utils/drawerSwipe.js";
 import {fetchRetryOnce} from "./utils/rateLimit.js";
@@ -575,10 +574,7 @@ class Message extends SnowFlake {
 			},
 			{
 				visible: function () {
-					const settings = getDeveloperSettings();
-					return (
-						!this.ephemeral && this.author.id !== this.localuser.user.id && settings.reportSystem
-					);
+					return !this.ephemeral && this.author.id !== this.localuser.user.id;
 				},
 				color: "red",
 			},
