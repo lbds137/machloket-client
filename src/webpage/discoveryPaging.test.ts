@@ -292,8 +292,9 @@ it("discovery: Try again can fail again, and then succeed", async () => {
 
 		buttonLabelled(scrollWrap, I18n.tryAgain()).click();
 		await expect.poll(() => asked.length).toBe(3);
-		await expect.poll(() => buttonLabels(scrollWrap)).toContain(I18n.tryAgain());
-		expect(scrollWrap.textContent).toContain(I18n.requestFailed("HTTP 500"));
+		// The first refusal's buttons stay up while the page loads, so wait for the error text.
+		await expect.poll(() => scrollWrap.textContent).toContain(I18n.requestFailed("HTTP 500"));
+		expect(buttonLabels(scrollWrap)).toContain(I18n.tryAgain());
 
 		buttonLabelled(scrollWrap, I18n.tryAgain()).click();
 

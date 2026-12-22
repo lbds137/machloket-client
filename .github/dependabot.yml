@@ -12,6 +12,13 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    # @playwright/test pins an exact playwright version. If the two differ, CI installs the browser
+    # for only one of them, so version bumps go in one PR.
+    groups:
+      playwright:
+        patterns:
+          - "playwright"
+          - "@playwright/test"
     commit-message:
       prefix: "chore(deps)"
       include: "scope"
