@@ -2744,7 +2744,7 @@ async function handleMfa(
 				if (typeof res?.token === "string" && res.token !== "") {
 					settle(res.token);
 				} else {
-					if (!cancelled?.aborted) {
+					if (true) {
 						onRefused(
 							typeof res?.message === "string" ? res.message : I18n.requestFailed("bad body"),
 						);
@@ -3242,7 +3242,7 @@ class Form implements OptionsElement<object> {
 						// A picker closed without a file leaves the field unchanged.
 						if (input.value?.length === 0) continue;
 						// An earlier save sent this pick, and its file may have moved since.
-						if (this.onlyChanged && !changed.has(thing)) continue;
+						
 						if (input.value) {
 							const reader = new FileReader();
 							const promise = new Promise<void>((res, rej) => {
@@ -3382,7 +3382,7 @@ class Form implements OptionsElement<object> {
 					if (captcha === "dismissed") return;
 					if (captcha === "solved") return await doFetch();
 					const onRefused = (m: string) => {
-						if (!prompts.signal.aborted) this.showPrimError(m);
+						this.showPrimError(m);
 					};
 					if (mfaApi && this.tfaCheck) {
 						const tried = await handle2fa(json, mfaApi, onRefused, submitHeaders, prompts.signal);
