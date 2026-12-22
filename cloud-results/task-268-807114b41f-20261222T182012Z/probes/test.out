@@ -1,0 +1,557 @@
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=807114b4
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| messageSearch.test.ts (28 tests | 28 failed) 3015ms
+   × an answer with no message list says so instead of keeping the last results 243ms
+   × a refused re-sort says why inside the panel, keeping its sort bar and page buttons 108ms
+   × a refused filter change drops the old filter's results 102ms
+   × a refused re-sort leaves the picked order highlighted, the order a retry uses 119ms
+   × a page that comes back empty, then refused on the page before, keeps the sort bar 107ms
+   × a DM search with no channel open clears the last search's results 100ms
+   × a server search's filters offer Mentions: true 108ms
+   × a DM search's filters offer Mentions: false 129ms
+   × a new search's refused first page doesn't keep the last search's sort bar 119ms
+   × a first-page refusal is a heading 105ms
+   × a DM search with no channel open asks nothing 98ms
+   × a refused search says why instead of keeping the last search's results 93ms
+   × a search that never reached the server says it's offline 69ms
+   × a rate-limited search asks again once the server's window is over 85ms
+   × an answer to a search the user has replaced is dropped, refusal or not 89ms
+   × a hit in a channel this client doesn't know doesn't end the search early 97ms
+   × the server's total ends the search on a full last page 116ms
+   × a page with no hit this client can place isn't taken for the end 108ms
+   × a total that only counts the page (stock Spacebar) still offers the next one 119ms
+   × a short page is the last one 117ms
+   × lifting a filter that left one page offers the next page again 88ms
+   × a slow answer to the old order doesn't replace the new order's results 85ms
+   × hits in a thread this client hasn't loaded are shown under its name, asking for it once 99ms
+   × hits whose thread won't load are counted, not reported as nothing found 105ms
+   × one thread that won't load leaves the other hits on show 96ms
+   × a rate-limited thread is asked for again once the server's window is over 103ms
+   × a page of hits in many unloaded threads asks for a few at a time 101ms
+   × a search replaced while its threads load draws nothing 104ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 28 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| messageSearch.test.ts > an answer with no message list says so instead of keeping the last results
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-an-answer-with-no-message-list-says-so-instead-of-keeping-the-last-results.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:20:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a refused re-sort says why inside the panel, keeping its sort bar and page buttons
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-refused-re-sort-says-why-inside-the-panel--keeping-its-sort-bar-and-page-buttons.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:58:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a refused filter change drops the old filter's results
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-refused-filter-change-drops-the-old-filter-s-results.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:89:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a refused re-sort leaves the picked order highlighted, the order a retry uses
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-refused-re-sort-leaves-the-picked-order-highlighted--the-order-a-retry-uses.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:109:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a page that comes back empty, then refused on the page before, keeps the sort bar
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-page-that-comes-back-empty--then-refused-on-the-page-before--keeps-the-sort-bar.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:122:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a DM search with no channel open clears the last search's results
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-DM-search-with-no-channel-open-clears-the-last-search-s-results.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:141:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a server search's filters offer Mentions: true
+ FAIL  |chromium| messageSearch.test.ts > a DM search's filters offer Mentions: false
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshots:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-server-search-s-filters-offer-Mentions--true.png
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-DM-search-s-filters-offer-Mentions--false.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:156:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a new search's refused first page doesn't keep the last search's sort bar
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-new-search-s-refused-first-page-doesn-t-keep-the-last-search-s-sort-bar.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:179:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a first-page refusal is a heading
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-first-page-refusal-is-a-heading.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:193:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a DM search with no channel open asks nothing
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-DM-search-with-no-channel-open-asks-nothing.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:208:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a refused search says why instead of keeping the last search's results
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-refused-search-says-why-instead-of-keeping-the-last-search-s-results.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:221:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a search that never reached the server says it's offline
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-search-that-never-reached-the-server-says-it-s-offline.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:230:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a rate-limited search asks again once the server's window is over
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-rate-limited-search-asks-again-once-the-server-s-window-is-over.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:243:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > an answer to a search the user has replaced is dropped, refusal or not
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-an-answer-to-a-search-the-user-has-replaced-is-dropped--refusal-or-not.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:254:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a hit in a channel this client doesn't know doesn't end the search early
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-hit-in-a-channel-this-client-doesn-t-know-doesn-t-end-the-search-early.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ paged messageSearch.test.ts:267:31
+ ❯ messageSearch.test.ts:285:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > the server's total ends the search on a full last page
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-the-server-s-total-ends-the-search-on-a-full-last-page.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ paged messageSearch.test.ts:267:31
+ ❯ messageSearch.test.ts:290:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a page with no hit this client can place isn't taken for the end
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-page-with-no-hit-this-client-can-place-isn-t-taken-for-the-end.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ paged messageSearch.test.ts:267:31
+ ❯ messageSearch.test.ts:299:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a total that only counts the page (stock Spacebar) still offers the next one
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-total-that-only-counts-the-page--stock-Spacebar--still-offers-the-next-one.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ paged messageSearch.test.ts:267:31
+ ❯ messageSearch.test.ts:308:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a short page is the last one
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-short-page-is-the-last-one.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ paged messageSearch.test.ts:267:31
+ ❯ messageSearch.test.ts:313:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > lifting a filter that left one page offers the next page again
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-lifting-a-filter-that-left-one-page-offers-the-next-page-again.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ paged messageSearch.test.ts:267:31
+ ❯ messageSearch.test.ts:318:39
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a slow answer to the old order doesn't replace the new order's results
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-slow-answer-to-the-old-order-doesn-t-replace-the-new-order-s-results.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:331:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > hits in a thread this client hasn't loaded are shown under its name, asking for it once
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-hits-in-a-thread-this-client-hasn-t-loaded-are-shown-under-its-name--asking-for-it-once.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:393:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > hits whose thread won't load are counted, not reported as nothing found
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-hits-whose-thread-won-t-load-are-counted--not-reported-as-nothing-found.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:406:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > one thread that won't load leaves the other hits on show
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-one-thread-that-won-t-load-leaves-the-other-hits-on-show.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:418:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a rate-limited thread is asked for again once the server's window is over
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-rate-limited-thread-is-asked-for-again-once-the-server-s-window-is-over.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:431:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[25/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a page of hits in many unloaded threads asks for a few at a time
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-page-of-hits-in-many-unloaded-threads-asks-for-a-few-at-a-time.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:446:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[26/27]⎯
+
+ FAIL  |chromium| messageSearch.test.ts > a search replaced while its threads load draws nothing
+TypeError: Cannot set properties of undefined (setting 'localuserStore')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSearch.test.ts/chromium-a-search-replaced-while-its-threads-load-draws-nothing.png
+
+ ❯ set perminfo localuser.ts:509:17
+    507|  }
+    508|  set perminfo(e) {
+    509|   this.userinfo.localuserStore = e;
+       |                 ^
+    510|  }
+    511|  static users = getBulkUsers();
+ ❯ searcher messageSearch.test.ts:34:27
+ ❯ messageSearch.test.ts:465:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[27/27]⎯
+
+
+ Test Files  1 failed | 332 passed (333)
+      Tests  28 failed | 3864 passed (3892)
+   Start at  18:28:24
+   Duration  72.59s (tests 77%, import 11%, worker 10%, setup 1%)
+
+rc=1
