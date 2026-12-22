@@ -1,0 +1,250 @@
+import {afterEach, expect, it, vi} from "vitest";
+
+// The app's modules import each other in cycles that evaluate correctly only in the entry's
+// order (index.ts imports localuser first).
+const {Localuser} = await import("./localuser");
+const {Channel} = await import("./channel");
+const {Guild} = await import("./guild");
+const {I18n} = await import("./i18n");
+await I18n.done;
+
+type C = InstanceType<typeof Channel>;
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	document.body.replaceChildren();
+});
+
+const id = (i: number) => String(1553128655016763450n + BigInt(i));
+const post = (i: number, name = "post " + i, tags: string[] = []) => ({
+	id: id(i),
+	name,
+	type: 11,
+	guild_id: "g1",
+	parent_id: "f1",
+	owner_id: "u1",
+	applied_tags: tags,
+});
+
+/** Forum "f1" on show with these posts, every archived one read, in a session taking gateway
+ * events. Only what draws outside the list is stubbed. */
+async function openForum(posts: ReturnType<typeof post>[], text = "", tags: string[] = []) {
+	const lu = Object.assign(Object.create(Localuser.prototype), {
+		initialized: true,
+		info: {api: "http://forum-live.test/api/v9"},
+		channelids: new Map(),
+		guildids: new Map(),
+		messages: new Map(),
+		userinfo: {localuserStore: {guilds: {g1: {channels: {}}}}},
+		unknownRead: new Map(),
+		takeKeptFiles: () => undefined,
+		getMember: vi.fn(async () => ({name: "Ann"})),
+		unreads: () => {},
+		generateFavicon: () => {},
+		refreshInboxBadge: () => {},
+		refreshInboxMenu: () => {},
+	}) as InstanceType<typeof Localuser>;
+	const guild = Object.assign(Object.create(Guild.prototype), {
+		id: "g1",
+		owner: lu,
+		headers: {},
+		channels: [],
+		headchannels: [],
+		sortchannels: () => {},
+		redrawChannelList: () => {},
+	}) as InstanceType<typeof Guild>;
+	lu.guildids.set("g1", guild);
+	lu.lookingguild = guild;
+	vi.spyOn(Channel.prototype, "slowmode").mockResolvedValue(undefined as never);
+	vi.spyOn(Channel.prototype, "refreshComposerLock").mockReturnValue(undefined as never);
+	const forum = new Channel(
+		{
+			id: "f1",
+			type: 15,
+			guild_id: "g1",
+			name: "forum",
+			available_tags: [{id: "t1", name: "Bug"}],
+		} as never,
+		guild,
+	);
+	lu.channelids.set("f1", forum);
+	lu.channelfocus = forum;
+	for (const json of posts) guild.createChannelpac(json as never);
+	forum.hasFetchedForForum = true;
+	forum.hasAllThreads = true;
+	forum.forumFilters.tags = tags;
+	const view = document.createElement("div");
+	view.style.cssText = "height: 200px; overflow-y: scroll; overflow-anchor: none";
+	document.body.append(view);
+	await forum.forumSearch(text, view);
+	return {
+		lu,
+		forum,
+		view,
+		titles: () => [...view.querySelectorAll("h3")].map((e) => e.textContent),
+		send: (t: string, d: unknown) => lu.handleEvent({op: 0, t, d} as never),
+		buttons: () => [...view.querySelectorAll<HTMLButtonElement>(".forumButtonRow button")],
+	};
+}
+/** Long enough for a redraw that shouldn't happen to have happened. */
+const settle = () => new Promise((res) => setTimeout(res, 300));
+
+it("a post someone else creates joins the open list", async () => {
+	const {send, titles} = await openForum([post(1)]);
+	await send("THREAD_CREATE", post(2, "new"));
+	await vi.waitFor(() => expect(titles()).toEqual(["new", "post 1"]));
+});
+
+it("a post deleted elsewhere leaves the open list", async () => {
+	const {send, titles} = await openForum([post(1), post(2)]);
+	await send("THREAD_DELETE", {id: id(2), guild_id: "g1", parent_id: "f1", type: 11});
+	await vi.waitFor(() => expect(titles()).toEqual(["post 1"]));
+});
+
+it("a post renamed elsewhere joins or leaves the list by the typed text", async () => {
+	const {send, titles} = await openForum([post(1, "apple"), post(2, "pear")], "app");
+	expect(titles()).toEqual(["apple"]);
+
+	await send("CHANNEL_UPDATE", post(2, "apple pear"));
+	await vi.waitFor(() => expect(titles()).toEqual(["apple pear", "apple"]));
+
+	await send("CHANNEL_UPDATE", post(1, "plum"));
+	await vi.waitFor(() => expect(titles()).toEqual(["apple pear"]));
+});
+
+it("a post retagged elsewhere joins or leaves the list by the tags picked", async () => {
+	const {send, titles} = await openForum([post(1, "one", ["t1"]), post(2, "two")], "", ["t1"]);
+	expect(titles()).toEqual(["one"]);
+
+	await send("CHANNEL_UPDATE", post(2, "two", ["t1"]));
+	await vi.waitFor(() => expect(titles()).toEqual(["two", "one"]));
+
+	await send("CHANNEL_UPDATE", post(1, "one", []));
+	await vi.waitFor(() => expect(titles()).toEqual(["two"]));
+});
+
+// A pin, not red-first: a drawn post already followed its own name and tags.
+it("a post on show takes its new name and tags", async () => {
+	const {send, titles, view} = await openForum([post(1)]);
+	await send("CHANNEL_UPDATE", post(1, "renamed", ["t1"]));
+	await vi.waitFor(() => expect(titles()).toEqual(["renamed"]));
+	expect(view.querySelector(".tagDiv")!.textContent).toContain("Bug");
+});
+
+it("a new post that doesn't match the typed text stays out of the list", async () => {
+	const {send, titles} = await openForum([post(1, "apple")], "app");
+	await send("THREAD_CREATE", post(2, "pear"));
+	await send("THREAD_CREATE", post(3, "apple pie"));
+	await vi.waitFor(() => expect(titles()).toEqual(["apple pie", "apple"]));
+});
+
+it("someone else's new post leaves the reader on the page and at the post they were at", async () => {
+	const {send, titles, view, buttons} = await openForum(
+		Array.from({length: 60}, (_, i) => post(i)),
+	);
+	buttons()[1].click();
+	await vi.waitFor(() => expect(titles()[0]).toBe("post 34"));
+	view.scrollTop = 300;
+	expect(view.scrollTop).toBe(300);
+	const place = (name: string) =>
+		[...view.querySelectorAll("h3")].find((e) => e.textContent === name)!.getBoundingClientRect()
+			.top;
+	const edge = view.getBoundingClientRect().top;
+	const reading = titles().find((name) => place(name!) >= edge)!;
+	const before = place(reading);
+
+	await send("THREAD_CREATE", post(100, "new"));
+
+	// The new post is on page one, so page two starts one post earlier.
+	await vi.waitFor(() => expect(titles()[0]).toBe("post 35"));
+	expect(titles()).toHaveLength(25);
+	expect(Math.abs(place(reading) - before)).toBeLessThan(2);
+	expect(buttons()[0].disabled).toBe(false);
+});
+
+it("a reader at the top sees the new post arrive there", async () => {
+	const {send, titles, view} = await openForum(Array.from({length: 20}, (_, i) => post(i)));
+	await send("THREAD_CREATE", post(100, "new"));
+	await vi.waitFor(() => expect(titles()[0]).toBe("new"));
+	expect(view.scrollTop).toBe(0);
+});
+
+it("a redraw keeps the keyboard on the button it was on", async () => {
+	const {send, titles, buttons} = await openForum(Array.from({length: 30}, (_, i) => post(i)));
+	buttons()[1].focus();
+	const was = document.activeElement;
+	expect(was).toBe(buttons()[1]);
+
+	await send("THREAD_CREATE", post(100, "new"));
+	await vi.waitFor(() => expect(titles()[0]).toBe("new"));
+
+	expect(document.activeElement).not.toBe(was);
+	expect(document.activeElement).toBe(buttons()[1]);
+});
+
+it("deleting the last page's only post steps back a page", async () => {
+	const {send, titles, buttons} = await openForum(Array.from({length: 26}, (_, i) => post(i)));
+	buttons()[1].click();
+	await vi.waitFor(() => expect(titles()).toEqual(["post 0"]));
+
+	await send("THREAD_DELETE", {id: id(0), guild_id: "g1", parent_id: "f1", type: 11});
+
+	await vi.waitFor(() => expect(titles()).toHaveLength(25));
+	expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
+});
+
+it("a new post's first message shows, even when it lands while the list is being drawn", async () => {
+	const {lu, send, titles, view} = await openForum([post(1)]);
+	// As the real one does, minus unreads and typing: stores the message, then says so.
+	vi.spyOn(Channel.prototype, "messageCreate").mockImplementation(async function (
+		this: C,
+		{d}: {d: {id: string; content: string}},
+	) {
+		const content = {rawString: d.content, everyoneChips: () => false};
+		lu.messages.set(d.id, {channel: this, content} as never);
+		this.fireEvents();
+	} as never);
+	let release = () => {};
+	const held = new Promise<void>((res) => (release = res));
+	const member = vi.mocked(lu.getMember).mockImplementation(async () => {
+		await held;
+		return {name: "Ann"} as never;
+	});
+	member.mockClear();
+
+	await send("THREAD_CREATE", post(2, "new"));
+	await vi.waitFor(() => expect(member).toHaveBeenCalled());
+	await send("MESSAGE_CREATE", {id: id(2), channel_id: id(2), guild_id: "g1", content: "hello"});
+	release();
+
+	await vi.waitFor(() => expect(titles()).toEqual(["new", "post 1"]));
+	await vi.waitFor(() =>
+		expect(view.querySelector(".messageForumContent")!.textContent).toBe("hello"),
+	);
+});
+
+it("a burst of new posts is drawn once or twice, not once each", async () => {
+	const {forum, send, titles} = await openForum([post(1)]);
+	const reads = vi.spyOn(forum, "findMatches");
+	for (let i = 2; i < 22; i++) await send("THREAD_CREATE", post(i));
+	await vi.waitFor(() => expect(titles()).toHaveLength(21));
+	expect(reads.mock.calls.length).toBeLessThan(3);
+});
+
+it("a closed forum's list isn't read or drawn again", async () => {
+	const {forum, view, send} = await openForum([post(1)]);
+	const reads = vi.spyOn(forum, "findMatches");
+	view.remove();
+	await send("THREAD_CREATE", post(2, "new"));
+	await settle();
+	expect(reads).not.toHaveBeenCalled();
+});
+
+it("redraws don't pile up on a post that stays on the list", async () => {
+	const {lu, send, titles} = await openForum([post(1)]);
+	for (let i = 2; i < 5; i++) {
+		await send("THREAD_CREATE", post(i));
+		await vi.waitFor(() => expect(titles()).toHaveLength(i));
+	}
+	expect(lu.channelids.get(id(1))!.updateEvents.size).toBe(1);
+});
