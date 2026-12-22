@@ -2812,13 +2812,24 @@ class Channel extends SnowFlake {
 		this.hasFetchedForForum = true;
 	}
 
+	// How far the server's archived posts have been read, per order, filter and text: the next
+	// offset, and the last post it gave ("-1" once it has no more).
 	umap = new Map<string, [number, string]>();
 	search: [string, number, string][] = [];
 	hasAllThreads = false;
 
-	async fetchThreads(text: string, offset: number) {
+	private forumSearchKey(text: string) {
 		const filters = this.forumFilters;
-		const uid = `${filters.recentFirst}-${filters.sortActive}-${filters.tagMatchAll}-${filters.tags.join("-")}-${text}`;
+		return `${filters.recentFirst}-${filters.sortActive}-${filters.tagMatchAll}-${filters.tags.join("-")}-${text}`;
+	}
+
+	/** Loads the server's next archived posts for this text and the filters set. False when it
+	 * gave none to go on from: refused, unreachable or unreadable. */
+	async fetchThreads(text: string, offset: number): Promise<boolean> {
+		const filters = this.forumFilters;
+		const uid = this.forumSearchKey(text);
+		// Read now: the filters may change while the answer is on its way.
+		const unfiltered = !text && !filters.tags.length;
 		const search = new URLSearchParams([
 			["archived", "true"],
 			["limit", "25"],
@@ -2828,6 +2839,7 @@ class Channel extends SnowFlake {
 			["offset", offset + ""],
 			["tag", filters.tags.join(",")],
 		]);
+		if (text) search.set("name", text);
 		let response: Response;
 		try {
 			response = await apiFetch(
@@ -2840,12 +2852,12 @@ class Channel extends SnowFlake {
 			// No answer at all (offline, dead socket): nothing learned either, so the
 			// posts already loaded are the list for now - like any refusal below.
 			console.error("Forum post search failed:", e);
-			return;
+			return false;
 		}
 		// Refused (429, 403…): nothing learned, so the posts already loaded are the list for now.
 		if (!response.ok) {
 			console.error(`Forum post search failed: HTTP ${response.status}`);
-			return;
+			return false;
 		}
 		let res: {
 			threads: channeljson[];
@@ -2859,7 +2871,7 @@ class Channel extends SnowFlake {
 		} catch {
 			// A 2xx body that isn't JSON at all (a proxy's error page): nothing learned.
 			console.error("Forum post search: the answer is not JSON");
-			return;
+			return false;
 		}
 		if (
 			!res ||
@@ -2869,7 +2881,7 @@ class Channel extends SnowFlake {
 		) {
 			// A well-formed body of the wrong shape: nothing learned, not a crash.
 			console.error("Forum post search: the answer has an unexpected shape");
-			return;
+			return false;
 		}
 		for (const threadjson of res.threads) {
 			if (this.localuser.channelids.has(threadjson.id)) continue;
@@ -2886,43 +2898,37 @@ class Channel extends SnowFlake {
 		for (const member of res.members) {
 			Member.new(member, this.guild);
 		}
-		if (res.has_more) {
-			const lastid = res.threads.at(-1)?.id as string;
-			if (text) {
-				const arr = this.search.find(([id]) => id === uid);
-				if (arr) {
-					arr[1] = offset + 25;
-					arr[2] = lastid;
-				} else {
-					this.search.push([uid, offset + 25, lastid]);
-					if (this.search.length > 200) {
-						this.search.shift();
-					}
-				}
+		const lastid = res.has_more ? res.threads.at(-1)?.id : "-1";
+		// "More", with none given to go on from.
+		if (!lastid) return false;
+		if (text) {
+			const arr = this.search.find(([id]) => id === uid);
+			if (arr) {
+				arr[1] = offset + 25;
+				arr[2] = lastid;
 			} else {
-				this.umap.set(uid, [offset + 25, lastid]);
+				this.search.push([uid, offset + 25, lastid]);
+				if (this.search.length > 200) {
+					this.search.shift();
+				}
 			}
+		} else if (res.has_more || !unfiltered) {
+			this.umap.set(uid, [offset + 25, lastid]);
 		} else {
-			if (text) {
-				const arr = this.search.find(([id]) => id === uid);
-				if (arr) {
-					arr[1] = offset + 25;
-					arr[2] = "-1";
-				} else {
-					this.search.push([uid, offset + 25, "-1"]);
-					if (this.search.length > 200) {
-						this.search.shift();
-					}
-				}
-			} else {
-				this.umap.clear();
-				this.search = [];
-				this.hasAllThreads = true;
-			}
+			this.umap.clear();
+			this.search = [];
+			this.hasAllThreads = true;
 		}
+		return true;
 	}
 
 	genCurSort(text: string, offset: number) {
+		const match = this.forumMatches(text);
+		return [match.slice(offset, offset + 25), !!match.at(offset + 25)] as const;
+	}
+
+	/** The loaded posts this text and the filters set match, in the order set. */
+	private forumMatches(text: string) {
 		const filters = this.forumFilters;
 		text = text.toLowerCase();
 		let match = this.children.filter((thread) => thread.name.toLowerCase().includes(text));
@@ -2942,37 +2948,36 @@ class Channel extends SnowFlake {
 				: SnowFlake.compareIds(c1.id, c2.id);
 			return filters.recentFirst ? -order : order;
 		});
-
-		return [match.slice(offset, offset + 25), !!match.at(offset + 25)] as const;
+		return match;
 	}
 
-	async findMatches(text: string, offset: number): Promise<readonly [Channel[], boolean]> {
-		if (this.hasAllThreads) return this.genCurSort(text, offset);
-
-		const filters = this.forumFilters;
-		const uid = `${filters.recentFirst}-${filters.sortActive}-${filters.tagMatchAll}-${filters.tags.join("-")}-${text}`;
-		let offset2 = 0;
-		let lastid = "";
-		if (text) {
-			[, offset2, lastid] = this.search.find(([id]) => id === uid) || ["", 0, ""];
-		} else {
-			[offset2, lastid] = this.umap.get(uid) || [0, ""];
-		}
-
-		if (lastid) {
-			const [list, more] = this.genCurSort(text, offset);
-			for (const elm of list) {
-				if (elm.id === lastid) {
-					await this.fetchThreads(text, offset2);
-					return this.genCurSort(text, offset);
-				}
+	/** The page of posts at `offset`, and whether one follows it. The list mixes active posts with
+	 * the archived ones read so far, so it's only sure up to the last post the server gave: reads
+	 * on until that one is past this page, for as long as `wanted`. */
+	async findMatches(
+		text: string,
+		offset: number,
+		wanted: () => boolean,
+	): Promise<readonly [Channel[], boolean]> {
+		let before = "";
+		while (!this.hasAllThreads && wanted()) {
+			const uid = this.forumSearchKey(text);
+			let [next, lastid] = this.umap.get(uid) ?? [0, ""];
+			if (text) [, next, lastid] = this.search.find(([id]) => id === uid) ?? ["", 0, ""];
+			if (lastid === "-1") break;
+			if (lastid) {
+				// The same last post again: this server doesn't page.
+				if (lastid === before) break;
+				const at = this.forumMatches(text).findIndex(({id}) => id === lastid);
+				if (at >= offset + 25) break;
 			}
-			return [list, more];
-		} else {
-			await this.fetchThreads(text, offset2);
-			return this.genCurSort(text, offset);
+			before = lastid;
+			if (!(await this.fetchThreads(text, next))) break;
 		}
+		return this.genCurSort(text, offset);
 	}
+	/** The list drawn or on its way last: an earlier one, answered late, isn't drawn over it. */
+	private forumPage?: symbol;
 
 	async forumSearch(text: string, div: HTMLDivElement) {
 		if (!this.hasFetchedForForum) {
@@ -3005,9 +3010,11 @@ class Channel extends SnowFlake {
 		const flipPage = async (by: number) => {
 			offset += by;
 			div.scrollTop = 0;
-			const [match, more] = await this.findMatches(text, offset);
+			const asked = (this.forumPage = Symbol("forum page"));
+			const latest = () => this.forumPage === asked;
+			const [match, more] = await this.findMatches(text, offset, latest);
 
-			await renderDiv(match, more);
+			if (latest()) await renderDiv(match, more, latest);
 		};
 		// A changed filter or sort is a new list: it starts at its first page.
 		const refilter = () => {
@@ -3015,7 +3022,7 @@ class Channel extends SnowFlake {
 			return flipPage(0);
 		};
 
-		const renderDiv = async (threads: Channel[], more: boolean) => {
+		const renderDiv = async (threads: Channel[], more: boolean, latest: () => boolean) => {
 			div.innerHTML = "";
 
 			const sortRow = document.createElement("div");
@@ -3164,7 +3171,9 @@ class Channel extends SnowFlake {
 
 			sortRow.append(sortOptionButton, tags, allTags);
 
-			div.append(...(await Promise.all(threads.map((_) => _.renderThread()))));
+			const posts = await Promise.all(threads.map((_) => _.renderThread()));
+			if (!latest()) return;
+			div.append(...posts);
 
 			const buttonRow = document.createElement("div");
 			buttonRow.classList.add("flexltr", "forumButtonRow");
@@ -3172,20 +3181,16 @@ class Channel extends SnowFlake {
 			const next = document.createElement("button");
 			next.textContent = I18n.forum.next();
 			next.disabled = !more;
-			if (more) {
-				next.onclick = () => {
-					flipPage(25);
-				};
-			}
-
 			const back = document.createElement("button");
 			back.textContent = I18n.forum.back();
 			back.disabled = !offset;
-			if (offset) {
-				back.onclick = () => {
-					flipPage(-25);
-				};
-			}
+			// One page per tap: these stay on show until the server has answered for the next page.
+			const flip = (by: number) => {
+				next.disabled = back.disabled = true;
+				flipPage(by);
+			};
+			next.onclick = () => flip(25);
+			back.onclick = () => flip(-25);
 
 			buttonRow.append(back, next);
 			div.append(buttonRow);
