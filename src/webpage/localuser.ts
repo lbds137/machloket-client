@@ -7356,8 +7356,7 @@ class Localuser {
 			maxHint.textContent = atMax ? I18n.poll.maxAnswers() : "";
 			maxHint.hidden = !atMax;
 			if (addBtn?.buttonHtml) {
-				addBtn.buttonHtml.disabled = atMax;
-				addBtn.buttonHtml.title = atMax ? I18n.poll.maxAnswers() : "";
+				addBtn.buttonHtml.hidden = atMax;
 			}
 			if (submitBtn?.buttonHtml) {
 				submitBtn.buttonHtml.disabled = refusals.length > 0;
@@ -7425,6 +7424,10 @@ class Localuser {
 			answers.push("");
 			genAnswerField();
 			updateValidation();
+			// The button just left from under the keyboard: the new answer takes over.
+			if (answers.length >= MAX_ANSWERS) {
+				ansField.lastElementChild?.querySelector("input")?.focus();
+			}
 		});
 		opt.addHTMLArea(maxHint);
 		const hours = [1, 4, 8, 24, 72, 168, 336] as const;

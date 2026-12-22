@@ -76,25 +76,25 @@ test.describe("poll modal validation (SEND_POLLS granted)", () => {
 		await answerInputs.nth(0).fill("Tacos");
 		await expect(submitBtn).toBeEnabled();
 
-		// Adding rows up to MAX_ANSWERS enables delete and disables "New Answer" at MAX with hint.
+		// Adding rows up to MAX_ANSWERS enables delete and hides "New Answer" at MAX, leaving the hint.
 		for (let count = MIN_ANSWERS; count < MAX_ANSWERS; count++) {
-			await expect(newAnswerBtn).toBeEnabled();
+			await expect(newAnswerBtn).toBeVisible();
 			await newAnswerBtn.click();
 		}
 		await expect(answerInputs).toHaveCount(MAX_ANSWERS);
-		await expect(newAnswerBtn).toBeDisabled();
+		await expect(newAnswerBtn).toBeHidden();
 		await expect(maxHint).toHaveText("You can add up to 10 options");
 		await expect(deleteButtons.nth(0)).toBeEnabled();
 		// Newly added answers are empty, so submit is gated again.
 		await expect(submitBtn).toBeDisabled();
 		await expect(status).toHaveText("Please fill in all answers");
 
-		// Deleting back down to MIN_ANSWERS re-enables "New Answer", re-disables delete at MIN, and re-enables submit.
+		// Deleting back down to MIN_ANSWERS brings "New Answer" back, re-disables delete at MIN, and re-enables submit.
 		for (let count = MAX_ANSWERS; count > MIN_ANSWERS; count--) {
 			await deleteButtons.nth(count - 1).click();
 		}
 		await expect(answerInputs).toHaveCount(MIN_ANSWERS);
-		await expect(newAnswerBtn).toBeEnabled();
+		await expect(newAnswerBtn).toBeVisible();
 		await expect(maxHint).toBeHidden();
 		await expect(deleteButtons.nth(0)).toBeDisabled();
 		await expect(deleteButtons.nth(1)).toBeDisabled();
