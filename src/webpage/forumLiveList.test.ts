@@ -248,3 +248,12 @@ it("redraws don't pile up on a post that stays on the list", async () => {
 	}
 	expect(lu.channelids.get(id(1))!.updateEvents.size).toBe(1);
 });
+
+it("a redraw still waiting when another text is typed doesn't bring the old list back", async () => {
+	const {forum, send, titles, view} = await openForum([post(1, "apple"), post(2, "pear")]);
+	await send("THREAD_CREATE", post(3, "plum"));
+	await forum.forumSearch("app", view);
+	expect(titles()).toEqual(["apple"]);
+	await settle();
+	expect(titles()).toEqual(["apple"]);
+});
