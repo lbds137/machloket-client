@@ -16,6 +16,9 @@ function setup() {
 		const c = {
 			replyingto: null,
 			textSave: "",
+			get hasDraft() {
+				return !!this.textSave;
+			},
 			files: [] as Blob[],
 			makereplybox: vi.fn(),
 			setDraft: vi.fn((content: string) => {
@@ -227,5 +230,57 @@ describe("a refused send", () => {
 				return true;
 			}),
 		).toBe(false);
+	});
+
+	it("restores into the composer when a READY rebuild replaced the channel with the same id on the same account", () => {
+		const s = setup();
+		const acct = {};
+		const oldReply = {id: "r1"} as never;
+		const liveReply = {id: "r1", live: true} as never;
+		const oldChannel = Object.assign(s.channel(), {id: "c1", localuser: acct});
+		const rebuiltChannel = Object.assign(s.channel(), {
+			id: "c1",
+			localuser: acct,
+			messages: new Map([["r1", liveReply]]),
+		});
+
+		const putBack = restoreFailedSend({
+			channel: oldChannel,
+			focused: rebuiltChannel,
+			content: "hello",
+			attachments: [],
+			replyingTo: oldReply,
+			composer: s,
+		});
+
+		expect(putBack).toBe(true);
+		expect(s.typebox.textContent).toBe("hello");
+		expect(s.typebox.markdown.txt).toBe("hello");
+		expect(rebuiltChannel.replyingto).toBe(liveReply);
+		expect(rebuiltChannel.makereplybox).toHaveBeenCalledTimes(1);
+		expect(rebuiltChannel.setDraft).toHaveBeenCalledWith("hello");
+		expect(oldChannel.setDraft).not.toHaveBeenCalled();
+	});
+
+	it("does not restore into another account's composer even when both view the same channel id", () => {
+		const s = setup();
+		const accountA = {};
+		const accountB = {};
+		const oldChannel = Object.assign(s.channel(), {id: "c1", localuser: accountA});
+		const otherAccountChannel = Object.assign(s.channel(), {id: "c1", localuser: accountB});
+
+		const putBack = restoreFailedSend({
+			channel: oldChannel,
+			focused: otherAccountChannel,
+			content: "hello from A",
+			attachments: [],
+			replyingTo: null,
+			composer: s,
+		});
+
+		expect(putBack).toBe(true);
+		expect(s.typebox.textContent).toBe("");
+		expect(otherAccountChannel.setDraft).not.toHaveBeenCalled();
+		expect(oldChannel.setDraft).toHaveBeenCalledWith("hello from A");
 	});
 });

@@ -380,3 +380,80 @@ describe("an edit emptied out offers delete (Discord parity)", () => {
 		expect(withPoll.emptiedEditOffersDelete("")).toBe(false);
 	});
 });
+
+describe("a failed edit across a READY rebuild (C2)", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		document.body.replaceChildren();
+	});
+
+	it("reopens the editor on the rebuilt message when the channel rebuilt while the PATCH was in flight", async () => {
+		let finishPatch: (res: Response) => void = () => {};
+		captureRequests(
+			API + "/channels/c1/messages/m-rebuilt",
+			() => new Promise<Response>((res) => (finishPatch = res)),
+		);
+		const channelids = new Map<string, unknown>();
+		const messages = new Map<string, InstanceType<typeof Message>>();
+		const localuser = {channelids, messages, initialized: true, swapped: false};
+		const oldChannel = {id: "c1", info: {api: API}, localuser, messages, editing: null};
+		const newChannel = {id: "c1", info: {api: API}, localuser, messages, editing: null};
+		channelids.set("c1", oldChannel);
+
+		const oldMsg = Object.assign(Object.create(Message.prototype), {
+			id: "m-rebuilt",
+			owner: oldChannel,
+			headers: {},
+			content: new MarkDown("before", undefined),
+		}) as InstanceType<typeof Message>;
+		const newMsg = Object.assign(Object.create(Message.prototype), {
+			id: "m-rebuilt",
+			owner: newChannel,
+			headers: {},
+			content: new MarkDown("before", undefined),
+		}) as InstanceType<typeof Message>;
+		messages.set("m-rebuilt", oldMsg);
+
+		const oldReopen = vi.spyOn(oldMsg, "setEdit").mockImplementation(() => {});
+		const newReopen = vi.spyOn(newMsg, "setEdit").mockImplementation(() => {});
+
+		const saving = oldMsg.saveEdit("edited across reconnect");
+
+		// Simulate full reconnect / READY rebuild while PATCH is in flight.
+		messages.clear();
+		channelids.set("c1", newChannel);
+		messages.set("m-rebuilt", newMsg);
+
+		finishPatch(Response.json({code: 50035, message: "Too long"}, {status: 400}));
+		await saving;
+
+		expect(oldReopen).not.toHaveBeenCalled();
+		expect(newReopen).toHaveBeenCalledOnce();
+		expect(newMsg.editDraft).toBe("edited across reconnect");
+	});
+
+	it("does not reopen an editor or show a dialog on a new account after an account switch", async () => {
+		let finishPatch: (res: Response) => void = () => {};
+		captureRequests(
+			API + "/channels/c1/messages/m-swapped",
+			() => new Promise<Response>((res) => (finishPatch = res)),
+		);
+		const localuser = {swapped: false};
+		const oldChannel = {id: "c1", info: {api: API}, localuser, editing: null};
+		const oldMsg = Object.assign(Object.create(Message.prototype), {
+			id: "m-swapped",
+			owner: oldChannel,
+			headers: {},
+			content: new MarkDown("before", undefined),
+		}) as InstanceType<typeof Message>;
+		const reopen = vi.spyOn(oldMsg, "setEdit").mockImplementation(() => {});
+
+		const saving = oldMsg.saveEdit("edited before swap");
+		localuser.swapped = true;
+		finishPatch(Response.json({code: 50035, message: "Too long"}, {status: 400}));
+		await saving;
+
+		expect(reopen).not.toHaveBeenCalled();
+		expect(document.body.textContent).not.toContain("Too long");
+	});
+});

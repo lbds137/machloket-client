@@ -625,6 +625,14 @@ class Message extends SnowFlake {
 		this.giveData(messagejson);
 		if (!dontStore) {
 			this.owner.messages.set(this.id, this);
+			// Only the user's own: the server stores a nonce per author. A bubble carries its own.
+			if (
+				this.nonce &&
+				!this.id.startsWith("fake") &&
+				messagejson.author?.id === this.localuser?.user?.id
+			) {
+				this.owner.outboxLanded?.(this.nonce);
+			}
 			if (messagejson.referenced_message && messagejson.message_reference?.type !== 1)
 				this.localuser.giveMessage(messagejson.referenced_message);
 		}
@@ -1090,6 +1098,7 @@ class Message extends SnowFlake {
 		return newest?.content ?? this.content.rawString;
 	}
 	async edit(content: string) {
+		this.localuser?.clearFailedEdit?.(this.channel.id, this.id);
 		// Bumped before the no-op return: a newer edit, even one that changes nothing, is the
 		// newest intent and cancels an older edit's pending retry.
 		const seq = (this.editSeq = (this.editSeq ?? 0) + 1);
@@ -1142,12 +1151,29 @@ class Message extends SnowFlake {
 		const tooLong =
 			text === this.editBase() ? null : tooLongReason(text, this.localuser.messageLimit);
 		if (tooLong) this.editSeq = (this.editSeq ?? 0) + 1;
+		const startGen = this.localuser?.rebuildGen;
 		const saving = tooLong ? Promise.resolve(null) : this.edit(text);
 		const seq = this.editSeq;
 		const res = await saving.catch(() => null);
 		// Nothing to send, saved, or a newer edit has taken over.
 		if (res === undefined || res?.ok || seq !== this.editSeq) return;
-		if (!this.channel.editing) {
+		if (this.localuser?.swapped) return;
+		const liveChannel = this.localuser?.channelids?.get(this.channel.id);
+		if (liveChannel && liveChannel !== this.channel) {
+			const liveMessage = liveChannel.messages.get(this.id);
+			if (liveMessage) {
+				if (!liveChannel.editing && !liveMessage.editSeq) {
+					liveMessage.editDraft = text;
+					liveMessage.setEdit();
+				}
+			} else {
+				// Kept even while another editor is open: it opens once that one has closed and a page
+				// brings the message.
+				this.localuser.keepFailedEdit?.(this.channel.id, this.id, text);
+			}
+		} else if (startGen !== this.localuser?.rebuildGen) {
+			this.localuser?.keepFailedEdit?.(this.channel.id, this.id, text);
+		} else if (!this.channel.editing) {
 			this.editDraft = text;
 			this.setEdit();
 		}
