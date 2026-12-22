@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-24T18:24:00Z'
-updated_date: '2026-12-22T08:02:08Z'
+updated_date: '2026-12-22T23:28:00Z'
 labels:
   - ci
   - contract
@@ -26,4 +26,6 @@ Source: Deck's client+server coupling survey for Lila, 2026-11-24. Today e2e-rea
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-22, step 1: the checker is built and parked on the local branch mock-contract (e2e/contract.ts and its spec, wired into the mock's JSON answers and gateway events; opt-in, needs the server's generated schemas). It cannot land yet: a real throwaway instance's own answers fail those schemas, so the check would be red against a correct mock. Reported to Machloket Server. Trigger to resume: the server's real answers pass its schemas without type coercion. Then fix only mock drift, meaning a rule the real answer passes and the mock fails; also cover the mock answers that call route.fulfill directly.
+
+2026-12-22, step 1 is PR #396: the check loads the server checkout's own contract harness through MACHLOKET_SERVER_CONTRACT and excuses the faults on that checkout's known list. Six mock faults in READY and GUILD_CREATE fixed; the missing region is TASK-283. Left: (a) run the whole mock tier once with the variable set, so far only the boot spec has been; it needs a local run, since the schemas are private; (b) ask Machloket Server to add GUILD_CREATE to its own contract walk, which has no real sample of it; (c) the full step, the real-server tier in CI.
 <!-- SECTION:NOTES:END -->
