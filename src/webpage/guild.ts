@@ -3105,7 +3105,7 @@ class Guild extends SnowFlake {
 		const channel = channelId === undefined ? undefined : this.localuser.channelids.get(channelId);
 		if (channel?.threadData?.archived) return "none";
 		if (memberBits === undefined) return "all";
-		const ADMINISTRATOR = 1n << BigInt(Permissions.permisions.indexOf("ADMINISTRATOR"));
+		const ADMINISTRATOR = Permissions.bit("ADMINISTRATOR");
 		// The owner is admin without the bit (isAdmin()'s owner branch).
 		if (
 			this.properties?.owner_id !== undefined &&
@@ -3116,8 +3116,7 @@ class Guild extends SnowFlake {
 		if ((memberBits & ADMINISTRATOR) === ADMINISTRATOR) return "all";
 		// A channel this client doesn't hold has no overwrites to read: the role bits decide,
 		// and a timeout takes the bit away as it does in any channel.
-		const USE_APPLICATION_COMMANDS =
-			1n << BigInt(Permissions.permisions.indexOf("USE_APPLICATION_COMMANDS"));
+		const USE_APPLICATION_COMMANDS = Permissions.bit("USE_APPLICATION_COMMANDS");
 		const canUseCommands = channel
 			? channel.hasPermission("USE_APPLICATION_COMMANDS")
 			: (memberBits & USE_APPLICATION_COMMANDS) === USE_APPLICATION_COMMANDS &&

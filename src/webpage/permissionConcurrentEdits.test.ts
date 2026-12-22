@@ -706,6 +706,61 @@ describe("the note on a switch someone else changed too", () => {
 		expect(list.permission.allow).toBe(REACT);
 		expect(marked(list)).toEqual([]);
 	});
+
+	/** r1 with an accepted ADD_REACTIONS save, answered after someone else's update. */
+	async function savedBehindUpdate() {
+		const {answers} = heldRequests();
+		const {list, update} = roleEditor(0n);
+		flip(list, "ADD_REACTIONS");
+		const saving = list.save();
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+		update("r1", SEND);
+		answers[0](200);
+		await saving;
+		vi.spyOn(list.options, "changed").mockImplementation(() => {});
+		return {list, update};
+	}
+
+	it("doesn't show for a save whose update comes after another entry was opened", async () => {
+		const {list, update} = await savedBehindUpdate();
+		list.handleString("r2");
+		list.handleString("r1");
+		flip(list, "ADD_REACTIONS");
+
+		update("r1", SEND | REACT);
+
+		expect(marked(list)).toEqual([]);
+	});
+
+	it("shows for a switch whose saved value didn't come with the next update", async () => {
+		const {list, update} = await savedBehindUpdate();
+		update("r1", 0n);
+		flip(list, "ADD_REACTIONS");
+
+		update("r1", SEND | REACT);
+
+		expect(marked(list)).toEqual([readable("ADD_REACTIONS")]);
+	});
+
+	it("is announced from one region, naming each switch", async () => {
+		const {list, update} = await channelEditor({r1: [0n, 0n]});
+		vi.spyOn(list.options, "changed").mockImplementation(() => {});
+		const html = list.generateHTML();
+		const regions = html.querySelectorAll("[role=status]");
+		expect(regions).toHaveLength(1);
+		expect(regions[0].textContent).toBe("");
+		flip(list, "SEND_MESSAGES", 1);
+		flip(list, "ADD_REACTIONS", 1);
+
+		update({r1: [0n, SEND | REACT]});
+
+		const text = regions[0].textContent;
+		expect(text).toContain(readable("SEND_MESSAGES"));
+		expect(text).toContain(readable("ADD_REACTIONS"));
+
+		list.handleString("r1");
+		expect(regions[0].textContent).toBe("");
+	});
 });
 
 describe("the switches a permission list offers", () => {
