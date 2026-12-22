@@ -1,10 +1,10 @@
 ---
 id: TASK-268
 title: Search and forums miss archived threads
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T06:22:25Z'
-updated_date: '2026-12-22T06:22:25Z'
+updated_date: '2026-12-22T19:16:45Z'
 labels: []
 dependencies: []
 priority: low
@@ -20,6 +20,12 @@ Trigger: must be done before any auto-archive or archive action is switched on.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A search hit in a thread the client hasn't loaded is shown, by loading the thread or labelling the hit
-- [ ] #2 Typing in a forum's search asks the server by name and pages through every archived match
+- [x] #1 A search hit in a thread the client hasn't loaded is shown, by loading the thread or labelling the hit
+- [x] #2 Typing in a forum's search asks the server by name and pages through every archived match
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Shipped in PR 392. Hits in unloaded threads load the thread (5 at a time) or are counted under the results; forum search sends the name and pages through every archived match. Review lows are in the carried-lows file, L310 to L314.
+<!-- SECTION:NOTES:END -->
