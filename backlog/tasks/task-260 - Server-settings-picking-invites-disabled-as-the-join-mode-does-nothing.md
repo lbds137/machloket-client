@@ -1,9 +1,10 @@
 ---
 id: TASK-260
 title: 'Server settings: picking "invites disabled" as the join mode does nothing'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T02:51:00Z'
+updated_date: '2026-12-22T17:26:37Z'
 labels: []
 dependencies: []
 priority: medium
@@ -27,5 +28,11 @@ Found by code reading (review of PR #370); older than that PR. Not reproduced in
 <!-- AC:BEGIN -->
 - [ ] #1 Choosing the invites-disabled join mode either disables invites or is no longer offered beside the checkbox
 - [ ] #2 A server with none of the listed features doesn't show invites as disabled
-- [ ] #3 A unit test on the community form pins both
+- [x] #3 A unit test on the community form pins both
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+PR #390, no behaviour change. The report misread the option: its value is INVITES_DISABLED but it is labelled 'Invite only', meaning neither of the other two, and saves that way. A server with none of the listed features therefore correctly shows 'Invite only'. Turning invites off is the checkbox below. A comment in guild.ts says so and two tests in formChanges.test.ts pin it. Criteria 1 and 2 are left unchecked: they rest on the misreading.
+<!-- SECTION:FINAL_SUMMARY:END -->

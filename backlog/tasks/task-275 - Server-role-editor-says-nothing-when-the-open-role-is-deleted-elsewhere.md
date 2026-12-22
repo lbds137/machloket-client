@@ -1,9 +1,10 @@
 ---
 id: TASK-275
 title: Server role editor says nothing when the open role is deleted elsewhere
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T16:13:40Z'
+updated_date: '2026-12-22T17:26:30Z'
 labels:
   - permissions
 dependencies: []
@@ -20,5 +21,11 @@ When someone else deletes the role you have open in Server Settings > Roles, its
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A role deleted elsewhere while open closes its page, drops the edits, opens another role and says someone removed it
+- [x] #1 A role deleted elsewhere while open closes its page, drops the edits, opens another role and says someone removed it
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+PR #390: a role deleted elsewhere while open closes its page, drops the edits, opens another role and says so. Your own deletion stays quiet.
+<!-- SECTION:FINAL_SUMMARY:END -->

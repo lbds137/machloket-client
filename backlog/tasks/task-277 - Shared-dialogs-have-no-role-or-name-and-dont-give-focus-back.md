@@ -1,9 +1,10 @@
 ---
 id: TASK-277
 title: Shared dialogs have no role or name and don't give focus back
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T16:13:44Z'
+updated_date: '2026-12-22T17:26:35Z'
 labels:
   - accessibility
 dependencies: []
@@ -20,7 +21,13 @@ Dialog in src/webpage/settings.ts opens without a dialog role or accessible name
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Every Dialog has a dialog role and an accessible name
-- [ ] #2 Closing a Dialog returns focus to the element that had it
-- [ ] #3 One Escape press closes only the Dialog, not the settings page behind it
+- [x] #1 Every Dialog has a dialog role and an accessible name
+- [x] #2 Closing a Dialog returns focus to the element that had it
+- [x] #3 One Escape press closes only the Dialog, not the settings page behind it
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+PR #390: every Dialog has a role and a name, gives focus back when it closes, and the key press that closed it no longer reaches what is behind. Leftovers are carried as lows.
+<!-- SECTION:FINAL_SUMMARY:END -->
