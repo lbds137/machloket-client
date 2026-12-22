@@ -1503,16 +1503,20 @@ class Float {
 const CLOSING = ".removeElm, .bgRemove";
 /** What the button and the page behind still get of a key press that closed a dialog: held down it
  * repeats, and let go it can close the settings page or send the draft in the composer. Drops both,
- * until a key is pressed anew. */
+ * until one of these keys is pressed anew. */
 function ignoreHeldKey() {
 	const done = new AbortController();
 	const options = {capture: true, signal: done.signal};
 	const drop = (e: KeyboardEvent) => {
 		if (!["Escape", "Enter", " "].includes(e.key)) return;
+		if (e.type === "keydown" && !e.repeat) {
+			done.abort();
+			return;
+		}
 		e.preventDefault();
 		e.stopImmediatePropagation();
 	};
-	window.addEventListener("keydown", (e) => (e.repeat ? drop(e) : done.abort()), options);
+	window.addEventListener("keydown", drop, options);
 	window.addEventListener("keyup", drop, options);
 }
 /** Where focus was when a dialog opened, and the page or dialog that was in. */
@@ -1556,19 +1560,23 @@ class Dialog {
 			background.contains(active) ||
 			active.closest(CLOSING) !== null;
 		if (!free) return;
+		const take = (element: HTMLElement | null | undefined) => {
+			if (!element?.isConnected || element.closest(CLOSING)) return false;
+			element.focus({preventScroll: true});
+			if (document.activeElement !== element) return false;
+			ignoreHeldKey();
+			return true;
+		};
 		const seen = new Set<Opener>();
 		let opener = Dialog.openers.get(background);
 		while (opener && !seen.has(opener)) {
 			seen.add(opener);
-			for (const element of [opener.element, opener.page]) {
-				if (!element?.isConnected || element.closest(CLOSING)) continue;
-				element.focus({preventScroll: true});
-				if (document.activeElement !== element) continue;
-				ignoreHeldKey();
-				return;
-			}
+			if (take(opener.element) || take(opener.page)) return;
 			opener = opener.page ? Dialog.openers.get(opener.page) : undefined;
 		}
+		// Opened from a menu, which is gone by now, or while nothing had the focus.
+		const pages = [...document.querySelectorAll<HTMLElement>(".background")];
+		take(pages.filter((page) => !page.matches(CLOSING)).at(-1));
 	}
 	private static async close(background: HTMLElement) {
 		if (background.matches(CLOSING)) return;
@@ -1613,7 +1621,7 @@ class Dialog {
 		};
 		return center;
 	}
-	/** Resolves once the dialog is off the page. */
+	/** Resolves once the dialog is off the page, or at once if it was closing already. */
 	async hide() {
 		const background = this.background.deref();
 		if (background) await Dialog.close(background);
