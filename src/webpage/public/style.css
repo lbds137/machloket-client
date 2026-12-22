@@ -862,15 +862,30 @@ a,
 	}
 }
 
+/* Links are underlined at rest, so colour isn't the only thing that sets them apart from the
+   text around them (TASK-132). Links with a look of their own, and the dead ones in a one-line
+   preview, keep the underline for hover. */
+a:not(
+	.clickable,
+	:where(
+		.mentionMD,
+		.embedtitle,
+		.username,
+		.TitleButtons,
+		.heroCta,
+		.settingsFeedback,
+		.filename a,
+		.replytext a,
+		.inboxPreview a
+	)
+) {
+	text-decoration: underline;
+}
+
 a:hover,
 a:focus-visible,
 .clickable:hover,
 .clickable:focus-visible {
-	text-decoration: underline;
-}
-
-/* Client information's source link: underlined, so it reads as a link without its colour. */
-.sourceOffer a {
 	text-decoration: underline;
 }
 
@@ -4660,7 +4675,7 @@ img.animatedGif:focus-visible {
 	font-size: 0.75em !important;
 	font-weight: bold;
 	color: var(--primary-text-prominent) !important;
-	background: color-mix(in srgb, var(--accent-color) 75%, transparent) !important;
+	background: var(--accent-label-bg) !important;
 	background-clip: border-box !important;
 }
 
@@ -4739,6 +4754,10 @@ input[type="search"]:read-only {
 	.subtext {
 		background: transparent;
 		color: inherit;
+	}
+	/* An underline would show that the hidden text is a link. */
+	a {
+		text-decoration: none;
 	}
 	pre,
 	.quote {
@@ -8556,8 +8575,9 @@ fieldset input[type="radio"] {
 }
 
 .gifProviderTabs button.active {
-	background: var(--accent-color);
-	color: var(--accent-text);
+	background: var(--accent-label-bg);
+	color: var(--primary-text-prominent);
+	font-weight: bold;
 }
 
 .searchGifBar,
