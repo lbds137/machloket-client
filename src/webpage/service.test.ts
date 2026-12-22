@@ -753,6 +753,33 @@ async function expectedOpaqueCap(): Promise<number> {
 	return defaultCap;
 }
 
+// Chromium pads each opaque response it stores by a random 0 to ~14.7 MB, drawn per fetch and shared
+// by every clone. Tests that store ~64 clones of one response could need ~985 MB, more than the
+// ~500-950 MB a headless context enforces (TASK-258), so they clone one measured to be small.
+const MAX_PROBE_PADDING_BYTES = 3_000_000;
+
+async function fetchLightOpaque(fetchOpaque: () => Promise<Response>): Promise<Response> {
+	const name = "opaque-padding-scratch";
+	const usage = async () => (await navigator.storage.estimate()).usage ?? 0;
+	const costs: number[] = [];
+	try {
+		const scratch = await caches.open(name);
+		// About one draw in five is small enough, so 40 misses in a row means the padding changed.
+		for (let i = 0; i < 40; i++) {
+			const res = await fetchOpaque();
+			const before = await usage();
+			await scratch.put("/padding", res.clone());
+			const cost = (await usage()) - before;
+			await scratch.delete("/padding");
+			if (cost >= 0 && cost <= MAX_PROBE_PADDING_BYTES) return res;
+			costs.push(cost);
+		}
+	} finally {
+		await caches.delete(name);
+	}
+	throw new Error(`no opaque response under ${MAX_PROBE_PADDING_BYTES} bytes: ${costs.join(", ")}`);
+}
+
 async function withOpaqueProbe<T>(
 	altHost: string,
 	fn: (probe: Response) => Promise<T>,
@@ -767,9 +794,10 @@ async function withOpaqueProbe<T>(
 		document.body.append(probeFrame);
 	});
 	try {
-		const probe = await probeFrame.contentWindow!.fetch(
-			`http://${altHost}:${location.port}/emojis/opaque.png`,
-			{mode: "no-cors"},
+		const probe = await fetchLightOpaque(() =>
+			probeFrame.contentWindow!.fetch(`http://${altHost}:${location.port}/emojis/opaque.png`, {
+				mode: "no-cors",
+			}),
 		);
 		expect(probe.type).toBe("opaque");
 		return await fn(probe);
