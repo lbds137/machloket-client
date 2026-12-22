@@ -2279,6 +2279,11 @@ class Options implements OptionsElement<void> {
 			};
 		}
 	}
+	/** Takes the unsaved-changes bar away, for edits that are gone rather than saved. */
+	dropSaveBar() {
+		this.haschanged = false;
+		this.saveBar?.remove();
+	}
 	afterSubmit = () => {};
 	submit() {
 		this.haschanged = false;
@@ -2954,6 +2959,12 @@ class Form implements OptionsElement<object> {
 		if (input instanceof SelectInput) return this.selectMap.get(input)?.[input.value];
 		if (input instanceof EmojiInput && input.value) return input.value.id || input.value.emoji;
 		return input.value;
+	}
+	/** Whether a field differs from when the form opened or last saved. */
+	hasEdits(): boolean {
+		return [...this.names].some(
+			([name, input]) => this.fieldValue(input) !== this.baseline.get(name),
+		);
 	}
 	setValue(key: string, value: any) {
 		//the value can't really be anything, but I don't care enough to fix this

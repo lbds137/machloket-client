@@ -1417,8 +1417,36 @@ class Guild extends SnowFlake {
 			});
 			const containdiv = document.createElement("div");
 			containdiv.classList.add("stickersDiv");
+			type OpenForm = {
+				sticker: Sticker;
+				form: ReturnType<Options["addSubForm"]>;
+				/** Your own save went through. */
+				saved?: boolean;
+				/** Your own deletion, once asked for: whether it went through. */
+				deletion?: Promise<boolean>;
+			};
 			// The sticker whose form was opened last; the form is still open while it's the sub-page.
-			let editing: {sticker: Sticker; form: Options["subOptions"]} | undefined;
+			let editing: OpenForm | undefined;
+			/** Says why a form closed, unless it was your own doing. */
+			const sayClosed = async (open: OpenForm) => {
+				const page = emoji.container.deref();
+				// Leaving the page gave the form up already.
+				if (!page?.isConnected) return;
+				const showing = page.checkVisibility();
+				const deleted = !this.stickers.some(({id}) => id === open.sticker.id);
+				// Your own save or deletion can still be out: its answer tells whose doing this was.
+				await open.form.idle();
+				if (deleted ? await open.deletion : open.saved) return;
+				if (!settings.html?.isConnected) return;
+				const unsaved = open.form.hasEdits();
+				// On a phone the list can cover the page, and then only lost edits matter.
+				if (!showing && !unsaved) return;
+				const [plain, withEdits] = deleted
+					? [I18n.sticker.deletedElsewhere, I18n.sticker.deletedElsewhereUnsaved]
+					: [I18n.sticker.changedElsewhere, I18n.sticker.changedElsewhereUnsaved];
+				const message = (unsaved ? withEdits : plain)(isolate(open.sticker.name));
+				new Dialog(message, {alert: true}).show();
+			};
 			const genDiv = () => {
 				containdiv.innerHTML = "";
 				for (const sticker of this.stickers) {
@@ -1430,6 +1458,7 @@ class Guild extends SnowFlake {
 
 					div.onclick = () => {
 						const saved = (json: object) => {
+							open.saved = true;
 							// The save's own event came first and closed the form.
 							if (emoji.subOptions !== form) return;
 							const now = this.stickers.find(({id}) => id === sticker.id);
@@ -1448,7 +1477,8 @@ class Guild extends SnowFlake {
 							headers: this.headers,
 							traditionalSubmit: true,
 						});
-						editing = {sticker, form};
+						const open: OpenForm = {sticker, form};
+						editing = open;
 
 						form.addHTMLArea(sticker.getHTML());
 						form.addTextInput(I18n.sticker.name(), "name", {
@@ -1471,13 +1501,15 @@ class Guild extends SnowFlake {
 							const options = diaolog.options.addOptions("", {ltr: true});
 							options.addButtonInput("", I18n.yes(), async () => {
 								diaolog.hide();
-								const res = await apiFetch(
+								const request = apiFetch(
 									`${this.info.api}/guilds/${this.id}/stickers/${sticker.id}`,
 									{
 										method: "DELETE",
 										headers: this.headers,
 									},
 								).catch(() => undefined);
+								open.deletion = request.then((res) => Boolean(res?.ok));
+								const res = await request;
 								if (!res?.ok) {
 									await showRefusal(res);
 								}
@@ -1512,6 +1544,8 @@ class Guild extends SnowFlake {
 						genDiv();
 						return;
 					}
+					sayClosed(editing);
+					emoji.dropSaveBar();
 				}
 				emoji.returnFromSub();
 				genDiv();
