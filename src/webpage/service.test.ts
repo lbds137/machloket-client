@@ -12,11 +12,16 @@ afterEach(async () => {
 	await fetch("/__test/sw-cdn");
 	await fetch("/__test/sw-trace?reset=1");
 	await fetch("/__test/sw-precache-probe?reset=1");
+	await retireWorkers();
+	await clearAllCaches();
+});
+
+/** Unregisters every worker. */
+async function retireWorkers(): Promise<void> {
 	for (const registration of await navigator.serviceWorker.getRegistrations()) {
 		await registration.unregister();
 	}
-	await clearAllCaches();
-});
+}
 
 // First in the file: a full worker from an earlier test can still be writing its caches after
 // its registration is gone.
@@ -576,6 +581,69 @@ async function clearAllCaches() {
 	}
 }
 
+/** What /save and cdn hold when a wait on the worker's startup indexing times out. `unwanted` is
+ * the key startup should have dropped. Keys the test never seeded mean another worker wrote
+ * /save (TASK-278). */
+async function swStorageDiagnosis(unwanted: string, seeded: string[]): Promise<string> {
+	const saved = Object.keys(await readSwStorage());
+	const known = new Set(seeded);
+	const foreign = saved.filter((key) => !known.has(key));
+	const cdnCount = (await (await caches.open("cdn")).keys()).length;
+	return [
+		`/save entries: ${saved.length}`,
+		`${unwanted} still there: ${saved.includes(unwanted) ? "yes" : "no"}`,
+		`keys the test did not seed: ${foreign.join(", ") || "none"}`,
+		`cdn entries: ${cdnCount}`,
+	].join("; ");
+}
+
+it("swStorageDiagnosis reports the entry count, the orphan and foreign keys (TASK-278)", async () => {
+	await clearAllCaches();
+	try {
+		const save = await caches.open("save");
+		await save.put("/save", new Response(JSON.stringify({kept: 1, orphan: 2, stranger: 3})));
+		await (await caches.open("cdn")).put("/emojis/kept.png", new Response("x"));
+		const out = await swStorageDiagnosis("orphan", ["kept", "orphan"]);
+		expect(out).toBe(
+			"/save entries: 3; orphan still there: yes; keys the test did not seed: stranger; cdn entries: 1",
+		);
+		await save.put("/save", new Response(JSON.stringify({kept: 1})));
+		expect(await swStorageDiagnosis("orphan", ["kept", "orphan"])).toBe(
+			"/save entries: 1; orphan still there: no; keys the test did not seed: none; cdn entries: 1",
+		);
+	} finally {
+		await clearAllCaches();
+	}
+});
+
+it("a retired worker does not write its batched /save over what the next test seeds (TASK-278)", async () => {
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	try {
+		port.postMessage({code: "canRefresh", host: location.host});
+		await pingPort(port, messages);
+		// Caching this schedules a /save write 250 ms out.
+		await frame.contentWindow!.fetch("/emojis/retired-worker.png");
+		await until("retired-worker cached", async () =>
+			Boolean(await (await caches.open("cdn")).match("/emojis/retired-worker.png")),
+		);
+	} finally {
+		port.close();
+		frame.remove();
+	}
+	await retireWorkers();
+	await clearAllCaches();
+	try {
+		const save = await caches.open("save");
+		await save.put("/save", new Response(JSON.stringify({"next-test-seed": 1})));
+		// Well past the 250 ms batch, so a surviving write would have landed.
+		await new Promise((res) => setTimeout(res, 700));
+		expect(await readSwStorage()).toEqual({"next-test-seed": 1});
+	} finally {
+		await clearAllCaches();
+	}
+}, 20000);
+
 it("CDN cache keys preserve size/variant params while stripping ex/is/hm (TASK-219)", async () => {
 	const {controller, frame} = await cachingWorker();
 	const {port, messages} = connectPort(controller);
@@ -733,6 +801,7 @@ it("startup CDN eviction evicts oldest entries past 100 MB by req.url/Content-Le
 				return Object.keys(saved).length === 1 && saved[newestKey] === 3000;
 			},
 			3000,
+			() => swStorageDiagnosis(orphanKey, [oldestKey, middleKey, newestKey, orphanKey]),
 		);
 		const remaining = (await (await caches.open("cdn")).keys()).map((r) => r.url);
 		expect(remaining).toEqual([newestKey]);
@@ -851,6 +920,11 @@ it("startup CDN eviction bounds opaque CDN entries by a quota-derived working-se
 			"swStorage drops evicted opaque keys",
 			async () => Object.keys(await readSwStorage()).length === cap,
 			3000,
+			() =>
+				swStorageDiagnosis(
+					`http://${altHost}:${location.port}/emojis/opaque-0.png`,
+					Object.keys(timestamps),
+				),
 		);
 		const saved = await readSwStorage();
 		expect(Object.keys(saved)).toHaveLength(cap);
@@ -1097,10 +1171,15 @@ it("opaque onFetch puts past the cap evict LRU via in-memory index without resca
 		const {messages} = connected;
 		port.postMessage({code: "canRefresh", host: altHostPort});
 		await pingPort(port, messages);
-		await until("startup finished indexing and pruned orphan", async () => {
-			const saved = await readSwStorage();
-			return !(startupOrphan in saved) && Object.keys(saved).length === cap;
-		});
+		await until(
+			"startup finished indexing and pruned orphan",
+			async () => {
+				const saved = await readSwStorage();
+				return !(startupOrphan in saved) && Object.keys(saved).length === cap;
+			},
+			5000,
+			() => swStorageDiagnosis(startupOrphan, Object.keys(timestamps)),
+		);
 
 		// Inject an unindexed opaque sentinel directly into Cache Storage AFTER startup (timestamp 0).
 		// A full-cache rescan (c.keys()) would see it as oldest (timestamp 0) and evict it; O(1)
@@ -1257,6 +1336,7 @@ it("entries with Content-Length over 100 MB are evicted at startup and never ret
 			"over-100MB key pruned from swStorage",
 			async () => Object.keys(await readSwStorage()).length === 0,
 			3000,
+			() => swStorageDiagnosis(hugeKey, [hugeKey]),
 		);
 		expect(await readSwStorage()).toEqual({});
 	} finally {
