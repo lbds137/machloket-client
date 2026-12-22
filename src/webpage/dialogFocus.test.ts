@@ -131,7 +131,8 @@ describe("closing a dialog gives focus back to what opened it", () => {
 		expect(document.activeElement).toBe(shown(page));
 	});
 
-	it("or to the page on show, once a menu's button outside it is gone", () => {
+	it("or to the topmost page, once a menu's button outside it is gone", () => {
+		new Dialog("Beneath").show();
 		const page = new Dialog("Page");
 		page.show();
 		const button = opener();

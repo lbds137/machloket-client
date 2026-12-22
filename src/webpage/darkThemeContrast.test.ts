@@ -1,4 +1,5 @@
 import {afterEach, beforeAll, expect, it} from "vitest";
+import {userEvent} from "vitest/browser";
 
 await import("./localuser");
 const {MarkDown} = await import("./markdown");
@@ -666,6 +667,17 @@ for (const [theme, accents] of themeAccents) {
 			expect(starts[1] - starts[0]).toBeGreaterThan(10);
 			toggle.click();
 		}
+	});
+
+	it(`the pointer on a permission's switch doesn't fill it on ${theme}`, async () => {
+		document.body.className = theme + "-theme";
+		const toggle = permissionList("server").querySelector<HTMLButtonElement>(".permSwitch")!;
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
+		await userEvent.hover(toggle);
+		expect(toggle.matches(":hover")).toBe(true);
+		const {backgroundColor} = getComputedStyle(toggle);
+		await userEvent.unhover(toggle);
+		expect(backgroundColor).toBe("rgba(0, 0, 0, 0)");
 	});
 
 	it(`a permission's three buttons stand out at 3:1 on ${theme}, picked or not`, () => {
