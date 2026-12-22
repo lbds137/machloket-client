@@ -23,6 +23,7 @@ import {
 	applicationJson,
 	presencejson,
 	welcomeScreen,
+	stickerJson,
 } from "./jsontypes.js";
 import {User} from "./user.js";
 import {I18n} from "./i18n.js";
@@ -1250,7 +1251,12 @@ class Guild extends SnowFlake {
 			});
 			const containdiv = document.createElement("div");
 			containdiv.classList.add("stickersDiv", "emojiGrid");
+			// The rename box that's open, if any, and whether the grid changed while it was: a
+			// redraw would take the box away and save what's typed so far.
+			let renaming: {id: string; input: HTMLInputElement} | undefined;
+			let outdated = false;
 			const genDiv = () => {
+				outdated = false;
 				containdiv.innerHTML = "";
 				for (const emjData of this.emojis) {
 					const div = document.createElement("div");
@@ -1271,9 +1277,11 @@ class Guild extends SnowFlake {
 						input.value = emjData.name;
 						input.className = "emojiNameInput";
 						nameSpan.replaceWith(input);
+						renaming = {id: emjData.id as string, input};
 						input.focus();
 						input.select();
 						const save = () => {
+							renaming = undefined;
 							const newName = input.value.trim();
 							if (newName && newName !== emjData.name) {
 								apiFetch(this.info.api + "/guilds/" + this.id + "/emojis/" + emjData.id, {
@@ -1292,6 +1300,7 @@ class Guild extends SnowFlake {
 									});
 							}
 							input.replaceWith(nameSpan);
+							if (outdated) genDiv();
 						};
 						input.onblur = save;
 						input.onkeydown = (ke) => {
@@ -1344,6 +1353,14 @@ class Guild extends SnowFlake {
 					this.onEmojiUpdate = () => {};
 					return;
 				}
+				if (renaming && this.emojis.some(({id}) => id === renaming?.id)) {
+					outdated = true;
+					return;
+				}
+				if (renaming) {
+					renaming.input.onblur = null;
+					renaming = undefined;
+				}
 				genDiv();
 			};
 			genDiv();
@@ -1394,6 +1411,8 @@ class Guild extends SnowFlake {
 			});
 			const containdiv = document.createElement("div");
 			containdiv.classList.add("stickersDiv");
+			// The sticker whose form was opened last; the form is still open while it's the sub-page.
+			let editing: {sticker: Sticker; form: Options["subOptions"]} | undefined;
 			const genDiv = () => {
 				containdiv.innerHTML = "";
 				for (const sticker of this.stickers) {
@@ -1404,13 +1423,26 @@ class Guild extends SnowFlake {
 					text.textContent = sticker.name;
 
 					div.onclick = () => {
-						const form = emoji.addSubForm(emoji.name, () => {}, {
+						const saved = (json: object) => {
+							// The save's own event came first and closed the form.
+							if (emoji.subOptions !== form) return;
+							const now = this.stickers.find(({id}) => id === sticker.id);
+							// An edit that changed nothing isn't sent, so has no answer to take.
+							if (now && "name" in json) {
+								const {name, description, tags} = new Sticker(json as stickerJson, this);
+								Object.assign(now, {name, description, tags});
+								genDiv();
+							}
+							emoji.returnFromSub();
+						};
+						const form = emoji.addSubForm(emoji.name, saved, {
 							fetchURL: this.info.api + "/guilds/" + this.id + "/stickers/" + sticker.id,
 							api: this.info.api,
 							method: "PATCH",
 							headers: this.headers,
 							traditionalSubmit: true,
 						});
+						editing = {sticker, form};
 
 						form.addHTMLArea(sticker.getHTML());
 						form.addTextInput(I18n.sticker.name(), "name", {
@@ -1457,6 +1489,19 @@ class Guild extends SnowFlake {
 				}
 			};
 			this.onStickerUpdate = () => {
+				if (editing && emoji.subOptions === editing.form) {
+					const {id, name, description, tags} = editing.sticker;
+					const same = this.stickers.some(
+						(s) =>
+							s.id === id && s.name === name && s.description === description && s.tags === tags,
+					);
+					// Another sticker's change: only the list behind the open form is out of date. A
+					// change to this one closes the form, as saving it would undo that change.
+					if (same) {
+						genDiv();
+						return;
+					}
+				}
 				emoji.returnFromSub();
 				if (!document.body.contains(containdiv)) {
 					this.onStickerUpdate = () => {};
