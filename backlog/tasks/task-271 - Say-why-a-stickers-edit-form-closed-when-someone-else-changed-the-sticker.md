@@ -1,9 +1,10 @@
 ---
 id: TASK-271
 title: Say why a sticker's edit form closed when someone else changed the sticker
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T06:44:31Z'
+updated_date: '2026-12-22T21:18:13Z'
 labels:
   - ux
 dependencies: []
@@ -20,6 +21,6 @@ When a sticker is changed or deleted elsewhere while its edit form is open in Se
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Closing the form because of someone else's change tells the user why
-- [ ] #2 Your own save closing the form shows no such notice
+- [x] #1 Closing the form because of someone else's change tells the user why
+- [x] #2 Your own save closing the form shows no such notice
 <!-- AC:END -->
