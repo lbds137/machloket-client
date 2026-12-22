@@ -1,4 +1,4 @@
-import {afterEach, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -7,6 +7,7 @@ const {Localuser} = await import("./localuser");
 const {Guild} = await import("./guild");
 const {Sticker} = await import("./sticker");
 const {I18n} = await import("./i18n");
+const {isolate} = await import("./utils/bidi");
 await I18n.done;
 
 const API = "http://expressions.test/api/v9";
@@ -167,9 +168,14 @@ it("closing the settings with a sticker form open stops following sticker change
 	const {guild, stickers} = await open("sticker");
 	document.querySelector<HTMLElement>(".stickerOption")!.click();
 	const follow = guild.onStickerUpdate;
+	const field = nameField()!;
+	const page = field.closest(".settingsHTMLArea")!;
 	document.querySelector<HTMLElement>(".exitsettings.svg-x")!.click();
-	stickers(["s1", "one"], ["s2", "renamed"]);
+	stickers(["s1", "theirs"], ["s2", "renamed"]);
+	await drain();
 	expect(guild.onStickerUpdate).not.toBe(follow);
+	expect(page.contains(field)).toBe(true);
+	expect(document.querySelectorAll("[role=alertdialog]")).toHaveLength(0);
 });
 
 it("a rename finished after someone else's change is still saved, onto an up-to-date grid", async () => {
@@ -217,4 +223,184 @@ it("the list behind an open sticker form is up to date when you go back to it", 
 		.find((e) => e.textContent === I18n.sticker.title())!
 		.click();
 	expect(stickerNames()).toEqual(["one", "renamed", "three"]);
+});
+
+describe("a sticker form closed by someone else's change", () => {
+	const notices = () =>
+		[...document.querySelectorAll("[role=alertdialog]")].map((d) => d.textContent);
+	const type = (name: string) => {
+		const field = nameField()!;
+		field.value = name;
+		field.dispatchEvent(new Event("input", {bubbles: true}));
+		field.dispatchEvent(new Event("change", {bubbles: true}));
+	};
+	const press = (text: string) =>
+		[...document.querySelectorAll("button")].find((b) => b.textContent === text)!.click();
+	const openForm = async () => {
+		const page = await open("sticker");
+		document.querySelector<HTMLElement>(".stickerOption")!.click();
+		return page;
+	};
+
+	it("says the sticker was changed", async () => {
+		const {stickers} = await openForm();
+		stickers(["s1", "theirs"], ["s2", "two"]);
+		await drain();
+		expect(notices()).toEqual([I18n.sticker.changedElsewhere(isolate("one"))]);
+	});
+
+	it("says the sticker was deleted", async () => {
+		const {stickers} = await openForm();
+		stickers(["s2", "two"]);
+		await drain();
+		expect(notices()).toEqual([I18n.sticker.deletedElsewhere(isolate("one"))]);
+	});
+
+	it.each([
+		["changed", [["s1", "theirs"]], "changedElsewhereUnsaved"],
+		["deleted", [["s2", "two"]], "deletedElsewhereUnsaved"],
+	] as const)(
+		"%s: says what you typed is gone, and takes the save bar away",
+		async (_, now, key) => {
+			const {stickers} = await openForm();
+			type("half");
+			expect(document.querySelector(".savediv")).not.toBeNull();
+			stickers(...(now as unknown as [string, string][]));
+			await drain();
+			expect(notices()).toEqual([I18n.sticker[key](isolate("one"))]);
+			expect(document.querySelector(".savediv")).toBeNull();
+		},
+	);
+
+	it("on another settings page it says nothing: leaving the form already gave it up", async () => {
+		const {stickers} = await openForm();
+		type("half");
+		document.querySelector<HTMLElement>(".SettingsButton")!.click();
+		stickers(["s1", "theirs"], ["s2", "two"]);
+		await drain();
+		expect(notices()).toEqual([]);
+	});
+
+	it("behind the settings list of a phone, only lost edits are worth a message", async () => {
+		const {stickers} = await openForm();
+		const cover = () =>
+			(document.querySelector<HTMLElement>(".settingsHTMLArea")!.style.display = "none");
+		cover();
+		stickers(["s1", "theirs"], ["s2", "two"]);
+		await drain();
+		expect(notices()).toEqual([]);
+
+		document.querySelector<HTMLElement>(".stickerOption")!.click();
+		type("half");
+		cover();
+		stickers(["s1", "again"], ["s2", "two"]);
+		await drain();
+		expect(notices()).toEqual([I18n.sticker.changedElsewhereUnsaved(isolate("theirs"))]);
+	});
+
+	it("your own save says nothing, whether its event or its answer comes first", async () => {
+		let answer!: (r: Response) => void;
+		const saves = captureRequests(
+			API + "/guilds/g1/stickers/s1",
+			() => new Promise<Response>((resolve) => (answer = resolve)) as never,
+		);
+		const {stickers} = await openForm();
+		type("mine");
+		press(I18n.settings.save());
+		await vi.waitFor(() => expect(saves).toHaveLength(1));
+		stickers(["s1", "mine"], ["s2", "two"]);
+		answer(Response.json({id: "s1", name: "mine", description: "", tags: "😀"}));
+		await drain();
+		expect(notices()).toEqual([]);
+
+		document.querySelector<HTMLElement>(".stickerOption")!.click();
+		type("mine too");
+		press(I18n.settings.save());
+		await vi.waitFor(() => expect(saves).toHaveLength(2));
+		answer(Response.json({id: "s1", name: "mine too", description: "", tags: "😀"}));
+		await drain();
+		stickers(["s1", "mine too"], ["s2", "two"]);
+		await drain();
+		expect(notices()).toEqual([]);
+	});
+
+	it("a save that is refused after someone else's change says so", async () => {
+		let answer!: (r: Response) => void;
+		const saves = captureRequests(
+			API + "/guilds/g1/stickers/s1",
+			() => new Promise<Response>((resolve) => (answer = resolve)) as never,
+		);
+		const {stickers} = await openForm();
+		type("mine");
+		press(I18n.settings.save());
+		await vi.waitFor(() => expect(saves).toHaveLength(1));
+		stickers(["s2", "two"]);
+		await drain();
+		// Not known yet whose change it was.
+		expect(notices()).toEqual([]);
+		answer(Response.json({message: "Unknown Sticker", code: 10060}, {status: 404}));
+		await drain();
+		expect(notices()).toEqual([I18n.sticker.deletedElsewhereUnsaved(isolate("one"))]);
+	});
+
+	it("your own deletion says nothing", async () => {
+		const deletes = captureRequests(API + "/guilds/g1/stickers/s1");
+		const {stickers} = await openForm();
+		press(I18n.sticker.del());
+		press(I18n.yes());
+		await vi.waitFor(() => expect(deletes).toHaveLength(1));
+		stickers(["s2", "two"]);
+		await drain();
+		expect(stickerNames()).toEqual(["two"]);
+		expect(notices()).toEqual([]);
+	});
+
+	it("a deletion of yours that was refused doesn't hide a later one by someone else", async () => {
+		const deletes = captureRequests(API + "/guilds/g1/stickers/s1", () =>
+			Response.json({message: "Missing Permissions", code: 50013}, {status: 403}),
+		);
+		const {stickers} = await openForm();
+		press(I18n.sticker.del());
+		press(I18n.yes());
+		await vi.waitFor(() => expect(deletes).toHaveLength(1));
+		await drain();
+		stickers(["s2", "two"]);
+		await drain();
+		expect(notices()).toContain(I18n.sticker.deletedElsewhere(isolate("one")));
+	});
+
+	it("someone else's deletion while yours is refused is still explained", async () => {
+		let answer!: (r: Response) => void;
+		const deletes = captureRequests(
+			API + "/guilds/g1/stickers/s1",
+			() => new Promise<Response>((resolve) => (answer = resolve)) as never,
+		);
+		const {stickers} = await openForm();
+		type("half");
+		press(I18n.sticker.del());
+		press(I18n.yes());
+		await vi.waitFor(() => expect(deletes).toHaveLength(1));
+		stickers(["s2", "two"]);
+		await drain();
+		expect(notices()).toEqual([]);
+		answer(Response.json({message: "Unknown Sticker", code: 10060}, {status: 404}));
+		await drain();
+		expect(notices()).toContain(I18n.sticker.deletedElsewhereUnsaved(isolate("one")));
+	});
+
+	it("a deletion right after your save landed is explained", async () => {
+		let answer!: (r: Response) => void;
+		const saves = captureRequests(
+			API + "/guilds/g1/stickers/s1",
+			() => new Promise<Response>((resolve) => (answer = resolve)) as never,
+		);
+		const {stickers} = await openForm();
+		type("mine");
+		press(I18n.settings.save());
+		await vi.waitFor(() => expect(saves).toHaveLength(1));
+		stickers(["s2", "two"]);
+		answer(Response.json({id: "s1", name: "mine", description: "", tags: "😀"}));
+		await drain();
+		expect(notices()).toEqual([I18n.sticker.deletedElsewhere(isolate("one"))]);
+	});
 });
