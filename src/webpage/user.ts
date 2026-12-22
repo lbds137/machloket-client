@@ -1129,6 +1129,9 @@ class User extends SnowFlake {
 				case "public_flags":
 					if (typeof val === "number" && Number.isFinite(val)) {
 						this.public_flags = val;
+					} else if (typeof val === "string" && /^\d{1,15}$/.test(val)) {
+						// Message history and invites send it as a decimal string (15 digits stay exact).
+						this.public_flags = Number(val);
 					}
 					continue;
 				case "badge_ids":
