@@ -753,6 +753,35 @@ async function expectedOpaqueCap(): Promise<number> {
 	return defaultCap;
 }
 
+// Chromium pads each opaque response it stores by a random amount (0 to ~14.8 MB measured), drawn
+// per network fetch and shared by every clone. 67 clones of an unlucky one need ~990 MB, about what
+// a headless context allows (~890-1030 MB measured on one machine), so tests clone one measured to
+// be small (TASK-258). Call this before a worker caches the probe URL: a cached answer never draws
+// again.
+const MAX_PROBE_PADDING_BYTES = 3_000_000;
+
+async function fetchLightOpaque(fetchOpaque: () => Promise<Response>): Promise<Response> {
+	const name = "opaque-padding-scratch";
+	const usage = async () => (await navigator.storage.estimate()).usage ?? 0;
+	const costs: number[] = [];
+	try {
+		const scratch = await caches.open(name);
+		// About one draw in five is small enough, so 40 misses in a row is very unlikely.
+		for (let i = 0; i < 40; i++) {
+			const res = await fetchOpaque();
+			const before = await usage();
+			await scratch.put("/padding", res.clone());
+			const cost = (await usage()) - before;
+			await scratch.delete("/padding");
+			if (cost > 0 && cost <= MAX_PROBE_PADDING_BYTES) return res;
+			costs.push(cost);
+		}
+	} finally {
+		await caches.delete(name);
+	}
+	throw new Error(`no opaque response under ${MAX_PROBE_PADDING_BYTES} bytes: ${costs.join(", ")}`);
+}
+
 async function withOpaqueProbe<T>(
 	altHost: string,
 	fn: (probe: Response) => Promise<T>,
@@ -767,9 +796,10 @@ async function withOpaqueProbe<T>(
 		document.body.append(probeFrame);
 	});
 	try {
-		const probe = await probeFrame.contentWindow!.fetch(
-			`http://${altHost}:${location.port}/emojis/opaque.png`,
-			{mode: "no-cors"},
+		const probe = await fetchLightOpaque(() =>
+			probeFrame.contentWindow!.fetch(`http://${altHost}:${location.port}/emojis/opaque.png`, {
+				mode: "no-cors",
+			}),
 		);
 		expect(probe.type).toBe("opaque");
 		return await fn(probe);
@@ -1076,9 +1106,11 @@ it("opaque onFetch puts past the cap evict LRU via in-memory index without resca
 		// A full-cache rescan (c.keys()) would see it as oldest (timestamp 0) and evict it; O(1)
 		// in-memory LRU eviction never rescans c.keys(), so this sentinel stays untouched.
 		const unindexedSentinel = `http://${altHostPort}/emojis/unindexed-sentinel.png`;
-		await withOpaqueProbe(altHost, async (opaqueProbe) => {
-			await cdn.put(unindexedSentinel, opaqueProbe.clone());
-		});
+		// Copied from a stored entry: fetching one here would go through the worker, which would cache
+		// it and evict live-opaque-0 before the touch below.
+		const stored = await cdn.match(`http://${altHostPort}/emojis/live-opaque-${cap - 1}.png`);
+		expect(stored?.type).toBe("opaque");
+		await cdn.put(unindexedSentinel, stored!);
 
 		// Touch live-opaque-0 via cache hit so live-opaque-1 becomes the oldest indexed entry.
 		const hit = await frame.contentWindow!.fetch(`http://${altHostPort}/emojis/live-opaque-0.png`, {
