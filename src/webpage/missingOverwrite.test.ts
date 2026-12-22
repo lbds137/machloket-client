@@ -437,7 +437,7 @@ it("without Manage Roles, a missing target's page has no Remove", async () => {
 	channel.hasPermission = () => false;
 	rows()[0].open();
 
-	expect(area.textContent).toContain(I18n.role.missingNoRemove());
+	expect(area.textContent).toContain(I18n.role.missingRoleNoRemove());
 	expect(area.textContent).not.toContain(I18n.role.missingRole());
 	expect(buttons()).toEqual([]);
 });
