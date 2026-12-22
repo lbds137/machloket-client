@@ -1,0 +1,248 @@
+
+> machloket@0.2.0 test
+> vitest run src/webpage/dialogFocus.test.ts src/webpage/darkThemeContrast.test.ts
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=a9db8b29
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| dialogFocus.test.ts (20 tests | 3 failed) 675ms
+   ❯ closing a dialog gives focus back to what opened it (10)
+     × or to the page on show, once a menu's button outside it is gone 370ms
+     × or to the page on show, when nothing had it 133ms
+   ❯ the key press that closed a dialog (4)
+     × stays ignored when another key goes down before it is let go 127ms
+ ❯ |chromium| darkThemeContrast.test.ts (60 tests | 6 failed) 1702ms
+   × a permission's switch stands out at 3:1 on Dark, on and off 315ms
+   × a permission's switch stands out at 3:1 on WHITE, on and off 174ms
+   × a permission's switch stands out at 3:1 on Light, on and off 177ms
+   × a permission's switch stands out at 3:1 on Onyx, on and off 183ms
+   × a permission's switch stands out at 3:1 on Fuzzy, on and off 163ms
+   × a permission's switch stands out at 3:1 on Dark-Accent, on and off 172ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Dark, on and off
+AssertionError: thumb, off, focused at #5865F2: expected 2.4375137034553505 to be greater than or equal to 3
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Dark--on-and-off.png
+
+ ❯ darkThemeContrast.test.ts:655:64
+    653|     expect(edge, `edge, ${name}`).toBeGreaterThanOrEqual(3);
+    654|     const track = backdrop(toggle);
+    655|     expect(contrast(backdrop(thumb), track), `thumb, ${name}`).toBeGre…
+       |                                                                ^
+    656|     // Told apart without colour: the box is filled or not, and the th…
+    657|     const fill = contrast(track, page);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on WHITE, on and off
+AssertionError: fill, off, focused at #5865F2: expected 2.0490333259967466 to be close to 1, received difference is 1.0490333259967466, but expected 0.005
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-WHITE--on-and-off.png
+
+ ❯ darkThemeContrast.test.ts:659:40
+    657|     const fill = contrast(track, page);
+    658|     if (on) expect(fill, `fill, ${name}`).toBeGreaterThanOrEqual(3);
+    659|     else expect(fill, `fill, ${name}`).toBeCloseTo(1);
+       |                                        ^
+    660|     const [box, dot] = [toggle, thumb].map((e) => e.getBoundingClientR…
+    661|     starts.push(dot.left - box.left);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Light, on and off
+AssertionError: fill, off, focused at #5865F2: expected 1.197816291221117 to be close to 1, received difference is 0.197816291221117, but expected 0.005
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Light--on-and-off.png
+
+ ❯ darkThemeContrast.test.ts:659:40
+    657|     const fill = contrast(track, page);
+    658|     if (on) expect(fill, `fill, ${name}`).toBeGreaterThanOrEqual(3);
+    659|     else expect(fill, `fill, ${name}`).toBeCloseTo(1);
+       |                                        ^
+    660|     const [box, dot] = [toggle, thumb].map((e) => e.getBoundingClientR…
+    661|     starts.push(dot.left - box.left);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Onyx, on and off
+AssertionError: fill, off, focused at #5865F2: expected 1.485046088577121 to be close to 1, received difference is 0.48504608857712106, but expected 0.005
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Onyx--on-and-off.png
+
+ ❯ darkThemeContrast.test.ts:659:40
+    657|     const fill = contrast(track, page);
+    658|     if (on) expect(fill, `fill, ${name}`).toBeGreaterThanOrEqual(3);
+    659|     else expect(fill, `fill, ${name}`).toBeCloseTo(1);
+       |                                        ^
+    660|     const [box, dot] = [toggle, thumb].map((e) => e.getBoundingClientR…
+    661|     starts.push(dot.left - box.left);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Fuzzy, on and off
+AssertionError: fill, off, focused at #5865F2: expected 1.2260930075557437 to be close to 1, received difference is 0.22609300755574369, but expected 0.005
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Fuzzy--on-and-off.png
+
+ ❯ darkThemeContrast.test.ts:659:40
+    657|     const fill = contrast(track, page);
+    658|     if (on) expect(fill, `fill, ${name}`).toBeGreaterThanOrEqual(3);
+    659|     else expect(fill, `fill, ${name}`).toBeCloseTo(1);
+       |                                        ^
+    660|     const [box, dot] = [toggle, thumb].map((e) => e.getBoundingClientR…
+    661|     starts.push(dot.left - box.left);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  |chromium| darkThemeContrast.test.ts > a permission's switch stands out at 3:1 on Dark-Accent, on and off
+AssertionError: fill, off, focused at #5865F2: expected 1.321048276338798 to be close to 1, received difference is 0.32104827633879807, but expected 0.005
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/darkThemeContrast.test.ts/chromium-a-permission-s-switch-stands-out-at-3-1-on-Dark-Accent--on-and-off.png
+
+ ❯ darkThemeContrast.test.ts:659:40
+    657|     const fill = contrast(track, page);
+    658|     if (on) expect(fill, `fill, ${name}`).toBeGreaterThanOrEqual(3);
+    659|     else expect(fill, `fill, ${name}`).toBeCloseTo(1);
+       |                                        ^
+    660|     const [box, dot] = [toggle, thumb].map((e) => e.getBoundingClientR…
+    661|     starts.push(dot.left - box.left);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > closing a dialog gives focus back to what opened it > or to the page on show, once a menu's button outside it is gone
+AssertionError: expected <div …(4)><div …(1)>…(2)</div></div> to be <div class="background" …(3)>…(1)</div> // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-closing-a-dialog-gives-focus-back-to-what-opened-it---or-to-the-page-on-show--once-a-menu-s-button-outside-it-is-gone.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[33m@@ -1,19 +1,19 @@[39m
+[2m  <div[22m
+[32m-   aria-label="Page"[39m
+[32m-   class="background"[39m
+[31m+   aria-label="Delete it?"[39m
+[31m+   class="background removeElm"[39m
+[2m    role="dialog"[22m
+[2m    tabindex="0"[22m
+[2m  >[22m
+[2m    <div[22m
+[2m      class="flexttb centeritem nonimagecenter dialogModal"[22m
+[2m    >[22m
+[2m      <h2[22m
+[2m        class="settingstitle"[22m
+[2m      >[22m
+[2m        <span>[22m
+[32m-         Page[39m
+[31m+         Delete it?[39m
+[2m        </span>[22m
+[2m      </h2>[22m
+[2m      <div[22m
+[2m        class="flexttb flexspace"[22m
+[2m      />[22m
+
+ ❯ dialogFocus.test.ts:144:34
+    142|   void dialog.hide();
+    143|
+    144|   expect(document.activeElement).toBe(shown(page));
+       |                                  ^
+    145|  });
+    146|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > closing a dialog gives focus back to what opened it > or to the page on show, when nothing had it
+AssertionError: expected <div …(4)><div …(1)>…(2)</div></div> to be <div class="background" …(3)>…(1)</div> // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-closing-a-dialog-gives-focus-back-to-what-opened-it---or-to-the-page-on-show--when-nothing-had-it.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[33m@@ -1,19 +1,19 @@[39m
+[2m  <div[22m
+[32m-   aria-label="Page"[39m
+[32m-   class="background"[39m
+[32m-   role="dialog"[39m
+[31m+   aria-label="It is gone"[39m
+[31m+   class="background removeElm"[39m
+[31m+   role="alertdialog"[39m
+[2m    tabindex="0"[22m
+[2m  >[22m
+[2m    <div[22m
+[2m      class="flexttb centeritem nonimagecenter dialogModal"[22m
+[2m    >[22m
+[2m      <h2[22m
+[2m        class="settingstitle"[22m
+[2m      >[22m
+[2m        <span>[22m
+[32m-         Page[39m
+[31m+         It is gone[39m
+[2m        </span>[22m
+[2m      </h2>[22m
+[2m      <div[22m
+[2m        class="flexttb flexspace"[22m
+[2m      />[22m
+
+ ❯ dialogFocus.test.ts:156:34
+    154|   void dialog.hide();
+    155|
+    156|   expect(document.activeElement).toBe(shown(page));
+       |                                  ^
+    157|  });
+    158|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  |chromium| dialogFocus.test.ts > the key press that closed a dialog > stays ignored when another key goes down before it is let go
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times[90m
+
+Received:
+
+[1m  1st vi.fn() call:
+
+[22m    Array [
+      KeyboardEvent {
+        "isTrusted": false,
+      },
+    ]
+[39m[90m
+
+Number of calls: [1m1[22m
+[39m
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/dialogFocus.test.ts/chromium-the-key-press-that-closed-a-dialog---stays-ignored-when-another-key-goes-down-before-it-is-let-go.png
+
+ ❯ dialogFocus.test.ts:236:20
+    234|   key("keydown", "Shift");
+    235|   key("keyup", "Enter");
+    236|   expect(seen).not.toHaveBeenCalled();
+       |                    ^
+    237|
+    238|   key("keyup", "Shift");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  9 failed | 71 passed (80)
+   Start at  16:56:06
+   Duration  3.96s (tests 46%, import 33%, worker 20%, setup 1%)
+
