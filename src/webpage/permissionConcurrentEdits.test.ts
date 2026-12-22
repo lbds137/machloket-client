@@ -72,6 +72,16 @@ function flip(list: RoleListT, name: string, state?: -1 | 0 | 1) {
 	buttons[state === undefined ? 0 : state + 1].click();
 }
 
+/** The permissions marked as changed by someone else, on the page of the open entry. */
+function marked(list: RoleListT) {
+	const page = list.options.generateHTML();
+	return [...page.querySelectorAll(".permRow")]
+		.filter((row) => row.querySelector(".permNote")?.textContent === I18n.role.changedElsewhere())
+		.map((row) => row.querySelector(".permName")!.textContent);
+}
+const readable = (name: "ADD_REACTIONS" | "SEND_MESSAGES") =>
+	I18n.permissions.readableNames[name]();
+
 /** Role saves that stay unanswered until the test answers each one, in order. */
 function heldRequests() {
 	const answers: ((status: number) => void)[] = [];
@@ -517,4 +527,234 @@ describe("a channel overwrite, edited by two moderators", () => {
 		expect(sent).toEqual([]);
 		panel.remove();
 	});
+});
+
+describe("the note on a switch someone else changed too", () => {
+	it("shows on a role's switch edited here, and not on one only they changed", () => {
+		const {list, update} = roleEditor(KICK);
+		flip(list, "ADD_REACTIONS");
+		expect(marked(list)).toEqual([]);
+
+		update("r1", REACT | SEND);
+
+		expect(marked(list)).toEqual([readable("ADD_REACTIONS")]);
+	});
+
+	it("appears on the page already showing", async () => {
+		const {list, update} = await channelEditor({r1: [0n, 0n]});
+		flip(list, "SEND_MESSAGES", 1);
+		const page = list.options.generateHTML();
+		const notes = () => [...page.querySelectorAll(".permNote")].filter((n) => n.textContent).length;
+
+		update({r1: [0n, SEND]});
+
+		expect(notes()).toBe(1);
+	});
+
+	it("goes on save", async () => {
+		captureRequests(OVERWRITE_URL, () => new Response(null, {status: 204}));
+		const {list, update} = await channelEditor({r1: [0n, 0n]});
+		flip(list, "SEND_MESSAGES", 1);
+		update({r1: [0n, SEND]});
+		expect(marked(list)).toEqual([readable("SEND_MESSAGES")]);
+
+		const saving = list.save();
+
+		expect(marked(list)).toEqual([]);
+		await saving;
+		update({r1: [SEND, 0n]});
+		expect(marked(list)).toEqual([]);
+	});
+
+	it("goes on opening the entry again", async () => {
+		const {list, update} = await channelEditor({r1: [0n, 0n], r2: [0n, 0n]});
+		flip(list, "SEND_MESSAGES", 1);
+		update({r1: [0n, SEND], r2: [0n, 0n]});
+		expect(marked(list)).toEqual([readable("SEND_MESSAGES")]);
+
+		list.handleString("r1");
+
+		expect(marked(list)).toEqual([]);
+	});
+
+	it("goes when the switch is set back to the stored value", async () => {
+		const {list, update} = await channelEditor({r1: [0n, 0n]});
+		flip(list, "SEND_MESSAGES", 1);
+		update({r1: [0n, SEND]});
+
+		flip(list, "SEND_MESSAGES", -1);
+
+		expect(marked(list)).toEqual([]);
+	});
+
+	it("doesn't show for the update this user's own save causes", async () => {
+		const {answers} = heldRequests();
+		const {list, update} = roleEditor(0n);
+		flip(list, "ADD_REACTIONS");
+		const saving = list.save();
+		flip(list, "ADD_REACTIONS"); // back off, unsaved
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+		update("r1", REACT);
+		answers[0](200);
+		await saving;
+		update("r1", REACT);
+
+		expect(list.permission.allow).toBe(0n);
+		expect(marked(list)).toEqual([]);
+	});
+
+	it("doesn't show for this user's own save when its answer comes before its update", async () => {
+		const {answers} = heldRequests();
+		const {list, update} = roleEditor(0n);
+		flip(list, "ADD_REACTIONS");
+		const saving = list.save();
+		flip(list, "ADD_REACTIONS");
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+		answers[0](200);
+		await saving;
+		update("r1", REACT);
+
+		expect(marked(list)).toEqual([]);
+	});
+
+	it("doesn't show for a refused save with newer edits waiting", async () => {
+		const {answers} = heldRequests();
+		const {list} = roleEditor(0n);
+		vi.spyOn(list.options, "changed").mockImplementation(() => {});
+		flip(list, "ADD_REACTIONS");
+		const saving = list.save();
+		flip(list, "SEND_MESSAGES");
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+		answers[0](403);
+		await saving;
+
+		expect(list.permission.allow).toBe(REACT | SEND);
+		expect(marked(list)).toEqual([]);
+	});
+
+	it("doesn't show for this user's own save when another's update came before its answer", async () => {
+		const {answers} = heldRequests();
+		const {list, update} = roleEditor(0n);
+		flip(list, "ADD_REACTIONS");
+		const saving = list.save();
+		flip(list, "ADD_REACTIONS");
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+		update("r1", SEND);
+		answers[0](200);
+		await saving;
+		update("r1", SEND | REACT);
+		expect(marked(list)).toEqual([]);
+
+		// A change to the switch after that is someone else's.
+		update("r1", SEND);
+		expect(marked(list)).toEqual([readable("ADD_REACTIONS")]);
+	});
+
+	it("shows after a refused save on what someone else changed while it waited", async () => {
+		const {answers} = heldRequests();
+		const {list, update} = roleEditor(SEND);
+		vi.spyOn(list.options, "changed").mockImplementation(() => {});
+		flip(list, "SEND_MESSAGES");
+		const saving = list.save();
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+		update("r1", 0n);
+		update("r1", SEND);
+		flip(list, "ADD_REACTIONS");
+
+		answers[0](403);
+		await saving;
+
+		expect(marked(list)).toEqual([readable("SEND_MESSAGES")]);
+	});
+
+	it("comes back after a refused save that it showed before", async () => {
+		captureRequests(OVERWRITE_URL, () => new Response(null, {status: 403}));
+		const {list, update} = await channelEditor({r1: [0n, 0n]});
+		vi.spyOn(list.options, "changed").mockImplementation(() => {});
+		flip(list, "SEND_MESSAGES", 1);
+		update({r1: [0n, SEND]});
+
+		const saving = list.save();
+		flip(list, "ADD_REACTIONS", 1);
+		await saving;
+
+		expect(marked(list)).toEqual([readable("SEND_MESSAGES")]);
+	});
+
+	it("doesn't show for either of two saves queued on one switch", async () => {
+		const {answers} = heldRequests();
+		const {list, update} = roleEditor(0n);
+		flip(list, "ADD_REACTIONS");
+		const first = list.save();
+		flip(list, "ADD_REACTIONS");
+		const second = list.save();
+		flip(list, "ADD_REACTIONS"); // on again, unsaved
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+		update("r1", REACT);
+		answers[0](200);
+		await first;
+		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		update("r1", 0n);
+		answers[1](200);
+		await second;
+
+		expect(list.permission.allow).toBe(REACT);
+		expect(marked(list)).toEqual([]);
+	});
+});
+
+describe("the switches a permission list offers", () => {
+	it("leaves the server-wide ones, and a category of only those, out of a channel's", async () => {
+		const {list} = await channelEditor({r1: [0n, 0n]});
+		const names = list.permToggles.map((t) => t.rolejson.name);
+
+		expect(names.filter((n) => Permissions.serverWide.has(n as never))).toEqual([]);
+		expect(names).toContain("MANAGE_ROLES");
+		expect(names).toContain("CREATE_EVENTS");
+		expect(list.options.generateHTML().textContent).not.toContain(
+			I18n.permissions.categories.advanced(),
+		);
+	});
+
+	it("keeps them all in the server's", () => {
+		const {list} = roleEditor(0n);
+
+		expect(list.permToggles.map((t) => t.rolejson.name)).toEqual(
+			Object.values(Permissions.categories).flat(),
+		);
+	});
+
+	it("a save sends the bits it has no switch for as they were", async () => {
+		const sent = captureRequests(OVERWRITE_URL, () => new Response(null, {status: 204}));
+		const ban = bit("BAN_MEMBERS");
+		const {list} = await channelEditor({r1: [KICK, ban]});
+
+		flip(list, "ADD_REACTIONS", 1);
+		await list.save();
+
+		expect(sent).toMatchObject([{allow: (KICK | REACT).toString(), deny: ban.toString()}]);
+	});
+});
+
+it("of two roles with one name, the server's list marks the open one", () => {
+	const guild = makeGuild();
+	for (const role of guild.roles) role.name = "Mods";
+	const list = new RoleList(
+		guild.roles.map((r) => [r, r.permissions]),
+		guild,
+		() => {},
+		false,
+	);
+	const html = list.generateHTML();
+	const current = () =>
+		[...html.querySelectorAll(".settingbuttons button")].map((b) => b.getAttribute("aria-current"));
+
+	expect(current()).toEqual(["true", null]);
+	list.redoButtons();
+	expect(current()).toEqual(["true", null]);
 });

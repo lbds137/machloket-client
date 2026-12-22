@@ -10,6 +10,8 @@ const {Permissions} = await import("./permissions");
 const {Role, RoleList} = await import("./role");
 const {User} = await import("./user");
 const {I18n} = await import("./i18n");
+const {isolate} = await import("./utils/bidi");
+const {Contextmenu} = await import("./contextmenu");
 
 const API = "http://missing-overwrite.test/api/v9";
 
@@ -20,10 +22,14 @@ afterEach(() => {
 });
 
 /** An overwrite in a channel's list: its id, and the type the server gives it (0 role, 1 member). */
-type Entry = [id: string, type: 0 | 1];
+type Entry = [id: string, type?: 0 | 1 | 2];
+
+const named = (unknown: string, id: string) => `${unknown} (${isolate(id)})`;
 
 const userNamed = (id: string) =>
-	Object.assign(Object.create(User.prototype), {id, username: id}) as InstanceType<typeof User>;
+	Object.assign(Object.create(User.prototype), {id, username: id, webhook: true}) as InstanceType<
+		typeof User
+	>;
 
 /** A channel of a guild whose one role is r1, with `entries` as its overwrites. A looked-up id is
  * answered by `getUser`; by default as User.resolve answers an unknown one, with a stand-in whose
@@ -93,6 +99,17 @@ async function openList(entries: Entry[], getUser?: Parameters<typeof makeChanne
 			[...html.querySelectorAll<HTMLButtonElement>(".settingbuttons button")].map((b) => ({
 				text: b.textContent,
 				open: () => b.click(),
+				current: b.getAttribute("aria-current") === "true" && b.classList.contains("activeSetting"),
+				/** The items its right-click menu offers. */
+				menu: async () => {
+					b.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
+					await Promise.resolve();
+					const menu = Contextmenu.currentmenu;
+					Contextmenu.currentmenu = "";
+					if (!menu) return [];
+					menu.remove();
+					return [...menu.querySelectorAll("button")].map((e) => e.textContent);
+				},
 			})),
 		area: html.querySelector<HTMLElement>(".settingsHTMLArea")!,
 	};
@@ -129,8 +146,8 @@ it("each missing target gets a row naming its id", async () => {
 	]);
 
 	expect(rows().map((r) => r.text)).toEqual([
-		`${I18n.guild.unknownRole()} (r-gone)`,
-		`${I18n.userping.unknown()} (u-gone)`,
+		named(I18n.guild.unknownRole(), "r-gone"),
+		named(I18n.userping.unknown(), "u-gone"),
 		"Mods",
 	]);
 });
@@ -218,7 +235,7 @@ it("an added overwrite whose member can't be looked up still gets its row", asyn
 	]);
 
 	await vi.waitFor(() => expect(rows()).toHaveLength(2));
-	expect(rows().map((r) => r.text)).toContain(`${I18n.userping.unknown()} (u-bad)`);
+	expect(rows().map((r) => r.text)).toContain(named(I18n.userping.unknown(), "u-bad"));
 });
 
 it("a missing member's page says they couldn't be loaded, and removes their overwrite", async () => {
@@ -270,4 +287,156 @@ it("one update removing the open entry and the role after it opens neither", asy
 	update([["g1", 0]]);
 
 	expect(list.curid).toBe("g1");
+});
+
+it("a role deleted while the list is open keeps a row to remove its overwrite from", async () => {
+	const {rows, area, guild, list, update} = await openList([["r1", 0]]);
+	Object.assign(guild, {redrawForRoles: () => {}});
+	expect(area.querySelectorAll(".permRow").length).toBeGreaterThan(0);
+
+	guild.deleteRole("r1");
+
+	expect(rows().map((r) => r.text)).toEqual([named(I18n.guild.unknownRole(), "r1")]);
+	expect(area.querySelectorAll(".permRow")).toHaveLength(0);
+	expect(area.textContent).toContain(I18n.role.missingRole());
+
+	update([]);
+	expect(rows()).toHaveLength(0);
+	expect(list.curid).toBeUndefined();
+});
+
+it("a deleted role whose overwrite went with it leaves the list", async () => {
+	const {rows, guild, update} = await openList([
+		["r1", 0],
+		["r-gone", 0],
+	]);
+	Object.assign(guild, {redrawForRoles: () => {}});
+	update([["r-gone", 0]]);
+
+	guild.deleteRole("r1");
+
+	expect(rows().map((r) => r.text)).toEqual([named(I18n.guild.unknownRole(), "r-gone")]);
+});
+
+it("overwrites that come and go during the first lookups are listed as they are now", async () => {
+	let found!: () => void;
+	const lookup = vi.fn(
+		(id: string) =>
+			new Promise<InstanceType<typeof User>>((res) => {
+				if (id === "u1") found = () => res(userNamed(id));
+				else res(userNamed(id));
+			}),
+	);
+	const {channel, update} = makeChannel(
+		[
+			["r1", 0],
+			["u1", 1],
+		],
+		lookup,
+	);
+
+	const listing = channel.getOverwrites();
+	update([
+		["r1", 0],
+		["u2", 1],
+	]);
+	found();
+	const listed = await listing;
+
+	expect(listed.map(([target]) => target.id)).toEqual(["r1", "u2"]);
+	expect(listed[0][1]).toBe(channel.permission_overwrites.get("r1"));
+});
+
+it.each([undefined, 2] as const)(
+	"an entry of type %s that nobody is found for isn't called a role or a user",
+	async (type) => {
+		const {rows, area} = await openList([["x1", type]]);
+
+		expect(rows().map((r) => r.text)).toEqual([named(I18n.role.unknownTarget(), "x1")]);
+		expect(area.textContent).toContain(I18n.role.missingTarget());
+		expect([...area.querySelectorAll("button")].map((b) => b.textContent)).toContain(I18n.remove());
+		expect(await rows()[0].menu()).toEqual([I18n.remove(), I18n.role.copyUnknownId()]);
+	},
+);
+
+it("without Manage Roles, every row's menu copies its ID and none removes it", async () => {
+	const {rows, channel} = await openList(
+		[
+			["r1", 0],
+			["u1", 1],
+			["u-gone", 1],
+		],
+		vi.fn(async (id: string) => userNamed(id === "u1" ? id : "0")),
+	);
+	expect(rows()).toHaveLength(3);
+	const menus = async () => {
+		const all = [];
+		for (const row of rows()) all.push(await row.menu());
+		return all;
+	};
+	expect(await menus()).toEqual([
+		[I18n.role.remove(), I18n.role.copyId()],
+		[I18n.user.remove(), I18n.user.copyId()],
+		[I18n.user.remove(), I18n.user.copyId()],
+	]);
+
+	channel.hasPermission = () => false;
+
+	expect(await menus()).toEqual([[I18n.role.copyId()], [I18n.user.copyId()], [I18n.user.copyId()]]);
+});
+
+it("the open row is marked, also after the list redraws, and only that one", async () => {
+	const {rows, update} = await openList([
+		["r-gone", 0],
+		["u-gone", 1],
+		["r1", 0],
+	]);
+	const current = () => rows().map((r) => r.current);
+	expect(current()).toEqual([true, false, false]);
+
+	rows()[2].open();
+	expect(current()).toEqual([false, false, true]);
+
+	update([
+		["u-gone", 1],
+		["r1", 0],
+	]);
+	expect(current()).toEqual([false, true]);
+});
+
+it("a role deleted during the first lookups is listed as missing", async () => {
+	let found!: () => void;
+	const lookup = vi.fn(
+		(id: string) =>
+			new Promise<InstanceType<typeof User>>((res) => (found = () => res(userNamed(id)))),
+	);
+	const {channel, guild} = makeChannel(
+		[
+			["r1", 0],
+			["u1", 1],
+		],
+		lookup,
+	);
+
+	const listing = channel.getOverwrites();
+	guild.roleids.delete("r1");
+	found();
+	const listed = await listing;
+
+	expect(listed.map(([target]) => target.name)).toEqual([
+		named(I18n.guild.unknownRole(), "r1"),
+		"u1",
+	]);
+});
+
+it("without Manage Roles, a missing target's page has no Remove", async () => {
+	const {rows, area, channel} = await openList([["r-gone", 0]]);
+	const buttons = () => [...area.querySelectorAll("button")].map((b) => b.textContent);
+	expect(buttons()).toEqual([I18n.role.remove()]);
+
+	channel.hasPermission = () => false;
+	rows()[0].open();
+
+	expect(area.textContent).toContain(I18n.role.missingRole());
+	expect(buttons()).toEqual([]);
 });

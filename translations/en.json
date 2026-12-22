@@ -1065,6 +1065,7 @@
 	"requestFailed": "That didn't go through ($1). Try again in a moment.",
 	"retrying": "Retrying…",
 	"role": {
+		"changedElsewhere": "Changed elsewhere while you were editing",
 		"color": "First color",
 		"colors": {
 			"name": "Color scheme:",
@@ -1076,6 +1077,7 @@
 		},
 		"confirmDelete": "Are you sure you want to delete $1?",
 		"copyId": "Copy role ID",
+		"copyUnknownId": "Copy ID",
 		"delete": "Delete Role",
 		"deleting": "Deleting role…",
 		"displaySettings": "Display settings",
@@ -1083,12 +1085,15 @@
 		"mentionable": "Allow anyone to ping this role:",
 		"missingMember": "This user couldn't be loaded, so you can only remove their permissions here. If their account still exists, try again later.",
 		"missingRole": "This role no longer exists. You can only remove its permissions here.",
+		"missingTarget": "This role or user couldn't be found. You can only remove its permissions here.",
 		"name": "Role name:",
+		"nameWithId": "$1 ($2)",
 		"perms": "Permissions",
 		"remove": "Remove role",
 		"roleEmoji": "Role emoji:",
 		"roleFileIcon": "Role icon:",
-		"roles": "Roles"
+		"roles": "Roles",
+		"unknownTarget": "Unknown role or user"
 	},
 	"upload": "Upload files",
 	"makePoll": "Make poll",
