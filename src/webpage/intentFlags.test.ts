@@ -198,6 +198,8 @@ describe("the application edit form's flags wiring", () => {
 		expect(form).toBeDefined();
 		expect(form.names.get("intent_presence").value).toBe(true);
 
+		// A save with nothing changed sends no request.
+		form.names.get("name").value = "Renamed";
 		await form.submit();
 		await settle(sent);
 
@@ -337,6 +339,7 @@ describe("the application edit form's flags wiring", () => {
 			expect(form.names.get("intent_content").value).toBe(false);
 
 			(form.names.get("intent_members") as {value: boolean}).value = true;
+			form.names.get("name").value = "Renamed";
 			await form.submit();
 			await settle(sent);
 
@@ -430,6 +433,7 @@ describe("the application edit form's flags wiring", () => {
 		expect(inputOf("intent_presence").disabled).toBe(true);
 		expect(html.textContent).toContain(I18n.localuser.intentsUnreadable());
 
+		form.names.get("name").value = "Renamed";
 		await form.submit();
 		await settle(sent);
 
@@ -449,6 +453,7 @@ describe("the application edit form's flags wiring", () => {
 
 		// A toggle changes, so the save reaches the read guard rather than the no-change path.
 		(form.names.get("intent_members") as {value: boolean}).value = true;
+		form.names.get("name").value = "Renamed";
 		await form.submit();
 		await settle(sent);
 

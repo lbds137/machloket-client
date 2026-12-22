@@ -203,6 +203,7 @@ async function webhookMenu(
 				},
 				{
 					traditionalSubmit: true,
+					onlyChanged: true,
 					method: "PATCH",
 					fetchURL: guild.info.api + "/webhooks/" + hook.id,
 					api: guild.info.api,
