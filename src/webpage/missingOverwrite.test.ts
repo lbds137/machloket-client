@@ -18,7 +18,7 @@ const API = "http://missing-overwrite.test/api/v9";
 beforeAll(() => I18n.done);
 afterEach(() => {
 	vi.restoreAllMocks();
-	document.querySelectorAll(".Buttons").forEach((e) => e.remove());
+	document.querySelectorAll(".Buttons, .background").forEach((e) => e.remove());
 });
 
 /** An overwrite in a channel's list: its id, and the type the server gives it (0 role, 1 member). */
@@ -437,6 +437,229 @@ it("without Manage Roles, a missing target's page has no Remove", async () => {
 	channel.hasPermission = () => false;
 	rows()[0].open();
 
-	expect(area.textContent).toContain(I18n.role.missingRole());
+	expect(area.textContent).toContain(I18n.role.missingNoRemove());
+	expect(area.textContent).not.toContain(I18n.role.missingRole());
 	expect(buttons()).toEqual([]);
+});
+
+/** The messages on top of the page. */
+const dialogs = () => [...document.querySelectorAll(".background")].map((d) => d.textContent);
+/** The Allow buttons of the permissions `makeChannel` does not already allow. */
+const allows = (area: HTMLElement) => [
+	...area.querySelectorAll<HTMLButtonElement>(".permBtn-allow:not(.active)"),
+];
+
+it("the open entry, removed elsewhere, gives way to another one and says so", async () => {
+	const {list, area, update} = await openList([
+		["r1", 0],
+		["u-gone", 1],
+	]);
+	expect(list.curid).toBe("r1");
+
+	update([["u-gone", 1]]);
+
+	expect(list.curid).toBe("u-gone");
+	expect(area.textContent).toContain(I18n.role.missingMember());
+	expect(dialogs()).toEqual([I18n.role.entryRemoved(isolate("Mods"))]);
+});
+
+it("unsaved edits to an entry removed elsewhere go with it, and the message says that", async () => {
+	const {list, area, update} = await openList([["r1", 0]]);
+	const [button] = allows(area);
+	button.click();
+	const bar = list.warndiv!;
+	expect(bar.isConnected).toBe(true);
+
+	update([]);
+
+	expect(bar.isConnected).toBe(false);
+	expect(list.curid).toBeUndefined();
+	expect(area.childElementCount).toBe(0);
+	expect(dialogs()).toEqual([I18n.role.entryRemovedUnsaved(isolate("Mods"))]);
+});
+
+it("a save still waiting when its entry is removed isn't sent", async () => {
+	const answers: (() => void)[] = [];
+	const sent = captureRequests(
+		API + "/channels/c1/permissions/r1",
+		() =>
+			new Promise<Response>((res) => answers.push(() => res(new Response(null, {status: 204})))),
+	);
+	const {list, area, update} = await openList([["r1", 0]]);
+	const buttons = allows(area);
+	buttons[0].click();
+	const first = list.save();
+	buttons[1].click();
+	const second = list.save();
+	await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+	update([]);
+	answers[0]();
+	await Promise.all([first, second]);
+
+	expect(sent).toHaveLength(1);
+	expect(dialogs()).toEqual([I18n.role.entryRemovedUnsaved(isolate("Mods"))]);
+});
+
+it("an entry removed from this list goes without a message", async () => {
+	const deleted = captureRequests(
+		API + "/channels/c1/permissions/r1",
+		() => new Response(null, {status: 204}),
+	);
+	const {list, update} = await openList([
+		["r1", 0],
+		["u-gone", 1],
+	]);
+
+	await list.removeOverwrite("r1");
+	update([["u-gone", 1]]);
+
+	expect(deleted).toHaveLength(1);
+	expect(list.curid).toBe("u-gone");
+	expect(dialogs()).toEqual([]);
+});
+
+it("an entry removed after the list was closed shows no message", async () => {
+	const {update} = await openList([["r1", 0]]);
+	document.querySelector(".Buttons")!.remove();
+
+	update([]);
+
+	expect(dialogs()).toEqual([]);
+});
+
+it("another entry removed elsewhere leaves the open one and its edits", async () => {
+	const {list, area, update} = await openList([
+		["r1", 0],
+		["u-gone", 1],
+	]);
+	const [button] = allows(area);
+	button.click();
+
+	update([["r1", 0]]);
+
+	expect(list.curid).toBe("r1");
+	expect(button.getAttribute("aria-pressed")).toBe("true");
+	expect(list.warndiv!.isConnected).toBe(true);
+	expect(dialogs()).toEqual([]);
+	list.warndiv!.remove();
+});
+
+it("each switch names its permission, its choices, and the one picked", async () => {
+	const {list, area} = await openList([["r1", 0]]);
+	const row = area.querySelector(".permRow")!;
+	const group = row.querySelector("[role=group]")!;
+	const picked = () =>
+		[...group.querySelectorAll("button")].map((b) => [
+			b.getAttribute("aria-label"),
+			b.getAttribute("aria-pressed"),
+		]);
+	expect(group.getAttribute("aria-label")).toBe(row.querySelector(".permName")!.textContent);
+
+	group.querySelector<HTMLButtonElement>(".permBtn-deny")!.click();
+	expect(picked()).toEqual([
+		[I18n.role.deny(), "true"],
+		[I18n.role.unset(), "false"],
+		[I18n.role.allow(), "false"],
+	]);
+
+	group.querySelector<HTMLButtonElement>(".permBtn-allow")!.click();
+	expect(picked().map(([, on]) => on)).toEqual(["false", "false", "true"]);
+	list.warndiv?.remove();
+});
+
+it("a member who couldn't be loaded keeps the advice to try later without Manage Roles", async () => {
+	const {rows, area, channel} = await openList([["u-gone", 1]]);
+	channel.hasPermission = () => false;
+
+	rows()[0].open();
+
+	expect(area.textContent).toContain(I18n.role.missingMemberNoRemove());
+});
+
+it("the message about a removal announces itself", async () => {
+	const {update} = await openList([["r1", 0]]);
+
+	update([]);
+
+	const message = document.activeElement!;
+	expect(message.getAttribute("role")).toBe("alertdialog");
+	expect(message.getAttribute("aria-label")).toBe(I18n.role.entryRemoved(isolate("Mods")));
+});
+
+it("edits left unsaved when the list was closed aren't mentioned", async () => {
+	const {list, area, update} = await openList([["r1", 0]]);
+	allows(area)[0].click();
+	list.warndiv!.remove();
+	document.querySelector(".Buttons")!.remove();
+
+	update([]);
+
+	expect(dialogs()).toEqual([]);
+});
+
+/** r1 with one save in flight and one waiting for it, next to member u1. Any later request is
+ * answered at once, with `status`. */
+async function twoSaves(status = 204) {
+	const answers: (() => void)[] = [];
+	const bodies = captureRequests(
+		API + "/channels/c1/permissions/r1",
+		() =>
+			new Promise<Response>((res) => {
+				if (answers.length) res(new Response(null, {status}));
+				else answers.push(() => res(new Response(null, {status: 204})));
+			}),
+	);
+	const made = await openList(
+		[
+			["r1", 0],
+			["u1", 1],
+		],
+		vi.fn(async (id: string) => userNamed(id)),
+	);
+	const buttons = allows(made.area);
+	buttons[0].click();
+	const first = made.list.save();
+	buttons[1].click();
+	const second = made.list.save();
+	await vi.waitFor(() => expect(answers).toHaveLength(1));
+	const settle = async () => {
+		answers[0]();
+		await Promise.all([first, second]);
+	};
+	const sent = () => bodies.map((body) => (body ? "save" : "removal"));
+	return {...made, buttons, settle, sent};
+}
+
+it("a waiting save lost with an entry that isn't open is mentioned too", async () => {
+	const {list, update, settle, sent} = await twoSaves();
+	list.handleString("u1");
+
+	update([["u1", 1]]);
+	await settle();
+
+	expect(list.curid).toBe("u1");
+	expect(sent()).toEqual(["save"]);
+	expect(dialogs()).toEqual([I18n.role.entryRemovedUnsaved(isolate("Mods"))]);
+	list.warndiv?.remove();
+});
+
+it("a save still waiting when its entry is removed from this list isn't sent", async () => {
+	const {list, settle, sent} = await twoSaves();
+
+	await list.removeOverwrite("r1");
+	await settle();
+
+	expect(sent()).toEqual(["save", "removal"]);
+	list.warndiv?.remove();
+});
+
+it("a refused removal shows the entry without the edits of the save it dropped", async () => {
+	const {list, buttons, settle} = await twoSaves(403);
+
+	await list.removeOverwrite("r1");
+	await settle();
+
+	expect(buttons.slice(0, 2).map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+	list.warndiv?.remove();
 });

@@ -99,6 +99,10 @@ class Permissions {
 		"PIN_MESSAGES",
 		"BYPASS_SLOWMODE",
 	] as const;
+	/** The permission's bit: its place in the list is its bit number. */
+	static bit(name: (typeof this.permisions)[number]): bigint {
+		return 1n << BigInt(this.permisions.indexOf(name));
+	}
 	/** Permissions that only count server-wide: a channel overwrite of one does nothing. They are the
 	 * ones Discord's permission table lists no channel type for. */
 	static readonly serverWide: ReadonlySet<(typeof this.permisions)[number]> = new Set([
