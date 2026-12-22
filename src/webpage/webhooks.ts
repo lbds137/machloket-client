@@ -35,11 +35,11 @@ function getWebhookApiRoot(api: string) {
 
 function normalizeWebhookUrl(hook: webhookType, api: string): string | undefined {
 	const root = getWebhookApiRoot(api);
-	if (!hook.url) {
-		return hook.token ? `${root}/webhooks/${hook.id}/${hook.token}` : undefined;
-	}
+	const fromToken = hook.token ? `${root}/webhooks/${hook.id}/${hook.token}` : undefined;
+	if (!hook.url) return fromToken;
 	try {
 		const url = new URL(hook.url, api);
+		if (url.protocol !== "http:" && url.protocol !== "https:") return fromToken;
 		const path = url.pathname.replace(/\/+$/, "");
 		if (/\/api(\/v\d+)?\/webhooks\/[^/]+\/[^/]+$/.test(path)) {
 			url.pathname = path;
@@ -53,8 +53,10 @@ function normalizeWebhookUrl(hook: webhookType, api: string): string | undefined
 				(hook.token ? `/webhooks/${hook.id}/${hook.token}` : match[0]);
 			return rootUrl.toString();
 		}
-	} catch {}
-	return hook.token ? `${root}/webhooks/${hook.id}/${hook.token}` : hook.url;
+	} catch {
+		return fromToken; // an address that doesn't parse is none
+	}
+	return fromToken ?? hook.url;
 }
 
 async function webhookMenu(

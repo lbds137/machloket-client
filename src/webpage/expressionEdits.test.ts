@@ -1,4 +1,4 @@
-import {afterEach, expect, it} from "vitest";
+import {afterEach, expect, it, vi} from "vitest";
 import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -14,6 +14,12 @@ const API = "http://expressions.test/api/v9";
 afterEach(() => document.body.replaceChildren());
 
 const emoji = (id: string, name: string) => ({id, name, animated: false}) as never;
+
+/** Opens the settings page called `title`. */
+const goTo = (title: string) =>
+	[...document.querySelectorAll<HTMLElement>(".SettingsButton")]
+		.find((b) => b.textContent === title)!
+		.click();
 
 /** The server's settings, open on the emoji or sticker page, with two of each. */
 async function open(page: "emoji" | "sticker") {
@@ -44,10 +50,9 @@ async function open(page: "emoji" | "sticker") {
 	lu.guildids.set("g1", g);
 	g.generateSettings();
 	await drain();
-	[...document.querySelectorAll<HTMLElement>(".SettingsButton")]
-		.find((b) => b.textContent === I18n[page].title())!
-		.click();
+	goTo(I18n[page].title());
 	return {
+		guild: g,
 		emojis: (...emojis: never[]) => {
 			g.emojis = emojis;
 			g.onEmojiUpdate(g.emojis);
@@ -145,4 +150,71 @@ it("the sticker you're editing being deleted closes its form", async () => {
 	document.querySelector<HTMLElement>(".stickerOption")!.click();
 	stickers(["s2", "two"]);
 	expect(stickerNames()).toEqual(["two"]);
+});
+
+it("emojis and stickers that change while you're on another settings page are there when you come back", async () => {
+	const {emojis, stickers} = await open("sticker");
+	document.querySelector<HTMLElement>(".SettingsButton")!.click();
+	expect(document.querySelector(".emojiGrid, .stickerOption")).toBeNull();
+	emojis(emoji("e1", "one"), emoji("e3", "three"));
+	stickers(["s1", "one"], ["s3", "three"]);
+	goTo(I18n.emoji.title());
+	expect(emojiNames()).toEqual(["one", "three"]);
+	expect(stickerNames()).toEqual(["one", "three"]);
+});
+
+it("closing the settings with a sticker form open stops following sticker changes", async () => {
+	const {guild, stickers} = await open("sticker");
+	document.querySelector<HTMLElement>(".stickerOption")!.click();
+	const follow = guild.onStickerUpdate;
+	document.querySelector<HTMLElement>(".exitsettings.svg-x")!.click();
+	stickers(["s1", "one"], ["s2", "renamed"]);
+	expect(guild.onStickerUpdate).not.toBe(follow);
+});
+
+it("a rename finished after someone else's change is still saved, onto an up-to-date grid", async () => {
+	const saves = captureRequests(API + "/guilds/g1/emojis/e1", () => Response.json({}));
+	const {emojis} = await open("emoji");
+	document.querySelector<HTMLElement>(".emojiGridName")!.click();
+	emojis(emoji("e1", "one"), emoji("e3", "three"));
+	renaming()!.value = "mine";
+	renaming()!.blur();
+	await vi.waitFor(() => expect(saves).toEqual([{name: "mine"}]));
+	expect(emojiNames()).toEqual(["one", "three"]);
+});
+
+it("a sticker save whose own event beats its answer closes the form once", async () => {
+	let answer!: (r: Response) => void;
+	const saves = captureRequests(
+		API + "/guilds/g1/stickers/s1",
+		() => new Promise<Response>((resolve) => (answer = resolve)) as never,
+	);
+	const {stickers} = await open("sticker");
+	document.querySelector<HTMLElement>(".stickerOption")!.click();
+	const field = nameField()!;
+	field.value = "mine";
+	field.dispatchEvent(new Event("input", {bubbles: true}));
+	field.dispatchEvent(new Event("change", {bubbles: true}));
+	[...document.querySelectorAll("button")]
+		.find((b) => b.textContent === I18n.settings.save())!
+		.click();
+	await vi.waitFor(() => expect(saves).toHaveLength(1));
+
+	stickers(["s1", "mine"], ["s2", "two"]);
+	expect(stickerNames()).toEqual(["mine", "two"]);
+	// The other sticker's form, opened before the answer arrives, isn't the one it closes.
+	document.querySelectorAll<HTMLElement>(".stickerOption")[1].click();
+	answer(Response.json({id: "s1", name: "mine", description: "", tags: "😀"}));
+	await drain();
+	expect(nameField()?.value).toBe("two");
+});
+
+it("the list behind an open sticker form is up to date when you go back to it", async () => {
+	const {stickers} = await open("sticker");
+	document.querySelector<HTMLElement>(".stickerOption")!.click();
+	stickers(["s1", "one"], ["s2", "renamed"], ["s3", "three"]);
+	[...document.querySelectorAll<HTMLElement>(".settingstitle .clickable")]
+		.find((e) => e.textContent === I18n.sticker.title())!
+		.click();
+	expect(stickerNames()).toEqual(["one", "renamed", "three"]);
 });

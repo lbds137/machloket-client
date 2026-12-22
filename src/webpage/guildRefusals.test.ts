@@ -581,28 +581,6 @@ it("one member Member.new refuses does not drop the remaining admins or leave Fi
 	expect(unhandled).not.toHaveBeenCalled();
 });
 
-/** Awaits a promise with vi.waitFor's bounded retry window instead of a fixed short sleep. */
-async function awaitSettled<T>(promise: Promise<T>): Promise<T> {
-	let settled = false;
-	let rejected = false;
-	let value!: T;
-	let err: unknown;
-	promise.then(
-		(v) => {
-			value = v;
-			settled = true;
-		},
-		(e) => {
-			err = e;
-			rejected = true;
-			settled = true;
-		},
-	);
-	await vi.waitFor(() => expect(settled).toBe(true));
-	if (rejected) throw err;
-	return value;
-}
-
 /** Shared searchMembers fixture: records sent nonces and builds an Alice user fixture with an empty userMap. */
 function makeSearchHarness(getUser?: (id: string) => Promise<unknown>) {
 	const searchMap = new Map<string, (e: unknown) => Promise<unknown>>();
@@ -666,7 +644,7 @@ it("searchMembers still resolves valid members when one entry in a chunk fails M
 		],
 		presences: [],
 	});
-	const r1 = (await awaitSettled(p1)) as {id: string}[];
+	const r1 = (await p1) as {id: string}[];
 	expect(r1.map((m) => m.id)).toEqual(["u1"]);
 	expect(getUser).toHaveBeenCalledWith("u1");
 	expect(getUser).toHaveBeenCalledWith("u2");
@@ -688,7 +666,7 @@ it("searchMembers still resolves valid members when one entry in a chunk fails M
 		],
 		presences: [],
 	});
-	const r2 = (await awaitSettled(p2)) as {id: string}[];
+	const r2 = (await p2) as {id: string}[];
 	expect(r2.map((m) => m.id)).toEqual(["u1"]);
 	await drain();
 	expect(unhandled).not.toHaveBeenCalled();
@@ -711,7 +689,7 @@ it("searchMembers resolves a valid member after a leading null entry and [] for 
 		presences: [],
 	});
 
-	const result = (await awaitSettled(search)) as {id: string}[];
+	const result = (await search) as {id: string}[];
 	expect(result.map((m) => m.id)).toEqual(["u1"]);
 
 	// All-null chunk resolves cleanly to an empty list.
@@ -724,5 +702,5 @@ it("searchMembers resolves a valid member after a leading null entry and [] for 
 		members: [null],
 		presences: [],
 	});
-	expect(await awaitSettled(emptySearch)).toEqual([]);
+	expect(await emptySearch).toEqual([]);
 });
