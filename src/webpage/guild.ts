@@ -2687,22 +2687,38 @@ class Guild extends SnowFlake {
 			noti.classList.add("notiunread");
 		}
 	}
+	/** The thread, asked for if this session hasn't loaded it: the gateway lists only active ones.
+	 * Undefined when it's gone, not visible or didn't answer. */
+	async loadThread(
+		threadId: string,
+		options?: {timeoutMs: number; shouldRetry: () => boolean},
+	): Promise<Channel | undefined> {
+		const known = this.localuser.channelids.get(threadId);
+		if (known) return known;
+		const res = await fetchRetryOnce(
+			this.info.api + "/channels/" + threadId,
+			{headers: this.headers},
+			options,
+		).catch(() => undefined);
+		const channelJson: channeljson | undefined = res?.ok
+			? await res.json().catch(() => undefined)
+			: undefined;
+		// Someone else may have loaded it meanwhile: a second one would sit in the parent twice.
+		const meanwhile = this.localuser.channelids.get(threadId);
+		if (meanwhile) return meanwhile;
+		if (channelJson?.id !== threadId) return;
+		const channel = new Channel(channelJson, this);
+		channel.resolveparent(this);
+		return channel;
+	}
 	async goToThread(threadId: string) {
 		if (!this.localuser.channelids.has(threadId)) {
-			const res = await apiFetch(this.info.api + "/channels/" + threadId, {
-				headers: this.headers,
-			}).catch(() => undefined);
-			const channelJson: channeljson | undefined = res?.ok
-				? await res.json().catch(() => undefined)
-				: undefined;
-			if (!channelJson?.id) {
+			const channel = await this.loadThread(threadId);
+			if (!channel) {
 				// Gone or not visible: the default channel, and no wait for one that won't come.
 				await this.loadChannel();
 				return;
 			}
-			const channel = new Channel(channelJson, this);
-			this.localuser.channelids.set(channel.id, channel);
-			channel.resolveparent(this);
 			const par = this.localuser.channelids.get(channel.parent_id as string);
 			par?.createguildHTML();
 		}
