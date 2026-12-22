@@ -1,0 +1,53 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=c47ffd56
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| service.test.ts (62 tests | 1 failed) 16599ms
+   × startup CDN eviction bounds opaque CDN entries by a quota-derived working-set cap, oldest-first (TASK-14) 231ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| service.test.ts > startup CDN eviction bounds opaque CDN entries by a quota-derived working-set cap, oldest-first (TASK-14)
+QuotaExceededError: Quota exceeded.
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/service.test.ts/chromium-startup-CDN-eviction-bounds-opaque-CDN-entries-by-a-quota-derived-working-set-cap--oldest-first--TASK-14-.png
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 322 passed (323)
+      Tests  1 failed | 3640 passed (3641)
+   Start at  02:08:00
+   Duration  65.61s (tests 80%, import 10%, worker 9%, setup 1%)
+
