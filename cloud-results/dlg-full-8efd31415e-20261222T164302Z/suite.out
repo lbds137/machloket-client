@@ -1,0 +1,62 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=8efd3141
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+ ❯ |chromium| roleDelete.test.ts (2 tests | 1 failed) 332ms
+   × a refused role delete says so and leaves the role open 331ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| roleDelete.test.ts > a refused role delete says so and leaves the role open
+TypeError: Cannot read properties of undefined (reading 'add')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/roleDelete.test.ts/chromium-a-refused-role-delete-says-so-and-leaves-the-role-open.png
+
+ ❯ Array.<anonymous> role.ts:704:18
+    702|    opt.removeAll();
+    703|    opt.addText(I18n.role.deleting());
+    704|    this.removing.add(role.id);
+       |                  ^
+    705|    const status = await apiFetch(
+    706|     role.info.api + "/guilds/" + this.guild.id + "/roles/" + role.id,
+ ❯ roleDelete.test.ts:62:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 331 passed (332)
+      Tests  1 failed | 3865 passed (3866)
+   Start at  16:44:04
+   Duration  65.07s (tests 81%, import 9%, worker 8%, setup 1%)
+
