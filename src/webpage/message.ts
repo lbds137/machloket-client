@@ -207,6 +207,39 @@ export async function fetchReactionUsers(
 	return Array.isArray(body) ? (body as userjson[]) : [];
 }
 
+/** A message's open editor. */
+interface MessageEditor {
+	box: HTMLDivElement;
+	/** The part that's typed in. */
+	area: HTMLDivElement;
+	md: MarkDown;
+	/** The message's own text at the last render. */
+	base: string;
+	/** It's about to be focused. */
+	focusWaiting: boolean;
+	/** An input method is composing text in it. */
+	composing: boolean;
+	/** A render came while composing, and is done once that ends. */
+	renderWaiting: boolean;
+}
+
+/** Taking an element out of the page drops its focus and selection. When `area` has the focus,
+ * this is what gives both back once `area` is in the page again. */
+function holdFocus(area: HTMLElement): (() => void) | undefined {
+	if (area.ownerDocument.activeElement !== area) return;
+	const selection = area.ownerDocument.getSelection();
+	if (!selection) return () => area.focus({preventScroll: true});
+	const {anchorNode, anchorOffset, focusNode, focusOffset} = selection;
+	return () => {
+		if (!area.isConnected) return;
+		area.focus({preventScroll: true});
+		if (!area.contains(anchorNode) || !area.contains(focusNode)) return;
+		if (anchorNode && focusNode) {
+			selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+		}
+	};
+}
+
 class Message extends SnowFlake {
 	static contextmenu = new Contextmenu<Message, void>("message menu");
 	stickers!: Sticker[];
@@ -615,7 +648,13 @@ class Message extends SnowFlake {
 	setEdit() {
 		const prev = this.channel.editing;
 		this.channel.editing = this;
-		if (prev) prev.generateMessage();
+		if (prev && prev !== this) prev.generateMessage();
+		if (this.editor && prev === this) {
+			// Asked for again while it's open: what's typed stays, and it takes the focus.
+			this.focusEditor(this.editor);
+			return;
+		}
+		this.editor = undefined;
 		this.generateMessage(undefined, false);
 	}
 	constructor(messagejson: messagejson, owner: Channel, dontStore = false) {
@@ -1144,7 +1183,8 @@ class Message extends SnowFlake {
 	}
 	/** Saves the editor's text (Enter in the editor). When it doesn't save, it says why, and the
 	 * editor reopens with what was typed, unless an editor (this one again, or another message's)
-	 * is open by then: what's typed there is newer. */
+	 * is open by then: what's typed there is newer. After a reconnect whose history doesn't hold the
+	 * message yet, the text is kept until a page brings it and no editor is open. */
 	async saveEdit(text: string) {
 		// Over the instance's limit: refused here, as the newest edit, an older one's retry dropped.
 		// An unchanged text isn't an edit, whatever its length.
@@ -1179,6 +1219,117 @@ class Message extends SnowFlake {
 		}
 		if (tooLong) new Dialog(tooLong).show();
 		else await showRefusal(res ?? undefined);
+	}
+	/** The open editor, moved into each new render of this message: what's typed, the caret and the
+	 * undo history stay. */
+	private editor?: MessageEditor;
+	/** The editor for a render of this message: the open one, or a new one. `giveFocusBack` is set
+	 * when the open one had the focus before the render took it out of the page. */
+	private editorForRender(giveFocusBack: (() => void) | undefined): MessageEditor {
+		const open = this.editor;
+		if (open) {
+			const untouched = open.md.rawString === open.base;
+			const changed = open.base !== this.content.rawString;
+			open.base = this.content.rawString;
+			// Nothing typed, and the message now says something else (edited on another device): Enter
+			// on the old text would undo that, so the editor starts over from the new text.
+			if (!untouched || !changed) {
+				open.composing = false;
+				// After the caller has put the render in the page.
+				if (giveFocusBack) queueMicrotask(giveFocusBack);
+				return open;
+			}
+			// A refused edit's text that opened this editor is no longer what's in it.
+			this.editDraft = undefined;
+		}
+		const editor = (this.editor = this.newEditor());
+		if (!open || giveFocusBack || open.focusWaiting) this.focusEditor(editor);
+		return editor;
+	}
+	/** Focuses the editor, caret at the end, once its render is in the page. */
+	private focusEditor(editor: MessageEditor) {
+		editor.focusWaiting = true;
+		setTimeout(() => {
+			editor.focusWaiting = false;
+			if (this.editor !== editor) return;
+			editor.area.focus();
+			const fun = saveCaretPosition(editor.area, Infinity);
+			if (fun) fun();
+		});
+	}
+	private newEditor(): MessageEditor {
+		const box = document.createElement("div");
+		box.classList.add("messageEditContainer");
+		const area = document.createElement("div");
+		const sb = document.createElement("div");
+		sb.style.position = "absolute";
+		sb.style.width = "100%";
+		const search = document.createElement("div");
+		search.classList.add("searchOptions", "flexttb");
+		area.classList.add("editMessage");
+		try {
+			area.contentEditable = "plaintext-only";
+		} catch {
+			area.contentEditable = "true";
+		}
+		const md = new MarkDown(this.editDraft ?? this.content.rawString, this.owner, {
+			keep: true,
+			everyoneChips: () => true,
+		});
+		area.append(md.makeHTML());
+		area.addEventListener("keyup", (event) => {
+			if (this.localuser.keyup(event)) return;
+			if (event.key === "Enter" && !event.shiftKey) {
+				if (this.emptiedEditOffersDelete(md.rawString)) {
+					this.confirmDelete();
+				} else {
+					void this.saveEdit(md.rawString);
+				}
+				this.channel.editing = null;
+				this.generateMessage();
+			}
+		});
+		area.addEventListener("keydown", (event) => {
+			this.localuser.keydown(event);
+			if (event.key === "Enter" && !event.shiftKey) event.preventDefault();
+			if (event.key === "Escape") {
+				this.channel.editing = null;
+				this.generateMessage();
+			}
+		});
+		md.giveBox(area, (str, pre) => {
+			this.localuser.search(search, md, str, pre);
+		});
+		sb.append(search);
+		box.append(sb, area);
+		box.oncontextmenu = (e) => {
+			e.stopImmediatePropagation();
+		};
+		const editor: MessageEditor = {
+			box,
+			area,
+			md,
+			base: this.content.rawString,
+			focusWaiting: false,
+			composing: false,
+			renderWaiting: false,
+		};
+		area.addEventListener("compositionstart", () => {
+			editor.composing = true;
+		});
+		const composed = () => {
+			editor.composing = false;
+			if (!editor.renderWaiting) return;
+			editor.renderWaiting = false;
+			setTimeout(() => {
+				if (this.editor === editor) this.generateMessage();
+			});
+		};
+		area.addEventListener("compositionend", composed);
+		// In case the text being composed was replaced (an autocomplete pick) and no compositionend
+		// came: nothing composes in a box without the focus.
+		area.addEventListener("blur", composed);
+		return editor;
 	}
 	async delete() {
 		const res = await apiFetch(`${this.info.api}/channels/${this.channel.id}/messages/${this.id}`, {
@@ -1302,9 +1453,21 @@ class Message extends SnowFlake {
 			return div;
 		}
 
-		const editmode = this.channel.editing === this;
-		// The draft lasts while its editor is open (a re-render reseeds it), not past it.
-		if (!editmode) this.editDraft = undefined;
+		const editing = this.channel.editing === this;
+		// The draft and the editor last while the message is being edited, not past it.
+		if (!editing) {
+			this.editDraft = undefined;
+			this.editor = undefined;
+		}
+		// A copy (the pins, a search result) shows the message's text: the one editor stays here.
+		const editmode = editing && div === this.div;
+		// Moving the editor would break off text an input method is composing (Android keyboards
+		// compose every word), so the render waits until that ends.
+		if (editmode && this.editor?.composing && div.contains(this.editor.box)) {
+			this.editor.renderWaiting = true;
+			return div;
+		}
+		const giveFocusBack = editmode && this.editor ? holdFocus(this.editor.area) : undefined;
 		// The thinking class belongs to the defer only: a re-render after the real content
 		// arrives must drop it, or the whole reply stays italic forever.
 		div.classList.remove("thinking");
@@ -1652,59 +1815,7 @@ class Message extends SnowFlake {
 			let hiddenText: {text: string; restore: () => void} | undefined;
 			let visibleText = "";
 			if (editmode) {
-				const box = document.createElement("div");
-				box.classList.add("messageEditContainer");
-				const area = document.createElement("div");
-				const sb = document.createElement("div");
-				sb.style.position = "absolute";
-				sb.style.width = "100%";
-				const search = document.createElement("div");
-				search.classList.add("searchOptions", "flexttb");
-				area.classList.add("editMessage");
-				try {
-					area.contentEditable = "plaintext-only";
-				} catch {
-					area.contentEditable = "true";
-				}
-				const md = new MarkDown(this.editDraft ?? this.content.rawString, this.owner, {
-					keep: true,
-					everyoneChips: () => true,
-				});
-				area.append(md.makeHTML());
-				area.addEventListener("keyup", (event) => {
-					if (this.localuser.keyup(event)) return;
-					if (event.key === "Enter" && !event.shiftKey) {
-						if (this.emptiedEditOffersDelete(md.rawString)) {
-							this.confirmDelete();
-						} else {
-							void this.saveEdit(md.rawString);
-						}
-						this.channel.editing = null;
-						this.generateMessage();
-					}
-				});
-				area.addEventListener("keydown", (event) => {
-					this.localuser.keydown(event);
-					if (event.key === "Enter" && !event.shiftKey) event.preventDefault();
-					if (event.key === "Escape") {
-						this.channel.editing = null;
-						this.generateMessage();
-					}
-				});
-				md.giveBox(area, (str, pre) => {
-					this.localuser.search(search, md, str, pre);
-				});
-				sb.append(search);
-				box.append(sb, area);
-				messagedwrap.append(box);
-				setTimeout(() => {
-					area.focus();
-					const fun = saveCaretPosition(area, Infinity);
-					if (fun) fun();
-				});
-				box.oncontextmenu = (e) => {
-					e.stopImmediatePropagation();
-				};
+				messagedwrap.append(this.editorForRender(giveFocusBack).box);
 			} else if (this.commandFailure) {
 				const failed = document.createElement("div");
 				failed.classList.add("commandFailure");
