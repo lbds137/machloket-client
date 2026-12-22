@@ -1,4 +1,5 @@
 import {I18n} from "../i18n.js";
+import {SnowFlake} from "../snowflake.js";
 import {type AccountAuth, buildAccountHeaders} from "../utils/accountHeaders.js";
 import {apiFetch} from "../utils/apiFetch.js";
 import {trimTrailingSlashes} from "../utils/netUtils.js";
@@ -126,7 +127,7 @@ export function promptUserAvatarUrl(
 	) {
 		return `${base}/avatars/${user.id}/${user.avatar}.png`;
 	}
-	const index = /^\d+$/.test(user.id) ? Number((BigInt(user.id) >> 22n) % 6n) : 0;
+	const index = SnowFlake.defaultAvatarIndex(user.id);
 	return `${base}/embed/avatars/${index}.png`;
 }
 

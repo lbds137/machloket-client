@@ -7,7 +7,11 @@ class Rights {
 		this.update(allow);
 	}
 	isSameAs(allow: string | number) {
-		return this.allow === BigInt(allow);
+		try {
+			return this.allow === BigInt(allow);
+		} catch {
+			return false; // `update` reports it
+		}
 	}
 	update(allow: string | number) {
 		try {

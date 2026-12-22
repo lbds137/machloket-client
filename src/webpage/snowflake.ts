@@ -6,6 +6,16 @@ abstract class SnowFlake {
 	getUnixTime(): number {
 		return SnowFlake.stringToUnixTime(this.id);
 	}
+	/** Whether `id` is a real id: a 64-bit number's digits, so `BigInt` takes it and its time is
+	 * a date. Servers' answers aren't checked, and one bad id mustn't take a whole list down. */
+	static isId(id: unknown): id is string {
+		return typeof id === "string" && /^\d{1,20}$/.test(id);
+	}
+	/** Which of the CDN's default avatars (`/embed/avatars/N.png`) `id` has; the first for one
+	 * that isn't a real id. */
+	static defaultAvatarIndex(id: unknown): number {
+		return SnowFlake.isId(id) ? Number((BigInt(id) >> 22n) % 6n) : 0;
+	}
 	static stringToUnixTime(str: string) {
 		try {
 			return Number((BigInt(str) >> 22n) + 1420070400000n);

@@ -1950,7 +1950,8 @@ class Message extends SnowFlake {
 			//
 		} else if (this.type === 7) {
 			const messages = I18n.welcomeMessages("|||").split("\n");
-			const message = messages[Number(BigInt(this.id) % BigInt(messages.length))];
+			const pick = SnowFlake.isId(this.id) ? BigInt(this.id) % BigInt(messages.length) : 0;
+			const message = messages[Number(pick)];
 			const [first, second] = message.split("|||");
 			const welcome = document.createElement("div");
 			text.appendChild(welcome);

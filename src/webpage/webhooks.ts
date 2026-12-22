@@ -148,7 +148,7 @@ async function webhookMenu(
 		const div = document.createElement("div");
 		div.classList.add("flexltr", "webhookArea");
 		const pfp = document.createElement("img");
-		const int = Number((BigInt(hook.id) >> 22n) % 6n);
+		const int = SnowFlake.defaultAvatarIndex(hook.id);
 		const defaultAvatar = `${guild.info.cdn}/embed/avatars/${int}.png`;
 		if (hook.avatar) {
 			pfp.src =
@@ -169,9 +169,11 @@ async function webhookMenu(
 		name.textContent = hookName;
 
 		const createdAt = document.createElement("span");
-		createdAt.textContent = I18n.webhooks.createdAt(
-			new Intl.DateTimeFormat(I18n.locale).format(SnowFlake.stringToUnixTime(hook.id)),
-		);
+		if (SnowFlake.isId(hook.id)) {
+			createdAt.textContent = I18n.webhooks.createdAt(
+				new Intl.DateTimeFormat(I18n.locale).format(SnowFlake.stringToUnixTime(hook.id)),
+			);
+		}
 
 		const wtype = document.createElement("span");
 		let typeText: string;
