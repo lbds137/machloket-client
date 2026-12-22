@@ -132,6 +132,7 @@ async function captureMockAuthState(
 		await drain(page);
 		expect(escaped, `requests that left ${PREVIEW} during shared login`).toEqual([]);
 		expect(handle.unmocked, "same-origin requests during shared login").toEqual([]);
+		expect(handle.contract.wrong, "mock answers the server never sends").toEqual([]);
 		expect(violations, CSP_VIOLATIONS).toEqual([]);
 		return await context.storageState();
 	} finally {
@@ -178,6 +179,12 @@ export const test = base.extend<{
 		const handle = await mountMockInstance(page, mockInstanceOptions);
 		await use(handle);
 		expect(handle.unmocked, "same-origin requests the mock doesn't answer").toEqual([]);
+		expect(handle.contract.wrong, "mock answers the server never sends").toEqual([]);
+		// A spec for a new mock answer has to see whether that answer was read at all.
+		const {unchecked} = handle.contract;
+		if (unchecked.length) {
+			console.log(`not covered by the server's schemas:\n  ${unchecked.join("\n  ")}`);
+		}
 	},
 });
 

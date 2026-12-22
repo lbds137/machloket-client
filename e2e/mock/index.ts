@@ -90,6 +90,7 @@ import type {
 	welcomeScreen,
 } from "../../src/webpage/jsontypes";
 import type {ListedInstance} from "../../src/webpage/utils/instanceOverlay";
+import {type ContractLog, emptyLog, serverContract} from "../contract";
 
 export const MOCK_INSTANCE_ORIGIN = "http://localhost:4173";
 export const MOCK_INSTANCE_NAME = "Mock Instance";
@@ -347,13 +348,6 @@ export const MOCK_EVERYONE_ROLE: rolesjson = {
 // src/webpage/channel.ts (Channel constructor) & (createguildHTML button.channelbutton)
 // src/webpage/jsontypes.ts (channeljson)
 export const MOCK_CHANNEL: channeljson & {name: string} = {
-	member: {
-		id: MOCK_USER_ID,
-		user_id: MOCK_USER_ID,
-		join_timestamp: "2025-01-01T00:00:00.000Z",
-		flags: 0,
-		muted: false,
-	},
 	id: MOCK_CHANNEL_ID,
 	guild_id: MOCK_GUILD_ID,
 	name: "general",
@@ -452,7 +446,6 @@ export const MOCK_GUILD: guildjson = {
 	member_count: 2,
 	premium_subscription_count: 0,
 	properties: {
-		region: "en-US",
 		name: "Mock Guild",
 		description: "Fixture guild for e2e tests",
 		icon: "e2eicon",
@@ -466,7 +459,6 @@ export const MOCK_GUILD: guildjson = {
 		application_id: "",
 		afk_channel_id: "",
 		afk_timeout: 300,
-		member_count: 2,
 		system_channel_id: MOCK_CHANNEL_ID,
 		verification_level: 0,
 		explicit_content_filter: 0,
@@ -486,7 +478,7 @@ export const MOCK_GUILD: guildjson = {
 		hub_type: null,
 		home_header: null,
 		id: MOCK_GUILD_ID,
-		latest_onboarding_question_id: "",
+		latest_onboarding_question_id: null,
 		max_stage_video_channel_users: 50,
 		safety_alerts_channel_id: "",
 	},
@@ -1109,7 +1101,16 @@ export const MOCK_READY_FRAME: readyjson = {
 				id: MOCK_BLOCKED_USER_ID,
 				type: 2,
 				nickname: null,
-				user: MOCK_BLOCKED_USER,
+				// A relationship carries a partial user: no bio, pronouns, theme colours or badges.
+				user: {
+					id: MOCK_BLOCKED_USER_ID,
+					username: MOCK_BLOCKED_USER.username,
+					discriminator: MOCK_BLOCKED_USER.discriminator,
+					avatar: null,
+					bot: false,
+					accent_color: 0,
+					public_flags: 0,
+				},
 			},
 		],
 		private_channels: [],
@@ -1130,7 +1131,7 @@ export const MOCK_READY_FRAME: readyjson = {
 		api_code_version: 9,
 		friend_suggestion_count: 0,
 		analytics_token: "e2e-mock-analytics",
-		tutorial: false,
+		tutorial: null,
 		session_type: "normal",
 		auth_session_id_hash: "e2e-mock-hash",
 		notification_settings: {flags: 0},
@@ -1253,6 +1254,11 @@ export interface MockInstanceHandle {
 	/** "METHOD /path" of each same-origin API request no route answered; the shared
 	 * fixture fails the test at teardown unless this is empty. */
 	unmocked: string[];
+	/** How the mock's own answers and gateway events compare with the server's schemas. Stays
+	 * empty unless MACHLOKET_SERVER_CONTRACT is set (e2e/contract.ts); the shared fixture fails
+	 * the test at teardown over `wrong`. A spec that sends the app something no server
+	 * would, on purpose, empties that list. */
+	contract: ContractLog;
 	gatewayFrames: {
 		toApp: unknown[];
 		fromApp: unknown[];
@@ -1398,12 +1404,14 @@ export async function mountMockInstance(
 	// The readyThenCloses close, waiting for the app to handle READY (the GIF route runs it).
 	let closeAfterReady: (() => void) | undefined;
 	let seq = 2;
+	const contractCheck = await serverContract();
 
 	const sendFrame = (
 		send: (payload: string) => void,
 		frame: {op: number; t?: string; s?: number; d: unknown},
 	) => {
 		gatewayFrames.toApp.push(frame);
+		if (frame.op === 0 && frame.t) contractCheck?.event(handle.contract, frame.t, frame.d);
 		send(JSON.stringify(frame));
 	};
 
@@ -1416,6 +1424,7 @@ export async function mountMockInstance(
 		page,
 		capturedRequests,
 		unmocked: [],
+		contract: emptyLog(),
 		gatewayFrames,
 		sendGatewayEvent(frame) {
 			if (frame.op === 0 && frame.s === undefined) {
@@ -1604,12 +1613,17 @@ export async function mountMockInstance(
 				csrf: request.headers()["x-machloket-csrf"],
 			});
 
-			const fulfillJson = (body: unknown, status = 200) =>
-				route.fulfill({
+			const fulfillJson = (body: unknown, status = 200, headers?: Record<string, string>) => {
+				if (pathname.startsWith("/api/")) {
+					contractCheck?.rest(handle.contract, method, pathname, status, body);
+				}
+				return route.fulfill({
 					status,
 					contentType: "application/json",
+					headers,
 					body: JSON.stringify(body),
 				});
+			};
 
 			// 1. Instance picker discovery (src/webpage/utils/utils.ts)
 			if (method === "GET" && pathname === "/instances.json") {
@@ -1808,7 +1822,7 @@ export async function mountMockInstance(
 			// 14b. A sent message (the forward flow's send): accepted, no echo. A spec pins
 			// the send from capturedRequests; nothing downstream reads the response body.
 			if (method === "POST" && /^\/api\/v9\/channels\/[^/]+\/messages$/.test(pathname)) {
-				return route.fulfill({status: 200, contentType: "application/json", body: "{}"});
+				return fulfillJson({});
 			}
 
 			// 14b'. A message edit (Message.edit), mirroring the real server's edit route
@@ -1853,7 +1867,7 @@ export async function mountMockInstance(
 					handle.sendGatewayEvent({op: 0, t: "MESSAGE_UPDATE", d: updated});
 					return fulfillJson(updated);
 				}
-				return route.fulfill({status: 200, contentType: "application/json", body: "{}"});
+				return fulfillJson({});
 			}
 
 			// 14b''. A message delete (Message.delete): the stored fixture is dropped and
@@ -2035,18 +2049,13 @@ export async function mountMockInstance(
 			// No MFA recovery hold on the mock account (src/webpage/recoveryBanner.ts reads this at
 			// READY); e2e/recovery-banner.spec.ts routes over it.
 			if (pathname === "/api/v9/users/@me/mfa/recovery") {
-				return route.fulfill({status: 404, json: {message: "No pending MFA recovery request"}});
+				return fulfillJson({message: "No pending MFA recovery request"}, 404);
 			}
 
 			// 19. User settings routes (src/webpage/localuser.ts showusersettings)
 			if (method === "GET" && pathname === "/api/v9/users/@me/export") {
-				return route.fulfill({
-					status: 200,
-					contentType: "application/json; charset=utf-8",
-					headers: {
-						"Content-Disposition": `attachment; filename="${MOCK_EXPORT_FILENAME}"`,
-					},
-					body: JSON.stringify(MOCK_USER_EXPORT),
+				return fulfillJson(MOCK_USER_EXPORT, 200, {
+					"Content-Disposition": `attachment; filename="${MOCK_EXPORT_FILENAME}"`,
 				});
 			}
 			if (method === "GET" && pathname === "/api/v9/users/@me/connections") {
