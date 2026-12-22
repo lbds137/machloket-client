@@ -6,7 +6,7 @@ import {Localuser} from "./localuser.js";
 import type {OutboxEntry} from "./localuser.js";
 import {Permissions} from "./permissions.js";
 import {Dialog, Float, Settings} from "./settings.js";
-import {RoleList} from "./role.js";
+import {Role, RoleList} from "./role.js";
 import {MissingTarget} from "./overwriteTarget.js";
 import type {OverwriteTarget} from "./overwriteTarget.js";
 import {InfiniteScroller} from "./infiniteScroller.js";
@@ -161,18 +161,28 @@ class Channel extends SnowFlake {
 		return this.lastreadmessageidint;
 	}
 	async getOverwrites(): Promise<[OverwriteTarget, Permissions][]> {
-		return Promise.all(
-			this.permission_overwritesar.map(async ([id, p]): Promise<[OverwriteTarget, Permissions]> => [
-				await this.overwriteTarget(id),
-				p,
-			]),
-		);
+		const targets = new Map<string, OverwriteTarget>();
+		// Overwrites can come and go while their members are looked up: list the ones there are now.
+		while (true) {
+			const waiting = this.permission_overwritesar.filter(([id]) => !targets.has(id));
+			if (!waiting.length) break;
+			await Promise.all(
+				waiting.map(async ([id]) => targets.set(id, await this.overwriteTarget(id))),
+			);
+		}
+		return this.permission_overwritesar.map(([id, p]) => {
+			const target = targets.get(id)!;
+			// A role can be deleted during the lookups too.
+			const deleted = target instanceof Role && !this.guild.roleids.has(id);
+			return [deleted ? new MissingTarget(id, "role") : target, p];
+		});
 	}
 	/** Who `id`'s overwrite is for. */
 	private async overwriteTarget(id: string): Promise<OverwriteTarget> {
 		const role = this.guild.roleids.get(id);
 		if (role) return role;
-		if (this.overwriteTypes.get(id) === 0) return new MissingTarget(id, "role");
+		const type = this.overwriteTypes.get(id);
+		if (type === 0) return new MissingTarget(id, "role");
 		try {
 			const user = await this.localuser.getUser(id);
 			// An unknown user is answered with a stand-in under another id.
@@ -180,7 +190,7 @@ class Channel extends SnowFlake {
 		} catch (e) {
 			console.error("[overwriteTarget]", e);
 		}
-		return new MissingTarget(id, "member");
+		return new MissingTarget(id, type === 1 ? "member" : "unknown");
 	}
 	set lastreadmessageid(id: string | undefined) {
 		const cur = this.lastreadmessageidint;

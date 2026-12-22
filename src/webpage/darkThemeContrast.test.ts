@@ -547,3 +547,28 @@ it("GIF focus halo and pause button hold contrast over arbitrary black-to-white 
 		spoilerWrap.remove();
 	}
 });
+
+for (const [theme, accents] of [
+	["Dark", [DEFAULT_ACCENT]],
+	["WHITE", [DEFAULT_ACCENT]],
+	["Light", [DEFAULT_ACCENT]],
+	["Onyx", [DEFAULT_ACCENT]],
+	["Fuzzy", [DEFAULT_ACCENT]],
+	["Dark-Accent", DARK_ACCENT_TEST_ACCENTS],
+] as const) {
+	it(`the bar on a permission list's open row stands out at 3:1 on ${theme}`, () => {
+		document.body.className = theme + "-theme";
+		const row = document.createElement("button");
+		row.className = "SettingsButton activeSetting";
+		row.style.transition = "none";
+		row.setAttribute("aria-current", "true");
+		document.body.append(row);
+		for (const accent of accents) {
+			document.documentElement.style.setProperty("--accent-color", accent);
+			const bar = getComputedStyle(row, "::before").borderInlineStartColor;
+			const under = getComputedStyle(row).backgroundColor;
+			expect(channels(bar)[3], `${bar} at ${accent}`).toBe(1);
+			expect(contrast(bar, under), `${bar} on ${under} at ${accent}`).toBeGreaterThanOrEqual(3);
+		}
+	});
+}

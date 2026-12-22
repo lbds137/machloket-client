@@ -99,6 +99,22 @@ class Permissions {
 		"PIN_MESSAGES",
 		"BYPASS_SLOWMODE",
 	] as const;
+	/** Permissions that only count server-wide: a channel overwrite of one does nothing. They are the
+	 * ones Discord's permission table lists no channel type for. */
+	static readonly serverWide: ReadonlySet<(typeof this.permisions)[number]> = new Set([
+		"KICK_MEMBERS",
+		"BAN_MEMBERS",
+		"ADMINISTRATOR",
+		"MANAGE_GUILD",
+		"VIEW_AUDIT_LOG",
+		"VIEW_GUILD_INSIGHTS",
+		"CHANGE_NICKNAME",
+		"MANAGE_NICKNAMES",
+		"MANAGE_GUILD_EXPRESSIONS",
+		"MODERATE_MEMBERS",
+		"VIEW_CREATOR_MONETIZATION_ANALYTICS",
+		"CREATE_GUILD_EXPRESSIONS",
+	] as const);
 	static categories: Record<string, readonly (typeof this.permisions)[number][]> = {
 		general: [
 			"VIEW_CHANNEL",
