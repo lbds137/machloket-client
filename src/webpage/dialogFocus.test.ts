@@ -131,6 +131,49 @@ describe("closing a dialog gives focus back to what opened it", () => {
 		expect(document.activeElement).toBe(shown(page));
 	});
 
+	it("or to the page on show, once a menu's button outside it is gone", () => {
+		const page = new Dialog("Page");
+		page.show();
+		const button = opener();
+		const dialog = new Dialog("Delete it?");
+		dialog.show();
+		button.remove();
+
+		void dialog.hide();
+
+		expect(document.activeElement).toBe(shown(page));
+	});
+
+	it("or to the page on show, when nothing had it", () => {
+		const page = new Dialog("Page");
+		page.show();
+		shown(page).blur();
+		const dialog = new Dialog("It is gone", {alert: true});
+		dialog.show();
+
+		void dialog.hide();
+
+		expect(document.activeElement).toBe(shown(page));
+	});
+
+	it("with the caret where it was in the text", () => {
+		const box = document.createElement("div");
+		box.className = "opener";
+		box.contentEditable = "true";
+		box.textContent = "a draft";
+		document.body.append(box);
+		box.focus();
+		getSelection()!.collapse(box.firstChild, 4);
+		const dialog = new Dialog("Too long");
+		dialog.show();
+
+		void dialog.hide();
+
+		expect(document.activeElement).toBe(box);
+		const {anchorNode, anchorOffset} = getSelection()!;
+		expect([anchorNode, anchorOffset]).toEqual([box.firstChild, 4]);
+	});
+
 	it("each time it is shown", () => {
 		const [one, two] = [opener(), opener()];
 		const dialog = new Dialog("Sure?");
@@ -178,6 +221,22 @@ describe("the key press that closed a dialog", () => {
 
 		expect(shown(above).classList).toContain("removeElm");
 		expect(shown(below).classList).not.toContain("removeElm");
+	});
+
+	it("stays ignored when another key goes down before it is let go", () => {
+		const button = opener();
+		const seen = vi.fn();
+		button.addEventListener("keyup", seen);
+		const dialog = new Dialog("Sure?");
+		dialog.show();
+		void dialog.hide();
+
+		key("keydown", "Shift");
+		key("keyup", "Enter");
+		expect(seen).not.toHaveBeenCalled();
+
+		key("keyup", "Shift");
+		expect(seen).toHaveBeenCalledOnce();
 	});
 
 	it("doesn't reach what it was opened from, as Enter in the composer would", () => {

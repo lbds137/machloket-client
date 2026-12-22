@@ -633,9 +633,18 @@ for (const [theme, accents] of themeAccents) {
 		for (const accent of accents) {
 			document.documentElement.style.setProperty("--accent-color", accent);
 			const starts: number[] = [];
-			for (const on of [false, true]) {
+			for (const [on, focused] of [
+				[false, false],
+				[true, false],
+				[false, true],
+				[true, true],
+			]) {
 				if ((toggle.getAttribute("aria-checked") === "true") !== on) toggle.click();
-				const name = `${on ? "on" : "off"} at ${accent}`;
+				// Every button's focus and hover fill is one rule, which the off state must not take.
+				if (focused) toggle.focus();
+				else toggle.blur();
+				expect(toggle.matches(":focus-visible")).toBe(focused);
+				const name = `${on ? "on" : "off"}${focused ? ", focused" : ""} at ${accent}`;
 				const page = backdrop(control);
 				const {borderTopColor, borderTopWidth, borderTopStyle} = getComputedStyle(toggle);
 				expect(parseFloat(borderTopWidth), name).toBeGreaterThan(0);
