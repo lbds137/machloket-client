@@ -264,4 +264,5 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 	// 13. Page 2's own net: nothing it asked for went unanswered (page 1's is the shared
 	// fixture's teardown assertion).
 	expect(handle2.unmocked).toEqual([]);
+	expect(handle2.contract.wrong).toEqual([]);
 });
