@@ -2471,12 +2471,14 @@ class Localuser {
 			// Skip @me: Group.updateChannel updates DM rows in place, so there's no need to build
 			// the DM list again.
 			if (guild.id !== "@me") guild.redrawChannelList();
+			this.channelids.get(json.id)?.parent?.postsChanged?.();
 		}
 	}
 	createChannel(json: channeljson): undefined | Channel {
 		const c = this.channelids.get(json.id);
 		if (c) {
 			c.updateChannel(json);
+			c.parent?.postsChanged?.();
 			return c;
 		}
 		json.guild_id ??= "@me";
@@ -2485,6 +2487,7 @@ class Localuser {
 		if (guild.channels.find((_) => _.id === json.id)) return;
 		const channel = guild.createChannelpac(json);
 		guild.redrawChannelList();
+		channel.parent?.postsChanged?.();
 		if (channel.id === this.gotoid) {
 			guild.loadGuild();
 			guild.loadChannel(channel.id).then(() => {
@@ -2840,7 +2843,9 @@ class Localuser {
 		const guild = this.guildids.get(json.guild_id ?? "@me");
 		if (!guild) return;
 		const focused = this.channelfocus !== undefined && this.channelfocus.id === json.id;
+		const forum = this.channelids.get(json.id)?.parent;
 		guild.delChannel(json);
+		forum?.postsChanged?.();
 		if (guild !== this.lookingguild) return;
 		// A DM search asks about the open DM alone, so it closes with it.
 		if (focused && guild.id === "@me") this.loadGuild(guild.id, true);
@@ -3747,6 +3752,9 @@ class Localuser {
 		const channel = this.channelids.get(messagep.d.channel_id);
 		if (channel) {
 			channel.messageCreate(messagep);
+			// A new post's first message (it has the post's id) comes after the post: a row drawn in
+			// between says it's deleted.
+			if (messagep.d.id === channel.id) channel.parent?.postsChanged?.();
 			this.unreads();
 		}
 	}
