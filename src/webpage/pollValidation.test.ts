@@ -148,13 +148,16 @@ describe("makePoll modal wiring", () => {
 		questionInput.dispatchEvent(new Event("input"));
 		expect(submitBtn.disabled).toBe(false);
 
-		// Add up to MAX_ANSWERS clamps New Answer and shows the maxAnswers hint.
+		// At MAX_ANSWERS the New Answer button goes away, as on Discord, and leaves the maxAnswers hint.
 		for (let i = MIN_ANSWERS; i < MAX_ANSWERS; i++) {
-			expect(newAnswerBtn.disabled).toBe(false);
+			expect(newAnswerBtn.hidden).toBe(false);
+			newAnswerBtn.focus();
 			newAnswerBtn.click();
 		}
 		expect(ansInputs()).toHaveLength(MAX_ANSWERS);
-		expect(newAnswerBtn.disabled).toBe(true);
+		expect(newAnswerBtn.hidden).toBe(true);
+		// The button left from under the keyboard, so the new answer has it.
+		expect(document.activeElement).toBe(ansInputs()[MAX_ANSWERS - 1]);
 		expect(maxHint.textContent).toBe(I18n.poll.maxAnswers());
 		expect(delButtons()[0].getAttribute("aria-disabled")).toBe("false");
 
@@ -169,7 +172,7 @@ describe("makePoll modal wiring", () => {
 			delButtons()[i - 1].click();
 		}
 		expect(ansInputs()).toHaveLength(MIN_ANSWERS);
-		expect(newAnswerBtn.disabled).toBe(false);
+		expect(newAnswerBtn.hidden).toBe(false);
 		expect(submitBtn.disabled).toBe(false);
 
 		submitBtn.click();
