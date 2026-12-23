@@ -1,9 +1,10 @@
 ---
 id: TASK-280
 title: An open forum doesn't follow changes to its own tags
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T19:53:54Z'
+updated_date: '2026-12-23T00:35:14Z'
 labels:
   - forum
 dependencies: []
@@ -22,3 +23,9 @@ The tag row of an open forum is drawn with the post list; a tag added, renamed o
 - [ ] #1 A tag added, renamed or removed elsewhere shows in the open forum
 - [ ] #2 A removed tag leaves the picked filters
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Fixed in local commit 7d118317 (branch forum-tags-live), not pushed: suites are held until the weekly reset.
+<!-- SECTION:NOTES:END -->

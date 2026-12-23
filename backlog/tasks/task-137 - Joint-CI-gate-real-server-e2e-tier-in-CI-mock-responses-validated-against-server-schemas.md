@@ -3,10 +3,10 @@ id: TASK-137
 title: >-
   Joint CI gate: real-server e2e tier in CI, mock responses validated against
   server schemas
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-24T18:24:00Z'
-updated_date: '2026-12-22T23:28:00Z'
+updated_date: '2026-12-23T00:34:58Z'
 labels:
   - ci
   - contract
