@@ -75,6 +75,7 @@ import {resolveTypedMentions} from "./utils/typedMentions.js";
 import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
 import {isolate} from "./utils/bidi.js";
 import {holdPlace} from "./utils/holdPlace.js";
+import {inPhoneLayout} from "./utils/phoneLayout.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
 
@@ -229,7 +230,7 @@ class Channel extends SnowFlake {
 		if (this.localuser.channelfocus !== this) return false;
 		const div = this.infinite.div;
 		if (!div?.isConnected) return false;
-		if (mobile) {
+		if (mobile && inPhoneLayout()) {
 			const maintoggle = document.getElementById("maintoggle") as HTMLInputElement | null;
 			if (maintoggle && !maintoggle.checked) return false;
 		}

@@ -1,9 +1,10 @@
 ---
 id: TASK-299
 title: On a wide Android tablet, opening search hides the search box
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T09:52:33Z'
+updated_date: '2026-12-23T11:35:26Z'
 labels:
   - bug
 dependencies: []
