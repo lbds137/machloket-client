@@ -3,9 +3,10 @@ id: TASK-292
 title: >-
   An embed's image reserves no height, so the messages below it jump when it
   loads
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T06:21:44Z'
+updated_date: '2026-12-23T07:43:46Z'
 labels: []
 dependencies: []
 priority: low
@@ -24,3 +25,9 @@ src/webpage/embed.ts, the embed image with class bigembedimg: a scaled height (t
 - [ ] #1 The image takes its final height before it loads, when the thumbnail's size is known
 - [ ] #2 A narrow screen still scales the image without distorting it
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Shipped in PR #411: an embed's image holds its room before it loads, and a jump to a message is no longer cut short.
+<!-- SECTION:FINAL_SUMMARY:END -->
