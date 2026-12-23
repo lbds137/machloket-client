@@ -1,0 +1,216 @@
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=8fa1378e
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+stdout | linkSafety.test.ts
+No .well-known v2 for https://home.example/ missing well-known v2 baseUrl fields
+ ❯ |chromium| linkSafety.test.ts (77 tests | 5 failed) 712ms
+   ❯ a link that jumps to a channel in-app (3)
+     × ignores a right click and a click inside an unrevealed spoiler 163ms
+   ❯ MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48) (10)
+     × gives internal channel anchors a non-draggable href and jumps in-app on click while preventing navigation 71ms
+     × link-style buttons pointing at own /channels/ still jump in-app on modifier click and middle-click 85ms
+     × masked markdown links to own /channels/ jump in-app keeping the label, while foreign hosts open the leaving dialog 85ms
+     × nested safeLink inside an embed title fires only the inner handler on click and Enter (PR #314(2)) 149ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| linkSafety.test.ts > a link that jumps to a channel in-app > ignores a right click and a click inside an unrevealed spoiler
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/linkSafety.test.ts/chromium-a-link-that-jumps-to-a-channel-in-app---ignores-a-right-click-and-a-click-inside-an-unrevealed-spoiler.png
+
+ ❯ linkSafety.test.ts:341:22
+    339|   expect(goToBottom).not.toHaveBeenCalled();
+    340|   a.dispatchEvent(new MouseEvent("click", {button: 0, cancelable: true…
+    341|   expect(goToBottom).toHaveBeenCalledOnce();
+       |                      ^
+    342|  });
+    343| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  |chromium| linkSafety.test.ts > MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48) > gives internal channel anchors a non-draggable href and jumps in-app on click while preventing navigation
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/linkSafety.test.ts/chromium-MarkDown-safeLink-activation---accessibility--TASK-68-R11--TASK-48----gives-internal-channel-anchors-a-non-draggable-href-and-jumps-in-app-on-click-while-preventing-navigation.png
+
+ ❯ linkSafety.test.ts:441:22
+    439|   a.dispatchEvent(ev);
+    440|   expect(ev.defaultPrevented).toBe(true);
+    441|   expect(goToBottom).toHaveBeenCalledOnce();
+       |                      ^
+    442|  });
+    443|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  |chromium| linkSafety.test.ts > MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48) > link-style buttons pointing at own /channels/ still jump in-app on modifier click and middle-click
+AssertionError: expected "vi.fn()" to be called 1 times, but got 0 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/linkSafety.test.ts/chromium-MarkDown-safeLink-activation---accessibility--TASK-68-R11--TASK-48----link-style-buttons-pointing-at-own--channels--still-jump-in-app-on-modifier-click-and-middle-click.png
+
+ ❯ linkSafety.test.ts:451:22
+    449|    new MouseEvent("click", {button: 0, ctrlKey: true, bubbles: true, c…
+    450|   );
+    451|   expect(goToBottom).toHaveBeenCalledTimes(1);
+       |                      ^
+    452|
+    453|   btn.dispatchEvent(new MouseEvent("auxclick", {button: 1, bubbles: tr…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  |chromium| linkSafety.test.ts > MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48) > masked markdown links to own /channels/ jump in-app keeping the label, while foreign hosts open the leaving dialog
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/linkSafety.test.ts/chromium-MarkDown-safeLink-activation---accessibility--TASK-68-R11--TASK-48----masked-markdown-links-to-own--channels--jump-in-app-keeping-the-label--while-foreign-hosts-open-the-leaving-dialog.png
+
+ ❯ linkSafety.test.ts:464:22
+    462|   expect(ownAnchor.textContent).toBe("go general");
+    463|   ownAnchor.dispatchEvent(new MouseEvent("click", {button: 0, bubbles:…
+    464|   expect(goToBottom).toHaveBeenCalledOnce();
+       |                      ^
+    465|   expect(document.querySelector(".background")).toBeNull();
+    466|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  |chromium| linkSafety.test.ts > MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48) > nested safeLink inside an embed title fires only the inner handler on click and Enter (PR #314(2))
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/linkSafety.test.ts/chromium-MarkDown-safeLink-activation---accessibility--TASK-68-R11--TASK-48----nested-safeLink-inside-an-embed-title-fires-only-the-inner-handler-on-click-and-Enter--PR--314-2--.png
+
+ ❯ linkSafety.test.ts:609:22
+    607|   const innerJump = jumpHtml.querySelector<HTMLAnchorElement>("a.embed…
+    608|   innerJump.dispatchEvent(new MouseEvent("click", {button: 0, bubbles:…
+    609|   expect(goToBottom).toHaveBeenCalledOnce();
+       |                      ^
+    610|   expect(document.querySelectorAll(".background")).toHaveLength(0);
+    611|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 5 unhandled errors during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Error ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+TypeError: localuser.goToChannel is not a function
+ ❯ jump markdown.ts:1660:21
+    1658|        : channel.lastmessageid
+    1659|         ? channel.goToBottom()
+    1660|         : localuser.goToChannel(channel.id);
+       |                     ^
+    1661|       showChatOnOpen(localuser, channel.id, opened).catch(console.erro…
+    1662|      };
+ ❯ elm.onclick markdown.ts:1671:7
+ ❯ linkSafety.test.ts:340:5
+
+This error originated in "linkSafety.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "ignores a right click and a click inside an unrevealed spoiler". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Error ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+TypeError: localuser.goToChannel is not a function
+ ❯ jump markdown.ts:1660:21
+    1658|        : channel.lastmessageid
+    1659|         ? channel.goToBottom()
+    1660|         : localuser.goToChannel(channel.id);
+       |                     ^
+    1661|       showChatOnOpen(localuser, channel.id, opened).catch(console.erro…
+    1662|      };
+ ❯ elm.onclick markdown.ts:1671:7
+ ❯ linkSafety.test.ts:439:5
+
+This error originated in "linkSafety.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "gives internal channel anchors a non-draggable href and jumps in-app on click while preventing navigation". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Error ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+TypeError: localuser.goToChannel is not a function
+ ❯ jump markdown.ts:1660:21
+    1658|        : channel.lastmessageid
+    1659|         ? channel.goToBottom()
+    1660|         : localuser.goToChannel(channel.id);
+       |                     ^
+    1661|       showChatOnOpen(localuser, channel.id, opened).catch(console.erro…
+    1662|      };
+ ❯ elm.onclick markdown.ts:1671:7
+ ❯ linkSafety.test.ts:448:7
+
+This error originated in "linkSafety.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "link-style buttons pointing at own /channels/ still jump in-app on modifier click and middle-click". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Error ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+TypeError: localuser.goToChannel is not a function
+ ❯ jump markdown.ts:1660:21
+    1658|        : channel.lastmessageid
+    1659|         ? channel.goToBottom()
+    1660|         : localuser.goToChannel(channel.id);
+       |                     ^
+    1661|       showChatOnOpen(localuser, channel.id, opened).catch(console.erro…
+    1662|      };
+ ❯ elm.onclick markdown.ts:1671:7
+ ❯ linkSafety.test.ts:463:13
+
+This error originated in "linkSafety.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "masked markdown links to own /channels/ jump in-app keeping the label, while foreign hosts open the leaving dialog". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Error ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+TypeError: localuser.goToChannel is not a function
+ ❯ jump markdown.ts:1660:21
+    1658|        : channel.lastmessageid
+    1659|         ? channel.goToBottom()
+    1660|         : localuser.goToChannel(channel.id);
+       |                     ^
+    1661|       showChatOnOpen(localuser, channel.id, opened).catch(console.erro…
+    1662|      };
+ ❯ elm.onclick markdown.ts:1671:7
+ ❯ linkSafety.test.ts:608:13
+
+This error originated in "linkSafety.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "nested safeLink inside an embed title fires only the inner handler on click and Enter (PR #314(2))". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  1 failed | 340 passed (341)
+      Tests  5 failed | 4112 passed (4117)
+     Errors  5 errors
+   Start at  17:45:55
+   Duration  79.83s (tests 87%, import 6%, worker 6%, setup 1%)
+
+rc=1
