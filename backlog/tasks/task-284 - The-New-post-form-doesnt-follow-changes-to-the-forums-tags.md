@@ -1,9 +1,10 @@
 ---
 id: TASK-284
 title: The New post form doesn't follow changes to the forum's tags
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-23T00:27:49Z'
+updated_date: '2026-12-23T01:35:35Z'
 labels:
   - forum
 dependencies: []
@@ -22,3 +23,9 @@ The New post form of a forum (renderForum in src/webpage/channel.ts) draws the t
 - [ ] #1 A tag added, renamed or removed elsewhere shows in an open New post form, with the text and the other picks kept
 - [ ] #2 A removed tag is not sent with the new post
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Confirmed by tests: 3 red against the old code. Fixed on branch new-post-tags.
+<!-- SECTION:NOTES:END -->

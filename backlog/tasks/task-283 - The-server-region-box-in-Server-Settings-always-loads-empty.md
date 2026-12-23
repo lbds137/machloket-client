@@ -1,10 +1,10 @@
 ---
 id: TASK-283
 title: The server region box in Server Settings always loads empty
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22T23:06:43Z'
-updated_date: '2026-12-23T00:35:18Z'
+updated_date: '2026-12-23T01:35:33Z'
 labels:
   - settings
   - contract
@@ -25,4 +25,6 @@ guild.ts fills the Server Settings region box from this.properties.region, but t
 Decision (Lila, 2026-12-22): remove the box. Discord has no server-wide region. Sweep the strings, the PATCH field and the optional region in jsontypes.ts with it.
 
 Fixed in local commit 85a02dfa (branch drop-region-box), not pushed: suites are held until the weekly reset.
+
+Merged as #398 (3cf8089e). The 18 other locale files keep an unread guild["region:"] key: they come from translatewiki.
 <!-- SECTION:NOTES:END -->
