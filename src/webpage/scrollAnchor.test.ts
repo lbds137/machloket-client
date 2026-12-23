@@ -598,9 +598,7 @@ it("a page still loading when a jump replaces the list isn't added to the new on
 			return ask(id, offset);
 		},
 	});
-	const inner = infinite as unknown as {curFocID: string; fillIn: (r?: boolean) => Promise<void>};
-	inner.curFocID = oldest;
-	const filling = inner.fillIn(true);
+	const filling = infinite.focus(oldest, false, true);
 	await settle();
 	const jump = infinite.focus("120", false, true);
 	await settle();
@@ -651,6 +649,132 @@ it("the end of a scroll from before a glide isn't taken for the end of the glide
 	await settle();
 	await infinite.focus("110", false);
 	root.dispatchEvent(new Event("scrollend"));
+	grow(msgs, "139", 40);
+	await vi.waitFor(() => expect(offCentre(root, msgs, "110")).toBeLessThan(50), {timeout: 3000});
+});
+
+/** Makes the list wait: `pages` picks the page requests that wait, and `clearing` whether letting
+ * go of a row does. */
+function holdUp(
+	infinite: InstanceType<typeof InfiniteScroller>,
+	{
+		pages = () => false,
+		clearing = false,
+	}: {pages?: (id: string, offset: number) => boolean; clearing?: boolean},
+) {
+	const gate = () => {
+		let open = () => {};
+		const opened = new Promise<void>((res) => (open = res));
+		return {open, opened};
+	};
+	const page = gate();
+	const clear = gate();
+	const {getIDFromOffset, getHTMLFromID, destroyFromID} = infinite;
+	/** Rows built and not let go of since. */
+	const built: string[] = [];
+	Object.assign(infinite, {
+		getIDFromOffset: async (id: string, offset: number) => {
+			if (pages(id, offset)) await page.opened;
+			return getIDFromOffset(id, offset);
+		},
+		getHTMLFromID: (id: string) => {
+			built.push(id);
+			return getHTMLFromID(id);
+		},
+		destroyFromID: async (id: string) => {
+			if (clearing) await clear.opened;
+			if (built.includes(id)) built.splice(built.indexOf(id), 1);
+			return destroyFromID(id);
+		},
+	});
+	return {landPages: page.open, finishClearing: clear.open, built};
+}
+const rowIds = (
+	infinite: InstanceType<typeof InfiniteScroller>,
+	msgs: Map<string, InstanceType<typeof Message>>,
+) => {
+	const ids = new Map([...msgs].map(([id, {div}]) => [div as Element | undefined, id]));
+	return Array.from(infinite.scroller!.children, (row) => ids.get(row));
+};
+
+for (const late of [false, true]) {
+	const when = late ? "lands after it is emptied" : "lands before that";
+	it(`a page asked for while a jump empties the list, and that ${when}, adds no rows`, async () => {
+		const {msgs, infinite, root} = await openChannel(300);
+		await settle();
+		const {landPages, finishClearing, built} = holdUp(infinite, {
+			pages: () => late,
+			clearing: true,
+		});
+		const jump = infinite.focus("250", false, true);
+		const adding = infinite.addedBottom();
+		await settle();
+		finishClearing();
+		await settle();
+		landPages();
+		await Promise.all([jump, adding]);
+		await settle();
+
+		const rows = rowIds(infinite, msgs);
+		expect(rows).toContain("250");
+		expect(rows).toEqual(rows.map((_, i) => String(Number(rows[0]) + i)));
+		expect([...built].sort()).toEqual(rows);
+		expect(offCentre(root, msgs, "250")).toBeLessThan(2);
+	});
+}
+
+it("two jumps that waited for the same page both wait for the load that follows it", async () => {
+	const {msgs, infinite} = await openChannel(300);
+	await settle();
+	const oldest = rowIds(infinite, msgs)[0]!;
+	let landNewer = () => {};
+	const newer = new Promise<void>((res) => (landNewer = res));
+	const ask = infinite.getIDFromOffset;
+	Object.assign(infinite, {
+		getIDFromOffset: async (id: string, offset: number) => {
+			if (id === "399" && offset === -1) await newer;
+			return ask(id, offset);
+		},
+	});
+	const {landPages} = holdUp(infinite, {pages: (id, offset) => id === oldest && offset === 1});
+	const adding = infinite.addedBottom();
+	await settle();
+	let landed = false;
+	const first = infinite.focus("360", false, true);
+	const second = infinite.focus("365", false, true).then(() => (landed = true));
+	landNewer();
+	await settle();
+	expect(landed).toBe(false);
+	landPages();
+	await Promise.all([adding, first, second]);
+	expect(Number(rowIds(infinite, msgs)[0])).toBeLessThan(Number(oldest));
+});
+
+it("a list opened again while it is being deleted is a whole one", async () => {
+	const {msgs, infinite} = await openChannel(40);
+	await settle();
+	const {finishClearing} = holdUp(infinite, {clearing: true});
+	const deleted = infinite.delete();
+	const opened = infinite.getDiv("130");
+	await settle();
+	finishClearing();
+	await deleted;
+	const again = await opened;
+	again.style.cssText = `height:${VIEW}px; overflow-y:auto;`;
+	document.body.append(again);
+	onTestFinished(() => again.remove());
+	expect(again.contains(msgs.get("130")!.div!)).toBe(true);
+	await vi.waitFor(() => expect(infinite.getVisibleIds().length).toBeGreaterThan(2));
+});
+
+it("a view a fraction of a pixel off hasn't begun its glide", async () => {
+	const {msgs, infinite, root} = await openChannel(40);
+	await settle();
+	const from = root.scrollTop;
+	await infinite.focus("110", false);
+	Object.defineProperty(root, "scrollTop", {configurable: true, get: () => from + 0.4});
+	root.dispatchEvent(new Event("scrollend"));
+	Reflect.deleteProperty(root, "scrollTop");
 	grow(msgs, "139", 40);
 	await vi.waitFor(() => expect(offCentre(root, msgs, "110")).toBeLessThan(50), {timeout: 3000});
 });
