@@ -152,7 +152,7 @@
 	--channel-selected: color-mix(in srgb, #555555 65%, var(--accent-mix));
 	--typebox-bg: color-mix(in srgb, #464646 60%, var(--accent-mix));
 	--button-bg: color-mix(in srgb, #666666 56%, var(--accent-mix));
-	--button-hover: color-mix(in srgb, #494949 58%, var(--accent-mix));
+	--button-hover: color-mix(in srgb, #1c1c1c 58%, var(--accent-mix));
 	--spoiler: color-mix(in srgb, #101010 72%, var(--accent-mix));
 	/* Sky-blue base at 85% clears 4.5:1 AA on --primary-bg, .replying, and --message-jump-bg
 	   across all accents while staying clearly coloured against #ebebeb body text (TASK-197). */

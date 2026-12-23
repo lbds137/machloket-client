@@ -890,7 +890,7 @@ function pseudoContrast(element: Element, pseudo: string) {
 	return contrast(over(`rgba(${r}, ${g}, ${b}, ${a * Number(opacity)})`, under), under);
 }
 
-for (const [theme, accents] of themeAccents) {
+for (const [theme, accents] of [...themeAccents, ["no", [DEFAULT_ACCENT]] as const]) {
 	it(`a button's label reads at 4.5:1 on ${theme}, at rest, under the pointer and in focus`, async () => {
 		document.body.className = theme + "-theme";
 		const button = document.createElement("button");
@@ -920,12 +920,14 @@ for (const [theme, accents] of themeAccents) {
 
 	it(`the hint in an empty field reads at 4.5:1 on ${theme}`, () => {
 		document.body.className = theme + "-theme";
-		document.body.innerHTML = `<div class="outerTypeBox"><div id="typebox" contenteditable="true"></div></div><input type="text" placeholder="Search" /><textarea placeholder="Words"></textarea>`;
+		document.body.innerHTML = `<div class="outerTypeBox"><div id="typebox" contenteditable="true"></div></div><div class="outerTypeBox"><div id="typebox" class="locked" contenteditable="false"></div></div><span class="searchBox" style="--hint-text: 'Search'"></span><input type="text" placeholder="Search" /><textarea placeholder="Words"></textarea>`;
 		const failures: string[] = [];
 		for (const accent of accents) {
 			document.documentElement.style.setProperty("--accent-color", accent);
 			for (const [selector, pseudo] of [
-				["#typebox", "::before"],
+				["#typebox:not(.locked)", "::before"],
+				[".locked", "::before"],
+				[".searchBox", "::after"],
 				["input", "::placeholder"],
 				["textarea", "::placeholder"],
 			]) {
@@ -943,6 +945,10 @@ it("nothing in a dialog cuts off the focus ring of a button or a checkbox", asyn
 	const dialog = new Dialog("Discard your report?");
 	dialog.options.addButtonInput("", "Alone", () => {});
 	dialog.options.addCheckboxInput("Checked", () => {});
+	dialog.options.addFileInput("File", () => {}, {clear: true});
+	const area = document.createElement("button");
+	area.textContent = "Show all";
+	dialog.options.addHTMLArea(area);
 	const row = dialog.options.addOptions("", {ltr: true});
 	row.addButtonInput("", "Keep writing", () => {});
 	row.addButtonInput("", "Discard", () => {});
@@ -950,7 +956,7 @@ it("nothing in a dialog cuts off the focus ring of a button or a checkbox", asyn
 	const page = dialog.background.deref()!;
 	const cut: string[] = [];
 	const controls = page.querySelectorAll<HTMLElement>("button, input");
-	expect(controls).toHaveLength(4);
+	expect(controls).toHaveLength(7);
 	for (const control of controls) {
 		await userEvent.tab();
 		expect(document.activeElement).toBe(control);
