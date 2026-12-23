@@ -1,7 +1,7 @@
 ---
 id: TASK-305
 title: The composer's hint text is too faint on some themes
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T13:34:12Z'
 labels: []
