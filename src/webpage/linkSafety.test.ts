@@ -302,7 +302,7 @@ describe("server-sent member and guild fields", () => {
 
 describe("a link that jumps to a channel in-app", () => {
 	const goToBottom = vi.fn();
-	const channel = {name: "general", goToBottom, focus: vi.fn()};
+	const channel = {name: "general", lastmessageid: "1", goToBottom, focus: vi.fn()};
 	const localuser = {
 		guildids: new Map([
 			["111", {getChannel: (id: string) => (id === "222" ? channel : undefined)}],
@@ -352,7 +352,7 @@ describe("a channel link rendered by an account that failed to start", () => {
 
 describe("MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48)", () => {
 	const goToBottom = vi.fn();
-	const channel = {name: "general", goToBottom, focus: vi.fn()};
+	const channel = {name: "general", lastmessageid: "1", goToBottom, focus: vi.fn()};
 	const localuser = {
 		guildids: new Map([
 			["111", {getChannel: (id: string) => (id === "222" ? channel : undefined)}],
