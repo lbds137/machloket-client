@@ -213,9 +213,9 @@ class MarkDown {
 	 * highlight where the ping is real: a message the server let ping everyone (asked when it
 	 * renders, since the flag can arrive after the text), or the writer's own draft. */
 	readonly everyoneChips: () => boolean;
-	/** Whether files pasted into this text's box go somewhere (the message box's draft). Any other
-	 * box takes the text that came with them, as a plain text field does. */
-	private readonly takesFiles: () => boolean;
+	/** Whether these files, pasted into this text's box, go somewhere (the message box's draft).
+	 * Any other box takes the text that came with them, as a plain text field does. */
+	private readonly takesFiles: (files: File[]) => boolean;
 	constructor(
 		text: string | string[],
 		owner: MarkDown["owner"],
@@ -228,7 +228,7 @@ class MarkDown {
 			keep?: boolean;
 			stdsize?: boolean;
 			everyoneChips?: () => boolean;
-			takesFiles?: () => boolean;
+			takesFiles?: (files: File[]) => boolean;
 		} = {},
 	) {
 		this.txt = typeof text === "string" ? text : text.join("");
@@ -1343,7 +1343,7 @@ class MarkDown {
 		box.onpaste = (_) => {
 			if (!_.clipboardData) return;
 			const types = Array.from(_.clipboardData.types);
-			if (this.takesFiles() && types.includes("Files")) {
+			if (types.includes("Files") && this.takesFiles(Array.from(_.clipboardData.files))) {
 				_.preventDefault();
 				return;
 			}

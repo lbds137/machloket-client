@@ -53,3 +53,29 @@ for (const how of ["paste", "drop", "upload"] as const) {
 		await expect(page.locator("#pasteimage")).toContainText("fits.txt");
 	});
 }
+
+/** Pastes files of these sizes into the message box, with text beside them. */
+async function pasteWithText(page: Page, ...sizes: number[]) {
+	await page.locator("#typebox").click();
+	await page.locator("#typebox").evaluate((box, sizes) => {
+		const data = new DataTransfer();
+		for (const size of sizes) data.items.add(new File(["x".repeat(size)], `${size}.txt`));
+		data.setData("text/plain", "a table cell");
+		box.dispatchEvent(
+			new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}),
+		);
+	}, sizes);
+}
+
+test("text pasted beside a file that is too big still goes in", async ({page}) => {
+	await pasteWithText(page, 101);
+	await expect(page.locator("#realbox").getByRole("alert")).toContainText("101.txt");
+	await expect(page.locator("#pasteimage .containedFile")).toHaveCount(0);
+	await expect(page.locator("#typebox")).toHaveText("a table cell");
+});
+
+test("text pasted beside a file that fits stays out, as with any file", async ({page}) => {
+	await pasteWithText(page, 100, 101);
+	await expect(page.locator("#pasteimage .containedFile")).toHaveCount(1);
+	await expect(page.locator("#typebox")).toHaveText("");
+});

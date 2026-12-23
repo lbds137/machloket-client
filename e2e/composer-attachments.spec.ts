@@ -520,3 +520,65 @@ test("an op 9 invalid-session reconnect keeps waiting files and a pasted draft (
 	await expect(thumbnails(page)).toHaveCount(1);
 	expect(await sendAndReadFiles(page)).toEqual(["one.txt"]);
 });
+
+/** Opens the upload picker in the open channel, then goes to the other channel. The returned
+ * function picks a file in it. */
+async function pickThenLeave(page: Page) {
+	const chooser = page.waitForEvent("filechooser");
+	await page.locator("#upload").click();
+	await page.locator(".contextmenu button", {hasText: "Upload"}).click();
+	const picker = await chooser;
+	await channelRow(page, OTHER_CHANNEL.name).click();
+	await expect(page).toHaveURL(new RegExp(`/${OTHER_CHANNEL.id}$`));
+	return () =>
+		picker.setFiles([{name: "late.txt", mimeType: "text/plain", buffer: Buffer.from("x")}]);
+}
+
+test("files picked for a channel join its draft when another one is open by then", async ({
+	page,
+}) => {
+	await openMockChannel(page);
+	const pick = await pickThenLeave(page);
+	await pick();
+	// Its own file, so the strip is known to have settled.
+	await attach(page, "here.txt");
+	await expect(thumbnails(page)).toHaveText([/here\.txt/]);
+
+	await channelRow(page, MOCK_CHANNEL.name).click();
+	await expect(thumbnails(page)).toHaveText([/late\.txt/]);
+});
+
+test("files picked before a new session still join their channel's draft", async ({
+	page,
+	mockInstance,
+}) => {
+	await openMockChannel(page);
+	const pick = await pickThenLeave(page);
+	const identifies = () =>
+		mockInstance.gatewayFrames.fromApp.filter((f) => (f as {op?: number}).op === 2).length;
+	const before = identifies();
+	mockInstance.closeGateway(4009);
+	await expect.poll(identifies, {timeout: 15_000}).toBeGreaterThan(before);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/);
+	await expect(page.locator("#channelname")).toHaveText("#" + OTHER_CHANNEL.name);
+
+	await pick();
+	await channelRow(page, MOCK_CHANNEL.name).click();
+	await expect(thumbnails(page)).toHaveText([/late\.txt/]);
+});
+
+test("files picked for a channel deleted meanwhile are left out, and the page says so", async ({
+	page,
+	mockInstance,
+}) => {
+	await openMockChannel(page);
+	const pick = await pickThenLeave(page);
+	mockInstance.sendGatewayEvent({op: 0, t: "CHANNEL_DELETE", d: MOCK_CHANNEL});
+	await expect(channelRow(page, MOCK_CHANNEL.name)).toHaveCount(0);
+
+	await pick();
+	await expect(page.locator("#realbox").getByRole("alert")).toHaveText(
+		"Your files weren't attached: the channel you picked them for doesn't take them now.",
+	);
+	await expect(thumbnails(page)).toHaveCount(0);
+});
