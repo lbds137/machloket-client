@@ -218,6 +218,8 @@ export async function initChannelsPage() {
 	const composerInUse = () =>
 		!!thisUser.channelfocus?.takesDraft() &&
 		document.getElementById("chatArea")?.style.display !== "none";
+	/** Whether files can join that draft: the channel may not let you attach any. */
+	const composerTakesFiles = () => composerInUse() && !!thisUser.channelfocus?.takesFiles();
 	const channelw = document.getElementById("channelw");
 	if (channelw) {
 		channelw.addEventListener("keypress", (e) => {
@@ -269,7 +271,10 @@ export async function initChannelsPage() {
 		nonceMap.set(id, nonce);
 		return nonce;
 	}
-	const markdown = new MarkDown("", thisUser, {everyoneChips: () => true, takesFiles: true});
+	const markdown = new MarkDown("", thisUser, {
+		everyoneChips: () => true,
+		takesFiles: composerTakesFiles,
+	});
 	async function sendMessage(channel: Channel, content: string) {
 		if (!channel.canMessageRightNow()) return;
 		if (channel.curCommand) {
@@ -591,7 +596,7 @@ export async function initChannelsPage() {
 	/** Adds files to the open channel's draft, if it takes one, leaving out any the instance would
 	 * refuse for size. */
 	function attachFiles(files: globalThis.File[]) {
-		if (!composerInUse()) return;
+		if (!composerTakesFiles()) return;
 		const {fits, refused} = splitBySize(files, thisUser.attachmentLimit);
 		for (const file of fits) {
 			const html = File.initFromBlob(file).upHTML(images, imagesHtml, file);
@@ -608,7 +613,16 @@ export async function initChannelsPage() {
 		if (!pasteIsForComposer(e.target, typebox)) return;
 
 		const files = Array.from(e.clipboardData.files);
-		if (files.length) e.preventDefault();
+		if (!files.length) return;
+		if (composerInUse() && !composerTakesFiles()) {
+			// The box itself pastes any text that came along.
+			const inBox = e.target instanceof Node && typebox.contains(e.target);
+			if (inBox && e.clipboardData.getData("text/plain")) return;
+			e.preventDefault();
+			Channel.showSendError(I18n.channel.filesNotAllowed());
+			return;
+		}
+		e.preventDefault();
 		attachFiles(files);
 	});
 
@@ -772,7 +786,7 @@ export async function initChannelsPage() {
 	/** Whether a file dropped now joins the draft. Not while a command is being filled in: the file
 	 * may be for one of its options, and a command is sent without the draft's files. */
 	const dropIsForComposer = () =>
-		composerInUse() && !thisUser.channelfocus?.curCommand && !layerOpen();
+		composerTakesFiles() && !thisUser.channelfocus?.curCommand && !layerOpen();
 	document.addEventListener("dragover", (e) => {
 		clearTimeout(dragendtimeout);
 		const data = e.dataTransfer;
@@ -827,11 +841,16 @@ export async function initChannelsPage() {
 			visible: () => !!thisUser.channelfocus?.hasPermission("SEND_POLLS"),
 		},
 	);
-	umenu.addButton(I18n.upload(), () => {
-		// No open channel: no picker, rather than one whose picks go nowhere.
-		if (!thisUser.channelfocus) return;
-		pickFiles(attachFiles);
-	});
+	umenu.addButton(
+		I18n.upload(),
+		() => {
+			pickFiles(attachFiles);
+		},
+		{
+			// Anywhere else the picks would go nowhere.
+			visible: () => !!thisUser.channelfocus?.takesFiles(),
+		},
+	);
 	umenu.bindContextmenu(
 		document.getElementById("upload")!,
 		undefined,
