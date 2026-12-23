@@ -331,6 +331,8 @@ export type voiceStatusStr =
 class UserVolume {
 	gain!: GainNode;
 	id: string;
+	private context?: AudioContext;
+	private closed = false;
 	set volume(vol: number) {
 		this.gain.gain.value = vol;
 	}
@@ -338,10 +340,20 @@ class UserVolume {
 		this.startAudio(media);
 		this.id = id;
 	}
+	/** Ends this speaker's audio. An open AudioContext keeps running with nothing playing. */
+	close() {
+		if (this.closed) return;
+		this.closed = true;
+		this.context?.close().catch((e) => console.error("closing a speaker's audio failed", e));
+	}
 	async startAudio(media: MediaStream) {
-		const context = new AudioContext();
+		const context = (this.context = new AudioContext());
 		this.gain = context.createGain();
-		await context.resume();
+		// Closing it while it still starts can refuse the start; that is not a failure.
+		await context.resume().catch((e) => {
+			if (!this.closed) throw e;
+		});
+		if (this.closed) return;
 		const ss = context.createMediaStreamSource(media);
 		new Audio().srcObject = media; //weird I know, but it's for chromium/webkit bug
 		ss.connect(this.gain);
@@ -888,6 +900,7 @@ a=rtcp-mux\r`;
 	micContext = new AudioContext();
 	streamDest?: MediaStreamAudioDestinationNode;
 	micNode = this.micContext.createGain();
+	private micSource?: MediaStreamAudioSourceNode;
 	makeMicOuts() {
 		//if (this.streamDest) this.streamDest.disconnect(this.micNode);
 		this.streamDest = this.micContext.createMediaStreamDestination();
@@ -902,10 +915,16 @@ a=rtcp-mux\r`;
 		const audioStream = await ;
 
 		*/
+		// The permission prompt can be answered after the call was left: nothing would stop it then.
+		if (!this.open) {
+			stream.getTracks().forEach((track) => track.stop());
+			return;
+		}
 		if (this.micTrack) this.micTrack.stop();
+		this.micSource?.disconnect();
 		this.micContext.resume();
-		const microphone = this.micContext.createMediaStreamSource(stream);
-		microphone.connect(this.micNode);
+		this.micSource = this.micContext.createMediaStreamSource(stream);
+		this.micSource.connect(this.micNode);
 		const [track] = stream.getAudioTracks();
 		this.micTrack = track;
 		track.enabled = true;
@@ -1081,8 +1100,12 @@ a=rtcp-mux\r`;
 	videoStarted = false;
 	async startVideo(caml: MediaStream) {
 		while (!this.cam) {
-			// Left before the connection (and its camera track) came up.
-			if (!this.open) return;
+			// Left before the connection (and its camera track) came up, or before the camera was
+			// granted: nothing would stop it then.
+			if (!this.open) {
+				caml.getTracks().forEach((track) => track.stop());
+				return;
+			}
 			await new Promise((res) => setTimeout(res, 100));
 		}
 		const tracks = caml.getVideoTracks();
@@ -1157,6 +1180,7 @@ a=rtcp-mux\r`;
 				return;
 			}
 
+			this.uVolMap.get(userId)?.close();
 			const a = new UserVolume(media, userId);
 			this.uVolMap.set(userId, a);
 			this.onUserVol(a);
@@ -1525,6 +1549,14 @@ a=rtcp-mux\r`;
 		}
 		this.micTrack?.stop();
 		this.micTrack = undefined;
+		this.micSource?.disconnect();
+		this.micSource = undefined;
+		// Suspended, not closed: a rejoin uses this same Voice, and giveMicTrack resumes it.
+		this.micContext
+			.suspend()
+			.catch((e) => console.error("suspending the microphone's audio failed", e));
+		for (const speaker of this.uVolMap.values()) speaker.close();
+		this.uVolMap.clear();
 		this.mic = undefined;
 		this.off = undefined;
 		this.counter = undefined;

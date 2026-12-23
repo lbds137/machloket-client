@@ -2293,9 +2293,23 @@ class Localuser {
 			},
 		});
 		if (!device) return;
-		await this.voiceFactory?.currentVoice?.giveMicTrack(device);
+		await this.giveCallMic(device);
 		this.perminfo.localuser ??= {};
 		this.perminfo.localuser.defaultAudio = id;
+	}
+	async useSystemDefaultMic() {
+		this.perminfo.localuser ??= {};
+		delete this.perminfo.localuser.defaultAudio;
+		if (!this.currentVoice) return;
+		const device = await navigator.mediaDevices.getUserMedia({audio: true});
+		if (device) await this.giveCallMic(device);
+	}
+	/** Hands a microphone just opened to the call, or stops it when there is none: the call can be
+	 * gone by the time the permission prompt is answered. */
+	private async giveCallMic(device: MediaStream) {
+		const voice = this.currentVoice;
+		if (voice) await voice.giveMicTrack(device);
+		else device.getTracks().forEach((track) => track.stop());
 	}
 	getDefaultAudio() {
 		return this.perminfo.localuser?.defaultAudio || "default";
@@ -4495,13 +4509,7 @@ class Localuser {
 							: audioDevices.findIndex((dev) => dev.deviceId === defaultAudio);
 					const applyInputDevice = async (index: number) => {
 						if (index === 0) {
-							this.perminfo.localuser ??= {};
-							delete this.perminfo.localuser.defaultAudio;
-							if (this.voiceFactory?.currentVoice) {
-								const device = await navigator.mediaDevices.getUserMedia({audio: true});
-								if (!device) return;
-								await this.voiceFactory.currentVoice.giveMicTrack(device);
-							}
+							await this.useSystemDefaultMic();
 							return;
 						}
 						const picked = audioDevices[index - 1];
