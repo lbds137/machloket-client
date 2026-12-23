@@ -1398,12 +1398,12 @@ class Channel extends SnowFlake {
 		});
 		const childrendiv = document.createElement("div");
 		childrendiv.classList.add("channels");
+		if (this.type === 4) this.sortchildren();
 		for (const channel of this.children.filter((_) => !_.isThread() || _.threadVis())) {
 			childrendiv.appendChild(channel.createguildHTML());
 		}
 
 		if (this.type === 4) {
-			this.sortchildren();
 			const caps = document.createElement("div");
 
 			const decdiv = document.createElement("div");

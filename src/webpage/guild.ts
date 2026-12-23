@@ -2588,6 +2588,16 @@ class Guild extends SnowFlake {
 			return a.position - b.position;
 		});
 	}
+	/** The channels in the order the channel list shows them, a category's in its place
+	 * instead of the category itself. */
+	listedChannels(): Channel[] {
+		this.sortchannels();
+		return this.headchannels.flatMap((channel) => {
+			if (channel.type !== 4) return [channel];
+			channel.sortchildren();
+			return channel.children;
+		});
+	}
 	HTMLicon?: HTMLElement;
 	static generateGuildIcon(
 		guild: Guild | {id: string; name: string; icon: string | null; info: {cdn: string}},
@@ -2999,8 +3009,8 @@ class Guild extends SnowFlake {
 		if (!json.newly_created) thischannel.parent?.archivedPostLeft(false);
 		// A channel someone else created is not a reorder: sortchannels keeps the top level in
 		// server-position order without writing positions back (calculateReorder PATCHes).
-		// Children of a category keep their arrival order: threads carry no distinct server
-		// position.
+		// A category sorts its own when it is drawn; threads keep their arrival order, having no
+		// distinct server position.
 		this.sortchannels();
 		return thischannel;
 	}
