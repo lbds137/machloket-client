@@ -18,21 +18,23 @@ function mountHeader() {
 				<span id="channelTopic" class="ellipsis" hidden>Channel topic</span>
 			</span>
 			<div class="spaceElm"></div>
-			<div id="pinnedMDiv">
+			<button type="button" class="headerIconBtn" id="pinnedMDiv">
 				<span class="svgicon svg-pin" id="pinnedM"></span>
-			</div>
+			</button>
 			<div class="searchMeta">
 				<div contenteditable="true" class="searchBox" id="searchBox"></div>
 				<span id="searchX" class="svgicon svg-search" contenteditable="false"></span>
 			</div>
-			<div id="inboxMDiv">
+			<button type="button" class="headerIconBtn" id="inboxMDiv">
 				<span class="svgicon svg-inbox" id="inboxM"></span>
 				<span id="inboxCount" hidden></span>
-			</div>
+			</button>
 			<label for="memberlisttoggle" id="memberlisttoggleicon">
 				<span class="svgicon svg-friends"></span>
 			</label>
-			<span class="svgicon svg-update" i18n="updateAv" id="updateIcon" hidden></span>
+			<button type="button" class="headerIconBtn" id="updateIcon" hidden>
+				<span class="svgicon svg-update"></span>
+			</button>
 			<input type="checkbox" id="memberlisttoggle" checked />
 		</div>`,
 	);

@@ -78,6 +78,7 @@ function channelWithHit(localuser: InstanceType<typeof Localuser>) {
 	const hit = {
 		channel,
 		buildhtml: () => Object.assign(document.createElement("div"), {textContent: "old hit"}),
+		spokenText: () => "someone: old hit",
 	};
 	channel.messages.set("m1", hit);
 	localuser.channelids.set("c1", channel as never);
@@ -398,6 +399,7 @@ function hitsInThreads(
 					return localuser.channelids.get(id);
 				},
 				buildhtml: () => Object.assign(document.createElement("div"), {textContent: `hit ${m};`}),
+				spokenText: () => `someone: hit ${m}`,
 			} as never);
 			return [{id: m, channel_id: id}];
 		});

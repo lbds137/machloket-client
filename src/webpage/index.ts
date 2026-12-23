@@ -17,7 +17,7 @@ import {setTheme} from "./utils/utils.js";
 import {consumeMembersPop, installMembersView} from "./utils/membersView.js";
 import {consumeSearchPop, installSearchView, updateMagnifier} from "./utils/searchView.js";
 import {coverHiddenPane} from "./utils/covers.js";
-import {focusOpenChannel, fromKeyboard} from "./utils/viewKeys.js";
+import {actAsButton, focusOpenChannel, fromKeyboard} from "./utils/viewKeys.js";
 import {MarkDown} from "./markdown.js";
 import {File} from "./file.js";
 import {I18n} from "./i18n.js";
@@ -642,13 +642,17 @@ export async function initChannelsPage() {
 	const closed = localStorage.getItem("memberNotChecked");
 	// Never set on a touch device, it starts closed: a phone held sideways has little room.
 	let listOpen = closed === null ? !mobile : closed === "false";
+	const memberListIcon = document.getElementById("memberlisttoggleicon");
+	actAsButton(memberListIcon, true, I18n.memberList());
 	const showMemberList = (phone: boolean) => {
 		memberListToggle.checked = !phone && listOpen;
+		memberListIcon?.setAttribute("aria-expanded", String(memberListToggle.checked));
 	};
 	showMemberList(inPhoneLayout());
 	onPhoneLayoutChange(showMemberList);
 	memberListToggle.onchange = () => {
 		listOpen = memberListToggle.checked;
+		memberListIcon?.setAttribute("aria-expanded", String(listOpen));
 		trySetItem("memberNotChecked", String(!listOpen));
 	};
 	if (mobile) {
@@ -833,16 +837,21 @@ export async function initChannelsPage() {
 		e.preventDefault();
 		if (dropIsForComposer()) attachFiles(Array.from(data.files), thisUser.channelfocus!);
 	});
+	// The panels are placed by the glyph: in the phone layout the button around it is wider.
 	const pinnedM = document.getElementById("pinnedM") as HTMLElement;
-	pinnedM.onclick = (e) => {
-		thisUser.pinnedClick(pinnedM.getBoundingClientRect());
+	const pinsButton = document.getElementById("pinnedMDiv") as HTMLButtonElement;
+	pinsButton.onclick = (e) => {
+		const opener = fromKeyboard(e) ? pinsButton : undefined;
+		thisUser.pinnedClick(pinnedM.getBoundingClientRect(), opener);
 		e.preventDefault();
 		e.stopImmediatePropagation();
 	};
 	const inboxM = document.getElementById("inboxM") as HTMLElement;
-	inboxM.onmousedown = (e) => e.stopImmediatePropagation();
-	inboxM.onclick = (e) => {
-		thisUser.inboxClick(inboxM.getBoundingClientRect());
+	const inboxButton = document.getElementById("inboxMDiv") as HTMLButtonElement;
+	inboxButton.onmousedown = (e) => e.stopImmediatePropagation();
+	inboxButton.onclick = (e) => {
+		const opener = fromKeyboard(e) ? inboxButton : undefined;
+		thisUser.inboxClick(inboxM.getBoundingClientRect(), opener);
 		e.preventDefault();
 		e.stopImmediatePropagation();
 	};
@@ -915,7 +924,7 @@ export async function initChannelsPage() {
 	};
 	const updateIcon = document.getElementById("updateIcon");
 	if (updateIcon) {
-		new Hover(() => updateIcon.textContent || "").addEvent(updateIcon);
+		new Hover(() => I18n.updateAv()).addEvent(updateIcon);
 		updateIcon.onclick = () => {
 			window.location.reload();
 		};

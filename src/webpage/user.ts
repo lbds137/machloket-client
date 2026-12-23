@@ -24,6 +24,8 @@ import {createImg, removeAni, safeImg} from "./utils/utils.js";
 import {Direct} from "./direct.js";
 import {Permissions} from "./permissions.js";
 import {Channel} from "./channel.js";
+import {enterPanel, namePanel} from "./utils/panelFocus.js";
+import {fromKeyboard} from "./utils/viewKeys.js";
 import {getDeveloperSettings} from "./utils/storage/devSettings";
 import {ReportMenu} from "./reporting/report.js";
 import {CDNParams} from "./utils/cdnParams.js";
@@ -2488,6 +2490,7 @@ class User extends SnowFlake {
 
 		if (x !== -1) {
 			this.attachCustomBadgeMenuCloser(div);
+			namePanel(div, this.name);
 			Contextmenu.declareMenu(div);
 			document.body.appendChild(div);
 			Contextmenu.keepOnScreen(div);
@@ -2549,8 +2552,18 @@ class User extends SnowFlake {
 		};
 		obj.onclick = (e: MouseEvent) => {
 			const index = 1 + getIndex(obj);
-			this.buildprofile(e.clientX, e.clientY, guild, index);
 			e.stopPropagation();
+			// A key press on a row has no place of its own: the row's.
+			if (!fromKeyboard(e) || e.clientX || e.clientY) {
+				this.buildprofile(e.clientX, e.clientY, guild, index);
+				return;
+			}
+			const {left, top} = obj.getBoundingClientRect();
+			void this.buildprofile(Math.max(0, left), Math.max(0, top), guild, index).then((profile) => {
+				// The list may be rebuilt while the profile is open.
+				const row = () => (obj.isConnected ? obj : this.localuser.memberRow(this.id));
+				enterPanel(profile, row);
+			});
 		};
 	}
 }

@@ -76,6 +76,9 @@ class I18n {
 				console.error("Couldn't get " + t + "'s translation");
 			}
 		}
+		// The name of a button that shows only an icon.
+		for (const elm of document.querySelectorAll("[i18n-label]"))
+			elm.setAttribute("aria-label", this.getTranslation(elm.getAttribute("i18n-label")!));
 	}
 	static getTranslation(msg: string, ...params: string[]): string {
 		let str: string | undefined;

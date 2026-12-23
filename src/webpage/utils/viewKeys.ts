@@ -1,11 +1,14 @@
-// What the phone layout's views over the chat (membersView.ts, searchView.ts) need for a keyboard.
+// What the page's own rows and the phone layout's views over the chat (membersView.ts, searchView.ts)
+// need for a keyboard.
 
-import {Contextmenu} from "../contextmenu.js";
 import {ignoreHeldKey} from "./heldKey.js";
-import {CLOSING, layerOpen} from "./layers.js";
+import {layerOpen} from "./layers.js";
+import {closeMenuInFront} from "./panelFocus.js";
 
 const press = (event: KeyboardEvent) => {
 	if (event.key !== "Enter" && event.key !== " ") return;
+	// A link or button inside answers for itself.
+	if (event.target !== event.currentTarget) return;
 	// The click can move the focus to a text box: neither the press nor its repeats are for that.
 	event.preventDefault();
 	if (event.repeat) return;
@@ -26,6 +29,19 @@ export function actAsButton(element: HTMLElement | null, on = true, label?: stri
 		for (const name of ["role", "tabindex", "aria-label"]) element.removeAttribute(name);
 		element.removeEventListener("keydown", press);
 	}
+}
+
+const openRow = (event: KeyboardEvent) => {
+	if (event.key === "Enter") press(event);
+};
+
+/** Makes a row that holds links and buttons of its own a stop for Tab, opened by Enter. As a button it
+ * would hide those from a screen reader. */
+export function actAsRow(row: HTMLElement, role: "article" | "group", label: string) {
+	row.setAttribute("role", role);
+	row.setAttribute("aria-label", label);
+	row.tabIndex = 0;
+	row.addEventListener("keydown", openRow);
 }
 
 /** Whether a click came from the keyboard (or a screen reader) and not from a pointer. */
@@ -55,10 +71,7 @@ export function closeOnEscape(isShown: () => boolean, close: () => void) {
 			event.stopPropagation();
 			if (event.repeat) return;
 			ignoreHeldKey();
-			const menu = Contextmenu.currentmenu;
-			// A menu whose item was picked is gone from the page but still the current one.
-			if (menu && menu.isConnected && !menu.matches(CLOSING)) Contextmenu.declareMenu();
-			else close();
+			if (!closeMenuInFront()) close();
 		},
 		// Ahead of the dialogs' own handlers: one that this press closes no longer counts as open after.
 		{capture: true},
