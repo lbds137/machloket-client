@@ -2937,6 +2937,13 @@ class Guild extends SnowFlake {
 				channel.children = channel.children.sort((a, b) => a.position - b.position);
 			}
 			this.sortchannels();
+		} else if (
+			json.thread_metadata?.archived === false &&
+			this.localuser.channelids.get(json.parent_id ?? "")?.isForum()
+		) {
+			// An archived post not read yet was reopened: the server's archived list, the only
+			// other way to it, no longer holds it.
+			this.createChannelpac(json);
 		}
 	}
 	createChannelpac(json: channeljson) {
@@ -2947,6 +2954,8 @@ class Guild extends SnowFlake {
 		if (!thischannel.parent) {
 			this.headchannels.push(thischannel);
 		}
+		// A post may be reopened, not new, and in a page of archived posts still on its way.
+		thischannel.parent?.archivedPostLeft(false);
 		// A channel someone else created is not a reorder: sortchannels keeps the top level in
 		// server-position order without writing positions back (calculateReorder PATCHes).
 		// Children of a category keep their arrival order: threads carry no distinct server

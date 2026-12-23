@@ -303,3 +303,119 @@ it("a post deleted while the next page is on its way doesn't leave a gap in that
 	await vi.waitFor(() => expect(shown()[0]).toBe("post 24"));
 	expect(shown().at(-1)).toBe("post 0");
 });
+
+const archivedNow = (guild: InstanceType<typeof Guild>, p: Post, archived: boolean) =>
+	guild.updateChannel({
+		...p,
+		type: 11,
+		guild_id: "g1",
+		parent_id: "f1",
+		thread_metadata: {archived},
+	} as never);
+
+it.each(["", "post"])(
+	"a reopened post doesn't make the next page skip one (typed: '%s')",
+	async (text) => {
+		const posts = many(60, "post");
+		const names = posts.map((p) => p.name).sort();
+		const {forum, guild, view, shown, next} = forumOnServer(posts);
+		await forum.forumSearch(text, view);
+
+		// Two of the page on show: open posts now, so gone from the server's archived list.
+		for (const open of posts.splice(-2)) archivedNow(guild, open, false);
+		next().click();
+		await vi.waitFor(() => expect(shown()[0]).toBe("post 34"));
+		next().click();
+		await vi.waitFor(() => expect(shown()).toHaveLength(10));
+
+		expect(forum.children.map(({name}) => name).sort()).toEqual(names);
+	},
+);
+
+it("a post reopened while the next page is on its way doesn't leave a gap in that page", async () => {
+	let release = () => {};
+	let held = Promise.resolve();
+	const posts = many(60, "post");
+	const names = posts.map((p) => p.name).sort();
+	const {forum, guild, view, asked, shown, next} = forumOnServer(posts, () => held);
+	await forum.forumSearch("", view);
+	held = new Promise<void>((res) => (release = res));
+
+	// The server reopens it before it answers; its event overtakes the answer.
+	const open = posts.pop()!;
+	next().click();
+	await vi.waitFor(() => expect(asked).toHaveLength(3));
+	archivedNow(guild, open, false);
+	release();
+	await vi.waitFor(() => expect(shown()[0]).toBe("post 34"));
+	next().click();
+	await vi.waitFor(() => expect(shown()).toHaveLength(10));
+
+	expect(forum.children.map(({name}) => name).sort()).toEqual(names);
+});
+
+it("a post reopened before the page holding it arrives doesn't make the next one skip any", async () => {
+	const posts = many(60, "post");
+	const names = posts.map((p) => p.name).sort();
+	const {forum, guild, view, shown, next} = forumOnServer(posts);
+	guild.localuser.channelids.set("f1", forum);
+	// The server answers with the post still archived, then reopens it; the event comes first.
+	const answer = vi.mocked(fetch).getMockImplementation()!;
+	vi.mocked(fetch).mockImplementationOnce(async (...args) => {
+		const page = await answer(...args);
+		archivedNow(guild, posts.pop()!, false);
+		return page;
+	});
+	await forum.forumSearch("", view);
+
+	next().click();
+	await vi.waitFor(() => expect(shown()[0]).toBe("post 34"));
+	next().click();
+	await vi.waitFor(() => expect(shown()).toHaveLength(10));
+
+	expect(forum.children.map(({name}) => name).sort()).toEqual(names);
+});
+
+// A pin, not red-first: a longer list only repeats posts already read.
+it("a post archived between pages doesn't make the next one skip any", async () => {
+	const posts = many(60, "post");
+	const {forum, guild, view, shown, next} = forumOnServer(posts);
+	const active = {...post(100, "active"), type: 11, guild_id: "g1", parent_id: "f1"};
+	guild.localuser.channelids.set(active.id, new Channel(active as never, guild));
+	guild.localuser.channelids.get(active.id)!.resolveparent();
+	await forum.forumSearch("", view);
+
+	posts.push(post(100, "active"));
+	archivedNow(guild, posts.at(-1)!, true);
+	next().click();
+	await vi.waitFor(() => expect(shown()[0]).toBe("post 35"));
+	next().click();
+	await vi.waitFor(() => expect(shown()).toHaveLength(11));
+
+	expect(forum.children.map(({name}) => name).sort()).toEqual(posts.map((p) => p.name).sort());
+});
+
+it("a post reopened before it was read joins the list, however often it's updated", async () => {
+	const posts = many(60, "post");
+	const {forum, guild, view, asked, shown, next} = forumOnServer(posts);
+	guild.localuser.channelids.set("f1", forum);
+	await forum.forumSearch("", view);
+	expect(forum.children.map(({name}) => name)).not.toContain("post 5");
+
+	const open = posts.splice(5, 1)[0];
+	archivedNow(guild, open, false);
+	// Each message sent in it updates it again: here while every further page is on its way.
+	const answer = vi.mocked(fetch).getMockImplementation()!;
+	vi.mocked(fetch).mockImplementation(async (...args) => {
+		const page = await answer(...args);
+		if (asked.length < 20) archivedNow(guild, open, false);
+		return page;
+	});
+	next().click();
+	await vi.waitFor(() => expect(shown()[0]).toBe("post 34"));
+	next().click();
+	await vi.waitFor(() => expect(shown()).toHaveLength(10));
+
+	expect(shown()).toContain("post 5");
+	expect(asked.map((q) => q.get("offset"))).toEqual(["0", "25", "50"]);
+});

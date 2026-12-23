@@ -2827,14 +2827,23 @@ class Channel extends SnowFlake {
 	hasAllThreads = false;
 	/** This forum's posts deleted since it loaded: an answer already on its way may still hold them. */
 	private deletedPosts = new Set<string>();
+	/** How often a post left the server's archived list, or may have. */
+	private archiveLosses = 0;
 
-	/** A post of this forum was deleted. An archived one leaves the server's list a post shorter, so
-	 * every search read so far goes on from one earlier: a post read twice is only skipped, one
-	 * stepped over would be missing. */
+	/** A post of this forum was deleted. */
 	postDeleted(id: string, archived: boolean) {
 		if (!this.isForum() || this.deletedPosts.has(id)) return;
 		this.deletedPosts.add(id);
-		if (!archived) return;
+		this.archivedPostLeft(archived);
+	}
+
+	/** An archived post of this forum may have been deleted or reopened. One known here as archived
+	 * leaves the server's list a post shorter, so every search read so far goes on from one earlier:
+	 * a post read twice is only skipped, one stepped over would be missing. */
+	archivedPostLeft(known: boolean) {
+		if (!this.isForum()) return;
+		this.archiveLosses++;
+		if (!known) return;
 		for (const read of this.umap.values()) read[0] = Math.max(0, read[0] - 1);
 		for (const read of this.search) read[1] = Math.max(0, read[1] - 1);
 	}
@@ -2851,7 +2860,7 @@ class Channel extends SnowFlake {
 		const uid = this.forumSearchKey(text);
 		// Read now: the filters may change while the answer is on its way.
 		const unfiltered = !text && !filters.tags.length;
-		const deletedBefore = this.deletedPosts.size;
+		const lossesBefore = this.archiveLosses;
 		const search = new URLSearchParams([
 			["archived", "true"],
 			["limit", "25"],
@@ -2921,9 +2930,9 @@ class Channel extends SnowFlake {
 		for (const member of res.members) {
 			Member.new(member, this.guild);
 		}
-		// Whether the server counted the posts deleted meanwhile isn't known, so this page may have
-		// skipped one: its place is still to be read.
-		if (this.deletedPosts.size !== deletedBefore) return true;
+		// Whether the server still counted the posts deleted or reopened meanwhile isn't known, so
+		// this page may have skipped one: its place is still to be read.
+		if (this.archiveLosses !== lossesBefore) return true;
 		const lastid = res.has_more ? res.threads.at(-1)?.id : "-1";
 		// "More", with none given to go on from.
 		if (!lastid) return false;
@@ -3000,10 +3009,10 @@ class Channel extends SnowFlake {
 				if (at >= offset + 25) break;
 			}
 			before = lastid;
-			const deleted = this.deletedPosts.size;
+			const losses = this.archiveLosses;
 			if (!(await this.fetchThreads(text, next))) break;
-			// A post was deleted meanwhile: the same place is asked for again.
-			if (this.deletedPosts.size !== deleted) before = "";
+			// A post was deleted or reopened meanwhile: the same place is asked for again.
+			if (this.archiveLosses !== losses) before = "";
 		}
 		return this.genCurSort(text, offset);
 	}
@@ -4303,6 +4312,7 @@ class Channel extends SnowFlake {
 			for (const message of this.messages.values()) {
 				if (message.channel === this && message.reactions.length) message.updateReactions();
 			}
+			if (wasArchived) this.parent?.archivedPostLeft(true);
 		}
 		if (json.rate_limit_per_user !== undefined) {
 			this.rate_limit_per_user = json.rate_limit_per_user || 0;
