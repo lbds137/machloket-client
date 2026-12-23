@@ -728,6 +728,10 @@ const textFields: [string, string, string][] = [
 		"textarea",
 	],
 	["settings card's select", `<div class="settingsCard"><select></select></div>`, "select"],
+	["select", `<select></select>`, "select"],
+	["server picker", `<div class="accountSwitcher"><select></select></div>`, "select"],
+	["bot form's select", `<select class="interactionModalInput"></select>`, "select"],
+	["no type", `<input>`, "input"],
 	["settings search", `<input type="text" class="settingsSearch">`, "input"],
 	["bot form", `<input class="interactionModalInput">`, "input"],
 	["bot form's several-line", `<textarea class="interactionModalInput"></textarea>`, "textarea"],
@@ -782,6 +786,8 @@ for (const [theme, accents] of themeAccents) {
 					// Told apart without colour, and inside the field, where no scrolling box cuts it off.
 					if (rest.thicker || !focused.thicker) failures.push(`${what}: no thicker in focus`);
 					const inner = getComputedStyle(field);
+					// Forced colours take the shadow away and paint a transparent outline.
+					if (inner.outlineStyle !== "solid") failures.push(`${what}: no outline in focus`);
 					if (field !== box && (inner.borderTopStyle !== "none" || inner.boxShadow !== "none"))
 						failures.push(`${what}: a second edge inside the first`);
 					place.remove();
@@ -811,11 +817,11 @@ for (const [theme] of themeAccents) {
 			const rest = read();
 			await userEvent.hover(button);
 			expect(button.matches(":hover")).toBe(true);
-			expect(read(), `${name} under the pointer`).not.toBe(rest);
+			expect(contrast(read(), rest), `${name} under the pointer`).toBeGreaterThanOrEqual(1.2);
 			await userEvent.unhover(button);
 			button.focus({focusVisible: true} as FocusOptions);
 			expect(button.matches(":focus-visible:not(:hover)")).toBe(true);
-			expect(read(), `${name} in focus`).not.toBe(rest);
+			expect(contrast(read(), rest), `${name} in focus`).toBeGreaterThanOrEqual(1.2);
 			button.remove();
 		}
 	});
