@@ -4,7 +4,7 @@ title: Refresh 3 drifted Deck-local chromium-phone screenshot baselines
 status: To Do
 assignee: []
 created_date: '2026-12-21T01:11:00Z'
-updated_date: '2026-12-23T08:04:24Z'
+updated_date: '2026-12-23T08:05:17Z'
 labels:
   - e2e
 dependencies: []
@@ -24,4 +24,6 @@ Local playwright run on main (2026-12-20, after fca77d81 / 72a8fe0f while cloud-
 2026-12-23: modal-errors.png is not a stale picture, so don't refresh it. The shared button:hover / button:focus-visible rule (style.css, fca77d81) outranks .interactionModalSubmit's own blue, so a bot form's Submit turns grey when hovered, tapped or focused. 4 of 4 runs. Fix the colour, and check the other coloured buttons (green join and accept, red delete) for the same loss.
 
 2026-12-23, correcting the note above: the cause is a hypothesis from reading the code and the picture, not checked with computed styles. docs/design/interaction-states.md names .interactionModalSubmit among the filled buttons that may take the shared hover colour, so grey may be intended. First find which state (hover or focus-visible) the button is in when the picture is taken; if the colour loss is by design, refresh the picture, and if it should stay blue on hover, that look is Lila's call.
+
+2026-12-23, checked with computed styles, replacing both notes above. The Submit button is blue at rest and grey only while hovered; after the test's tap it matches :hover and not :focus-visible. The cause is the general button:hover rule, which is older than fca77d81, so that commit did not cause it. The button has no hover rule of its own, while the green join and invite buttons and the bot buttons each keep a shade of their colour on hover. So the grey looks like an oversight (inferred, no record says it was meant). Fix: a darker or mixed blue for hover and focus-visible, then take the picture again. Why the 2026-10-24 picture shows blue after the same tap is not known.
 <!-- SECTION:NOTES:END -->
