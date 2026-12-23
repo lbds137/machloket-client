@@ -13,6 +13,7 @@ import {Dialog, Float, FormError} from "./settings.js";
 import {Discovery} from "./discovery.js";
 import {createImg, mobile} from "./utils/utils.js";
 import {CDNParams} from "./utils/cdnParams.js";
+import {showChat} from "./utils/phoneLayout.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
@@ -714,8 +715,7 @@ class Group extends Channel {
 		(div as any).myinfo = this;
 		div.onclick = (_) => {
 			this.getHTML();
-			const toggle = document.getElementById("maintoggle") as HTMLInputElement;
-			toggle.checked = true;
+			showChat();
 		};
 
 		return div;
@@ -823,8 +823,7 @@ class Group extends Channel {
 			div.onclick = (_) => {
 				this.guild.loadGuild();
 				this.getHTML();
-				const toggle = document.getElementById("maintoggle") as HTMLInputElement;
-				toggle.checked = true;
+				showChat();
 			};
 		} else {
 			current?.remove();
