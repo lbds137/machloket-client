@@ -112,6 +112,7 @@ jobs:
           image=$(sed -n 's/^FROM \(caddy:[^ ]*\)$/\1/p' Dockerfile)
           container=$(docker create "$image")
           docker cp "$container:/usr/bin/caddy" "$RUNNER_TEMP/caddy"
+          docker rm "$container"
           "$RUNNER_TEMP/caddy" version
       - run: CADDY="$RUNNER_TEMP/caddy" node scripts/hosting-smoke.mjs
 
