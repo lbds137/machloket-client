@@ -106,3 +106,10 @@ it("an overwrite can't grant ADMINISTRATOR", () => {
 
 	expect(channel.hasPermission("ADMINISTRATOR")).toBe(false);
 });
+
+it("the composer takes files only with the right to attach them, and only where it takes text", () => {
+	expect(channelWith([], ["ATTACH_FILES"]).takesFiles()).toBe(true);
+	expect(channelWith([]).takesFiles()).toBe(false);
+	const forum = Object.assign(channelWith([], ["ATTACH_FILES"]), {type: 15});
+	expect(forum.takesFiles()).toBe(false);
+});
