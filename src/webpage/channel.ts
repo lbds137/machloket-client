@@ -4941,6 +4941,10 @@ class Channel extends SnowFlake {
 	takesDraft() {
 		return !this.isForum() && !this.nsfwGated() && this.canMessage;
 	}
+	/** Whether files can join that draft. */
+	takesFiles() {
+		return this.takesDraft() && this.hasPermission("ATTACH_FILES");
+	}
 	/** Locks or unlocks the composer for whether the user may send here now. Only the open
 	 * channel's composer is on the page, and the NSFW gate keeps it locked. A forum has a New post
 	 * form instead, whose tags depend on the user's permissions. */
@@ -4964,7 +4968,10 @@ class Channel extends SnowFlake {
 				? "true"
 				: "false";
 		}
-		(document.getElementById("upload") as HTMLElement).style.visibility = canMessage
+		// Its menu has two entries, a file and a poll: with neither allowed it would open empty.
+		const canAdd =
+			canMessage && (this.hasPermission("ATTACH_FILES") || this.hasPermission("SEND_POLLS"));
+		(document.getElementById("upload") as HTMLElement).style.visibility = canAdd
 			? "visible"
 			: "hidden";
 		(document.getElementById("gifTB") as HTMLElement).style.display = canMessage ? "" : "none";
