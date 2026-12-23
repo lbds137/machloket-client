@@ -6,6 +6,7 @@
 // one writer of this view.
 
 import {installOverlaySwipe} from "./drawerSwipe.js";
+import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
 
 let installed = false;
 let suppressPop = false;
@@ -103,6 +104,10 @@ export function handOffMembersView(): boolean {
 	return backEntryIsOurs();
 }
 
+onPhoneLayoutChange((phone) => {
+	if (!phone) setMembersOpen(false);
+});
+
 export function installMembersView(pageEl: HTMLElement) {
 	page = pageEl;
 	installed = true;
@@ -112,7 +117,8 @@ export function installMembersView(pageEl: HTMLElement) {
 		// The topic inside the title keeps its own handler (a Dialog); a tap there is not a
 		// request for this view.
 		if ((event.target as HTMLElement).closest("#channelTopic")) return;
-		if (!membersOpen()) setMembersOpen(true);
+		// A wide window has the member list beside the chat, with its own switch.
+		if (inPhoneLayout() && !membersOpen()) setMembersOpen(true);
 	});
 
 	const backArrow = document.getElementById("maintoggleicon");

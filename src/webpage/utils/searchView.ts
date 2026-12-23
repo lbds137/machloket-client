@@ -8,6 +8,7 @@
 
 import {handOffMembersView} from "./membersView.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
+import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
 
 /** What the view needs from its installer (index.ts): resetting the query touches the MarkDown
  * instance and the header's magnifier/✕ state, which live in the entry's closure. */
@@ -67,15 +68,9 @@ function teardown() {
 		closeTimer = undefined;
 	}
 	const sideContainDiv = document.getElementById("sideContainDiv");
-	const searchBox = document.getElementById("searchBox");
-	const searchMeta = searchBox?.parentElement;
 	// The input must be home in the header before the panel slides away, or it visibly rides
-	// the panel out. (The row is the parent while the view is open; .searchMeta otherwise.)
-	if (searchBox && !searchMeta?.classList.contains("searchMeta")) {
-		const searchX = document.getElementById("searchX");
-		searchX?.parentElement?.insertBefore(searchBox, searchX);
-	}
-	sideContainDiv?.querySelector(".searchViewRow")?.remove();
+	// the panel out.
+	boxToHeader(document.getElementById("searchBox"));
 	deps?.onQueryClear();
 	deps?.mSearch("");
 	// The slide-out rides a class the SEARCH FLOW never touches: hideSearchDiv is stripped
@@ -95,7 +90,51 @@ function teardown() {
 	}, CLOSE_MS);
 }
 
-function setSearchOpen(open: boolean) {
+/** Puts the input back in the channel header, which it leaves for the view's row, and drops the row. */
+function boxToHeader(searchBox: HTMLElement | null) {
+	if (searchBox && !searchBox.parentElement?.classList.contains("searchMeta")) {
+		const searchX = document.getElementById("searchX");
+		searchX?.parentElement?.insertBefore(searchBox, searchX);
+	}
+	document.querySelector("#sideContainDiv .searchViewRow")?.remove();
+}
+
+// A search under way outlives a change of layout: it moves between this view and the header, where a
+// wide window has room for it.
+onPhoneLayoutChange((phone) => {
+	const searchBox = document.getElementById("searchBox");
+	if (!installed || !searchBox) return;
+	const typing = searchBox === document.activeElement;
+	if (phone) {
+		const panel = document.getElementById("sideContainDiv")?.classList;
+		// Opening a result ends a search in this view, so one that did so in the wide window ends here.
+		const resultOpened = !!panel?.contains("hideSearchDiv");
+		const resultsShown = !!panel?.contains("searchDiv");
+		const underWay = typing || resultsShown || !!searchBox.textContent;
+		if (underWay && !resultOpened) setSearchOpen(true, typing);
+		else deps?.onQueryClear();
+		if (resultOpened) deps?.mSearch("");
+	} else if (searchOpen()) {
+		consumeOwnEntry();
+		viewOpen = false;
+		page?.classList.remove("mobileSearchOpen");
+		boxToHeader(searchBox);
+		const unfolded = typing || !!searchBox.textContent;
+		searchBox.parentElement?.classList.toggle("searching", unfolded);
+		if (typing) searchBox.focus();
+	}
+});
+
+/** Takes our history entry off again; consumeSearchPop swallows the popstate that causes. When a
+ * navigation has pushed above the marker, the entry is no longer ours and the marker stays buried —
+ * transparent to back via consumeSearchPop's skip rule. */
+function consumeOwnEntry() {
+	if (!backEntryIsOurs()) return;
+	suppressPop = true;
+	history.back();
+}
+
+function setSearchOpen(open: boolean, focus = true) {
 	if (!page) return;
 	if (open && closeTimer) {
 		// A slide-out is still under way (the class is up, the panel mid-fade): finish it at
@@ -135,6 +174,9 @@ function setSearchOpen(open: boolean) {
 		const clear = document.createElement("span");
 		clear.classList.add("svgicon", "svg-plainx", "searchClear");
 		clear.onclick = () => deps?.onQueryClear();
+		// Moved here with a search in it, the box keeps its clear button.
+		searchBox.parentElement?.classList.remove("searching");
+		row.classList.toggle("searching", !!searchBox.textContent);
 		row.append(back, searchBox, clear);
 		sideContainDiv.prepend(row);
 		// Android back then closes the view instead of leaving the channel (the entry below
@@ -152,15 +194,9 @@ function setSearchOpen(open: boolean) {
 		page.classList.add("mobileSearchOpen");
 		viewOpen = true;
 		// Discord's app opens the keyboard with the search; the input is the point of the view.
-		searchBox.focus();
+		if (focus) searchBox.focus();
 	} else {
-		// Consume our own entry; the popstate it triggers is swallowed in consumeSearchPop.
-		// When a navigation has pushed above the marker, the entry is no longer ours and the
-		// marker stays buried — transparent to back via consumeSearchPop's skip rule.
-		if (backEntryIsOurs()) {
-			suppressPop = true;
-			history.back();
-		}
+		consumeOwnEntry();
 		teardown();
 	}
 }
@@ -236,6 +272,8 @@ export function installSearchView(pageEl: HTMLElement, viewDeps: SearchViewDeps)
 	document.querySelector(".searchMeta")?.addEventListener(
 		"click",
 		(event) => {
+			// A wide window has room for the input in the header.
+			if (!inPhoneLayout()) return;
 			event.preventDefault();
 			event.stopPropagation();
 			setSearchOpen(true);
