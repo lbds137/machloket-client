@@ -1,10 +1,10 @@
 ---
 id: TASK-300
 title: The message composer has no visible edge
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T09:52:35Z'
-updated_date: '2026-12-23T13:12:14Z'
+updated_date: '2026-12-23T14:18:56Z'
 labels:
   - bug
 dependencies: []
