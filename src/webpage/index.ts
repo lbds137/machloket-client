@@ -45,6 +45,7 @@ import {
 	notifyAccountKeptForSession,
 } from "./utils/storage/settingOverlay.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
+import {installVoiceChatResize} from "./utils/voiceChatResize.js";
 import {isValidTemplateCode} from "./utils/templateCode.js";
 import {pageNav} from "./utils/netUtils.js";
 import {routeToLoginOnce} from "./utils/apiFetch.js";
@@ -750,6 +751,11 @@ export async function initChannelsPage() {
 			document.body.style.userSelect = "";
 			document.body.style.cursor = "";
 		});
+	}
+	const voiceChatResize = document.getElementById("voiceChatResize");
+	const chatArea = document.getElementById("chatArea");
+	if (voiceChatResize && chatArea) {
+		installVoiceChatResize(voiceChatResize, chatArea, I18n.Voice.resizeChat());
 	}
 	let dragendtimeout = setTimeout(() => {});
 	document.addEventListener("dragover", (e) => {
