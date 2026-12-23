@@ -1,9 +1,10 @@
 ---
 id: TASK-304
 title: Closing a report you have started writing asks before throwing the text away
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T13:12:11Z'
+updated_date: '2026-12-23T14:38:51Z'
 labels: []
 dependencies: []
 priority: medium
