@@ -566,3 +566,91 @@ it("a deleted list is no longer watched", async () => {
 	expect(live.size).toBe(0);
 	expect(infinite.getVisibleIds()).toEqual([]);
 });
+
+it("of two jumps at once, the later one is where the view ends", async () => {
+	const {msgs, infinite, root} = await openChannel(40);
+	await settle();
+	await Promise.all([infinite.focus("110", false, true), infinite.focus("130", false, true)]);
+	expect(offCentre(root, msgs, "130")).toBeLessThan(2);
+});
+
+it("a jump to a loaded message is still made while an earlier one replaces the list", async () => {
+	const {msgs, infinite, root} = await openChannel(300);
+	await settle();
+	expect(msgs.get("100")!.div).toBeUndefined();
+	await Promise.all([infinite.focus("100", false, true), infinite.focus("395", false, true)]);
+	expect(msgs.get("395")!.div!.isConnected).toBe(true);
+	expect(offCentre(root, msgs, "395")).toBeLessThan(2);
+	expect(root.contains(msgs.get("100")?.div ?? null)).toBe(false);
+});
+
+it("a page still loading when a jump replaces the list isn't added to the new one", async () => {
+	const {msgs, infinite, root, idToPrev} = await openChannel(300);
+	await settle();
+	const first = () => infinite.scroller!.firstElementChild;
+	const oldest = [...msgs.keys()].find((id) => msgs.get(id)!.div === first())!;
+	let land = () => {};
+	const held = new Promise<void>((res) => (land = res));
+	const ask = infinite.getIDFromOffset;
+	Object.assign(infinite, {
+		getIDFromOffset: async (id: string, offset: number) => {
+			if (id === oldest && offset === 1) await held;
+			return ask(id, offset);
+		},
+	});
+	const inner = infinite as unknown as {curFocID: string; fillIn: (r?: boolean) => Promise<void>};
+	inner.curFocID = oldest;
+	const filling = inner.fillIn(true);
+	await settle();
+	const jump = infinite.focus("120", false, true);
+	await settle();
+	land();
+	await Promise.all([filling, jump]);
+	expect(root.contains(msgs.get(idToPrev.get(oldest)!)?.div ?? null)).toBe(false);
+	expect(offCentre(root, msgs, "120")).toBeLessThan(2);
+});
+
+it("a jump under way when the list is deleted leaves nothing behind", async () => {
+	const {infinite, root} = await openChannel(300);
+	await settle();
+	const observe = vi.spyOn(infinite.observer, "observe");
+	onTestFinished(() => observe.mockRestore());
+	const jump = infinite.focus("100", false, true);
+	await infinite.delete();
+	await jump;
+	expect(observe).not.toHaveBeenCalled();
+	expect(root.querySelector(".messagediv")).toBeNull();
+});
+
+it("a snap taken at the newest message leaves a reader who has scrolled up since", async () => {
+	const {infinite, root} = await openChannel(40);
+	await settle();
+	const snap = infinite.snapBottom();
+	root.scrollTop -= 400;
+	const place = root.scrollTop;
+	await settle();
+	snap();
+	expect(root.scrollTop).toBe(place);
+});
+
+it("a snap still follows a message that was redrawn shorter, then taller", async () => {
+	const {msgs, infinite, root} = await openChannel(40);
+	await settle();
+	const snap = infinite.snapBottom();
+	const row = msgs.get("138")!.div!;
+	row.style.display = "none";
+	expect(root.scrollTop).toBeGreaterThan(0);
+	row.style.display = "";
+	grow(msgs, "138", 200);
+	snap();
+	expect(fromBottom(root)).toBeLessThan(4);
+});
+
+it("the end of a scroll from before a glide isn't taken for the end of the glide", async () => {
+	const {msgs, infinite, root} = await openChannel(40);
+	await settle();
+	await infinite.focus("110", false);
+	root.dispatchEvent(new Event("scrollend"));
+	grow(msgs, "139", 40);
+	await vi.waitFor(() => expect(offCentre(root, msgs, "110")).toBeLessThan(50), {timeout: 3000});
+});
