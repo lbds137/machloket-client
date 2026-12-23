@@ -2070,20 +2070,23 @@ class Guild extends SnowFlake {
 		this.recalcPrivate();
 		this.redrawForRoles();
 	}
-	/** The request for your own membership ended without one: opening the server asks again. */
+	/** The request for your own membership ended without one, or READY left it out: opening the
+	 * server asks again. */
 	private ownMemberFailed = false;
-	/** Settles, never rejecting, once this request for your own membership has ended. */
-	private async awaitOwnMember(request: Promise<Member | undefined>) {
+	/** Settles, never rejecting, once this request for your own membership has ended; with no
+	 * request (READY left the membership out), at once. */
+	private async awaitOwnMember(request: Promise<Member | undefined> | undefined) {
 		try {
 			const member = await request;
+			// Landed by the lookup already, unless it answered with a member it had.
 			if (member) this.ownMemberLanded(member);
 		} catch (e) {
 			console.error("Member fetch failed", e);
 		}
 		this.ownMemberFailed = !this.member;
-		if (this.ownMemberFailed) console.error("Member was unable to resolve");
+		if (request && this.ownMemberFailed) console.error("Member was unable to resolve");
 	}
-	/** Your own membership is here, from its request or from an event that carries it: what was
+	/** Your own membership is here, from a lookup or from an event that carries it: what was
 	 * drawn without it, with every channel invisible and none unread, is drawn again. */
 	ownMemberLanded(member: Member) {
 		if (this.member) return;
@@ -2114,13 +2117,20 @@ class Guild extends SnowFlake {
 		}
 
 		if (!member) {
-			// Yours, still on its way or its request failed: this fills it in.
+			// Yours, still on its way or its request failed: this fills it in. With several waiting,
+			// only the first to land draws the list, so each draws its own roles.
 			if (id === this.localuser.user?.id) {
-				Member.new(json, this).catch((e) => console.error("Member update failed", e));
+				Member.new(json, this)
+					.then((mine) => mine && this.redrawForMember(mine))
+					.catch((e) => console.error("Member update failed", e));
 			}
 			return;
 		}
 		member.update(json);
+		this.redrawForMember(member);
+	}
+	/** After `member` was updated: redraws what shows their roles. */
+	private redrawForMember(member: Member) {
 		this.redrawForRoles(member);
 		// Your own roles changed: redraw the open guild for them; another guild redraws when opened.
 		if (member === this.member && this.localuser.lookingguild === this) {
@@ -2189,7 +2199,12 @@ class Guild extends SnowFlake {
 		}
 		this.banner = json.banner;
 	}
-	constructor(json: guildjson | -1, owner: Localuser, member: memberjson | User | null) {
+	/** `member` is your membership, or yourself to look it up; undefined when READY left it out. */
+	constructor(
+		json: guildjson | -1,
+		owner: Localuser,
+		member: memberjson | User | null | undefined,
+	) {
 		super(typeof json === "number" ? "@me" : json.id);
 		this.owner = owner;
 		this.perminfo ??= {channels: {}};
@@ -2219,16 +2234,6 @@ class Guild extends SnowFlake {
 
 		this.message_notifications = 0;
 		this.sortRoles();
-		// A deep-link boot (the invite accept's landing, a bare /channels/:guildId URL)
-		// resolves its URL while this member fetch is still in flight; without the member
-		// every channel reads invisible and the boot parks in noChannel. loadChannel (and init()
-		// before it) awaits this before picking a channel, so the channels are visible when it
-		// looks at them. The fetch failure settles resolved with the member unset (the pick
-		// then parks in noChannel, as before this field existed) — a rejection here would throw
-		// out of its callers.
-		this.memberReady = this.awaitOwnMember(
-			member instanceof User ? Member.resolveMember(member, this) : Member.new(member, this),
-		);
 
 		for (const thing of json.channels) {
 			const temp = new Channel(thing, this);
@@ -2251,6 +2256,21 @@ class Guild extends SnowFlake {
 		}
 		this.prevchannel = this.localuser.channelids.get(this.perminfo.prevchannel);
 		this.stickers = json.stickers.map((_) => new Sticker(_, this)) || [];
+
+		// Last: a membership READY carries lands right here, and what that draws reads the
+		// channels above.
+		// A deep-link boot (the invite accept's landing, a bare /channels/:guildId URL)
+		// resolves its URL while this member fetch is still in flight; without the member
+		// every channel reads invisible and the boot parks in noChannel. loadChannel (and init()
+		// before it) awaits this before picking a channel, so the channels are visible when it
+		// looks at them. The fetch failure settles resolved with the member unset (the pick
+		// then parks in noChannel, as before this field existed) — a rejection here would throw
+		// out of its callers.
+		this.memberReady = this.awaitOwnMember(
+			member instanceof User
+				? Member.resolveMember(member, this)
+				: member && Member.new(member, this),
+		);
 	}
 	private volatilePerminfo?: {channels: Record<string, any>; prevchannel?: string};
 	get perminfo() {
