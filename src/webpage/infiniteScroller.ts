@@ -1,8 +1,10 @@
-function fragAppend(div: HTMLElement, pre = false) {
+/** Adds rows to `div` in batches; a batch still waiting when `live` turns false is dropped. */
+function fragAppend(div: HTMLElement, live: () => boolean, pre = false) {
 	let qued = false;
 	const par = div.parentElement as Element;
 	if (!par) throw new Error("parrent is missing");
 	function appendFrag() {
+		if (!live()) return frag.replaceChildren();
 		const elms = Array.from(frag.children) as HTMLElement[];
 		let didForce = false;
 		if (pre) {
@@ -220,7 +222,11 @@ class InfiniteScroller {
 			time = now;
 			handleScroll();
 		});
-		root.addEventListener("scrollend", () => this.scrollStopped());
+		root.addEventListener("scrollend", () => {
+			// A glide that hasn't moved yet: this is the end of an earlier scroll.
+			if (this.gliding && root.scrollTop === this.glideFrom) return;
+			this.scrollStopped();
+		});
 	}
 	/** Everything watching the list, to be let go of with it. */
 	private watchers: {disconnect(): void}[] = [];
@@ -302,6 +308,8 @@ class InfiniteScroller {
 	 * be at the bottom, and any write to `scrollTop` ends it there, so what keeps the view in place
 	 * waits until it lands. */
 	private gliding = false;
+	/** Where the view was when it began. */
+	private glideFrom = 0;
 	/** The view's height that its place was last set for. */
 	private viewHeight = 0;
 	/** Whether centring this row moves the view, and to somewhere above the bottom. */
@@ -342,8 +350,13 @@ class InfiniteScroller {
 	}
 
 	snapBottom(): () => void {
-		if (this.div && this.atBottom()) {
+		const div = this.div;
+		if (div && this.atBottom()) {
+			this.notePin();
+			const {scrollTop} = div;
 			return () => {
+				// Not for a reader who has scrolled up since.
+				if (!this.pinned && div.scrollTop < scrollTop) return;
 				if (!this.gliding) this.toBottom();
 			};
 		} else {
@@ -361,8 +374,31 @@ class InfiniteScroller {
 		if (next && prev !== undefined) this.backElm.set(next, prev ?? undefined);
 	}
 
-	private async clearElms() {
+	/** How many times the list has been emptied. */
+	private cleared = 0;
+	/** Says whether the list is still the one there is now: a page asked for before it was emptied
+	 * doesn't belong in what replaced it. */
+	private sameList() {
+		const {cleared} = this;
+		return () => cleared === this.cleared;
+	}
+	private clearing?: Promise<void>;
+	private clearElms() {
+		if (this.clearing) return this.clearing;
+		this.cleared++;
+		// What it was loading is dropped when it comes, so the next list doesn't wait for it.
+		this.filling = undefined;
+		const clearing = this.emptyList().finally(() => {
+			if (this.clearing === clearing) this.clearing = undefined;
+		});
+		this.clearing = clearing;
+		return clearing;
+	}
+	private async emptyList() {
 		await Promise.all(this.curElms.keys().map((id) => this.destroyFromID(id)));
+		// Again: the rows still on show can have asked for more meanwhile.
+		this.cleared++;
+		this.filling = undefined;
 		this.curElms.clear();
 		this.backElm.clear();
 		this.forElm.clear();
@@ -405,7 +441,8 @@ class InfiniteScroller {
 		let top = this.curFocID;
 		let count = 0;
 		let limit = 50;
-		const app = fragAppend(scroll, true);
+		const live = this.sameList();
+		const app = fragAppend(scroll, live, true);
 		const proms: Promise<void>[] = [];
 
 		while (top) {
@@ -442,6 +479,7 @@ class InfiniteScroller {
 					console.error(e);
 					break;
 				}
+				if (!live()) break;
 				this.addLink(top, id);
 
 				if (id) {
@@ -459,7 +497,8 @@ class InfiniteScroller {
 		let bottom = this.curFocID;
 		let count = 0;
 		let limit = 50;
-		const app = fragAppend(scroll);
+		const live = this.sameList();
+		const app = fragAppend(scroll, live);
 		const proms: Promise<void>[] = [];
 		while (bottom) {
 			count++;
@@ -485,6 +524,7 @@ class InfiniteScroller {
 					console.error(e); // as in fillInTop: not the bottom, asked again later
 					break;
 				}
+				if (!live()) break;
 				this.addLink(id, bottom);
 
 				if (id) {
@@ -504,7 +544,8 @@ class InfiniteScroller {
 		}
 
 		await this.filling;
-		if (this.filling) return;
+		// Another that waited has started it.
+		if (this.filling) return this.filling;
 
 		const fill = new Promise<void>(async (res) => {
 			try {
@@ -538,9 +579,15 @@ class InfiniteScroller {
 		return;
 	}
 
+	/** Counts the jumps, so that one overtaken by another, or by the list's end, stops there. */
+	private jumps = 0;
 	async focus(id: string, flash = true, sec = false): Promise<void> {
+		const jump = ++this.jumps;
+		const overtaken = () => jump !== this.jumps;
+		// An earlier jump may be emptying the list: what is loaded isn't known until it's done.
+		if (this.clearing) await this.clearing;
 		const scroller = this.scroller;
-		if (!scroller) return;
+		if (!scroller || overtaken()) return;
 
 		let div = this.curElms.get(id);
 		if (div && !document.contains(div)) div = undefined;
@@ -549,18 +596,21 @@ class InfiniteScroller {
 
 		if (!div) {
 			await this.clearElms();
+			if (overtaken()) return;
 			had = false;
 			const obj = this.getFromID(id);
 			scroller.append(obj);
 			div = obj;
 		}
 		await this.fillIn(true);
+		if (overtaken()) return;
 		// Not before the fill: a list still waiting for its older page can fit the view, and a
 		// view of all of it is at the newest message.
 		this.pinned = false;
 		this.gliding = had && !sec && this.glidesTo(div);
 		if (had && !sec) {
 			if (this.gliding) this.stopWhenIdle();
+			this.glideFrom = this.div?.scrollTop ?? 0;
 			div.scrollIntoView({
 				behavior: "smooth",
 				inline: "center",
@@ -590,6 +640,7 @@ class InfiniteScroller {
 	}
 
 	async delete(): Promise<void> {
+		this.jumps++;
 		for (const watcher of this.watchers.splice(0)) watcher.disconnect();
 		this.visibleElements.clear();
 		this.scrollStopped();
