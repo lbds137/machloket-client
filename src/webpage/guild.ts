@@ -2070,6 +2070,38 @@ class Guild extends SnowFlake {
 		this.recalcPrivate();
 		this.redrawForRoles();
 	}
+	/** The request for your own membership ended without one: opening the server asks again. */
+	private ownMemberFailed = false;
+	/** Settles, never rejecting, once this request for your own membership has ended. */
+	private async awaitOwnMember(request: Promise<Member | undefined>) {
+		try {
+			const member = await request;
+			if (member) this.ownMemberLanded(member);
+		} catch (e) {
+			console.error("Member fetch failed", e);
+		}
+		this.ownMemberFailed = !this.member;
+		if (this.ownMemberFailed) console.error("Member was unable to resolve");
+	}
+	/** Your own membership is here, from its request or from an event that carries it: what was
+	 * drawn without it, with every channel invisible and none unread, is drawn again. */
+	ownMemberLanded(member: Member) {
+		if (this.member) return;
+		this.member = member;
+		this.ownMemberFailed = false;
+		this.redrawChannelList();
+		this.unreads();
+		if (this.localuser.channelfocus?.guild === this) this.recalcPrivate();
+		// Announced as a macrotask so every memberReady awaiter (microtasks, the
+		// went-elsewhere decision in loadChannel included) has run first: an observer of
+		// the event sees the decision made, not the landing mid-decision. Nothing in src/
+		// listens yet; the e2e tier does (e2e/guild-open.spec.ts).
+		setTimeout(
+			() =>
+				document.dispatchEvent(new CustomEvent("guildmemberready", {detail: {guildId: this.id}})),
+			0,
+		);
+	}
 	memberupdate(json: memberjson) {
 		// Discord's (and the server's role and nick routes') payload names the member by its user.
 		const id = json.id ?? json.user?.id;
@@ -2081,7 +2113,13 @@ class Guild extends SnowFlake {
 			}
 		}
 
-		if (!member) return;
+		if (!member) {
+			// Yours, still on its way or its request failed: this fills it in.
+			if (id === this.localuser.user?.id) {
+				Member.new(json, this).catch((e) => console.error("Member update failed", e));
+			}
+			return;
+		}
 		member.update(json);
 		this.redrawForRoles(member);
 		// Your own roles changed: redraw the open guild for them; another guild redraws when opened.
@@ -2187,31 +2225,9 @@ class Guild extends SnowFlake {
 		// looks at them. The fetch failure settles resolved with the member unset (the pick
 		// then parks in noChannel, as before this field existed) — a rejection here would throw
 		// out of its callers.
-		this.memberReady = (
-			member instanceof User ? Member.resolveMember(member, this) : Member.new(member, this)
-		)
-			.then((_) => {
-				if (!_) {
-					if (member instanceof User) console.error("Member was unable to resolve");
-					return;
-				}
-				this.member = _;
-				// The URL's guild opens before its member lands (a boot, a reconnect that starts a
-				// new session), and a list built then has every channel invisible: build it again.
-				this.redrawChannelList();
-				// Announced as a macrotask so every memberReady awaiter (microtasks, the
-				// went-elsewhere decision in loadChannel included) has run first: an observer of
-				// the event sees the decision made, not the landing mid-decision. Nothing in src/
-				// listens yet; the e2e tier does (e2e/guild-open.spec.ts).
-				setTimeout(
-					() =>
-						document.dispatchEvent(
-							new CustomEvent("guildmemberready", {detail: {guildId: this.id}}),
-						),
-					0,
-				);
-			})
-			.catch((e) => console.error("Member fetch failed", e));
+		this.memberReady = this.awaitOwnMember(
+			member instanceof User ? Member.resolveMember(member, this) : Member.new(member, this),
+		);
 
 		for (const thing of json.channels) {
 			const temp = new Channel(thing, this);
@@ -2833,6 +2849,10 @@ class Guild extends SnowFlake {
 			this.standDownComposer();
 			const loading = document.getElementById("loadingdiv") as HTMLDivElement;
 			loading.classList.add("loading");
+			if (this.ownMemberFailed) {
+				this.ownMemberFailed = false;
+				this.memberReady = this.awaitOwnMember(Member.askAgain(this.localuser.user, this));
+			}
 			await this.memberReady;
 			if (this.localuser.lookingguild !== looking || this.localuser.channelfocus !== focus) {
 				// The pick that went elsewhere owns the screen now: its own build chain (or
