@@ -5,6 +5,8 @@
 // message's own (swipe to reply, message.ts); drawerOwnsTouch() tells it whose touches are
 // the drawer's.
 
+import {inPhoneLayout} from "./phoneLayout.js";
+
 type Drawer = {
 	isOpen(): boolean;
 	openChat(): void;
@@ -86,7 +88,7 @@ export function installDrawerSwipe(page: HTMLElement, drawer: Drawer) {
 			finishGlide = undefined;
 			gesture = "none";
 			deltaX = 0;
-			if (event.touches.length !== 1 || overlays.some((o) => o.isShown())) {
+			if (event.touches.length !== 1 || !inPhoneLayout() || overlays.some((o) => o.isShown())) {
 				mode = "none";
 				drawerOwnsIt = false;
 				// A second finger mid-drag ends the drag where it began; nothing else would

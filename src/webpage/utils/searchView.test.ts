@@ -1,4 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {page as browserPage} from "vitest/browser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -477,5 +478,69 @@ describe("the closing swipe", () => {
 
 		expect(page.classList.contains("mobileMembersOpen")).toBe(false);
 		expect(searchShown()).toBe(false);
+	});
+});
+
+describe("a window that changes between the phone layout and a wide one", () => {
+	const PHONE = [414, 896] as const;
+	const WIDE = [900, 420] as const;
+	const layout = async (size: readonly [number, number]) => {
+		const query = matchMedia("(max-width: 600px)");
+		const changed = new Promise((resolve) =>
+			query.addEventListener("change", resolve, {once: true}),
+		);
+		await browserPage.viewport(...size);
+		await changed;
+	};
+	afterEach(() => browserPage.viewport(...PHONE));
+
+	it("leaves the magnifier to the header while wide", async () => {
+		const {headerHandler} = install();
+		await layout(WIDE);
+		searchX.click();
+		expect(headerHandler).toHaveBeenCalledOnce();
+		expect(boxHome()).toBe(true);
+	});
+
+	it("carries a search with its results there and back", async () => {
+		const {onQueryClear, mSearch} = install();
+		searchX.click();
+		searchBox.textContent = "query";
+		panel.classList.add("searchDiv");
+
+		const pop = popArmed();
+		await layout(WIDE);
+		await pop;
+		expect(boxHome()).toBe(true);
+		expect(searchShown()).toBe(false);
+		expect(searchMeta.classList.contains("searching")).toBe(true);
+		expect(document.activeElement).toBe(searchBox);
+		expect(navStates).toEqual([]);
+
+		searchBox.blur();
+		await layout(PHONE);
+		expect(searchShown()).toBe(true);
+		expect(searchBox.closest(".searchViewRow.searching")).not.toBeNull();
+		// Nobody was typing, so no keyboard comes up.
+		expect(document.activeElement).not.toBe(searchBox);
+		expect(onQueryClear).not.toHaveBeenCalled();
+		expect(mSearch).not.toHaveBeenCalled();
+		expect(searchBox.textContent).toBe("query");
+
+		const closed = popArmed();
+		page.querySelector<HTMLElement>(".searchBack")!.click();
+		await closed;
+		await vi.waitFor(() => expect(searchShown()).toBe(false));
+	});
+
+	it("ends a search whose result was opened, rather than cover the chat with it", async () => {
+		const {onQueryClear, mSearch} = install();
+		await layout(WIDE);
+		searchBox.textContent = "query";
+		panel.classList.add("searchDiv", "hideSearchDiv");
+		await layout(PHONE);
+		expect(searchShown()).toBe(false);
+		expect(onQueryClear).toHaveBeenCalled();
+		expect(mSearch).toHaveBeenCalledWith("");
 	});
 });
