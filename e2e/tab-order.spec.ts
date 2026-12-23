@@ -156,8 +156,8 @@ test("closing a view leaves the pane behind the chat out of reach", async ({page
 	await page.keyboard.press("Escape");
 	await page.locator("#channelname").click();
 	await page.keyboard.press("Escape");
-	// It can be reached until it has slid out.
-	await expect(members(page)).toBeHidden();
+	// It can be reached until it has slid out. Asked of the panel: its rows may just be being rebuilt.
+	await expect(page.locator("#sideContainDiv")).toHaveCSS("visibility", "hidden");
 	expect(await stops(page)).toEqual(["channelname", "searchX", "typebox"]);
 	await resize(page, WIDE);
 	await expect(page.locator("[inert]")).toHaveCount(0);

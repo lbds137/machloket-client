@@ -67,18 +67,19 @@ class I18n {
 		res();
 	}
 	static translatePage() {
-		const elms = document.querySelectorAll("[i18n]");
-		for (const elm of Array.from(elms)) {
-			const t = elm.getAttribute("i18n") as string;
-			try {
-				elm.textContent = this.getTranslation(t);
-			} catch {
-				console.error("Couldn't get " + t + "'s translation");
+		const translate = (attribute: string, put: (elm: Element, text: string) => void) => {
+			for (const elm of document.querySelectorAll(`[${attribute}]`)) {
+				const t = elm.getAttribute(attribute)!;
+				try {
+					put(elm, this.getTranslation(t));
+				} catch {
+					console.error("Couldn't get " + t + "'s translation");
+				}
 			}
-		}
+		};
+		translate("i18n", (elm, text) => (elm.textContent = text));
 		// The name of a button that shows only an icon.
-		for (const elm of document.querySelectorAll("[i18n-label]"))
-			elm.setAttribute("aria-label", this.getTranslation(elm.getAttribute("i18n-label")!));
+		translate("i18n-label", (elm, text) => elm.setAttribute("aria-label", text));
 	}
 	static getTranslation(msg: string, ...params: string[]): string {
 		let str: string | undefined;

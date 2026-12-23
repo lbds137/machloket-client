@@ -14,8 +14,8 @@ export function namePanel(panel: HTMLElement, name: string) {
 	panel.setAttribute("aria-label", name);
 }
 
-/** Moves the focus into a panel a key press opened. `opener` is asked when the panel closes, as its
- * element may have been rebuilt by then. */
+/** Moves the focus into a panel a key press opened, unless it has gone elsewhere since. `opener` is
+ * asked again when the panel closes, as its element may have been rebuilt by then. */
 export function enterPanel(panel: HTMLElement, opener: () => HTMLElement | null | undefined) {
 	openers.set(panel, opener);
 	// On the document: the focus can leave the panel with Tab while it stays open.
@@ -38,6 +38,8 @@ export function enterPanel(panel: HTMLElement, opener: () => HTMLElement | null 
 	document.addEventListener("keydown", onKey, true);
 	// On the panel, not in it: what is left of this key press must not reach a button or a text box.
 	panel.tabIndex = -1;
+	const from = opener();
+	if (from && !focusStillIn(from)) return;
 	panel.focus();
 	ignoreHeldKey();
 }
