@@ -127,6 +127,8 @@ test("Enter on a pin opens it and goes to the message box", async ({page, mockIn
 	await button(page, /^Pinned messages/).focus();
 	await page.keyboard.press("Enter");
 	const row = pins(page).getByRole("article").first();
+	// They load after the panel has taken the focus: a Tab before that leaves it.
+	await expect(row).toBeVisible();
 	await tabTo(page, row);
 	await expect(row).toHaveAccessibleName(/: keep this$/);
 
@@ -285,6 +287,8 @@ test("over the phone layout's member list, Escape closes the profile first", asy
 	await page.locator("#channelname").focus();
 	await page.keyboard.press("Enter");
 	const row = page.locator(".memberListStyle").first();
+	// For a frame after it opens, its rows can't take the focus yet.
+	await expect(row).toBeVisible();
 	await row.focus();
 	await page.keyboard.press("Enter");
 	await expect(profile(page)).toBeFocused();
