@@ -224,7 +224,7 @@ class InfiniteScroller {
 		});
 		root.addEventListener("scrollend", () => {
 			// A glide that hasn't moved yet: this is the end of an earlier scroll.
-			if (this.gliding && root.scrollTop === this.glideFrom) return;
+			if (this.gliding && Math.abs(root.scrollTop - this.glideFrom) < 1) return;
 			this.scrollStopped();
 		});
 	}
@@ -395,16 +395,12 @@ class InfiniteScroller {
 		return clearing;
 	}
 	private async emptyList() {
+		const {scroller} = this;
 		await Promise.all(this.curElms.keys().map((id) => this.destroyFromID(id)));
-		// Again: the rows still on show can have asked for more meanwhile.
-		this.cleared++;
-		this.filling = undefined;
 		this.curElms.clear();
 		this.backElm.clear();
 		this.forElm.clear();
-		const scroller = this.scroller;
-		if (!scroller) return;
-		scroller.innerHTML = "";
+		scroller?.replaceChildren();
 	}
 
 	private async removeElm(id: string) {
@@ -544,6 +540,8 @@ class InfiniteScroller {
 		}
 
 		await this.filling;
+		// The rows there are on their way out, and what empties the list also fills the next one.
+		if (this.clearing) return;
 		// Another that waited has started it.
 		if (this.filling) return this.filling;
 
@@ -609,8 +607,10 @@ class InfiniteScroller {
 		this.pinned = false;
 		this.gliding = had && !sec && this.glidesTo(div);
 		if (had && !sec) {
-			if (this.gliding) this.stopWhenIdle();
-			this.glideFrom = this.div?.scrollTop ?? 0;
+			if (this.gliding) {
+				this.glideFrom = this.div?.scrollTop ?? 0;
+				this.stopWhenIdle();
+			}
 			div.scrollIntoView({
 				behavior: "smooth",
 				inline: "center",
@@ -647,9 +647,11 @@ class InfiniteScroller {
 		if (this.div) {
 			this.div.remove();
 		}
-		await this.clearElms();
+		const emptied = this.clearElms();
+		// Given up before the wait: a list opened again meanwhile gets an element of its own.
 		this.weakDiv = new WeakRef(document.createElement("div"));
 		this.observerReady = false;
+		await emptied;
 	}
 
 	getVisibleIds(): string[] {
