@@ -282,7 +282,7 @@ describe("voice_enabled gating", () => {
 			<div id="scrollWrap"></div>
 			<div id="chatArea" style="display: none"></div>
 			<div id="voiceArea"></div>
-			<div id="pinnedMDiv"></div>
+			<button id="pinnedMDiv"></button>
 			<div id="loadingdiv"></div>
 			<div id="sideDiv"></div>
 		`;

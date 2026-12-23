@@ -41,8 +41,8 @@ beforeEach(() => {
 			<label for="maintoggle" id="maintoggleicon"><span class="chev"></span></label>
 			<span id="channelTitle"><span id="channelname">#general</span><span id="channelTopic">the topic</span></span>
 			<label for="memberlisttoggle" id="memberlisttoggleicon"><span></span></label>
-			<div id="pinnedMDiv"></div>
-			<div id="inboxMDiv"></div>
+			<button id="pinnedMDiv"></button>
+			<button id="inboxMDiv"></button>
 		</div>
 		<div id="callAndChat"></div>
 		<div id="mainarea" style="position: absolute; top: 40px; left: 0; width: 360px; height: 560px">
