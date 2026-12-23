@@ -1646,6 +1646,7 @@ class Channel extends SnowFlake {
 		};
 
 		div.addEventListener("dragover", (event) => {
+			if (!Channel.dragged[0]) return;
 			dragDiv();
 			const height = div.getBoundingClientRect().height;
 
@@ -4934,6 +4935,11 @@ class Channel extends SnowFlake {
 		if (action === "block") return true;
 		if (action === "show") return !allowed;
 		return !this.perminfo.nsfwOk || !allowed;
+	}
+	/** Whether the composer takes a draft here. Slowmode doesn't count: it holds up the send, and
+	 * the draft can wait. */
+	takesDraft() {
+		return !this.isForum() && !this.nsfwGated() && this.canMessage;
 	}
 	/** Locks or unlocks the composer for whether the user may send here now. Only the open
 	 * channel's composer is on the page, and the NSFW gate keeps it locked. A forum has a New post

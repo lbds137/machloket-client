@@ -12,6 +12,7 @@ import {I18n} from "./i18n.js";
 import {Localuser} from "./localuser.js";
 import {MarkDown} from "./markdown.js";
 import {fetchRetryOnce} from "./utils/rateLimit.js";
+import {CLOSING} from "./utils/layers.js";
 import {errorPaths, nodeMessages, serverReason} from "./utils/refusalText.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
 import {deriveHeaders} from "./utils/accountHeaders.js";
@@ -1499,8 +1500,6 @@ class Float {
 		return html;
 	}
 }
-/** A page or dialog on its way out. */
-const CLOSING = ".removeElm, .bgRemove";
 /** What the button and the page behind still get of a key press that closed a dialog: held down it
  * repeats, and let go it can close the settings page or send the draft in the composer. Drops both,
  * until one of these keys is pressed anew. */

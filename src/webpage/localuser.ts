@@ -3187,6 +3187,7 @@ class Localuser {
 		elm.style.position = "relative";
 		elm.draggable = true;
 		elm.addEventListener("dragenter", (event) => {
+			if (!this.dragged) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		});
@@ -3194,8 +3195,9 @@ class Localuser {
 			return !this.guildOrder.find((_) => _ === guild);
 		};
 		elm.addEventListener("dragover", (event) => {
+			if (!this.dragged) return;
 			event.stopImmediatePropagation();
-			const thingy = this.dragMap.get(this.dragged as HTMLElement);
+			const thingy = this.dragMap.get(this.dragged);
 			if (!thingy) return;
 			if (this.dragged === elm) return;
 			if (!(thingy instanceof Guild) && guildWithin(thing as Guild)) return;
@@ -3223,8 +3225,8 @@ class Localuser {
 			elm.classList.remove("dragBottomView");
 		});
 		elm.addEventListener("drop", async (event) => {
-			event.stopImmediatePropagation();
 			if (!this.dragged) return;
+			event.stopImmediatePropagation();
 			const drag = this.dragged;
 			const thingy = this.dragMap.get(this.dragged);
 			if (!thingy) return;

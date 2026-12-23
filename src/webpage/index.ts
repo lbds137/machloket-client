@@ -38,7 +38,8 @@ import {NotificationHandler} from "./notificationHandler.js";
 import {installNotifyBanner} from "./notifyBanner.js";
 import {splitBySize} from "./utils/attachmentLimit.js";
 import {pickFiles} from "./utils/filePicker.js";
-import {pasteIsForComposer} from "./utils/pasteTarget.js";
+import {layerOpen} from "./utils/layers.js";
+import {carriesFiles, fieldAt, isFileField, pasteIsForComposer} from "./utils/pasteTarget.js";
 import {restoreFailedSend} from "./composerRestore.js";
 import {
 	consumeAccountHandoff,
@@ -209,17 +210,20 @@ export async function initChannelsPage() {
 			},
 		},
 	);
+	/** Whether the open channel takes a draft and its composer is on the page: a voice channel's
+	 * chat can be hidden. */
+	const composerInUse = () =>
+		!!thisUser.channelfocus?.takesDraft() &&
+		document.getElementById("chatArea")?.style.display !== "none";
 	const channelw = document.getElementById("channelw");
 	if (channelw) {
 		channelw.addEventListener("keypress", (e) => {
 			if (e.ctrlKey || e.altKey || e.metaKey || e.metaKey) return;
-			let owner = e.target as HTMLElement;
-			while (owner !== channelw) {
-				if (owner.tagName === "input" || owner.contentEditable !== "false") {
-					return;
-				}
-				owner = owner.parentElement as HTMLElement;
-			}
+			if (!composerInUse()) return;
+			const target = e.target as HTMLElement;
+			// A select finds its options by typing; Enter and space press a button or a link.
+			if (fieldAt(target) || target.closest("select")) return;
+			if (target !== channelw && ["Enter", " "].includes(e.key)) return;
 			typebox.markdown.boxupdate(Infinity);
 		});
 		channelw.addEventListener("keydown", (event) => {
@@ -581,8 +585,10 @@ export async function initChannelsPage() {
 	let images: Blob[] = [];
 	let imagesHtml = new WeakMap<Blob, HTMLElement>();
 
-	/** Adds files to the open channel's draft, leaving out any the instance would refuse for size. */
+	/** Adds files to the open channel's draft, if it takes one, leaving out any the instance would
+	 * refuse for size. */
 	function attachFiles(files: globalThis.File[]) {
+		if (!composerInUse()) return;
 		const {fits, refused} = splitBySize(files, thisUser.attachmentLimit);
 		for (const file of fits) {
 			const html = File.initFromBlob(file).upHTML(images, imagesHtml, file);
@@ -760,22 +766,23 @@ export async function initChannelsPage() {
 		installVoiceChatResize(voiceChatResize, chatArea, I18n.Voice.resizeChat());
 	}
 	let dragendtimeout = setTimeout(() => {});
+	/** Whether a file dropped now joins the draft. Not while a command is being filled in: the file
+	 * may be for one of its options, and a command is sent without the draft's files. */
+	const dropIsForComposer = () =>
+		composerInUse() && !thisUser.channelfocus?.curCommand && !layerOpen();
 	document.addEventListener("dragover", (e) => {
 		clearTimeout(dragendtimeout);
 		const data = e.dataTransfer;
 		const bg = document.getElementById("gimmefile") as HTMLDivElement;
-
-		if (data) {
-			const isfile = data.types.includes("Files") || data.types.includes("application/x-moz-file");
-			if (!isfile) {
-				bg.hidden = true;
-				return;
-			}
-			e.preventDefault();
-			bg.hidden = false;
-		} else {
+		if (!carriesFiles(data) || isFileField(e.target)) {
 			bg.hidden = true;
+			return;
 		}
+		// Taken or not: left alone, the browser opens the file.
+		e.preventDefault();
+		const taken = dropIsForComposer();
+		if (!taken) data.dropEffect = "none";
+		bg.hidden = !taken;
 	});
 	document.addEventListener("dragleave", (_) => {
 		dragendtimeout = setTimeout(() => {
@@ -790,17 +797,9 @@ export async function initChannelsPage() {
 		const data = e.dataTransfer;
 		const bg = document.getElementById("gimmefile") as HTMLDivElement;
 		bg.hidden = true;
-		if (!thisUser.channelfocus) {
-			e.preventDefault();
-			return;
-		}
-		if (data) {
-			const isfile = data.types.includes("Files") || data.types.includes("application/x-moz-file");
-			if (isfile) {
-				e.preventDefault();
-				attachFiles(Array.from(data.files));
-			}
-		}
+		if (!carriesFiles(data) || isFileField(e.target)) return;
+		e.preventDefault();
+		if (dropIsForComposer()) attachFiles(Array.from(data.files));
 	});
 	const pinnedM = document.getElementById("pinnedM") as HTMLElement;
 	pinnedM.onclick = (e) => {
