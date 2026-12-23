@@ -3,9 +3,10 @@ id: TASK-291
 title: >-
   A channel with an image near the end can open scrolled up, its newest messages
   out of view
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T05:18:02Z'
+updated_date: '2026-12-23T06:38:02Z'
 labels: []
 dependencies: []
 priority: medium
@@ -25,7 +26,21 @@ Not confirmed, where to start: the size observers in src/webpage/infiniteScrolle
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The cause is shown by a test that fails before the fix
-- [ ] #2 A channel opened at its newest message stays there while images above it load
-- [ ] #3 A reader scrolled up keeps their place while images load
+- [x] #1 The cause is shown by a test that fails before the fix
+- [x] #2 A channel opened at its newest message stays there while images above it load
+- [x] #3 A reader scrolled up keeps their place while images load
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The CI failure was not the app. Playwright retried a click on a hover button that was still moving (the member list was opening, 16 px in the 250 ms after the channel opened); the retry scrolled the button to the bottom edge, 487 to 238, and the message left the pointer. A probe reproduced the exact values.
+
+Two real faults were found on the way, in the size observers of src/webpage/infiniteScroller.ts: growth of any row on screen was added to scrollTop, so a reader above it was pushed down (0 to 366 in e2e/channel-images-load.spec.ts), and growth before the first measurement left a channel opened at its newest message short of it.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+PR 410 (e4703e19). The scroller follows the list down while the view rests at the newest message, and leaves any other view to the browser scroll anchoring, with a fallback where there is none. openMockChannel waits for the member list to finish opening, which was the CI failure.
+<!-- SECTION:FINAL_SUMMARY:END -->
