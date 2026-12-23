@@ -76,6 +76,7 @@ it("a draft is taken only outside a forum, past the gate and where sending is al
 	const make = ({forum = false, confirmed = true, maySend = true} = {}) => {
 		const channel = nsfwChannel(true, confirmed);
 		channel.isForum = () => forum;
+		// A getter on the class, so it can't be assigned.
 		Object.defineProperty(channel, "canMessage", {value: maySend});
 		return channel;
 	};
