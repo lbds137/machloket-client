@@ -746,6 +746,11 @@ const textFields: [string, string, string][] = [
 	["forum search", `<input type="text" class="forumSearch">`, "input"],
 	["header search", `<div contenteditable="true" class="searchBox"></div>`, ".searchBox"],
 	["message edit", `<div contenteditable="true" class="editMessage"></div>`, ".editMessage"],
+	[
+		"composer",
+		`<div class="outerTypeBox"><div id="typebox" contenteditable="true"></div></div>`,
+		".outerTypeBox",
+	],
 ];
 const textSurfaces = ["--primary-bg", "--secondary-bg", "--channels-bg", "--card-bg", "--dock-bg"];
 
@@ -786,9 +791,19 @@ for (const [theme, accents] of themeAccents) {
 					// Told apart without colour, and inside the field, where no scrolling box cuts it off.
 					if (rest.thicker || !focused.thicker) failures.push(`${what}: no thicker in focus`);
 					const inner = getComputedStyle(field);
-					// Forced colours take the shadow away and paint a transparent outline.
-					if (inner.outlineStyle !== "solid") failures.push(`${what}: no outline in focus`);
-					if (field !== box && (inner.borderTopStyle !== "none" || inner.boxShadow !== "none"))
+					// Forced colours take the shadow away and paint a transparent outline: on the element
+					// with the edge, where it covers no text.
+					const {outlineStyle, outlineWidth, outlineOffset} = getComputedStyle(box);
+					const width = parseFloat(outlineWidth);
+					if (outlineStyle !== "solid" || width < 2) failures.push(`${what}: no outline in focus`);
+					if (parseFloat(outlineOffset) > -width)
+						failures.push(`${what}: outline drawn outside the field`);
+					if (
+						field !== box &&
+						(inner.borderTopStyle !== "none" ||
+							inner.boxShadow !== "none" ||
+							inner.outlineStyle !== "none")
+					)
 						failures.push(`${what}: a second edge inside the first`);
 					place.remove();
 				}
@@ -797,6 +812,32 @@ for (const [theme, accents] of themeAccents) {
 		expect(failures).toEqual([]);
 	});
 }
+
+it("the composer's edge takes its room from the padding: a line sits 10px inside the outside", () => {
+	document.body.className = "Dark-theme";
+	document.body.innerHTML = `<div class="outerTypeBox"><div id="typebox" contenteditable="true">words</div></div>`;
+	const outer = document.querySelector(".outerTypeBox")!.getBoundingClientRect();
+	const typebox = document.getElementById("typebox")!;
+	const {paddingTop, paddingBottom} = getComputedStyle(typebox);
+	const box = typebox.getBoundingClientRect();
+	expect(box.top + parseFloat(paddingTop) - outer.top).toBeCloseTo(10);
+	expect(outer.bottom - (box.bottom - parseFloat(paddingBottom))).toBeCloseTo(10);
+});
+
+it("a button in the composer in focus shows its own ring, not the text's edge", async () => {
+	document.body.className = "Dark-theme";
+	document.documentElement.style.setProperty("--accent-color", DEFAULT_ACCENT);
+	document.body.innerHTML = `<div class="outerTypeBox"><button class="composerIconBtn"></button><div id="typebox" contenteditable="true"></div></div>`;
+	const composer = document.querySelector<HTMLElement>(".outerTypeBox")!;
+	const edge = () => getComputedStyle(composer).boxShadow;
+	document.getElementById("typebox")!.focus();
+	expect(edge()).toContain("inset");
+	await userEvent.tab({shift: true});
+	const button = document.querySelector("button")!;
+	expect(document.activeElement).toBe(button);
+	expect(edge()).toBe("none");
+	expect(getComputedStyle(button).outlineStyle).toBe("solid");
+});
 
 for (const [theme] of themeAccents) {
 	it(`the blue buttons keep their colour under the pointer on ${theme}, and a readable label`, async () => {
