@@ -498,6 +498,15 @@ it.each(["your roles", "the forum's overwrites"])(
 	},
 );
 
+it("a closed forum lets go of its list at the next change", async () => {
+	const {forum, send, view} = await openForum([post(1)]);
+	view.remove();
+
+	await send("THREAD_CREATE", post(2));
+
+	await vi.waitFor(() => expect(forum.postsChanged).toBeUndefined());
+});
+
 it("a late THREAD_CREATE doesn't bring back a deleted post", async () => {
 	const {forum, send} = await openForum([post(1), post(2)]);
 	await send("THREAD_DELETE", {id: id(2), guild_id: "g1", parent_id: "f1", type: 11});
