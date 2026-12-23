@@ -2825,6 +2825,19 @@ class Channel extends SnowFlake {
 	umap = new Map<string, [number, string]>();
 	search: [string, number, string][] = [];
 	hasAllThreads = false;
+	/** This forum's posts deleted since it loaded: an answer already on its way may still hold them. */
+	private deletedPosts = new Set<string>();
+
+	/** A post of this forum was deleted. An archived one leaves the server's list a post shorter, so
+	 * every search read so far goes on from one earlier: a post read twice is only skipped, one
+	 * stepped over would be missing. */
+	postDeleted(id: string, archived: boolean) {
+		if (!this.isForum() || this.deletedPosts.has(id)) return;
+		this.deletedPosts.add(id);
+		if (!archived) return;
+		for (const read of this.umap.values()) read[0] = Math.max(0, read[0] - 1);
+		for (const read of this.search) read[1] = Math.max(0, read[1] - 1);
+	}
 
 	private forumSearchKey(text: string) {
 		const {recentFirst, sortActive, tagMatchAll, tags} = this.forumFilters;
@@ -2838,6 +2851,7 @@ class Channel extends SnowFlake {
 		const uid = this.forumSearchKey(text);
 		// Read now: the filters may change while the answer is on its way.
 		const unfiltered = !text && !filters.tags.length;
+		const deletedBefore = this.deletedPosts.size;
 		const search = new URLSearchParams([
 			["archived", "true"],
 			["limit", "25"],
@@ -2892,6 +2906,7 @@ class Channel extends SnowFlake {
 			return false;
 		}
 		for (const threadjson of res.threads) {
+			if (this.deletedPosts.has(threadjson.id)) continue;
 			if (this.localuser.channelids.has(threadjson.id)) continue;
 			const thread = new Channel(threadjson, this.guild);
 			this.localuser.channelids.set(threadjson.id, thread);
@@ -2906,6 +2921,9 @@ class Channel extends SnowFlake {
 		for (const member of res.members) {
 			Member.new(member, this.guild);
 		}
+		// Whether the server counted the posts deleted meanwhile isn't known, so this page may have
+		// skipped one: its place is still to be read.
+		if (this.deletedPosts.size !== deletedBefore) return true;
 		const lastid = res.has_more ? res.threads.at(-1)?.id : "-1";
 		// "More", with none given to go on from.
 		if (!lastid) return false;
@@ -2982,7 +3000,10 @@ class Channel extends SnowFlake {
 				if (at >= offset + 25) break;
 			}
 			before = lastid;
+			const deleted = this.deletedPosts.size;
 			if (!(await this.fetchThreads(text, next))) break;
+			// A post was deleted meanwhile: the same place is asked for again.
+			if (this.deletedPosts.size !== deleted) before = "";
 		}
 		return this.genCurSort(text, offset);
 	}

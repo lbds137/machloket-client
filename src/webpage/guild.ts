@@ -2992,6 +2992,8 @@ class Guild extends SnowFlake {
 	delChannel(json: channeljson) {
 		const channel = this.localuser.channelids.get(json.id);
 		this.localuser.channelids.delete(json.id);
+		const forum = channel?.parent ?? this.localuser.channelids.get(json.parent_id ?? "");
+		forum?.postDeleted(json.id, !!channel?.threadData?.archived);
 		if (!channel) return;
 		// A thread isn't in these lists; indexOf's -1 would splice off the last channel.
 		this.channels = this.channels.filter((_) => _ !== channel);
