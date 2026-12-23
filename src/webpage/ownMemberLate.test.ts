@@ -27,8 +27,8 @@ const own = (roles: string[] = []) => ({
 const everyone = {id: "1", name: "@everyone", permissions: "1024", position: 0, color: 0};
 
 /** Server "1" with an unread channel, as READY builds it: your membership is asked for, and each
- * request takes the next of these answers. Unasked, READY came without it. */
-async function openServer(answers: (Answer | Promise<Answer>)[], asked = true) {
+ * request takes the next of these answers. Unasked, READY came without it, or with this one. */
+async function openServer(answers: (Answer | Promise<Answer>)[], asked: boolean | object = true) {
 	const lu = Object.assign(Object.create(Localuser.prototype), {
 		initialized: true,
 		info: {api: "http://own-member.test/api/v9"},
@@ -68,7 +68,7 @@ async function openServer(answers: (Answer | Promise<Answer>)[], asked = true) {
 			stickers: [],
 		} as never,
 		lu,
-		asked ? user : (undefined as never),
+		asked === true ? user : ((asked || undefined) as never),
 	);
 	lu.guildids.set("1", guild);
 	const icon = document.createElement("div");
@@ -143,6 +143,86 @@ it("events during a request that then fails still fill your membership in", asyn
 	await vi.waitFor(() => expect(guild.member?.roleIds).toEqual(new Set(["5"])));
 	expect(guild.members.size).toBe(1);
 	expect(marked()).toBe(true);
+});
+
+it.each([
+	["fails", undefined],
+	["succeeds", own(["4"])],
+])("role updates during a request that %s all reach the channel list", async (_, answer) => {
+	let land = (_: Answer) => {};
+	const {lu, guild} = await openServer([new Promise<Answer>((res) => (land = res))]);
+	lu.lookingguild = guild;
+	const drawn: string[][] = [];
+	vi.spyOn(guild, "redrawChannelList").mockImplementation(() => {
+		drawn.push([...(guild.member?.roleIds ?? [])]);
+	});
+	guild.memberupdate(own(["5"]) as never);
+	guild.memberupdate(own(["6"]) as never);
+
+	land(answer);
+
+	await vi.waitFor(() => expect(guild.member?.roleIds).toEqual(new Set(["6"])));
+	await new Promise((res) => setTimeout(res));
+	expect(drawn.at(-1)).toEqual(["6"]);
+});
+
+it("a lookup of yourself made elsewhere fills your membership in", async () => {
+	const {lu, guild, marked, settled} = await openServer([own()], false);
+	await settled();
+
+	const member = await Member.resolveMember(lu.user, guild);
+
+	expect(member).toBeDefined();
+	expect(guild.member).toBe(member);
+	expect(marked()).toBe(true);
+});
+
+it("a membership READY carries lands once the channels are there", async () => {
+	const channels: number[] = [];
+	const landed = Guild.prototype.ownMemberLanded;
+	vi.spyOn(Guild.prototype, "ownMemberLanded").mockImplementation(function (
+		this: InstanceType<typeof Guild>,
+		member,
+	) {
+		channels.push(this.channels.length);
+		landed.call(this, member);
+	});
+
+	const {lu, guild, marked, settled} = await openServer([], own());
+	await settled();
+
+	expect(channels[0]).toBe(1);
+	expect(guild.member?.id).toBe("100");
+	expect(marked()).toBe(true);
+	expect(lu.resolvemember).not.toHaveBeenCalled();
+});
+
+it.each([
+	["READY left out isn't reported as a failed request", false, 0],
+	["whose request failed is reported", true, 1],
+])("a membership %s", async (_, asked, times) => {
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	const {settled} = await openServer([undefined], asked);
+	await settled();
+
+	expect(error.mock.calls.filter(([said]) => /unable to resolve/.test(said))).toHaveLength(times);
+});
+
+it("a failed lookup still on record doesn't hold up an answer that has the member", async () => {
+	const {lu, guild, settled} = await openServer([], false);
+	await settled();
+	lu.user.members.set(guild, Promise.resolve(undefined));
+	const create = Member.new;
+	let calls = 0;
+	// Bounded: calling itself without end would hang the page rather than fail the test.
+	vi.spyOn(Member, "new").mockImplementation(async (json, owner) =>
+		++calls > 5 ? undefined : create.call(Member, json, owner),
+	);
+
+	const member = await Member.new(own() as never, guild);
+
+	expect(member?.id).toBe("100");
+	expect(guild.member).toBe(member);
 });
 
 it("another member's arrival isn't taken for yours", async () => {

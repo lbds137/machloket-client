@@ -382,7 +382,11 @@ class Member extends SnowFlake {
 			} else if (memb instanceof Promise) {
 				const member = await memb; //I should do something else, though for now this is "good enough";
 				// That lookup failed, but this answer has the member.
-				if (!member) return Member.new(memberjson, owner);
+				if (!member) {
+					// Its caller normally clears it; left in place, this would await it without end.
+					if (user.members.get(owner) === memb) user.members.delete(owner);
+					return Member.new(memberjson, owner);
+				}
 				member.update(memberjson);
 				return member;
 			} else {
@@ -461,6 +465,7 @@ class Member extends SnowFlake {
 				guild.members.add(member);
 			}
 			user.members.set(guild, member);
+			if (member && user.id === guild.localuser.user?.id) guild.ownMemberLanded(member);
 			return member;
 		}
 		if (maybe instanceof Promise) {
