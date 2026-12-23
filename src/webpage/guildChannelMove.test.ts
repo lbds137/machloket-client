@@ -12,6 +12,7 @@ type FakeChannel = {
 	children: FakeChannel[];
 	updateChannel(json: {parent_id?: string; position: number}): void;
 	resolveparent(): boolean;
+	postDeleted(): void;
 };
 
 /** A guild with category "cat" holding "a", and "b" at the top level; channel updates apply
@@ -23,6 +24,7 @@ function guildWithCategory() {
 			id,
 			position,
 			children: [],
+			postDeleted() {},
 			updateChannel(json) {
 				this.position = json.position;
 				this.parent = json.parent_id ? channelids.get(json.parent_id) : undefined;

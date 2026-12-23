@@ -68,6 +68,7 @@ it("a refused post search still shows the posts already loaded", async () => {
 		hasAllThreads: false,
 		hasFetchedForForum: true,
 		umap: new Map(),
+		deletedPosts: new Set(),
 		search: [],
 		forumFilters: {recentFirst: true, sortActive: false, tagMatchAll: false, tags: []},
 	}) as InstanceType<typeof Channel>;
@@ -98,6 +99,7 @@ it("a dead network still shows the posts already loaded", async () => {
 		hasAllThreads: false,
 		hasFetchedForForum: true,
 		umap: new Map(),
+		deletedPosts: new Set(),
 		search: [],
 		forumFilters: {recentFirst: true, sortActive: false, tagMatchAll: false, tags: []},
 	}) as InstanceType<typeof Channel>;
@@ -130,6 +132,7 @@ it("a 2xx answer that is not the expected JSON still shows the posts already loa
 		hasAllThreads: false,
 		hasFetchedForForum: true,
 		umap: new Map(),
+		deletedPosts: new Set(),
 		search: [],
 		forumFilters: {recentFirst: true, sortActive: false, tagMatchAll: false, tags: []},
 	}) as InstanceType<typeof Channel>;
@@ -160,6 +163,7 @@ it("a 2xx null body still shows the posts already loaded", async () => {
 		hasAllThreads: false,
 		hasFetchedForForum: true,
 		umap: new Map(),
+		deletedPosts: new Set(),
 		search: [],
 		forumFilters: {recentFirst: true, sortActive: false, tagMatchAll: false, tags: []},
 	}) as InstanceType<typeof Channel>;
