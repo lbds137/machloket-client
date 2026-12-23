@@ -26,7 +26,7 @@ async function newPostEditor() {
 		flags: 0,
 		owner: {
 			info: {api: "http://forum.test/api/v9"},
-			localuser: {goToChannel: goTo, keyup: () => false, keydown() {}, search() {}},
+			localuser: {showChannel: goTo, keyup: () => false, keydown() {}, search() {}},
 		},
 		headers: {},
 		availableTags: [],

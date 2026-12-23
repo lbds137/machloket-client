@@ -13,7 +13,7 @@ afterEach(() => {
 	document.querySelectorAll("dialog, .PopUp").forEach((e) => e.remove());
 });
 
-function userWithNoDm(goToChannel: (id: string) => Promise<void>, channelids = new Map()) {
+function userWithNoDm(showChannel: (id: string) => Promise<void>, channelids = new Map()) {
 	return Object.assign(Object.create(User.prototype), {
 		id: "u2",
 		owner: {
@@ -21,7 +21,7 @@ function userWithNoDm(goToChannel: (id: string) => Promise<void>, channelids = n
 			headers: {},
 			guildids: new Map([["@me", {channels: []}]]),
 			channelids,
-			goToChannel,
+			showChannel,
 		},
 	}) as InstanceType<typeof User>;
 }
@@ -99,7 +99,7 @@ describe("a popout's message that's refused", () => {
 
 	/**
 	 * A user with an open DM on an instance limiting messages to 5, its composer holding `typed`.
-	 * With `gated`, goToChannel blocks until `release` resolves it.
+	 * With `gated`, showChannel blocks until `release` resolves it.
 	 */
 	function openDm(typed = "", gated = false) {
 		const {promise: gate, resolve: release} = Promise.withResolvers<void>();
@@ -223,7 +223,7 @@ it("a new DM opens, then gets the typed message", async () => {
 	vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({id: "dm9", type: 1}));
 	const sendMessage = vi.fn();
 	const channelids = new Map();
-	// goToChannel resolves once CHANNEL_CREATE has added the DM to @me and channelids.
+	// showChannel resolves once CHANNEL_CREATE has added the DM to @me and channelids.
 	const goTo = vi.fn(async (id: string) => {
 		const dm = {id, type: 1, users: [{id: "u2"}], sendMessage};
 		channelids.set(id, dm);

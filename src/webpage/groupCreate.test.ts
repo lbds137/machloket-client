@@ -21,7 +21,7 @@ it("a refused group DM says so instead of opening a channel that doesn't exist",
 	const goTo = vi.fn();
 	const dms = Object.assign(Object.create(Direct.prototype), {
 		headers: {},
-		owner: {info: {api: "http://dm.test/api/v9"}, inrelation: new Set(), goToChannel: goTo},
+		owner: {info: {api: "http://dm.test/api/v9"}, inrelation: new Set(), showChannel: goTo},
 	}) as InstanceType<typeof Direct>;
 
 	await dms.makeGroup();

@@ -6,6 +6,7 @@ import {I18n} from "./i18n.js";
 import {Dialog} from "./settings.js";
 import {Contextmenu} from "./contextmenu.js";
 import {externalUrl} from "./utils/netUtils.js";
+import {showChatOnOpen} from "./utils/phoneLayout.js";
 import {readItem, saveSetting} from "./utils/storage/settingOverlay.js";
 import {TLDS} from "./utils/tlds.js";
 
@@ -953,7 +954,7 @@ class MarkDown {
 									if (!keep && !stdsize) {
 										mention.onclick = (_) => {
 											if (!this.localuser) return;
-											this.localuser.goToChannel(id);
+											this.localuser.showChannel(id);
 										};
 									}
 								} else {
@@ -1651,8 +1652,13 @@ class MarkDown {
 						elm.draggable = false;
 					}
 					const jump = () => {
-						if (message) channel.focus(message);
-						else channel.goToBottom();
+						// goToBottom does nothing in a channel without messages.
+						const opened = message
+							? channel.focus(message)
+							: channel.lastmessageid
+								? channel.goToBottom()
+								: localuser.goToChannel(channel.id);
+						showChatOnOpen(localuser, channel.id, opened).catch(console.error);
 					};
 					elm.onclick = (e) => {
 						if (!MarkDown.isLiveClick(elm, e)) {

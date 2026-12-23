@@ -2388,7 +2388,7 @@ class Message extends SnowFlake {
 			const title = document.createElement("span");
 			title.textContent = thread.name;
 			topRow.onclick = () => {
-				this.localuser.goToChannel(thread.id);
+				this.localuser.showChannel(thread.id);
 			};
 			const messages = document.createElement("span");
 			messages.classList.add("clickable");

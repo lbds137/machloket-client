@@ -977,7 +977,7 @@ class Guild extends SnowFlake {
 			}
 			opt.addButtonInput("", channel.name, () => {
 				dio.hide();
-				this.loadChannel(channel.id);
+				this.localuser.showChannel(channel.id);
 			});
 			opt.addText(cha.description);
 			i++;
@@ -3005,12 +3005,8 @@ class Guild extends SnowFlake {
 		return thischannel;
 	}
 	goToChannelDelay(id: string) {
-		const channel = this.channels.find((_) => _.id == id);
-		if (channel) {
-			this.loadChannel(channel.id);
-		} else {
-			this.localuser.gotoid = id;
-		}
+		// Waits for it if the gateway hasn't announced it yet.
+		this.localuser.showChannel(id).catch(console.error);
 	}
 	createchannels(
 		func: (name: string, type: number) => Promise<boolean> = this.createChannel.bind(this),
