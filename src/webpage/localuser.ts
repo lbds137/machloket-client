@@ -2499,6 +2499,8 @@ class Localuser {
 		const guild = this.guildids.get(json.guild_id);
 		if (!guild) return;
 		if (guild.channels.find((_) => _.id === json.id)) return;
+		// Late: this forum post was deleted already.
+		if (this.channelids.get(json.parent_id ?? "")?.deletedPosts.has(json.id)) return;
 		const channel = guild.createChannelpac(json);
 		guild.redrawChannelList();
 		channel.parent?.postsChanged?.();
@@ -2857,9 +2859,7 @@ class Localuser {
 		const guild = this.guildids.get(json.guild_id ?? "@me");
 		if (!guild) return;
 		const focused = this.channelfocus !== undefined && this.channelfocus.id === json.id;
-		const forum = this.channelids.get(json.id)?.parent;
 		guild.delChannel(json);
-		forum?.postsChanged?.();
 		if (guild !== this.lookingguild) return;
 		// A DM search asks about the open DM alone, so it closes with it.
 		if (focused && guild.id === "@me") this.loadGuild(guild.id, true);

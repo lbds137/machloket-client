@@ -245,3 +245,36 @@ it("messageCreate normalizes numeric nonces to strings and skips null nonces (PR
 		vi.useRealTimers();
 	}
 });
+
+it("the composer's lock is worked out from what the update brings, in an open thread too", () => {
+	const channel = updatableChannel();
+	channel.nsfw = true;
+	const seen: unknown[] = [];
+	const see = (who: string) => () => {
+		seen.push([who, channel.permission_overwrites.has("r1"), channel.nsfw]);
+	};
+	const thread = {
+		isThread: () => true,
+		parent: channel,
+		slowmode: () => {},
+		refreshComposerLock: see("thread"),
+	};
+	const localuser = {...channel.owner.localuser, channelfocus: thread};
+	const owner = {...channel.owner, localuser, roleids: new Map([["r1", {}]])};
+	Object.assign(channel, {
+		croleUpdate: () => {},
+		owner,
+		refreshComposerLock: see("channel"),
+	});
+
+	channel.updateChannel({
+		type: 0,
+		nsfw: false,
+		permission_overwrites: [{id: "r1", type: 0, allow: "0", deny: "2048"}],
+	} as never);
+
+	expect(seen).toEqual([
+		["channel", true, false],
+		["thread", true, false],
+	]);
+});

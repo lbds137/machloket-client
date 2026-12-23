@@ -761,7 +761,8 @@ class Channel extends SnowFlake {
 						const f = d.options.addForm(
 							"",
 							(_, obj) => {
-								tag.update(obj as tagjson);
+								// Not the forum's own tag: the gateway's update has to find that one changed.
+								tag = new Tag({...tag, ...(obj as tagjson)}, this);
 								const newhtml = tag.makeHTML();
 								html.parentNode?.insertBefore(newhtml, html);
 								html.remove();
@@ -2825,21 +2826,27 @@ class Channel extends SnowFlake {
 	umap = new Map<string, [number, string]>();
 	search: [string, number, string][] = [];
 	hasAllThreads = false;
-	/** This forum's posts deleted since it loaded: an answer already on its way may still hold them. */
-	private deletedPosts = new Set<string>();
+	/** This forum's posts deleted since it loaded: an answer already on its way may still hold them,
+	 * and an update to one may still follow its deletion. */
+	readonly deletedPosts = new Set<string>();
 	/** How often a post left the server's archived list, or may have. */
 	private archiveLosses = 0;
 
-	/** A post of this forum was deleted. */
-	postDeleted(id: string, archived: boolean) {
+	/** A post of this forum was deleted: `post`, if it was known here. */
+	postDeleted(id: string, post: Channel | undefined) {
 		if (!this.isForum() || this.deletedPosts.has(id)) return;
 		this.deletedPosts.add(id);
-		this.archivedPostLeft(archived);
+		if (post) this.postsChanged?.();
+		// An open post isn't in the server's archived list.
+		if (post && !post.threadData?.archived) return;
+		this.archivedPostLeft(!!post);
 	}
 
 	/** An archived post of this forum may have been deleted or reopened. One known here as archived
 	 * leaves the server's list a post shorter, so every search read so far goes on from one earlier:
-	 * a post read twice is only skipped, one stepped over would be missing. */
+	 * a post read twice is only skipped, one stepped over would be missing. That includes searches
+	 * the post wasn't in: 25 of those send one back a whole page, which ends in the post it already
+	 * had last, so `findMatches` ends its list there until it's drawn again. */
 	archivedPostLeft(known: boolean) {
 		if (!this.isForum()) return;
 		this.archiveLosses++;
@@ -3005,7 +3012,10 @@ class Channel extends SnowFlake {
 			if (lastid) {
 				// The same last post again: this server doesn't page.
 				if (lastid === before) break;
-				const at = this.forumMatches(text).findIndex(({id}) => id === lastid);
+				// Reopened, it no longer says how far the archived posts go: its new message moved it.
+				const at = this.forumMatches(text).findIndex(
+					({id, threadData}) => id === lastid && threadData?.archived,
+				);
 				if (at >= offset + 25) break;
 			}
 			before = lastid;
@@ -3021,7 +3031,8 @@ class Channel extends SnowFlake {
 	/** Says a post of this forum came, went or changed, or the forum's tags did: its open list, if
 	 * any, draws itself again. */
 	postsChanged?: () => void;
-	/** Says this forum's tags changed: its open New post form, if any, draws them again. */
+	/** Says this forum's tags or your permissions in it may have changed: its open New post form, if
+	 * any, draws the tags it offers again. */
 	private newPostTagsChanged?: () => void;
 
 	async forumSearch(text: string, div: HTMLDivElement) {
@@ -3388,10 +3399,14 @@ class Channel extends SnowFlake {
 
 			const tags = document.createElement("div");
 			tags.classList.add("forumTagSelect");
+			let drawn = "";
 			const drawTags = () => {
 				const offered = this.availableTags.filter(
 					(tag) => !tag.moderated || this.hasPermission("MANAGE_THREADS"),
 				);
+				const now = offered.map(({key}) => key).join();
+				if (now === drawn) return;
+				drawn = now;
 				// A picked tag that's gone has no button left to unpick it.
 				tagList = tagList.filter((id) => offered.some((tag) => tag.id === id));
 				tags.replaceChildren(
@@ -3413,8 +3428,11 @@ class Channel extends SnowFlake {
 				);
 			};
 			drawTags();
-			this.newPostTagsChanged = drawTags;
 			superContainer.append(tags);
+			this.newPostTagsChanged = () => {
+				if (tags.isConnected) drawTags();
+				else this.newPostTagsChanged = undefined;
+			};
 			function showError(text: string) {
 				errorText.textContent = text;
 				setTimeout(() => {
@@ -4318,17 +4336,16 @@ class Channel extends SnowFlake {
 			this.rate_limit_per_user = json.rate_limit_per_user || 0;
 		}
 		this.appliedTags = json.applied_tags || this.appliedTags;
-		if (json.available_tags) {
-			this.availableTags = json.available_tags.map((tag) => new Tag(tag, this));
+		const newTags = json.available_tags?.map((tag) => new Tag(tag, this));
+		const keys = (tags: Tag[]) => tags.map(({key}) => key).join();
+		if (newTags && keys(newTags) !== keys(this.availableTags)) {
+			this.availableTags = newTags;
 			// A picked tag that's gone has no button left to unpick it.
 			this.forumFilters.tags = this.forumFilters.tags.filter((id) =>
 				this.availableTags.some((tag) => tag.id === id),
 			);
 			this.postsChanged?.();
-			this.newPostTagsChanged?.();
 		}
-		this.slowmode();
-		this.refreshComposerLock();
 
 		const span = this.nameSpan.deref();
 		if (span) span.textContent = this.name;
@@ -4367,6 +4384,13 @@ class Channel extends SnowFlake {
 		}
 		if (json.topic !== undefined) this.topic = json.topic ?? "";
 		if (json.nsfw !== undefined) this.nsfw = json.nsfw;
+		// Last: whether you may send here depends on the overwrites and on the NSFW gate, and in a
+		// thread on its parent's overwrites.
+		const open = this.localuser.channelfocus;
+		for (const channel of open?.parent === this && open.isThread() ? [this, open] : [this]) {
+			channel.slowmode();
+			channel.refreshComposerLock();
+		}
 		this.fireEvents();
 	}
 	/** Called when an update has added an overwrite. */
@@ -4911,9 +4935,12 @@ class Channel extends SnowFlake {
 		return !this.perminfo.nsfwOk || !allowed;
 	}
 	/** Locks or unlocks the composer for whether the user may send here now. Only the open
-	 * channel's composer is on the page; a forum has none, and the NSFW gate keeps it locked. */
+	 * channel's composer is on the page, and the NSFW gate keeps it locked. A forum has a New post
+	 * form instead, whose tags depend on the user's permissions. */
 	refreshComposerLock() {
-		if (this !== this.localuser.channelfocus || this.isForum() || this.nsfwGated()) return;
+		if (this !== this.localuser.channelfocus) return;
+		if (this.isForum()) this.newPostTagsChanged?.();
+		if (this.isForum() || this.nsfwGated()) return;
 		const canMessage = this.canMessage;
 		// The reply bar goes with the send it was for.
 		if (!canMessage && this.replyingto) {

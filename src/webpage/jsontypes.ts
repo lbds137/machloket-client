@@ -702,6 +702,8 @@ type channeljson = {
 	flags?: number;
 	default_thread_rate_limit_per_user?: number | null;
 	position?: number;
+	/** On THREAD_CREATE: false for a thread that was there before, and has now been joined. */
+	newly_created?: boolean;
 };
 export interface emojiSource {
 	type: "GUILD" | "APPLICATION";
