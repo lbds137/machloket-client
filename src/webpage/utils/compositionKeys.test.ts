@@ -13,7 +13,11 @@ beforeEach(() => {
 	}
 	document.body.append(field);
 });
-afterEach(() => field.remove());
+afterEach(() => {
+	// Lets go of any key a failed test left down.
+	window.dispatchEvent(new Event("blur"));
+	field.remove();
+});
 
 function press(type: "keydown" | "keyup", init: KeyboardEventInit) {
 	const event = new KeyboardEvent(type, {bubbles: true, cancelable: true, ...init});
@@ -22,12 +26,35 @@ function press(type: "keydown" | "keyup", init: KeyboardEventInit) {
 }
 
 it("a press after Safari's early end of the composition is stopped by its keyCode", () => {
+	field.dispatchEvent(new CompositionEvent("compositionend", {bubbles: true}));
 	const down = press("keydown", {key: "Escape", code: "Escape", keyCode: 229});
 	expect(down.keyCode).toBe(229);
 	press("keyup", {key: "Escape", code: "Escape", keyCode: 27});
 	expect(reached).toEqual([]);
 	// The browser still gets the key: it is what ends the composition.
 	expect(down.defaultPrevented).toBe(false);
+});
+
+it("a press with the input method's keyCode but no composition before it reaches the page", () => {
+	press("keydown", {key: "Enter", code: "Enter", keyCode: 229});
+	press("keyup", {key: "Enter", code: "Enter", keyCode: 13});
+	expect(reached).toEqual(["keydown Enter", "keyup Enter"]);
+});
+
+it("a composition that ended keys ago doesn't count", () => {
+	const end = () => field.dispatchEvent(new CompositionEvent("compositionend", {bubbles: true}));
+	end();
+	press("keyup", {key: " ", code: "Space"});
+	press("keydown", {key: "Enter", code: "Enter", keyCode: 229});
+	press("keyup", {key: "Enter", code: "Enter"});
+	end();
+	press("keydown", {key: "a", code: "KeyA"});
+	press("keydown", {key: "Escape", code: "Escape", keyCode: 229});
+	expect(reached.filter((event) => /Enter|Escape/.test(event))).toEqual([
+		"keydown Enter",
+		"keyup Enter",
+		"keydown Escape",
+	]);
 });
 
 it("a press marked as composing is stopped, and the next one isn't", () => {

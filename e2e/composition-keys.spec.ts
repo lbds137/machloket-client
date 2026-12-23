@@ -94,10 +94,10 @@ test("composing in a message being edited neither saves nor drops the edit", asy
 	await release("Enter");
 	await expect(box).toBeFocused();
 	await expect(box).toContainText("日本");
-	expect(sent).toEqual([]);
 
 	await page.keyboard.press("Escape");
 	await expect(box).toHaveCount(0);
+	expect(sent).toEqual([]);
 });
 
 test("the Escape that drops a composed word leaves the settings page open", async ({page}) => {
@@ -113,7 +113,7 @@ test("the Escape that drops a composed word leaves the settings page open", asyn
 	await compose("Escape");
 	await release("Escape");
 	await page.locator(".background textarea").last().press("x");
-	expect(await settings.getAttribute("class")).not.toContain("bgRemove");
+	await expect(settings).not.toHaveClass(/bgRemove/);
 
 	await page.keyboard.press("Escape");
 	await expect(settings).toHaveCount(0);
