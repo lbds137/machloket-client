@@ -376,18 +376,14 @@ class Member extends SnowFlake {
 			throw new Error("missing user object of this member");
 		}
 		if (user.members.has(owner)) {
-			let memb = user.members.get(owner);
+			const memb = user.members.get(owner);
 			if (memb === undefined) {
-				memb = new Member(memberjson, owner);
-				user.members.set(owner, memb);
-				owner.members.add(memb);
-				user.localuser.memberListUpdate();
-				return memb;
+				return Member.arrived(memberjson, user, owner);
 			} else if (memb instanceof Promise) {
 				const member = await memb; //I should do something else, though for now this is "good enough";
-				if (member) {
-					member.update(memberjson);
-				}
+				// That lookup failed, but this answer has the member.
+				if (!member) return Member.new(memberjson, owner);
+				member.update(memberjson);
 				return member;
 			} else {
 				if (memberjson.presence) {
@@ -397,12 +393,22 @@ class Member extends SnowFlake {
 				return memb;
 			}
 		} else {
-			const memb = new Member(memberjson, owner);
-			user.members.set(owner, memb);
-			owner.members.add(memb);
-			memb.localuser.memberListUpdate();
-			return memb;
+			return Member.arrived(memberjson, user, owner);
 		}
+	}
+	/** A member no lookup had: kept, and if it's you, the server is told. */
+	private static arrived(json: memberjson, user: User, guild: Guild) {
+		const member = new Member(json, guild);
+		user.members.set(guild, member);
+		guild.members.add(member);
+		guild.localuser.memberListUpdate();
+		if (user.id === guild.localuser.user?.id) guild.ownMemberLanded(member);
+		return member;
+	}
+	/** Looks the member up again after a lookup that ended without one. */
+	static askAgain(user: User, guild: Guild) {
+		if (!user.members.get(guild)) user.members.delete(guild);
+		return Member.resolveMember(user, guild);
 	}
 	compare(str: string) {
 		function similar(str2: string | null | undefined) {
