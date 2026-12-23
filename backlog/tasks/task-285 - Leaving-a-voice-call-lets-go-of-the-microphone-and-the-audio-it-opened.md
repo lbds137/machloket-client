@@ -1,10 +1,10 @@
 ---
 id: TASK-285
 title: Leaving a voice call lets go of the microphone and the audio it opened
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-23T01:47:08Z'
-updated_date: '2026-12-23T02:03:35Z'
+updated_date: '2026-12-23T02:23:18Z'
 labels:
   - voice-media
 dependencies: []
@@ -20,10 +20,10 @@ Found in the weekly upstream check (Fermo 8f6b4740 rewrites this code; ours is a
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A microphone granted after the call was left is stopped
-- [ ] #2 Choosing a microphone outside a call leaves no microphone running
-- [ ] #3 Leaving a call closes every speaker's audio context and suspends the microphone's
-- [ ] #4 Changing the microphone in a call disconnects the old one
+- [x] #1 A microphone granted after the call was left is stopped
+- [x] #2 Choosing a microphone outside a call leaves no microphone running
+- [x] #3 Leaving a call closes every speaker's audio context and suspends the microphone's
+- [x] #4 Changing the microphone in a call disconnects the old one
 <!-- AC:END -->
 
 ## Implementation Notes
