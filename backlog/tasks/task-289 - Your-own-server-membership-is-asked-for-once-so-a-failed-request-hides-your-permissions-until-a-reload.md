@@ -3,9 +3,10 @@ id: TASK-289
 title: >-
   Your own server membership is asked for once, so a failed request hides your
   permissions until a reload
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T02:23:21Z'
+updated_date: '2026-12-23T03:48:29Z'
 labels: []
 dependencies: []
 priority: low
@@ -20,6 +21,6 @@ guild.member (src/webpage/guild.ts) is only set when the server is first built. 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 After a failed own-membership request, the membership is filled in without a reload
-- [ ] #2 When it lands late, the server icon shows its unread state
+- [x] #1 After a failed own-membership request, the membership is filled in without a reload
+- [x] #2 When it lands late, the server icon shows its unread state
 <!-- AC:END -->

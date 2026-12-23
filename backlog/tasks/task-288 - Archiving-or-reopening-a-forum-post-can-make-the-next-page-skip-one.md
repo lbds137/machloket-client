@@ -1,9 +1,10 @@
 ---
 id: TASK-288
 title: Archiving or reopening a forum post can make the next page skip one
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T02:16:13Z'
+updated_date: '2026-12-23T03:48:28Z'
 labels: []
 dependencies: []
 priority: low
@@ -18,6 +19,6 @@ The server pages archived posts by position. Reopening an archived post (sending
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 After an archived post that was already loaded is reopened, the next page of archived posts skips none
-- [ ] #2 After a post is archived, the next page of archived posts skips none
+- [x] #1 After an archived post that was already loaded is reopened, the next page of archived posts skips none
+- [x] #2 After a post is archived, the next page of archived posts skips none
 <!-- AC:END -->
