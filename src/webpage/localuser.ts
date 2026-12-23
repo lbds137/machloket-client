@@ -2500,7 +2500,7 @@ class Localuser {
 		if (!guild) return;
 		if (guild.channels.find((_) => _.id === json.id)) return;
 		// Late: this forum post was deleted already.
-		if (this.channelids.get(json.parent_id ?? "")?.deletedPosts.has(json.id)) return;
+		if (this.channelids.get(json.parent_id ?? "")?.wasDeleted(json.id)) return;
 		const channel = guild.createChannelpac(json);
 		guild.redrawChannelList();
 		channel.parent?.postsChanged?.();

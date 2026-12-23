@@ -144,6 +144,11 @@ it("a refused send counts down from the user's last message found by search in t
 	expect(built).toHaveBeenCalledWith(mine);
 	expect(channel.messages.has(mine.id)).toBe(false); // a search hit isn't loaded history
 	expect(realbox.classList.contains("cantSendMessage")).toBe(true);
+
+	// A role or parent-channel update works the composer out again: the countdown goes on.
+	await channel.slowmode();
+	expect(realbox.querySelectorAll(".slowmodeTimer")).toHaveLength(1);
+	expect(asked).toHaveBeenCalledOnce();
 });
 
 it("a refused send whose search never arrived leaves no countdown and doesn't throw", async () => {
