@@ -1,10 +1,10 @@
 ---
 id: TASK-312
 title: Header icons, member rows and search results can't be used from the keyboard
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-23T15:28:25Z'
-updated_date: '2026-12-23T19:31:18Z'
+updated_date: '2026-12-23T21:46:41Z'
 labels: []
 dependencies: []
 priority: medium
@@ -29,4 +29,6 @@ Second half, still to do:
 - press in viewKeys.ts must act only when event.target is event.currentTarget, since rows hold links and buttons.
 - Rows of results, pins and the inbox hold focusable children, and role=button hides those from a screen reader. Plan: a focusable row without the button role that opens on Enter, with no visible change.
 - Check first that the e2e mock answers the pins and inbox preview routes.
+
+Second half merged in PR #434 (2026-12-23). e2e/panel-keys.spec.ts covers it. Also fixed there: a new pin in any channel lit the open channel's pin icon, and letters typed right after emptying the search box could vanish.
 <!-- SECTION:NOTES:END -->
