@@ -20,7 +20,7 @@ beforeEach(() => {
 	document.querySelectorAll(".testPage").forEach((el) => el.remove());
 	page = document.createElement("div");
 	page.className = "testPage";
-	// The mobile layout: #maintoggle checked = the chat is open; unchecked = the drawer is.
+	// The phone layout: #maintoggle checked = the chat is open; unchecked = the drawer is.
 	page.innerHTML = `
 		<input type="checkbox" id="maintoggle" />
 		<div class="guildRail"></div>

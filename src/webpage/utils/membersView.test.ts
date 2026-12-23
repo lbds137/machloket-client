@@ -63,7 +63,7 @@ afterEach(() => {
 
 const membersShown = () => page.classList.contains("mobileMembersOpen");
 
-/** Installs both gesture systems the way index.ts's mobile block does: the drawer's swipe
+/** Installs both gesture systems the way index.ts does: the drawer's swipe
  * first (its listeners run first for a touch landing mid-glide), then this view's. */
 function install() {
 	const closeChat = vi.fn(() => {
