@@ -4,7 +4,7 @@ title: Voice live-test pack
 status: To Do
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-22T08:07:00Z'
+updated_date: '2026-12-23T02:03:34Z'
 labels:
   - voice-media
   - probe-first
@@ -25,3 +25,9 @@ Needs a live voice session (the family's trigger):
 - L15 audio node graph: giveMicTrack never disconnects the old MediaStreamSource; makeMicOuts creates a new streamDest without disconnecting the old (verify device switches don't cut audio).
 The voice fixes are unit-tested only — no live voice-server run yet.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-285 covers V-3 (leave closes the speakers' AudioContexts and suspends the microphone's) and the L15 half about giveMicTrack; makeMicOuts still leaves its old streamDest connected. Added from the TASK-285 review, by reading the code only: (a) leave a call and rejoin it before the server's channel_id null answer arrives: voiceStateUpdate then disconnects us from the call just rejoined; check it live. (b) A speaker who leaves mid-call keeps their AudioContext until your own leave. (c) The Voice made for a watched stream is never reused, so its micContext stays suspended instead of closed.
+<!-- SECTION:NOTES:END -->
