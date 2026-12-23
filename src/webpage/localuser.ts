@@ -37,7 +37,6 @@ import {
 	setTheme,
 	Specialuser,
 	debounce,
-	mobile,
 	pingResponse,
 	rekeyStoredUsers,
 	serialiseForStore,
@@ -2869,7 +2868,7 @@ class Localuser {
 	}
 	/** init() re-runs on reconnect retries and session-less re-identifies, re-parsing the
 	 * same URL; only the first resolve is a boot landing, and only that may slide the
-	 * mobile chat open. Reconnect paths reuse this instance, account switch builds a new
+	 * phone layout's chat open. Reconnect paths reuse this instance, account switch builds a new
 	 * Localuser - both keep the intended behavior. Spent when a pass finishes or throws; a
 	 * first pass that hangs leaves the landing to the next one. */
 	private firstUrlResolve = true;
@@ -2950,10 +2949,6 @@ class Localuser {
 			await this.openResolvedGuild(guildId, channelId, messageId, landing);
 		}
 	}
-	/** @internal Whether this is a touch device, fixed at boot (as in index.ts), whatever its window's width; test seam for overrides. */
-	isMobileDevice(): boolean {
-		return mobile;
-	}
 	private async openResolvedGuild(
 		guildId: string,
 		channelId: string | undefined,
@@ -2979,13 +2974,13 @@ class Localuser {
 		// loadChannel has focused what it opened - the named channel or thread, or the
 		// visible fallback for a bare, unknown or hidden segment. The URL must not
 		// re-point that focus: the composer, typing and read-acks all read it.
-		// A deep-link landing resolves into a channel with no click to slide the mobile
+		// A deep-link landing resolves into a channel with no click to slide the phone layout's
 		// chat in, so the composer would stay off canvas: open it here, the same state
 		// a channel-list tap produces. The change event drives #page's class sync (the
-		// wiring lives in index.ts's mobile block). Only the first resolve may open:
+		// wiring lives in index.ts). Only the first resolve may open:
 		// reconnect retries re-run init() on this instance with the URL unchanged, and
 		// must not yank the chat open over a drawer the user has closed since.
-		if (this.isMobileDevice() && landing && this.channelfocus) {
+		if (landing && this.channelfocus) {
 			const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
 			// checked only when the chat is not already open - a redundant dispatch.
 			if (toggle && !toggle.checked) {

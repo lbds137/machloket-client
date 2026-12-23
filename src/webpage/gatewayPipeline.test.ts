@@ -6,7 +6,7 @@ await import("./localuser");
 const {I18n} = await import("./i18n");
 const {FakeWebSocket, gatewayUser} = await import("./test/gateway");
 const {captureRequests} = await import("./test/setup");
-const {mobile, Specialuser} = await import("./utils/utils");
+const {Specialuser} = await import("./utils/utils");
 
 /** Minimal READY payload that runs the real gottenReady end-to-end without DOM guilds. */
 function readyFrame(sessionId = "sess-ready") {
@@ -583,7 +583,7 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			}
 		});
 
-		it("deferred mobile landing opens #maintoggle and dispatches change on arrival, but non-landing reconnect does not (#274 low)", async () => {
+		it("a deferred landing opens #maintoggle and dispatches change on arrival, but non-landing reconnect does not (#274 low)", async () => {
 			const toggle = document.createElement("input");
 			toggle.type = "checkbox";
 			toggle.id = "maintoggle";
@@ -592,7 +592,6 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			toggle.addEventListener("change", changes);
 
 			const {user, cleanup} = urlSession("/channels/g1/c1");
-			vi.spyOn(user, "isMobileDevice").mockReturnValue(true);
 			Object.assign(user, {firstUrlResolve: true});
 			try {
 				await user.init();
@@ -635,42 +634,6 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 				expect(toggle.checked).toBe(false);
 				expect(changes).toHaveBeenCalledTimes(1);
 			} finally {
-				toggle.remove();
-				cleanup();
-			}
-		});
-
-		it("openResolvedGuild follows the boot-frozen mobile device const even if matchMedia flips after boot (TASK-246)", async () => {
-			const matchMediaSpy = vi
-				.spyOn(window, "matchMedia")
-				.mockReturnValue({matches: !mobile} as MediaQueryList);
-			const toggle = document.createElement("input");
-			toggle.type = "checkbox";
-			toggle.id = "maintoggle";
-			document.body.append(toggle);
-
-			const {user, cleanup} = urlSession("/channels/g1/c1");
-			Object.assign(user, {firstUrlResolve: true});
-			try {
-				await user.init();
-				const target = {
-					id: "g1",
-					properties: {name: "Guild One"},
-					memberReady: Promise.resolve(),
-					html: document.createElement("div"),
-					getHTML: () => document.createElement("div"),
-					loadChannel: vi.fn(async () => {
-						user.channelfocus = {id: "c1"} as never;
-					}),
-				};
-				user.guildids.set("g1", target as never);
-				user.guildArrived("g1");
-
-				await vi.waitFor(() => expect(target.loadChannel).toHaveBeenCalled());
-				expect(matchMediaSpy).not.toHaveBeenCalled();
-				expect(toggle.checked).toBe(mobile);
-			} finally {
-				matchMediaSpy.mockRestore();
 				toggle.remove();
 				cleanup();
 			}

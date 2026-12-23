@@ -313,17 +313,9 @@ export async function openMockChannel(
 	).toBeAttached();
 	if (options?.waitForMessages !== false) {
 		await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/);
-		// On mobile (matching utils.ts isMobile()), openResolvedGuild flips #maintoggle /
-		// mobileMainOpen only after loadChannel resolves; wait for it so callers that
-		// immediately toggle or measure #mainarea never race the landing open.
-		const mobile = await page.evaluate(
-			() =>
-				/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
-				window.matchMedia("(pointer: coarse)").matches,
-		);
-		if (mobile) {
-			await expect(page.locator("#page")).toHaveClass(/mobileMainOpen/);
-		}
+		// openResolvedGuild flips #maintoggle / mobileMainOpen only after loadChannel resolves; wait
+		// for it so callers that immediately toggle or measure #mainarea never race the landing open.
+		await expect(page.locator("#page")).toHaveClass(/mobileMainOpen/);
 		// A click on something still moving is retried after a scroll, which can take the message
 		// out from under the pointer, and its hover buttons with it.
 		await panelSettled(page);

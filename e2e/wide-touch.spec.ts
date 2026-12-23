@@ -136,3 +136,20 @@ test("a chat put away on a phone takes taps again once the window is wide", asyn
 	await page.locator(".messagediv .username").first().click();
 	await expect(page.locator(".profile, .hypoprofile").first()).toBeVisible();
 });
+
+test("in a wide window the member list starts as it was left", async ({page}) => {
+	await open(page, WIDE);
+	const reopen = async () => {
+		await page.reload();
+		await expect(page.locator("#channelname")).toContainText(MOCK_CHANNEL.name);
+	};
+	await expect(memberToggle(page)).not.toBeChecked();
+
+	await page.locator("#memberlisttoggleicon").click();
+	await reopen();
+	await expect(memberToggle(page)).toBeChecked();
+
+	await page.locator("#memberlisttoggleicon").click();
+	await reopen();
+	await expect(memberToggle(page)).not.toBeChecked();
+});

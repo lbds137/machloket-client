@@ -1,4 +1,4 @@
-// The mobile search is its own full-screen view, on Discord's app model (tracker 18b): the
+// The phone layout's search is its own full-screen view, on Discord's app model (tracker 18b): the
 // header magnifier opens it, and the view owns its whole surface — a back arrow and the input
 // in a row of its own, results below — instead of an input squeezed over the channel header
 // whose only dismissals were a toggle nobody found. The back arrow, Android back and a right

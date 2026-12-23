@@ -1,4 +1,4 @@
-// The mobile layout slides between the drawer (guild rail + channel list, the chat fully off
+// The phone layout slides between the drawer (guild rail + channel list, the chat fully off
 // screen beside it) and the chat. As in Discord's app, the chat follows the finger both ways:
 // a left swipe anywhere while the drawer is open opens the chat, and a right swipe on the open
 // chat takes it back to the drawer. A left swipe on a message with the chat open is the
@@ -32,12 +32,13 @@ const GLIDE_MS = 180;
  */
 let drawerOwnsIt = false;
 
-/** For message swipes: whether the drawer owns the current touch (false outside mobile). */
+/** For message swipes: whether the drawer owns the current touch (false outside the phone layout). */
 export function drawerOwnsTouch() {
 	return drawerOwnsIt;
 }
 
-/** A phone can fire a click at the end of a swipe; this long after one, a click is the swipe's. */
+/** A phone can fire a click at the end of a swipe; this long after one, a click is the swipe's.
+ * e2e/wide-touch.spec.ts waits by this value. */
 const SWIPE_CLICK_MS = 250;
 let lastSwipeEnd = -Infinity;
 
@@ -50,7 +51,7 @@ export function drawerSwipeJustEnded() {
 	return performance.now() - lastSwipeEnd < SWIPE_CLICK_MS;
 }
 
-/** A full-width overlay over the chat (the mobile member list, the search view) whose own
+/** A full-width overlay over the chat (the member list, the search view) whose own
  * right swipe closes it. While an overlay is shown it outranks the drawer's swipe: both
  * installs listen on the page, and without the claim a right swipe would close the chat to
  * the drawer underneath the overlay (tracker 9c's original complaint). */

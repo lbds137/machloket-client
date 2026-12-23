@@ -1,8 +1,8 @@
-// The mobile member list is a transient view over the chat, on Discord's app model (tracker
+// The phone layout's member list is a transient view over the chat, on Discord's app model (tracker
 // 9c): tapping the channel name opens it, the header's left icon is its back arrow while
 // it is up, Android back and a right swipe close it, and a second right swipe — with the view
 // gone — is the drawer's. The desktop layout keeps its own switch (#memberlisttoggle, a
-// persisted preference); on mobile that checkbox stays untouched and the #page class is the
+// persisted preference); in the phone layout that is unchecked and the #page class is the
 // one writer of this view.
 
 import {installOverlaySwipe} from "./drawerSwipe.js";

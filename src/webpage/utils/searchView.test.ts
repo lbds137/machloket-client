@@ -97,7 +97,7 @@ function install() {
 	return {onQueryClear, mSearch, headerHandler};
 }
 
-/** Installs all three gesture systems the way index.ts's mobile block does (drawer swipe,
+/** Installs all three gesture systems the way index.ts does (drawer swipe,
  * members view, search view), for the swipe and mutual-exclusion tests. */
 function installAll() {
 	installDrawerSwipe(page, {
