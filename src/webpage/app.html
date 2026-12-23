@@ -120,59 +120,68 @@
 					<input type="checkbox" id="memberlisttoggle" checked />
 				</div>
 				<div class="flexltr flexgrow">
-					<div class="flexttb flexgrow" id="voiceArea"></div>
-					<div class="flexttb flexgrow" id="chatArea">
-						<div id="notifyBanner" class="flexltr notifyBanner" hidden>
-							<span i18n="notifyBannerText"></span>
-							<button id="notifyBannerAsk" i18n="notifyBannerEnable"></button>
-							<button id="notifyBannerDismiss">✕</button>
-						</div>
-						<div id="channelw" class="flexltr" tabindex="-1">
-							<div id="scrollWrap"></div>
-							<div id="loadingdiv"></div>
-						</div>
-						<div style="position: relative">
-							<div id="searchOptions" class="flexttb searchOptions"></div>
-						</div>
-						<div id="pasteimage" class="flexltr"></div>
-						<div id="replybox" class="hideReplyBox"></div>
-						<div id="typediv">
-							<div id="realbox">
-								<div class="outerTypeBox noConent">
-									<button
-										type="button"
-										class="composerIconBtn"
-										id="upload"
-										aria-label="Upload files"
-									>
-										<span class="svg-upload svgicon"></span>
-									</button>
-									<div id="typebox" contenteditable="true"></div>
-									<div id="buttonCol" class="flexltr">
-										<button type="button" class="composerIconBtn" id="gifTB" aria-label="GIF">
-											<span class="svgicon svg-gif"></span>
-										</button>
+					<div class="flexltr flexgrow" id="callAndChat">
+						<div class="flexttb flexgrow" id="voiceArea"></div>
+						<div
+							id="voiceChatResize"
+							role="separator"
+							aria-orientation="vertical"
+							aria-controls="voiceArea"
+							tabindex="0"
+						></div>
+						<div class="flexttb flexgrow" id="chatArea">
+							<div id="notifyBanner" class="flexltr notifyBanner" hidden>
+								<span i18n="notifyBannerText"></span>
+								<button id="notifyBannerAsk" i18n="notifyBannerEnable"></button>
+								<button id="notifyBannerDismiss">✕</button>
+							</div>
+							<div id="channelw" class="flexltr" tabindex="-1">
+								<div id="scrollWrap"></div>
+								<div id="loadingdiv"></div>
+							</div>
+							<div style="position: relative">
+								<div id="searchOptions" class="flexttb searchOptions"></div>
+							</div>
+							<div id="pasteimage" class="flexltr"></div>
+							<div id="replybox" class="hideReplyBox"></div>
+							<div id="typediv">
+								<div id="realbox">
+									<div class="outerTypeBox noConent">
 										<button
 											type="button"
 											class="composerIconBtn"
-											id="stickerTB"
-											aria-label="Stickers"
+											id="upload"
+											aria-label="Upload files"
 										>
-											<span class="svgicon svg-sticker"></span>
+											<span class="svg-upload svgicon"></span>
 										</button>
+										<div id="typebox" contenteditable="true"></div>
+										<div id="buttonCol" class="flexltr">
+											<button type="button" class="composerIconBtn" id="gifTB" aria-label="GIF">
+												<span class="svgicon svg-gif"></span>
+											</button>
+											<button
+												type="button"
+												class="composerIconBtn"
+												id="stickerTB"
+												aria-label="Stickers"
+											>
+												<span class="svgicon svg-sticker"></span>
+											</button>
+										</div>
+										<button type="button" class="composerIconBtn" id="emojiTB" aria-label="Emoji">
+											<span class="svgicon svg-emoji"></span>
+										</button>
+										<img id="mobileSend" src="/icons/mobileSend.svg" />
 									</div>
-									<button type="button" class="composerIconBtn" id="emojiTB" aria-label="Emoji">
-										<span class="svgicon svg-emoji"></span>
-									</button>
-									<img id="mobileSend" src="/icons/mobileSend.svg" />
 								</div>
-							</div>
-							<div id="typing" class="hidden flexltr">
-								<p id="typingtext">typing</p>
-								<div class="flexltr loading-indicator">
-									<div class="dot"></div>
-									<div class="dot"></div>
-									<div class="dot"></div>
+								<div id="typing" class="hidden flexltr">
+									<p id="typingtext">typing</p>
+									<div class="flexltr loading-indicator">
+										<div class="dot"></div>
+										<div class="dot"></div>
+										<div class="dot"></div>
+									</div>
 								</div>
 							</div>
 						</div>
