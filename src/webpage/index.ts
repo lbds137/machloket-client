@@ -1,5 +1,7 @@
 // First: the Trusted Types default policy must exist before any module writes to a sink.
 import "./utils/trustedTypes.js";
+// Before any module that listens for keys on the window.
+import "./utils/compositionKeys.js";
 import {Localuser} from "./localuser.js";
 import {Contextmenu} from "./contextmenu.js";
 import {
