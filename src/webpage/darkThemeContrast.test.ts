@@ -2,6 +2,7 @@ import {afterEach, beforeAll, expect, it} from "vitest";
 import {userEvent} from "vitest/browser";
 
 await import("./localuser");
+const {Dialog} = await import("./settings");
 const {MarkDown} = await import("./markdown");
 const {UserPreferences} = await import("./utils/storage/userPreferences");
 const {Permissions} = await import("./permissions");
@@ -880,3 +881,96 @@ for (const [theme] of themeAccents) {
 		select.remove();
 	});
 }
+
+/** The contrast of an element's `pseudo` text against what the element sits on. */
+function pseudoContrast(element: Element, pseudo: string) {
+	const {color, opacity} = getComputedStyle(element, pseudo);
+	const [r, g, b, a] = channels(color);
+	const under = backdrop(element);
+	return contrast(over(`rgba(${r}, ${g}, ${b}, ${a * Number(opacity)})`, under), under);
+}
+
+for (const [theme, accents] of themeAccents) {
+	it(`a button's label reads at 4.5:1 on ${theme}, at rest, under the pointer and in focus`, async () => {
+		document.body.className = theme + "-theme";
+		const button = document.createElement("button");
+		button.textContent = "Submit";
+		button.style.transition = "none";
+		document.body.append(button);
+		const failures: string[] = [];
+		const read = (state: string) => {
+			const ratio = contrast(shownColor(button), backdrop(button));
+			if (ratio < 4.5) failures.push(`${state}: ${ratio.toFixed(2)}`);
+			return backdrop(button);
+		};
+		for (const accent of accents) {
+			document.documentElement.style.setProperty("--accent-color", accent);
+			const rest = read(`${accent} at rest`);
+			await userEvent.hover(button);
+			expect(button.matches(":hover")).toBe(true);
+			expect(read(`${accent} under the pointer`)).not.toBe(rest);
+			await userEvent.unhover(button);
+			button.focus({focusVisible: true} as FocusOptions);
+			expect(button.matches(":focus-visible:not(:hover)")).toBe(true);
+			read(`${accent} in focus`);
+			button.blur();
+		}
+		expect(failures).toEqual([]);
+	});
+
+	it(`the hint in an empty field reads at 4.5:1 on ${theme}`, () => {
+		document.body.className = theme + "-theme";
+		document.body.innerHTML = `<div class="outerTypeBox"><div id="typebox" contenteditable="true"></div></div><input type="text" placeholder="Search" /><textarea placeholder="Words"></textarea>`;
+		const failures: string[] = [];
+		for (const accent of accents) {
+			document.documentElement.style.setProperty("--accent-color", accent);
+			for (const [selector, pseudo] of [
+				["#typebox", "::before"],
+				["input", "::placeholder"],
+				["textarea", "::placeholder"],
+			]) {
+				const ratio = pseudoContrast(document.querySelector(selector)!, pseudo);
+				if (ratio < 4.5) failures.push(`${selector} at ${accent}: ${ratio.toFixed(2)}`);
+			}
+		}
+		expect(failures).toEqual([]);
+	});
+}
+
+it("nothing in a dialog cuts off the focus ring of a button or a checkbox", async () => {
+	document.body.className = "Dark-theme";
+	document.documentElement.style.setProperty("--accent-color", DEFAULT_ACCENT);
+	const dialog = new Dialog("Discard your report?");
+	dialog.options.addButtonInput("", "Alone", () => {});
+	dialog.options.addCheckboxInput("Checked", () => {});
+	const row = dialog.options.addOptions("", {ltr: true});
+	row.addButtonInput("", "Keep writing", () => {});
+	row.addButtonInput("", "Discard", () => {});
+	dialog.show();
+	const page = dialog.background.deref()!;
+	const cut: string[] = [];
+	const controls = page.querySelectorAll<HTMLElement>("button, input");
+	expect(controls).toHaveLength(4);
+	for (const control of controls) {
+		await userEvent.tab();
+		expect(document.activeElement).toBe(control);
+		const {outlineStyle, outlineWidth, outlineOffset} = getComputedStyle(control);
+		expect(outlineStyle, control.outerHTML).toBe("solid");
+		const reach = parseFloat(outlineWidth) + parseFloat(outlineOffset);
+		expect(reach).toBeGreaterThan(0);
+		const ring = control.getBoundingClientRect();
+		for (let box = control.parentElement!; box !== page; box = box.parentElement!) {
+			if (getComputedStyle(box).overflow === "visible") continue;
+			const {top, bottom, left, right} = box.getBoundingClientRect();
+			if (
+				ring.top - reach < top ||
+				ring.bottom + reach > bottom ||
+				ring.left - reach < left ||
+				ring.right + reach > right
+			)
+				cut.push(`${control.textContent || "checkbox"} by .${box.className}`);
+		}
+	}
+	page.remove();
+	expect(cut).toEqual([]);
+});

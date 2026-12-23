@@ -29,7 +29,7 @@
 	--channel-selected: #3c4046;
 	--typebox-bg: #3a3e45;
 	--button-bg: #4e5457;
-	--button-hover: #6b7174;
+	--button-hover: #5d6366;
 	--spoiler-bg: #000000;
 	--link: #72b5f0;
 	--primary-text-prominent: #efefef;
@@ -52,7 +52,7 @@
 	--channel-selected: #3c4046;
 	--typebox-bg: #3a3e45;
 	--button-bg: #4e5457;
-	--button-hover: #6b7174;
+	--button-hover: #5d6366;
 	--spoiler-bg: #000000;
 	--link: #72b5f0;
 	--primary-text-prominent: #efefef;
@@ -79,7 +79,7 @@
 	--typebox-bg: #ededf4;
 
 	--button-bg: #cacad8;
-	--button-hover: #b3b3c4;
+	--button-hover: #bdbdce;
 	--spoiler-bg: #dadada;
 	--link: #0457b0;
 
@@ -150,9 +150,9 @@
 	--servers-bg: color-mix(in srgb, #0b0b0b 70%, var(--accent-mix));
 	--channels-bg: color-mix(in srgb, #292929 68%, var(--accent-mix));
 	--channel-selected: color-mix(in srgb, #555555 65%, var(--accent-mix));
-	--typebox-bg: color-mix(in srgb, #666666 60%, var(--accent-mix));
-	--button-bg: color-mix(in srgb, #777777 56%, var(--accent-mix));
-	--button-hover: color-mix(in srgb, #585858 58%, var(--accent-mix));
+	--typebox-bg: color-mix(in srgb, #464646 60%, var(--accent-mix));
+	--button-bg: color-mix(in srgb, #666666 56%, var(--accent-mix));
+	--button-hover: color-mix(in srgb, #494949 58%, var(--accent-mix));
 	--spoiler: color-mix(in srgb, #101010 72%, var(--accent-mix));
 	/* Sky-blue base at 85% clears 4.5:1 AA on --primary-bg, .replying, and --message-jump-bg
 	   across all accents while staying clearly coloured against #ebebeb body text (TASK-197). */
