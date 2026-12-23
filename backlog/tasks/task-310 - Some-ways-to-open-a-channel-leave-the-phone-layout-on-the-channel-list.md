@@ -1,7 +1,7 @@
 ---
 id: TASK-310
 title: Some ways to open a channel leave the phone layout on the channel list
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T14:38:58Z'
 labels: []
