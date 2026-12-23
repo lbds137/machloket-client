@@ -1126,10 +1126,20 @@ input[type="color"] {
 	width: 48px;
 	height: 48px;
 	margin-top: 4px;
+	padding: 0;
 	border: none;
 	border-radius: 4px;
 	background: var(--secondary-bg);
 	cursor: pointer;
+}
+
+/* The browser's own insets would set these in from the labels above them. */
+input[type="color"]::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+
+.settingsCard input[type="range"] {
+	margin-inline: 0;
 }
 
 input[type="checkbox"] {
@@ -4091,6 +4101,17 @@ span.instanceStatus {
 	background: var(--main-header-bg);
 }
 
+#channelTitle {
+	& {
+		align-items: baseline;
+	}
+
+	/* The friends tabs are padded boxes, not a line of text. */
+	&:has(#channelTopic button) {
+		align-items: center;
+	}
+}
+
 #channelname {
 	flex: none;
 	font-weight: bold;
@@ -4099,7 +4120,7 @@ span.instanceStatus {
 
 #channelTopic {
 	& {
-		margin: auto 0 0 8px;
+		margin: 0 0 0 8px;
 		font-size: 0.9em;
 		color: var(--primary-text-soft);
 		cursor: pointer;
@@ -4379,7 +4400,7 @@ img.animatedGif:focus-visible {
 .searchBox:empty::after {
 	content: var(--hint-text);
 	position: absolute;
-	top: 4px;
+	top: 0;
 	color: var(--primary-text-soft);
 	cursor: text;
 }
@@ -4388,14 +4409,18 @@ img.animatedGif:focus-visible {
 	/* overflow-y: auto; */
 
 	display: flex;
+	position: relative;
 	flex-direction: row;
 	flex-shrink: 0;
+	box-sizing: border-box;
 	width: 3in;
-	height: 0.075in;
+	height: 28px;
 	margin: 0 0.1in;
-	padding: 3px 9px 15px 9px;
+	padding: 0 9px;
 	border: 1px solid var(--text-input-edge);
 	border-radius: 4px;
+	/* The height between the edges: it is what centers the text and the caret. */
+	line-height: 26px;
 	overflow: hidden;
 	white-space: nowrap;
 	background: var(--dock-bg);
@@ -7070,8 +7095,6 @@ fieldset input[type="radio"] {
 }
 
 .groupedSettings .SettingsButton {
-	width: calc(100% - 16px);
-	margin-left: 16px;
 	padding: 8px 16px;
 	border-radius: 6px;
 	font-size: initial;
@@ -7934,7 +7957,7 @@ fieldset input[type="radio"] {
 			flex-shrink: 0;
 			width: 2in;
 			margin-right: 36px;
-			padding: 6px 9px 12px 9px;
+			padding: 0 9px;
 			border-width: 1px;
 		}
 	}
@@ -7962,7 +7985,7 @@ fieldset input[type="radio"] {
 
 	#searchX {
 		position: absolute;
-		top: 5px;
+		top: 4px;
 		right: 2px;
 		width: 24px;
 		height: 24px;
@@ -8122,10 +8145,20 @@ fieldset input[type="radio"] {
 		padding: 0 8px;
 	}
 
+	/* The size and place of .searchBack, which stands in for it while searching. */
 	#maintoggleicon {
-		display: block;
-		padding: 12px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 38px;
+		height: 48px;
 		cursor: pointer;
+	}
+
+	/* At the screen's edge, a ring drawn outside them is cut off. */
+	#maintoggleicon:focus-visible,
+	.searchViewRow .searchBack:focus-visible {
+		outline-offset: calc(-1 * var(--focus-ring-width));
 	}
 
 	#channelname {
@@ -8147,8 +8180,8 @@ fieldset input[type="radio"] {
 	}
 
 	#maintoggleicon span {
-		width: 14px;
-		height: 14px;
+		width: 24px;
+		height: 24px;
 		rotate: -90deg;
 	}
 
@@ -8212,7 +8245,8 @@ fieldset input[type="radio"] {
 		flex: none;
 		gap: 4px;
 		align-items: center;
-		padding: 8px;
+		height: 48px;
+		padding: 0 8px 0 0;
 		background: var(--main-header-bg);
 		border-bottom: 1px solid var(--divider);
 	}
@@ -8223,13 +8257,13 @@ fieldset input[type="radio"] {
 		align-items: center;
 		justify-content: center;
 		width: 38px;
-		height: 38px;
+		height: 48px;
 		cursor: pointer;
 	}
 
 	.searchViewRow .searchBack .svgicon {
-		width: 14px;
-		height: 14px;
+		width: 24px;
+		height: 24px;
 		/* svg-category at net 90° is the validated always-left back chevron (9c's walk). */
 		rotate: 90deg;
 	}
@@ -8238,21 +8272,15 @@ fieldset input[type="radio"] {
 		flex: 1;
 		width: 100%;
 		min-width: 0;
-		/* The empty-box hint is position:absolute (`.searchBox:empty::after`, top:4px); the
-			box must be its positioned ancestor or the hint straddles the row's top border. */
-		position: relative;
+		height: 36px;
+		line-height: 34px;
 		/* The ≤1000px `.searching #searchBox` rule ties this one on specificity, and its
 			36px right margin (a leftover of the old header squeeze) went uncontested when the
 			row carried .searching — the other properties win by source order; margin must be
 			zeroed explicitly. */
 		margin: 0;
-		padding: 7px 9px 13px 9px;
+		padding: 0 9px;
 		border-width: 1px;
-	}
-
-	.searchViewRow .searchBox:empty::after {
-		top: 50%;
-		transform: translateY(-50%);
 	}
 
 	.searchViewRow .searchClear {

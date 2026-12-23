@@ -13,7 +13,7 @@ function mountHeader() {
 				<span class="svgicon svg-category"></span>
 			</label>
 			<input type="checkbox" id="maintoggle" />
-			<span class="flexltr" id="channelTitle" style="align-items: center">
+			<span class="flexltr" id="channelTitle">
 				<span id="channelname">Channel name</span>
 				<span id="channelTopic" class="ellipsis" hidden>Channel topic</span>
 			</span>

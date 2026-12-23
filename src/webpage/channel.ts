@@ -3586,7 +3586,7 @@ class Channel extends SnowFlake {
 		const channelTopic = document.getElementById("channelTopic") as HTMLSpanElement;
 		if (this.topic) {
 			channelTopic.innerHTML = "";
-			channelTopic.append(new MarkDown(this.topic, this).makeHTML());
+			channelTopic.append(new MarkDown(this.topic, this).makeHTML({stdsize: true}));
 			channelTopic.removeAttribute("hidden");
 			channelTopic.onclick = () => {
 				const d = new Dialog(this.name);
