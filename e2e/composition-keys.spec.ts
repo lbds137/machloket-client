@@ -71,7 +71,8 @@ test("the Enter that takes a composed word doesn't send the message; the next on
 	await expect(box).toHaveText("日本!");
 	await page.keyboard.press("Enter");
 	await expect(box).toHaveText("");
-	expect(sent).toEqual(["日本!"]);
+	// The box empties before the request goes out.
+	await expect.poll(() => sent).toEqual(["日本!"]);
 });
 
 test("an Enter the browser repeats for the page after the composition sends", async ({page}) => {
@@ -80,7 +81,8 @@ test("an Enter the browser repeats for the page after the composition sends", as
 	await compose("Enter");
 	await page.keyboard.press("Enter");
 	await expect(box).toHaveText("");
-	expect(sent).toEqual(["日本"]);
+	// The box empties before the request goes out.
+	await expect.poll(() => sent).toEqual(["日本"]);
 });
 
 test("composing in a message being edited neither saves nor drops the edit", async ({page}) => {
