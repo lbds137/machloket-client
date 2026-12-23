@@ -592,7 +592,6 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			toggle.addEventListener("change", changes);
 
 			const {user, cleanup} = urlSession("/channels/g1/c1");
-			vi.spyOn(user, "isMobileDevice").mockReturnValue(true);
 			Object.assign(user, {firstUrlResolve: true});
 			try {
 				await user.init();

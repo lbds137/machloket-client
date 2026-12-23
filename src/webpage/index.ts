@@ -252,7 +252,7 @@ export async function initChannelsPage() {
 
 	const pasteImageElement = document.getElementById("pasteimage") as HTMLDivElement;
 	window.addEventListener("popstate", (e) => {
-		// The mobile members view consumes a back before channel navigation gets it (9c);
+		// The phone layout's members view consumes a back before channel navigation gets it (9c);
 		// the search view's guard runs next, same rule (18b).
 		if (consumeMembersPop() || consumeSearchPop()) return;
 		if (e.state instanceof Object) {
@@ -532,7 +532,7 @@ export async function initChannelsPage() {
 	});
 
 	markdown.giveBox(typebox);
-	// Assigned inside the search-box block below; read by the mobile block's search-view
+	// Assigned inside the search-box block below; read by the phone layout's search-view
 	// install (18b). A `let` out here because the two blocks are siblings in this function.
 	let clearSearchQuery: (() => void) | undefined;
 	{
@@ -582,7 +582,7 @@ export async function initChannelsPage() {
 			span.textContent = e.replace("\n", "");
 			return span;
 		});
-		// The mobile search view (18b) resets the query through this hook: the MarkDown
+		// The phone layout's search view (18b) resets the query through this hook: the MarkDown
 		// instance and the magnifier/✕ state are this block's to manage, and the view
 		// module lives outside it. Works wherever the input currently sits — the hook
 		// clears .searching off whatever the parent is (header or the view's row).
@@ -640,18 +640,19 @@ export async function initChannelsPage() {
 	(document.getElementById("settings") as HTMLImageElement).onclick = userSettings;
 	const memberListToggle = document.getElementById("memberlisttoggle") as HTMLInputElement;
 	const pageEl = document.getElementById("page") as HTMLDivElement | null;
-	memberListToggle.checked = !localStorage.getItem("memberNotChecked");
+	// Beside the chat only: the phone layout hides this switch and has its own member view, so a list
+	// left open would cover the chat there with no way to close it.
+	const showMemberList = (phone: boolean) => {
+		const closed = localStorage.getItem("memberNotChecked");
+		// Never set on a touch device, it starts closed: a phone held sideways has little room.
+		memberListToggle.checked = !phone && (closed === null ? !mobile : closed === "false");
+	};
+	showMemberList(inPhoneLayout());
+	onPhoneLayoutChange(showMemberList);
 	memberListToggle.onchange = () => {
-		if (!memberListToggle.checked) {
-			trySetItem("memberNotChecked", "true");
-		} else {
-			localStorage.removeItem("memberNotChecked");
-		}
+		trySetItem("memberNotChecked", String(!memberListToggle.checked));
 	};
 	if (mobile) {
-		const channelWrapper = document.getElementById("channelw") as HTMLDivElement;
-		const mainArea = document.getElementById("mainarea") as HTMLDivElement;
-		const maintoggle = document.getElementById("maintoggle") as HTMLInputElement | null;
 		// --app-height is latched to a px snapshot of visualViewport.height on EVERY mobile
 		// browser, overriding the 100svh default in style.css. interactive-widget=resizes-content
 		// (app.html) makes the layout viewport itself resize with the keyboard so the snapshot
@@ -668,6 +669,12 @@ export async function initChannelsPage() {
 		window.addEventListener("orientationchange", updateViewportHeight, {passive: true});
 		window.visualViewport?.addEventListener("resize", updateViewportHeight, {passive: true});
 		window.visualViewport?.addEventListener("scroll", updateViewportHeight, {passive: true});
+	}
+	// The phone layout's views, whatever the device: a narrow window on a computer has that layout too.
+	{
+		const channelWrapper = document.getElementById("channelw") as HTMLDivElement;
+		const mainArea = document.getElementById("mainarea") as HTMLDivElement;
+		const maintoggle = document.getElementById("maintoggle") as HTMLInputElement | null;
 		const updateMainClass = () => {
 			if (!pageEl || !maintoggle) return;
 			pageEl.classList.toggle("mobileMainOpen", maintoggle.checked);
@@ -713,20 +720,12 @@ export async function initChannelsPage() {
 				peekLeft: () => channelList?.getBoundingClientRect().right ?? window.innerWidth,
 			});
 		}
-		memberListToggle.checked = false;
-		// The phone layout has its own member view and hides this switch, so a list left open would
-		// cover the chat there with no way to close it.
-		let listOpenWhenWide = false;
-		onPhoneLayoutChange((phone) => {
-			if (phone) listOpenWhenWide = memberListToggle.checked;
-			memberListToggle.checked = !phone && listOpenWhenWide;
-		});
 		// 9c: the member list as a transient view — channel-name tap opens it, the header's
 		// left icon, Android back and a right swipe close it. Desktop keeps the checkbox.
 		if (pageEl) installMembersView(pageEl);
 		// 18b: search as its own full-screen view — the header magnifier opens it, its row's
 		// back arrow, Android back and a right swipe close it. The header keeps its input
-		// for desktop; on mobile it stays collapsed and the magnifier is the way in.
+		// for the desktop layout; in the phone one it stays collapsed and the magnifier is the way in.
 		if (pageEl)
 			installSearchView(pageEl, {
 				onQueryClear: () => clearSearchQuery?.(),
