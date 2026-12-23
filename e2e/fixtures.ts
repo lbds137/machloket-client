@@ -285,6 +285,13 @@ export async function loginAndOpenChannel(page: Page): Promise<void> {
 	await expect(page.locator("#channelname")).toHaveText("#" + MOCK_CHANNEL.name);
 }
 
+/** The side panel (the member list) changes its width over a third of a second, moving the
+ * chat's right edge with it. */
+export const panelSettled = (page: Page) =>
+	page.locator("#sideContainDiv").evaluate(async (panel) => {
+		await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
+	});
+
 /** Deep-links a pre-authenticated page straight into the fixture guild's #general.
  * Requires `authedTest`. Pass `{waitForMessages: false}` only in specs that intentionally
  * hold or stall `GET /channels/:id/messages` before opening. The tail (which message or
@@ -317,6 +324,9 @@ export async function openMockChannel(
 		if (mobile) {
 			await expect(page.locator("#page")).toHaveClass(/mobileMainOpen/);
 		}
+		// A click on something still moving is retried after a scroll, which can take the message
+		// out from under the pointer, and its hover buttons with it.
+		await panelSettled(page);
 	}
 }
 
