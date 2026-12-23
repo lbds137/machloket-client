@@ -213,6 +213,9 @@ class MarkDown {
 	 * highlight where the ping is real: a message the server let ping everyone (asked when it
 	 * renders, since the flag can arrive after the text), or the writer's own draft. */
 	readonly everyoneChips: () => boolean;
+	/** Whether files pasted into this text's box go somewhere (the message box's draft). Any other
+	 * box takes the text that came with them, as a plain text field does. */
+	private readonly takesFiles: boolean;
 	constructor(
 		text: string | string[],
 		owner: MarkDown["owner"],
@@ -220,7 +223,13 @@ class MarkDown {
 			keep = false,
 			stdsize = false,
 			everyoneChips = () => false,
-		}: {keep?: boolean; stdsize?: boolean; everyoneChips?: () => boolean} = {},
+			takesFiles = false,
+		}: {
+			keep?: boolean;
+			stdsize?: boolean;
+			everyoneChips?: () => boolean;
+			takesFiles?: boolean;
+		} = {},
 	) {
 		this.txt = typeof text === "string" ? text : text.join("");
 		if (owner) {
@@ -230,6 +239,7 @@ class MarkDown {
 		this.owner = owner;
 		this.stdsize = stdsize;
 		this.everyoneChips = everyoneChips;
+		this.takesFiles = takesFiles;
 	}
 	/** A Guild owner must never read back as a Channel — this getter is kept as that
 	 * routing's discrimination pin. */
@@ -1333,7 +1343,7 @@ class MarkDown {
 		box.onpaste = (_) => {
 			if (!_.clipboardData) return;
 			const types = Array.from(_.clipboardData.types);
-			if (types.includes("Files")) {
+			if (this.takesFiles && types.includes("Files")) {
 				_.preventDefault();
 				return;
 			}

@@ -38,6 +38,7 @@ import {NotificationHandler} from "./notificationHandler.js";
 import {installNotifyBanner} from "./notifyBanner.js";
 import {splitBySize} from "./utils/attachmentLimit.js";
 import {pickFiles} from "./utils/filePicker.js";
+import {pasteIsForComposer} from "./utils/pasteTarget.js";
 import {restoreFailedSend} from "./composerRestore.js";
 import {
 	consumeAccountHandoff,
@@ -261,7 +262,7 @@ export async function initChannelsPage() {
 		nonceMap.set(id, nonce);
 		return nonce;
 	}
-	const markdown = new MarkDown("", thisUser, {everyoneChips: () => true});
+	const markdown = new MarkDown("", thisUser, {everyoneChips: () => true, takesFiles: true});
 	async function sendMessage(channel: Channel, content: string) {
 		if (!channel.canMessageRightNow()) return;
 		if (channel.curCommand) {
@@ -595,8 +596,7 @@ export async function initChannelsPage() {
 	document.addEventListener("paste", async (e: ClipboardEvent) => {
 		if (!thisUser.channelfocus) return;
 		if (!e.clipboardData) return;
-		// The composer is neither: this paste is for a dialog's field, or a search box.
-		if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+		if (!pasteIsForComposer(e.target, typebox)) return;
 
 		const files = Array.from(e.clipboardData.files);
 		if (files.length) e.preventDefault();
