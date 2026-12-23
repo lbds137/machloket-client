@@ -7793,25 +7793,29 @@ class Localuser {
 					const old = document.createElement("button");
 					[newB.textContent, old.textContent] = [I18n.search.new(), I18n.search.old()];
 					// The highlight follows the order asked for, which a retry after a refusal uses.
+					const showOrder = () => {
+						const oldestFirst = p.get("sort_order") === "asc";
+						for (const [button, picked] of [
+							[newB, !oldestFirst],
+							[old, oldestFirst],
+						] as const) {
+							button.classList.toggle("selectedB", picked);
+							button.setAttribute("aria-pressed", String(picked));
+						}
+					};
 					old.onclick = (event) => {
 						p.set("sort_order", "asc");
-						old.classList.add("selectedB");
-						newB.classList.remove("selectedB");
+						showOrder();
 						deleteMessages();
 						genPage(0, fromKeyboard(event));
 					};
 					newB.onclick = (event) => {
 						p.set("sort_order", "desc");
-						newB.classList.add("selectedB");
-						old.classList.remove("selectedB");
+						showOrder();
 						deleteMessages();
 						genPage(0, fromKeyboard(event));
 					};
-					if (p.get("sort_order") === "asc") {
-						old.classList.add("selectedB");
-					} else {
-						newB.classList.add("selectedB");
-					}
+					showOrder();
 
 					const spaceElm = document.createElement("div");
 					spaceElm.classList.add("spaceElm");

@@ -17,7 +17,7 @@
 /* Themes. See themes.txt */
 .Dark-theme {
 	color-scheme: dark;
-	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-color));
+	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-fill));
 	--primary-bg: #303339;
 	--primary-hover: #272b31;
 	--primary-text: #dfdfdf;
@@ -40,7 +40,7 @@
 /*TODO This is a copy of the dark theme, might want to look into other solutions*/
 .no-theme {
 	color-scheme: dark;
-	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-color));
+	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-fill));
 	--primary-bg: #303339;
 	--primary-hover: #272b31;
 	--primary-text: #dfdfdf;
@@ -64,7 +64,7 @@
 .WHITE-theme {
 	color-scheme: light;
 
-	--primary-button-bg: color-mix(in srgb, #000000 10%, var(--accent-color));
+	--primary-button-bg: color-mix(in srgb, #000000 10%, var(--accent-fill));
 	--primary-bg: #fefefe;
 	--primary-hover: #f6f6f9;
 	--primary-text: #4b4b59;
@@ -97,6 +97,7 @@
 .Light-theme {
 	color-scheme: light;
 	--primary-button-bg: white;
+	--primary-button-text: var(--primary-text);
 	--primary-bg: #aaafce;
 	--primary-hover: #b1b6d4;
 	--primary-text: #060415;
@@ -151,7 +152,7 @@
 	--channels-bg: color-mix(in srgb, #292929 68%, var(--accent-mix));
 	--channel-selected: color-mix(in srgb, #555555 65%, var(--accent-mix));
 	--typebox-bg: color-mix(in srgb, #464646 60%, var(--accent-mix));
-	--button-bg: color-mix(in srgb, #666666 56%, var(--accent-mix));
+	--button-bg: color-mix(in srgb, #646464 56%, var(--accent-mix));
 	--button-hover: color-mix(in srgb, #1c1c1c 58%, var(--accent-mix));
 	--spoiler: color-mix(in srgb, #101010 72%, var(--accent-mix));
 	/* Sky-blue base at 85% clears 4.5:1 AA on --primary-bg, .replying, and --message-jump-bg
@@ -213,6 +214,15 @@ body {
 	/* The blue darkened to sit under a white label, and its hover shade. */
 	--blue-fill: color-mix(in srgb, var(--blue) 65%, black);
 	--blue-fill-hover: color-mix(in srgb, var(--blue) 50%, black);
+	/* The accent, red and green as fills under a --fill-text label. The `@supports` block below darkens
+	   each only as far as the label needs. */
+	--accent-fill: var(--accent-color);
+	--red-fill: color-mix(in srgb, var(--red) 65%, black);
+	--red-fill-hover: color-mix(in srgb, var(--red-fill), black 30%);
+	--green-fill: color-mix(in srgb, var(--green) 65%, black);
+	--green-fill-hover: color-mix(in srgb, var(--green-fill), black 30%);
+	--fill-text: white;
+	--primary-button-text: var(--fill-text);
 	--button-text: var(--primary-text);
 	--button-disabled-text: color-mix(in srgb, var(--button-text), transparent);
 
@@ -284,8 +294,22 @@ body {
    brightens it to one, so an accent already inside the limit passes through untouched. 0.178 is
    the default accent's own luminance. The focus limits come from each theme's hardest panel
    shade; themeAccentContrast.test.ts holds every floor. Engines without relative colours keep
-   the raw accent, as before. */
+   the raw accent, and the plain red and green mixes above, which miss 4.5:1 on some themes. */
 @supports (color: color(from red xyz-d65 calc(x * min(1, 0.1 / max(y, 0.001))) y z)) {
+	body {
+		--accent-fill: color(
+			from var(--accent-color) xyz-d65 calc(x * min(1, 0.178 / max(y, 0.001)))
+				calc(y * min(1, 0.178 / max(y, 0.001))) calc(z * min(1, 0.178 / max(y, 0.001)))
+		);
+		--red-fill: color(
+			from var(--red) xyz-d65 calc(x * min(1, 0.178 / max(y, 0.001)))
+				calc(y * min(1, 0.178 / max(y, 0.001))) calc(z * min(1, 0.178 / max(y, 0.001)))
+		);
+		--green-fill: color(
+			from var(--green) xyz-d65 calc(x * min(1, 0.178 / max(y, 0.001)))
+				calc(y * min(1, 0.178 / max(y, 0.001))) calc(z * min(1, 0.178 / max(y, 0.001)))
+		);
+	}
 	.Dark-theme,
 	.no-theme,
 	.Onyx-theme,
@@ -323,7 +347,7 @@ body {
 /* True-black AMOLED mode (the Onyx look). */
 .Onyx-theme {
 	color-scheme: dark;
-	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-color));
+	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-fill));
 	--primary-bg: #000000;
 	--primary-hover: #101010;
 	--primary-text: #f2f2f2;
@@ -351,7 +375,7 @@ body {
 /* Fuzzy Blue — the Fuzzy client's pastel-on-black palette (donor: fuzzy-blue.json). */
 .Fuzzy-theme {
 	color-scheme: dark;
-	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-color));
+	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-fill));
 	--primary-bg: #101212;
 	--primary-hover: #121515;
 	--primary-text: #e8fbff;

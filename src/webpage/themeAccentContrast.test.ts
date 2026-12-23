@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it} from "vitest";
+import {userEvent} from "vitest/browser";
 
 await import("./localuser");
 const {MarkDown} = await import("./markdown");
@@ -185,6 +186,214 @@ describe.each([...THEMES, "Dark-Accent"])("accent-filled labels in the %s theme"
 			document.body.replaceChildren();
 		}
 		expectFloor(4.5, readings);
+	});
+});
+
+/** The colour behind an element's content: every background from the page up, one over the other. */
+function fillOf(el: Element | null): Rgba {
+	if (!el) return [255, 255, 255, 1];
+	return over(rgba(getComputedStyle(el).backgroundColor), fillOf(el.parentElement));
+}
+/** An element's text against its own fill. */
+function labelContrast(el: Element) {
+	const fill = fillOf(el);
+	return contrast(over(rgba(getComputedStyle(el).color), fill), fill);
+}
+/** Puts `html` on the page with no transitions, so a read never lands mid-fade. */
+function mount(html: string) {
+	document.body.innerHTML = `<style>* { transition: none !important; }</style>${html}`;
+	return <T extends HTMLElement = HTMLElement>(selector: string) =>
+		document.body.querySelector<T>(selector)!;
+}
+function focusByKey(el: HTMLElement) {
+	el.focus({focusVisible: true} as FocusOptions);
+	expect(el.matches(":focus-visible")).toBe(true);
+}
+
+// TASK-319.
+describe.each([...THEMES, "Dark-Accent"])("filled controls in the %s theme", (theme) => {
+	const BOT_BUTTONS = ["Primary", "Secondary", "Success", "Danger", "Link", "Premium"];
+
+	it("a bot's buttons keep their label at 4.5:1, whatever the accent", async () => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const find = mount(
+				BOT_BUTTONS.map((s) => `<button class="interButton button${s}">Go</button>`).join(""),
+			);
+			for (const style of BOT_BUTTONS) {
+				const button = find(`.button${style}`);
+				readings[`${style} at rest, ${accent}`] = labelContrast(button);
+				focusByKey(button);
+				readings[`${style} in focus, ${accent}`] = labelContrast(button);
+				button.blur();
+				if (accent !== ACCENTS[0]) continue;
+				const rest = fillOf(button);
+				await userEvent.hover(button);
+				expect(button.matches(":hover")).toBe(true);
+				expect(fillOf(button), `${style} under the pointer`).not.toEqual(rest);
+				readings[`${style} under the pointer`] = labelContrast(button);
+				await userEvent.unhover(button);
+			}
+		}
+		expectFloor(4.5, readings);
+	});
+
+	it("labels on the theme's red and green read at 4.5:1", () => {
+		use(theme, ACCENTS[0]);
+		const readings: Record<string, number> = {};
+		const find = mount(
+			`<button class="joinb">Join</button><button class="emojiJoin">Join</button><button class="acceptinvbutton">Join</button><button class="leave">Leave</button><div class="commandError">No</div><span id="inboxCount">3</span><div class="unread notiunread pinged">3</div>`,
+		);
+		for (const control of [".joinb", ".emojiJoin", ".acceptinvbutton", ".leave"]) {
+			const button = find(control);
+			const rest = fillOf(button);
+			readings[`${control} at rest`] = labelContrast(button);
+			focusByKey(button);
+			expect(fillOf(button), `${control} in focus`).not.toEqual(rest);
+			readings[`${control} in focus`] = labelContrast(button);
+		}
+		for (const label of [".commandError", "#inboxCount", ".pinged"]) {
+			readings[label] = labelContrast(find(label));
+		}
+		expectFloor(4.5, readings);
+	});
+
+	it("a coloured button that is off fades as a whole, not its label a second time", () => {
+		use(theme, ACCENTS[0]);
+		const coloured = ["Primary", "Success", "Danger", "Premium"];
+		const find = mount(
+			`<button class="acceptinvbutton" disabled>Joined</button>` +
+				coloured
+					.map((s) => `<button class="interButton button${s}" disabled>Off</button>`)
+					.join(""),
+		);
+		const readings: Record<string, number> = {};
+		for (const name of [".acceptinvbutton", ...coloured.map((s) => `.button${s}`)]) {
+			expect(Number(getComputedStyle(find(name)).opacity), name).toBeLessThan(1);
+			readings[name] = labelContrast(find(name));
+		}
+		expectFloor(4.5, readings);
+	});
+
+	it("the picked search order reads at 4.5:1 and stands out from the other at 3:1", async () => {
+		const labels: Record<string, number> = {};
+		const steps: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const find = mount(
+				`<div class="sortBar"><button class="selectedB">New</button><button id="other">Old</button></div>`,
+			);
+			const [picked, other] = [find(".selectedB"), find("#other")];
+			const read = (state: string) => {
+				labels[`label ${state}, ${accent}`] = labelContrast(picked);
+				steps[`step ${state}, ${accent}`] = contrast(fillOf(picked), fillOf(other));
+			};
+			read("at rest");
+			focusByKey(picked);
+			read("in focus");
+			picked.blur();
+			if (accent !== ACCENTS[0]) continue;
+			await userEvent.hover(picked);
+			expect(picked.matches(":hover")).toBe(true);
+			read("under the pointer");
+			await userEvent.unhover(picked);
+		}
+		expect.soft(Object.keys(labels)).toHaveLength(2 * ACCENTS.length + 1);
+		expectFloor(4.5, labels);
+		expectFloor(3, steps);
+	});
+
+	it("the selected command row keeps all its text at 4.5:1", () => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const find = mount(
+				`<div class="searchPanel"><div class="commandRow commandRowSelected"><div class="commandRowText"><span class="commandRowName"><span class="commandRowBase">/a</span><span class="commandRowSubs"> b</span></span><span class="commandRowDesc">c</span></div><span class="commandRowApp">d</span></div></div>`,
+			);
+			for (const part of ["Base", "Subs", "Desc", "App"]) {
+				readings[`${part}, ${accent}`] = labelContrast(find(`.commandRow${part}`));
+			}
+		}
+		expectFloor(4.5, readings);
+	});
+
+	it("a typed command's highlighted row keeps all its text at 4.5:1", async () => {
+		const readings: Record<string, number> = {};
+		const row = (cls: string) =>
+			`<span class="${cls}"><span class="commandRow"><span class="commandRowName"><span class="commandRowBase">/a</span><span class="commandRowSubs"> b</span></span><span class="commandRowApp">c</span></span></span>`;
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const find = mount(
+				`<div class="searchOptions flexttb">${row("selected")}${row("other")}</div>`,
+			);
+			const read = (cls: string, state: string) => {
+				for (const part of ["Base", "Subs", "App"]) {
+					const text = find(`.${cls} .commandRow${part}`);
+					readings[`${part} ${state}, ${accent}`] = labelContrast(text);
+				}
+			};
+			read("selected", "selected");
+			if (accent !== ACCENTS[0]) continue;
+			await userEvent.hover(find(".other .commandRowBase"));
+			expect(find(".other").matches(":hover")).toBe(true);
+			read("other", "under the pointer");
+			await userEvent.unhover(find(".other"));
+		}
+		expectFloor(4.5, readings);
+	});
+
+	it("an offline member's name reads at 4.5:1, and the row still looks dimmed", () => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const row = (list: string) =>
+				`<div class="memberList ${list}"><div class="flexttb"><div class="flexltr liststyle memberListStyle" tabindex="0"><div class="pfpDiv"></div><span class="ellipsis">Name</span></div></div></div>`;
+			const find = mount(
+				`<div style="background: var(--channels-bg)">${row("online")}${row("offline")}</div>`,
+			);
+			const opacity = (selector: string) => Number(getComputedStyle(find(selector)).opacity);
+			const name = (list: string) => {
+				// The name is its background, clipped to the letters.
+				const {backgroundImage, color} = getComputedStyle(find(`.${list} span`));
+				expect(rgba(color)[3]).toBe(0);
+				const [r, g, b, a] = rgba(backgroundImage.match(/^linear-gradient\((.+)\)$/)![1]);
+				const under = fillOf(find(`.${list}`));
+				const text = over([r, g, b, a * opacity(`.${list} .liststyle`)], under);
+				return contrast(text, under);
+			};
+			readings[`at ${accent}`] = name("offline");
+			expect(name("offline")).toBeLessThan(name("online"));
+			const picture = (list: string) =>
+				opacity(`.${list} .pfpDiv`) * opacity(`.${list} .liststyle`);
+			expect(picture("offline")).toBeLessThan(picture("online"));
+			focusByKey(find(".offline .liststyle"));
+			expect(picture("offline"), "in focus").toBe(1);
+		}
+		expectFloor(4.5, readings);
+	});
+
+	it("the other controls that take the button's hover fill stay readable on it", () => {
+		const text: Record<string, number> = {};
+		const icons: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const find = mount(
+				`<button class="removerole">x</button><div class="rolesbox"><button class="addrole">+</button></div><div class="copycontainer" tabindex="0"><span class="copybutton svgicon svg-copy"></span></div><div class="friendlyButton" tabindex="0"><span class="svgicon svg-x"></span></div>`,
+			);
+			for (const control of [".removerole", ".addrole"]) {
+				focusByKey(find(control));
+				text[`${control}, ${accent}`] = labelContrast(find(control));
+			}
+			for (const control of [".copycontainer", ".friendlyButton"]) {
+				focusByKey(find(control));
+				const icon = rgba(getComputedStyle(find(`${control} span`)).backgroundColor);
+				const fill = fillOf(find(control));
+				icons[`${control}, ${accent}`] = contrast(over(icon, fill), fill);
+			}
+		}
+		expectFloor(4.5, text);
+		expectFloor(3, icons);
 	});
 });
 
