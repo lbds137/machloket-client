@@ -793,6 +793,7 @@ class RoleList extends Buttons {
 		});
 
 		button.addEventListener("dragover", (event) => {
+			if (!this.dragged) return;
 			event.preventDefault();
 			if (event.offsetY / height < 0.5) {
 				button.classList.add("dragTopView");
