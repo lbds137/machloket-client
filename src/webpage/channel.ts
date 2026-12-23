@@ -76,7 +76,8 @@ import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
 import {isolate} from "./utils/bidi.js";
 import {holdPlace} from "./utils/holdPlace.js";
 import {chatInFront, inPhoneLayout, showChat} from "./utils/phoneLayout.js";
-import {actAsButton} from "./utils/viewKeys.js";
+import {enterPanel, focusMessageBox, namePanel} from "./utils/panelFocus.js";
+import {actAsButton, actAsRow, fromKeyboard} from "./utils/viewKeys.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
 
@@ -1108,7 +1109,14 @@ class Channel extends SnowFlake {
 		if (!Array.isArray(pinnedM)) throw new Error("Loading pins answered a non-list");
 		return pinnedM;
 	}
-	async pinnedClick(rect: DOMRect) {
+	/** Shows on the header's pin whether there are pins not looked at yet. */
+	static markPins(unread: boolean) {
+		const pin = document.getElementById("pinnedMDiv");
+		pin?.classList.toggle("unreadPin", unread);
+		pin?.setAttribute("aria-label", unread ? I18n.pins.unread() : I18n.pins.open());
+	}
+	/** `opener`: the button, if a key press opened the panel. */
+	async pinnedClick(rect: DOMRect, opener?: HTMLElement) {
 		const div = document.createElement("div");
 		div.classList.add("flexttb", "pinnedMessages");
 		div.style.top = rect.bottom + 20 + "px";
@@ -1116,6 +1124,8 @@ class Channel extends SnowFlake {
 		document.body.append(div);
 		Contextmenu.keepOnScreen(div);
 		Contextmenu.declareMenu(div);
+		namePanel(div, I18n.pins.open());
+		if (opener) enterPanel(div, () => opener);
 		this.last_pin_timestamp = this.lastpin;
 		const l = (e: MouseEvent) => {
 			if (e.target instanceof HTMLElement && div.contains(e.target)) {
@@ -1148,10 +1158,7 @@ class Channel extends SnowFlake {
 			}
 			status.remove();
 		}
-		const pinnedM = document.getElementById("pinnedMDiv");
-		if (pinnedM) {
-			pinnedM.classList.remove("unreadPin");
-		}
+		Channel.markPins(false);
 		if (this.pinnedMessages.length === 0) {
 			status.textContent = I18n.noPins();
 			div.append(status);
@@ -1161,9 +1168,15 @@ class Channel extends SnowFlake {
 			...this.pinnedMessages.map((_) => {
 				const html = _.buildhtml(undefined, true);
 				html.style.cursor = "pointer";
-				html.onclick = async () => {
+				html.classList.add("pinnedRow");
+				actAsRow(html, "article", _.spokenText());
+				html.onclick = async (event) => {
 					div.remove();
-					await this.focus(_.id);
+					try {
+						await this.focus(_.id);
+					} finally {
+						if (fromKeyboard(event)) focusMessageBox(div, "pinnedMDiv");
+					}
 				};
 				Message.contextmenu.bindContextmenu(html, _);
 				return html;
@@ -3564,14 +3577,7 @@ class Channel extends SnowFlake {
 			this.localuser.memberListUpdate();
 		}
 
-		const pinnedM = document.getElementById("pinnedMDiv");
-		if (pinnedM) {
-			if (this.unreadPins()) {
-				pinnedM.classList.add("unreadPin");
-			} else {
-				pinnedM.classList.remove("unreadPin");
-			}
-		}
+		Channel.markPins(this.unreadPins());
 		if (addstate) {
 			history.pushState(
 				[this.guild_id, this.id, aroundMessage],

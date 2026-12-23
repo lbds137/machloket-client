@@ -2665,6 +2665,11 @@ class Message extends SnowFlake {
 			}
 		}
 	}
+	/** Who wrote what, as the name of a row that shows this message. */
+	spokenText() {
+		const text = this.content.textContent?.trim();
+		return text ? `${this.author.name}: ${text}` : this.author.name;
+	}
 	buildhtml(premessage?: Message | undefined, dupe = false): HTMLElement {
 		const id = this.channel.nonceMap.get(this.nonce);
 		if (id && !dupe) {

@@ -77,6 +77,7 @@ for (const [name, size] of [
 		await expect(members(page)).toBeVisible();
 		await page.locator("#memberlisttoggleicon").click();
 		await expect(members(page)).toBeHidden();
+		expect(await stops(page)).not.toContain("sideDiv");
 		await page.locator("#memberlisttoggleicon").click();
 		await expect(members(page)).toBeVisible();
 	});

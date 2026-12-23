@@ -107,6 +107,15 @@ import {PromiseLock} from "./utils/promiseLock.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {showChat, showChatOnOpen} from "./utils/phoneLayout.js";
 import {SEARCH_RESULT_CLASS} from "./utils/searchView.js";
+import {CLOSING} from "./utils/layers.js";
+import {
+	enterPanel,
+	focusMessageBox,
+	focusStillIn,
+	leavePanel,
+	namePanel,
+} from "./utils/panelFocus.js";
+import {actAsButton, actAsRow, fromKeyboard} from "./utils/viewKeys.js";
 import {externalUrl, pageNav} from "./utils/netUtils.js";
 import {creditLine} from "./utils/sourceOffer.js";
 import {SnowFlake} from "./snowflake.js";
@@ -1887,10 +1896,7 @@ class Localuser {
 					if (!channel) break;
 					delete channel.pinnedMessages;
 					channel.lastpin = new Date() + "";
-					const pinnedM = document.getElementById("pinnedMDiv");
-					if (pinnedM) {
-						pinnedM.classList.add("unreadPin");
-					}
+					Channel.markPins(true);
 					break;
 				case "CHANNEL_UPDATE":
 					if (this.initialized) {
@@ -2634,8 +2640,15 @@ class Localuser {
 		}
 	>();
 	listGuild?: Guild;
+	/** The member list's row for a user. */
+	memberRow(userId: string) {
+		const rows = document.querySelectorAll<HTMLElement>("#sideDiv .memberListStyle");
+		return [...rows].find((row) => row.dataset.user === userId);
+	}
 	generateListHTML(elms: Map<Role | "offline" | "online", (Member | User)[]>, channel: Channel) {
 		const div = document.getElementById("sideDiv") as HTMLDivElement;
+		const focused = document.activeElement as HTMLElement | null;
+		const focusedUser = div.contains(focused) ? focused?.dataset.user : undefined;
 		let roleMap = new Map<
 			Role | "offline" | "online",
 			{elm: HTMLDivElement; memberListMap: Map<HTMLElement, User>}
@@ -2754,6 +2767,8 @@ class Localuser {
 				user.bind(memberdiv, member instanceof Member ? member.guild : undefined, false);
 
 				memberdiv.classList.add("flexltr", "liststyle", "memberListStyle");
+				memberdiv.dataset.user = user.id;
+				actAsButton(memberdiv);
 				return memberdiv;
 			};
 
@@ -2790,6 +2805,9 @@ class Localuser {
 				lastElm = elm;
 			}
 		}
+		// A row that moves drops the focus.
+		if (focusedUser && document.activeElement !== focused)
+			this.memberRow(focusedUser)?.focus({preventScroll: true});
 	}
 	/** The owner crown tracks `owner_id` exactly as the channel carries it: group-DM ownership
 	 * moves to the lowest remaining recipient when the owner leaves, and the row that gains or
@@ -3978,6 +3996,7 @@ class Localuser {
 	}
 	private closeInboxMenu() {
 		if (!this.inboxMenu) return;
+		leavePanel(this.inboxMenu);
 		this.inboxMenu.remove();
 		if (Contextmenu.currentmenu === this.inboxMenu) {
 			Contextmenu.declareMenu();
@@ -3988,6 +4007,8 @@ class Localuser {
 		const badge = document.getElementById("inboxCount") as HTMLSpanElement | null;
 		if (!badge) return;
 		const count = this.totalMentions();
+		const name = count ? I18n.inbox.nameCount(count + "") : I18n.inbox.name();
+		document.getElementById("inboxMDiv")?.setAttribute("aria-label", name);
 		if (!count) {
 			badge.hidden = true;
 			badge.textContent = "";
@@ -4021,8 +4042,10 @@ class Localuser {
 		if (this.inboxKey(this.inboxTab) === this.inboxRenderedKey) return;
 		this.renderInboxMenu(this.inboxTab, this.inboxMenu, true);
 	}
-	async inboxClick(rect: DOMRect) {
-		if (this.inboxMenu && document.body.contains(this.inboxMenu)) {
+	/** `opener`: the button, if a key press opened the panel. */
+	async inboxClick(rect: DOMRect, opener?: HTMLElement) {
+		// One that fades away is no longer open.
+		if (this.inboxMenu?.isConnected && !this.inboxMenu.matches(CLOSING)) {
 			this.closeInboxMenu();
 			return;
 		}
@@ -4035,6 +4058,8 @@ class Localuser {
 		Contextmenu.keepOnScreen(menu);
 		Contextmenu.declareMenu(menu);
 		this.inboxMenu = menu;
+		namePanel(menu, I18n.inbox.name());
+		if (opener) enterPanel(menu, () => opener);
 		this.renderInboxMenu(this.inboxTab, menu);
 	}
 	/** `keepVisible`: a refresh leaves the current list up until the new one is built, so rows
@@ -4042,6 +4067,17 @@ class Localuser {
 	private async renderInboxMenu(tab: inboxTab, menu: HTMLDivElement, keepVisible = false) {
 		const token = ++this.inboxBuildToken;
 		this.inboxTab = tab;
+		/** Every button and row is built anew: the keyboard stays on the one it was on, or in the panel
+		 * if that one is gone. */
+		const replace = (...content: HTMLElement[]) => {
+			const active = menu.contains(document.activeElement) ? document.activeElement : null;
+			// From a link in a preview, to its row.
+			const stop = active?.closest<HTMLElement>("[data-stop]")?.dataset.stop;
+			menu.replaceChildren(...content);
+			if (!stop) return;
+			const stops = [...menu.querySelectorAll<HTMLElement>("[data-stop]")];
+			(stops.find((element) => element.dataset.stop === stop) ?? menu).focus({preventScroll: true});
+		};
 		this.inboxRenderedKey = this.inboxKey(tab);
 
 		const tabRow = document.createElement("div");
@@ -4049,6 +4085,7 @@ class Localuser {
 
 		const unreadTab = document.createElement("button");
 		unreadTab.classList.add("inboxTab");
+		unreadTab.dataset.stop = "unread";
 		unreadTab.textContent = I18n.inbox.unread();
 		if (tab === "unread") unreadTab.classList.add("active");
 		unreadTab.onclick = (e) => {
@@ -4058,6 +4095,7 @@ class Localuser {
 
 		const mentionsTab = document.createElement("button");
 		mentionsTab.classList.add("inboxTab");
+		mentionsTab.dataset.stop = "mentions";
 		mentionsTab.textContent = I18n.inbox.mentions();
 		if (tab === "mentions") mentionsTab.classList.add("active");
 		mentionsTab.onclick = (e) => {
@@ -4067,6 +4105,7 @@ class Localuser {
 
 		const markAll = document.createElement("button");
 		markAll.classList.add("inboxMarkAll");
+		markAll.dataset.stop = "all";
 		markAll.textContent = I18n.inbox.markAllAsRead();
 		tabRow.append(unreadTab, mentionsTab, markAll);
 
@@ -4076,7 +4115,7 @@ class Localuser {
 		loading.classList.add("inboxEmpty");
 		loading.textContent = I18n.loading();
 		list.append(loading);
-		if (!keepVisible) menu.replaceChildren(tabRow, list);
+		if (!keepVisible) replace(tabRow, list);
 
 		let entries: inboxEntry[];
 		try {
@@ -4090,7 +4129,6 @@ class Localuser {
 		if (token !== this.inboxBuildToken || this.inboxMenu !== menu) {
 			return;
 		}
-		if (keepVisible) menu.replaceChildren(tabRow, list);
 
 		markAll.disabled = entries.length === 0;
 		markAll.onclick = (event) => {
@@ -4110,12 +4148,14 @@ class Localuser {
 			empty.textContent =
 				tab === "mentions" ? I18n.inbox.noUnreadMentions() : I18n.inbox.noUnreadChannels();
 			list.append(empty);
+			replace(tabRow, list);
 			return;
 		}
 
 		for (const entry of entries) {
 			const row = document.createElement("div");
 			row.classList.add("flexttb", "inboxItem");
+			row.dataset.stop = "open " + entry.channel.id;
 
 			const top = document.createElement("div");
 			top.classList.add("flexltr", "inboxItemTop");
@@ -4126,6 +4166,7 @@ class Localuser {
 
 			const mark = document.createElement("button");
 			mark.classList.add("inboxMark");
+			mark.dataset.stop = "read " + entry.channel.id;
 			mark.textContent = I18n.inbox.markAsRead();
 			mark.onclick = (event) => {
 				event.stopImmediatePropagation();
@@ -4154,13 +4195,17 @@ class Localuser {
 			}
 
 			row.append(top, subtitle, preview);
-			row.onclick = async () => {
+			const spoken = [title, subtitle, preview].map((part) => part.textContent);
+			actAsRow(row, "group", spoken.join(", "));
+			row.onclick = async (event) => {
 				await this.showChannel(entry.channel.id, entry.messageId);
+				if (fromKeyboard(event)) focusMessageBox(menu, "inboxMDiv");
 				this.closeInboxMenu();
 			};
 
 			list.append(row);
 		}
+		replace(tabRow, list);
 	}
 	static favC = document.createElement("canvas");
 	static favCTX = this.favC.getContext("2d") as CanvasRenderingContext2D;
@@ -6546,9 +6591,9 @@ class Localuser {
 		this.pendingWatcher?.disconnect();
 		this.pendingWatcher = undefined;
 	}
-	async pinnedClick(rect: DOMRect) {
+	async pinnedClick(rect: DOMRect, opener?: HTMLElement) {
 		if (!this.channelfocus) return;
-		await this.channelfocus.pinnedClick(rect);
+		await this.channelfocus.pinnedClick(rect, opener);
 	}
 	async makeStickerBox(rect: DOMRect) {
 		const sticker = await Sticker.stickerPicker(
@@ -7510,7 +7555,8 @@ class Localuser {
 			};
 			await Promise.all(Array.from({length: 5}, loader));
 		};
-		const genPage = (page: number) => {
+		/** `byKey`: the button that asked goes away with its page, so the focus goes to the first result. */
+		const genPage = (page: number, byKey = false) => {
 			const ask = ++asked;
 			/** Not overtaken by another search, or by another page, order or filter of this one. */
 			const latest = () => this.curSearch === searchy && ask === asked;
@@ -7574,7 +7620,7 @@ class Localuser {
 						// Past the last page: the one before is drawn instead. The panel stays until
 						// it comes, so a refusal still has the sort bar to sit under.
 						maxpage = page - 1;
-						genPage(page - 1);
+						genPage(page - 1, byKey);
 						return;
 					}
 					// The server also searches archived threads, which the gateway doesn't list.
@@ -7744,19 +7790,19 @@ class Localuser {
 					const old = document.createElement("button");
 					[newB.textContent, old.textContent] = [I18n.search.new(), I18n.search.old()];
 					// The highlight follows the order asked for, which a retry after a refusal uses.
-					old.onclick = () => {
+					old.onclick = (event) => {
 						p.set("sort_order", "asc");
 						old.classList.add("selectedB");
 						newB.classList.remove("selectedB");
 						deleteMessages();
-						genPage(0);
+						genPage(0, fromKeyboard(event));
 					};
-					newB.onclick = () => {
+					newB.onclick = (event) => {
 						p.set("sort_order", "desc");
 						newB.classList.add("selectedB");
 						old.classList.remove("selectedB");
 						deleteMessages();
-						genPage(0);
+						genPage(0, fromKeyboard(event));
 					};
 					if (p.get("sort_order") === "asc") {
 						old.classList.add("selectedB");
@@ -7789,14 +7835,16 @@ class Localuser {
 						}
 						const html = message.buildhtml(undefined, true);
 						html.classList.add(SEARCH_RESULT_CLASS);
+						actAsRow(html, "article", message.spokenText());
 						if (message.div) console.error(message.div);
-						html.addEventListener("click", async () => {
+						html.addEventListener("click", async (event) => {
 							try {
 								sideContainDiv.classList.add("hideSearchDiv");
 								await message.channel.focus(message.id);
 							} catch (e) {
 								console.error(e);
 							}
+							if (fromKeyboard(event)) focusMessageBox(sideDiv, "searchBox", "searchX");
 						});
 						sideDiv.append(html);
 						htmls.push(html);
@@ -7818,20 +7866,24 @@ class Localuser {
 					bottombuttons.classList.add("flexltr", "searchNavButtons");
 					const next = document.createElement("button");
 					if (page == maxpage) next.disabled = true;
-					next.onclick = () => {
+					next.onclick = (event) => {
 						deleteMessages();
-						genPage(page + 1);
+						genPage(page + 1, fromKeyboard(event));
 					};
 					const prev = document.createElement("button");
-					prev.onclick = () => {
+					prev.onclick = (event) => {
 						deleteMessages();
-						genPage(page - 1);
+						genPage(page - 1, fromKeyboard(event));
 					};
 					if (page == 0) prev.disabled = true;
 					[next.textContent, prev.textContent] = [I18n.search.next(), I18n.search.back()];
 					bottombuttons.append(prev, next);
 					sideDiv.append(bottombuttons);
 					sideDiv.scrollTo({top: 0, behavior: "instant"});
+					if (byKey && focusStillIn(sideDiv)) {
+						const first = htmls.find((html) => html.tabIndex === 0);
+						(first ?? sideDiv.querySelector("button"))?.focus({preventScroll: true});
+					}
 				});
 		};
 		if (query === "") {

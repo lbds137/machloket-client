@@ -562,6 +562,15 @@ body {
 		box-shadow: 1px 2px 20px var(--shadow);
 	}
 
+	.pinnedRow {
+		border-radius: 4px;
+	}
+
+	.pinnedRow:hover,
+	.pinnedRow:focus-visible {
+		background: var(--primary-hover);
+	}
+
 	.noPins {
 		display: flex;
 		align-items: center;
@@ -2197,24 +2206,38 @@ textarea:focus,
 	pointer-events: none;
 }
 
-#pinnedM {
-	width: 0.25in;
-	height: 0.25in;
-	cursor: pointer;
+/* The ring and the tint are the button's: the mask that draws the icon would cut them away. */
+.headerIconBtn {
+	& {
+		display: flex;
+		position: relative;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		min-width: 24px;
+		min-height: 24px;
+		padding: 0;
+		background: transparent;
+	}
+
+	&[hidden] {
+		display: none;
+	}
 }
 
-#inboxMDiv,
-#pinnedMDiv {
-	display: flex;
-	position: relative;
-	align-items: center;
-	justify-content: center;
+.headerIconBtn:hover,
+.headerIconBtn:focus-visible {
+	background: var(--interactive-hover-bg);
 }
 
+.headerIconBtn:active:enabled {
+	background: var(--interactive-active-bg);
+}
+
+#pinnedM,
 #inboxM {
 	width: 0.25in;
 	height: 0.25in;
-	cursor: pointer;
 }
 
 #inboxCount {
@@ -5523,8 +5546,21 @@ img.bigembedimg {
 	background: var(--sidebar-hover);
 }
 
+/* Their lists scroll, and would cut off a ring drawn outside the row. */
+.pinnedRow:focus-visible,
+.searchViewResult:focus-visible,
+.inboxItem:focus-visible,
+.memberList .liststyle:focus-visible {
+	outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
 .memberList.offline .liststyle {
 	opacity: 0.5;
+}
+
+/* Dimmed, its focus ring would be too faint. */
+.memberList.offline .liststyle:focus-visible {
+	opacity: 1;
 }
 
 #memberlisttoggle {
