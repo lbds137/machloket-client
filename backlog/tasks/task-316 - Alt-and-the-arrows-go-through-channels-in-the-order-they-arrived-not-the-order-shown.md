@@ -3,7 +3,7 @@ id: TASK-316
 title: >-
   Alt and the arrows go through channels in the order they arrived, not the
   order shown
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T17:34:12Z'
 labels: []
