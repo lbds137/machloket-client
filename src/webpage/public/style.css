@@ -1100,6 +1100,7 @@ select {
 	appearance: none;
 	margin-left: 4px;
 	padding-right: 32px;
+	border: 1px solid var(--text-input-edge);
 }
 
 .fileinputdiv {
@@ -1178,7 +1179,7 @@ textarea {
 			padding: 2px;
 			border-radius: 4px;
 			color: white;
-			background: color-mix(in srgb, var(--blue) 65%, black);
+			background: var(--blue-fill);
 			cursor: default;
 			user-select: all;
 		}
@@ -1349,10 +1350,10 @@ span.selectSheetMarker {
 	opacity: 0.6;
 }
 
-/* The theme's blue is too light under a white label, so it is darkened. */
+/* The plain blue is too light under a white label. */
 .selectSheetApply,
 .interactionModalSubmit {
-	background: color-mix(in srgb, var(--blue) 65%, black);
+	background: var(--blue-fill);
 	color: white;
 }
 
@@ -1360,7 +1361,7 @@ span.selectSheetMarker {
 .selectSheetApply:focus-visible,
 .interactionModalSubmit:hover,
 .interactionModalSubmit:focus-visible {
-	background: color-mix(in srgb, var(--blue) 50%, black);
+	background: var(--blue-fill-hover);
 }
 
 .selectSheetApply {
@@ -1399,6 +1400,14 @@ textarea {
 		box-shadow 0.15s ease;
 }
 
+/* An input with no type is a text field too; any class of its own wins over this. */
+:where(input:not([type])) {
+	border: 1px solid var(--text-input-edge);
+	border-radius: 8px;
+	color: var(--secondary-text);
+	background: var(--text-input-bg);
+}
+
 .settingsCard input[type="text"],
 .settingsCard input[type="password"],
 .settingsCard input[type="search"],
@@ -1410,13 +1419,13 @@ textarea {
 }
 
 /* Focus thickens the edge as well as colouring it, and inside the field, where a scrolling or
-   clipping box around it can't cut it off. */
+   clipping box around it can't cut it off. It replaces any shadow the field has of its own. */
 .settingsCard input[type="text"]:focus,
 .settingsCard input[type="password"]:focus,
 .settingsCard input[type="search"]:focus,
 .settingsCard input[type="date"]:focus,
 .settingsCard textarea:focus,
-.settingsCard select:focus,
+select:focus,
 input:not([type]):focus,
 input[type="text"]:focus,
 input[type="password"]:focus,
@@ -1428,7 +1437,8 @@ textarea:focus,
 .editMessage:focus {
 	border-color: var(--focus, var(--primary-text));
 	box-shadow: inset 0 0 0 1px var(--focus, var(--primary-text));
-	outline: none;
+	/* Unseen, except where forced colours take the shadow away and paint this instead. */
+	outline: 2px solid transparent;
 }
 
 ::-webkit-calendar-picker-indicator {
@@ -1445,7 +1455,8 @@ textarea:focus,
 }
 
 #typebox:focus-visible {
-	outline: none;
+	/* As for the fields above: painted only by forced colours. */
+	outline: 2px solid transparent;
 }
 
 .voiceTray {
