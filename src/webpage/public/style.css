@@ -240,6 +240,10 @@ body {
 		padding: 5px !important;
 		field-sizing: content;
 	}
+
+	input[type="number"] {
+		border: 1px solid var(--text-input-edge);
+	}
 }
 
 .flexltr {
@@ -1147,7 +1151,13 @@ textarea {
 		width: fit-content;
 		padding: 6px;
 		border-radius: 6px;
+		border: 1px solid var(--text-input-edge);
 		background: var(--text-input-bg);
+	}
+
+	&:has(> input:focus) {
+		border-color: var(--focus, var(--primary-text));
+		box-shadow: inset 0 0 0 1px var(--focus, var(--primary-text));
 	}
 
 	> input {
@@ -1155,6 +1165,9 @@ textarea {
 		width: fit-content !important;
 		padding: 0 !important;
 		min-width: 96px;
+		/* The box around it draws the edge. */
+		border: none !important;
+		box-shadow: none !important;
 	}
 
 	.selected {
@@ -1164,7 +1177,8 @@ textarea {
 			margin-right: 5px;
 			padding: 2px;
 			border-radius: 4px;
-			background: var(--blue);
+			color: white;
+			background: color-mix(in srgb, var(--blue) 65%, black);
 			cursor: default;
 			user-select: all;
 		}
@@ -1175,7 +1189,7 @@ textarea {
 			width: 16px;
 			height: 16px;
 			margin: 0 3px;
-			background: var(--primary-text);
+			background: white;
 			cursor: pointer;
 		}
 	}
@@ -1335,13 +1349,25 @@ span.selectSheetMarker {
 	opacity: 0.6;
 }
 
+/* The theme's blue is too light under a white label, so it is darkened. */
+.selectSheetApply,
+.interactionModalSubmit {
+	background: color-mix(in srgb, var(--blue) 65%, black);
+	color: white;
+}
+
+.selectSheetApply:hover,
+.selectSheetApply:focus-visible,
+.interactionModalSubmit:hover,
+.interactionModalSubmit:focus-visible {
+	background: color-mix(in srgb, var(--blue) 50%, black);
+}
+
 .selectSheetApply {
 	flex: 1;
 	padding: 10px 12px;
 	border: none;
 	border-radius: 6px;
-	background: var(--blue);
-	color: white;
 	cursor: pointer;
 }
 
@@ -1361,14 +1387,16 @@ textarea {
 	margin-top: 4px;
 	padding: 10px 12px;
 	max-width: 100%;
-	border: 1px solid transparent;
+	border: 1px solid var(--text-input-edge);
 	border-radius: 8px;
 	font-family: var(--font);
 	font-size: 0.95rem;
 	line-height: 1.5;
 	color: var(--secondary-text);
 	background: var(--text-input-bg);
-	transition: border-color 0.15s ease;
+	transition:
+		border-color 0.15s ease,
+		box-shadow 0.15s ease;
 }
 
 .settingsCard input[type="text"],
@@ -1377,25 +1405,29 @@ textarea {
 .settingsCard input[type="date"],
 .settingsCard textarea,
 .settingsCard select {
-	border: 1px solid color-mix(in srgb, var(--shadow) 40%, transparent);
+	border: 1px solid var(--text-input-edge);
 	background: var(--primary-bg);
 }
 
+/* Focus thickens the edge as well as colouring it, and inside the field, where a scrolling or
+   clipping box around it can't cut it off. */
 .settingsCard input[type="text"]:focus,
 .settingsCard input[type="password"]:focus,
 .settingsCard input[type="search"]:focus,
 .settingsCard input[type="date"]:focus,
 .settingsCard textarea:focus,
-.settingsCard select:focus {
-	border-color: var(--focus, var(--primary-text));
-}
-
+.settingsCard select:focus,
+input:not([type]):focus,
 input[type="text"]:focus,
 input[type="password"]:focus,
 input[type="search"]:focus,
 input[type="date"]:focus,
-textarea:focus {
+.commandinput input[type="number"]:focus,
+textarea:focus,
+.searchBox:focus,
+.editMessage:focus {
 	border-color: var(--focus, var(--primary-text));
+	box-shadow: inset 0 0 0 1px var(--focus, var(--primary-text));
 	outline: none;
 }
 
@@ -2441,7 +2473,8 @@ textarea:focus {
 }
 
 .editMessage {
-	padding: 0.05in;
+	padding: calc(0.05in - 1px);
+	border: 1px solid var(--text-input-edge);
 	border-radius: 0.04in;
 	white-space: preserve-breaks;
 	background: var(--typebox-bg);
@@ -4336,7 +4369,8 @@ img.animatedGif:focus-visible {
 	width: 3in;
 	height: 0.075in;
 	margin: 0 0.1in;
-	padding: 4px 10px 16px 10px;
+	padding: 3px 9px 15px 9px;
+	border: 1px solid var(--text-input-edge);
 	border-radius: 4px;
 	overflow: hidden;
 	white-space: nowrap;
@@ -5560,7 +5594,7 @@ img.bigembedimg {
 		margin: 0 10px;
 		margin-bottom: 10px;
 		padding: 10px;
-		border: none;
+		border: 1px solid var(--text-input-edge);
 		border-radius: 5px;
 		font-size: 14px;
 		background: var(--secondary-bg);
@@ -6807,7 +6841,7 @@ fieldset input[type="radio"] {
 	width: 100%;
 	margin: 0 0 8px;
 	padding: 8px 12px;
-	border: 1px solid var(--shadow);
+	border: 1px solid var(--text-input-edge);
 	border-radius: 8px;
 	font-size: 0.85rem;
 	color: var(--primary-text);
@@ -6892,11 +6926,6 @@ fieldset input[type="radio"] {
 	& {
 		flex-shrink: 0;
 		margin-top: 8px;
-	}
-
-	/* An empty box is otherwise nearly the menu's own colour. */
-	textarea:not(:focus) {
-		border-color: color-mix(in srgb, var(--primary-text) 65%, transparent);
 	}
 }
 
@@ -7231,7 +7260,7 @@ fieldset input[type="radio"] {
 .emojiNameInput {
 	width: 100%;
 	padding: 1px 3px;
-	border: 1px solid color-mix(in srgb, var(--accent-color, var(--primary-text)) 40%, transparent);
+	border: 1px solid var(--text-input-edge);
 	border-radius: 3px;
 	font-size: 0.7rem;
 	font-family: var(--font);
@@ -7881,13 +7910,16 @@ fieldset input[type="radio"] {
 			flex-shrink: 0;
 			width: 2in;
 			margin-right: 36px;
-			padding: 7px 10px 13px 10px;
+			padding: 6px 9px 12px 9px;
+			border-width: 1px;
 		}
 	}
 
 	#searchBox {
 		width: 0;
 		padding: 0;
+		/* Closed, it has no width, and an edge would show as a sliver. */
+		border-width: 0;
 		/* The 0.1in side margins would otherwise hold a dead gap between the pin and
 			this icon in the closed header. */
 		margin: 0;
@@ -8175,7 +8207,8 @@ fieldset input[type="radio"] {
 			row carried .searching — the other properties win by source order; margin must be
 			zeroed explicitly. */
 		margin: 0;
-		padding: 8px 10px 14px 10px;
+		padding: 7px 9px 13px 9px;
+		border-width: 1px;
 	}
 
 	.searchViewRow .searchBox:empty::after {
@@ -8663,6 +8696,7 @@ fieldset input[type="radio"] {
 }
 
 .searchGifBar {
+	border: 1px solid var(--text-input-edge);
 	background: var(--card-bg);
 }
 
@@ -8707,7 +8741,6 @@ fieldset input[type="radio"] {
 		height: 0.3in;
 		margin: 0.15in 0.15in 0 0.15in;
 		padding: 0 0.1in;
-		border: none;
 		border-radius: 4px;
 		font-size: 0.2in;
 	}
@@ -9107,7 +9140,7 @@ img.error::after {
 	box-sizing: border-box;
 	width: 100%;
 	padding: 10px;
-	border: none;
+	border: 1px solid var(--text-input-edge);
 	border-radius: 4px;
 	background: var(--secondary-bg);
 	color: var(--primary-text);
@@ -9158,8 +9191,6 @@ textarea.interactionModalInput {
 }
 .interactionModalSubmit {
 	padding: 8px 20px;
-	background: var(--blue);
-	color: white;
 }
 .interactionModalSubmit:disabled {
 	opacity: var(--disabled-opacity);

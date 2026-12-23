@@ -207,6 +207,9 @@ body {
 	--secondary-text: var(--primary-text);
 	--secondary-text-soft: var(--primary-text-soft);
 	--text-input-bg: var(--secondary-bg);
+	/* A field's resting edge, over its own fill: 3:1 (WCAG 1.4.11) against what it sits on, pinned by
+	   darkThemeContrast.test.ts. */
+	--text-input-edge: color-mix(in srgb, var(--primary-text) 78%, transparent);
 	--button-text: var(--primary-text);
 	--button-disabled-text: color-mix(in srgb, var(--button-text), transparent);
 
