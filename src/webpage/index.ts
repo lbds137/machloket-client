@@ -39,7 +39,7 @@ import {installNotifyBanner} from "./notifyBanner.js";
 import {splitBySize} from "./utils/attachmentLimit.js";
 import {pickFiles} from "./utils/filePicker.js";
 import {layerOpen} from "./utils/layers.js";
-import {carriesFiles, fieldAt, isFileField, pasteIsForComposer} from "./utils/pasteTarget.js";
+import {carriesFiles, fieldAt, isFileField, pasteIsForComposer} from "./utils/inputTarget.js";
 import {restoreFailedSend} from "./composerRestore.js";
 import {
 	consumeAccountHandoff,
@@ -211,17 +211,18 @@ export async function initChannelsPage() {
 		},
 	);
 	/** Whether the open channel takes a draft and its composer is on the page: a voice channel's
-	 * chat can be hidden. */
+	 * chat can be hidden, which channel.ts (its chat button and `getHTML`) and localuser.ts (voice
+	 * switched off) do by setting `display` on the element. */
 	const composerInUse = () =>
 		!!thisUser.channelfocus?.takesDraft() &&
 		document.getElementById("chatArea")?.style.display !== "none";
 	const channelw = document.getElementById("channelw");
 	if (channelw) {
 		channelw.addEventListener("keypress", (e) => {
-			if (e.ctrlKey || e.altKey || e.metaKey || e.metaKey) return;
+			if (e.ctrlKey || e.altKey || e.metaKey) return;
 			if (!composerInUse()) return;
 			const target = e.target as HTMLElement;
-			// A select finds its options by typing; Enter and space press a button or a link.
+			// A select finds its options by typing; Enter and space press what has focus, or scroll it.
 			if (fieldAt(target) || target.closest("select")) return;
 			if (target !== channelw && ["Enter", " "].includes(e.key)) return;
 			typebox.markdown.boxupdate(Infinity);
@@ -462,7 +463,7 @@ export async function initChannelsPage() {
 
 	document.addEventListener("keydown", (event) => {
 		if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
-		if (!thisUser?.channelfocus) return;
+		if (!thisUser?.channelfocus || layerOpen()) return;
 
 		event.preventDefault();
 

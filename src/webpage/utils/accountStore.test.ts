@@ -20,6 +20,7 @@ const {
 	writeAccounts,
 } = await import("./storage/settingOverlay.js");
 const {recoveryInstance} = await import("../recover.js");
+const {CLOSING} = await import("./layers.js");
 
 const HANDOFF_KEY = ACCOUNT_HANDOFF_KEY;
 
@@ -59,7 +60,7 @@ function stubFullLocalStorage() {
 }
 
 function dialogTexts(): string[] {
-	return [...document.querySelectorAll(".background:not(.removeElm) .dialogModal")].map(
+	return [...document.querySelectorAll(`.background:not(${CLOSING}) .dialogModal`)].map(
 		(el) => el.textContent ?? "",
 	);
 }

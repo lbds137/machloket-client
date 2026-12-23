@@ -26,6 +26,7 @@ const {
 	writeAccounts,
 } = await import("./settingOverlay.js");
 const {Dialog} = await import("../../settings.js");
+const {CLOSING} = await import("../layers.js");
 const {I18n} = await import("../../i18n.js");
 
 const EXPECTED_COPY =
@@ -41,7 +42,7 @@ function stubFullStorage() {
 }
 
 function dialogTexts(): string[] {
-	return [...document.querySelectorAll(".background:not(.removeElm) .dialogModal")].map(
+	return [...document.querySelectorAll(`.background:not(${CLOSING}) .dialogModal`)].map(
 		(el) => el.textContent ?? "",
 	);
 }

@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, expect, it} from "vitest";
-import {pasteIsForComposer} from "./pasteTarget";
+import {carriesFiles, fieldAt, isFileField, pasteIsForComposer} from "./inputTarget";
 
 let composer: HTMLElement;
 beforeEach(() => {
@@ -31,4 +31,33 @@ it("leaves a paste alone while a page is open over the chat, not once it's closi
 		page.className = `background ${closing}`;
 		expect(pasteIsForComposer(composer, composer)).toBe(true);
 	}
+});
+
+it("finds the field a target is in, not counting a chip as one", () => {
+	expect(fieldAt(byId("other").firstChild)).toBe(byId("other"));
+	expect(fieldAt(byId("chip"))).toBe(composer);
+	expect(fieldAt(byId("plain"))).toBeFalsy();
+	expect(fieldAt(document)).toBeFalsy();
+	expect(fieldAt(null)).toBeFalsy();
+});
+
+it("tells a drag of files from one of text", () => {
+	const text = new DataTransfer();
+	text.setData("text/plain", "words");
+	const files = new DataTransfer();
+	files.items.add(new File(["x"], "shot.png"));
+	expect(carriesFiles(text)).toBe(false);
+	expect(carriesFiles(files)).toBe(true);
+	expect(carriesFiles(null)).toBe(false);
+});
+
+it("counts only a file field that can take a file", () => {
+	document.body.innerHTML = `<input id="file" type="file"><input id="text">
+		<input id="off" type="file" disabled>
+		<fieldset disabled><input id="offWithForm" type="file"></fieldset>`;
+	expect(isFileField(byId("file"))).toBe(true);
+	expect(isFileField(byId("text"))).toBe(false);
+	expect(isFileField(byId("off"))).toBe(false);
+	expect(isFileField(byId("offWithForm"))).toBe(false);
+	expect(isFileField(document)).toBe(false);
 });

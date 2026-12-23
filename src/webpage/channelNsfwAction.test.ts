@@ -71,3 +71,16 @@ it("a stored action that is not one of show/blur/block falls back to blur", asyn
 	const allowedUnconfirmed = nsfwChannel(true, false);
 	expect(allowedUnconfirmed.nsfwGated()).toBe(true);
 });
+
+it("a draft is taken only outside a forum, past the gate and where sending is allowed", () => {
+	const make = ({forum = false, confirmed = true, maySend = true} = {}) => {
+		const channel = nsfwChannel(true, confirmed);
+		channel.isForum = () => forum;
+		Object.defineProperty(channel, "canMessage", {value: maySend});
+		return channel;
+	};
+	expect(make().takesDraft()).toBe(true);
+	expect(make({forum: true}).takesDraft()).toBe(false);
+	expect(make({confirmed: false}).takesDraft()).toBe(false);
+	expect(make({maySend: false}).takesDraft()).toBe(false);
+});
