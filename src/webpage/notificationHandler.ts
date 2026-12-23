@@ -2,6 +2,7 @@ import {isolate} from "./utils/bidi.js";
 import {Channel} from "./channel.js";
 import {I18n} from "./i18n.js";
 import {Message, previewContent} from "./message.js";
+import {showChatOnOpen} from "./utils/phoneLayout.js";
 import {SW} from "./utils/utils.js";
 
 declare global {
@@ -66,7 +67,8 @@ export class NotificationHandler {
 		const guild = localuser.guildids.get(message.channel.guild.id);
 		if (!guild) return;
 		guild.loadGuild();
-		guild.loadChannel(message.channel.id).catch(console.error);
+		const {id} = message.channel;
+		showChatOnOpen(localuser, id, guild.loadChannel(id)).catch(console.error);
 	}
 	static listenForClicks() {
 		// Insecure origins (plain-http LAN dev) have no service workers at all.

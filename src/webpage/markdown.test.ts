@@ -903,11 +903,29 @@ describe("masked links always confirm before opening", () => {
 		}
 	});
 
+	it("opens a linked channel that has no messages yet", () => {
+		const goToChannel = vi.fn();
+		const localuser = {
+			info: {},
+			guildids: new Map([["1", {getChannel: () => ({id: "2", name: "general"})}]]),
+			goToChannel,
+		};
+		const link = document.createElement("a");
+		MarkDown.safeLink(link, location.origin + "/channels/1/2", localuser as never);
+		click(link);
+		expect(goToChannel).toHaveBeenCalledWith("2");
+	});
+
 	it("jumps in-app for own-origin channel links without replacing the label, while confirming non-channel own links", () => {
 		const focus = vi.fn();
 		const localuser = {
 			info: {},
-			guildids: new Map([["1", {getChannel: () => ({name: "general", focus, goToBottom: focus})}]]),
+			guildids: new Map([
+				[
+					"1",
+					{getChannel: () => ({name: "general", focus, goToBottom: focus, lastmessageid: "3"})},
+				],
+			]),
 		};
 		const channelLink = document.createElement("a");
 		const label = MarkDown.safeLink(

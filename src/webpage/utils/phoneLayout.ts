@@ -18,3 +18,26 @@ export function showChat() {
 	// index.ts listens for this; a box checked by code doesn't send it.
 	toggle.dispatchEvent(new Event("change"));
 }
+
+/** Whether the chat is what the page shows: always, outside the phone layout. */
+export function chatInFront() {
+	const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
+	return !inPhoneLayout() || !toggle || toggle.checked;
+}
+
+/** Shows the chat of a channel being opened, once that channel has the focus: any sooner, and the
+ * channel being left would count as read. Not if the open ended up somewhere else. */
+export async function showChatOnOpen(
+	localuser: {channelfocus?: {id: string}},
+	channelId: string,
+	opened: Promise<void>,
+) {
+	const isOpen = () => localuser.channelfocus?.id === channelId;
+	// Usually it has it already, and its messages are still on their way.
+	if (isOpen()) showChat();
+	else {
+		await opened;
+		if (isOpen()) showChat();
+	}
+	await opened;
+}

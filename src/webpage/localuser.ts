@@ -105,7 +105,7 @@ import {getDeveloperSettings, setDeveloperSettings} from "./utils/storage/devSet
 import {getLocalSettings, ServiceWorkerModeValues} from "./utils/storage/localSettings.js";
 import {PromiseLock} from "./utils/promiseLock.js";
 import {CDNParams} from "./utils/cdnParams.js";
-import {showChat} from "./utils/phoneLayout.js";
+import {showChat, showChatOnOpen} from "./utils/phoneLayout.js";
 import {SEARCH_RESULT_CLASS} from "./utils/searchView.js";
 import {externalUrl, pageNav} from "./utils/netUtils.js";
 import {creditLine} from "./utils/sourceOffer.js";
@@ -2363,7 +2363,7 @@ class Localuser {
 		VoiceGuild.innerHTML = ``;
 		VoiceGuild.append(guildName, " / ", channelName);
 		VoiceGuild.onclick = () => {
-			this.goToChannel(channel.id);
+			this.showChannel(channel.id);
 		};
 
 		VoiceButtons.innerHTML = "";
@@ -2853,6 +2853,10 @@ class Localuser {
 			this.gotoid = channelid;
 			return new Promise<void>((res) => (this.gotoRes = res));
 		}
+	}
+	/** Opens a channel someone asked for: the phone layout goes to its chat. */
+	showChannel(channelid: string, messageid?: string) {
+		return showChatOnOpen(this, channelid, this.goToChannel(channelid, true, messageid));
 	}
 	delChannel(json: channeljson): void {
 		// A DM channel's delete carries no guild_id.
@@ -4151,7 +4155,7 @@ class Localuser {
 
 			row.append(top, subtitle, preview);
 			row.onclick = async () => {
-				await this.goToChannel(entry.channel.id, true, entry.messageId);
+				await this.showChannel(entry.channel.id, entry.messageId);
 				this.closeInboxMenu();
 			};
 

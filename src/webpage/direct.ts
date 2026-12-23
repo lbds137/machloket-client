@@ -86,6 +86,7 @@ class Direct extends Guild {
 		freindDiv.append(I18n.friends.friends());
 		freindDiv.onclick = () => {
 			this.loadChannel(null);
+			showChat();
 		};
 
 		const newDm = document.createElement("div");
@@ -143,7 +144,7 @@ class Direct extends Guild {
 				new Dialog(await refusalText(res)).show();
 				return;
 			}
-			this.localuser.goToChannel(json.id);
+			this.localuser.showChannel(json.id);
 		}
 	}
 	noChannel(addstate: boolean) {

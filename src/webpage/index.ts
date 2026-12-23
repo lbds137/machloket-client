@@ -262,7 +262,7 @@ export async function initChannelsPage() {
 	// A notification shown before this page loaded (Android: the worker shows them) still
 	// opens its channel when tapped.
 	NotificationHandler.openChannel = (channelId) => {
-		thisUser.goToChannel(channelId).catch(console.error);
+		thisUser.showChannel(channelId).catch(console.error);
 	};
 	NotificationHandler.listenForClicks();
 	let nonceMap = new Map<string, string>();
@@ -500,7 +500,7 @@ export async function initChannelsPage() {
 		}
 
 		if (nextIndex >= 0 && nextIndex < channels.length) {
-			thisUser.goToChannel(channels[nextIndex].id);
+			thisUser.showChannel(channels[nextIndex].id);
 			return;
 		}
 
@@ -519,13 +519,13 @@ export async function initChannelsPage() {
 			}
 
 			if (!shift) {
-				thisUser.goToChannel(guildChannels[down ? 0 : guildChannels.length - 1].id);
+				thisUser.showChannel(guildChannels[down ? 0 : guildChannels.length - 1].id);
 				return;
 			}
 
 			const unreadIndex = guildChannels.findIndex((ch) => ch.hasunreads);
 			if (unreadIndex !== -1) {
-				thisUser.goToChannel(guildChannels[unreadIndex].id);
+				thisUser.showChannel(guildChannels[unreadIndex].id);
 				return;
 			}
 
@@ -682,7 +682,10 @@ export async function initChannelsPage() {
 		const updateMainClass = () => {
 			if (!pageEl || !maintoggle) return;
 			pageEl.classList.toggle("mobileMainOpen", maintoggle.checked);
-			if (maintoggle.checked) thisUser.channelfocus?.chatShown();
+			if (!maintoggle.checked) return;
+			thisUser.channelfocus?.chatShown();
+			// A channel opened behind the list left the message box alone (channel.ts, openMessages).
+			if (!mobile && inPhoneLayout()) document.getElementById("typebox")?.focus();
 		};
 		const setMainOpen = (isOpen: boolean) => {
 			if (!maintoggle || maintoggle.checked === isOpen) return;

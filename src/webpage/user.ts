@@ -332,7 +332,7 @@ class User extends SnowFlake {
 	async opendm(message?: string) {
 		for (const dm of (this.localuser.guildids.get("@me") as Direct).channels) {
 			if ((dm.type === 1 || dm.type === undefined) && dm.users[0].id === this.id) {
-				await this.localuser.goToChannel(dm.id);
+				await this.localuser.showChannel(dm.id);
 				if (message) {
 					await dm.sendMessage(
 						message,
@@ -366,7 +366,7 @@ class User extends SnowFlake {
 			return;
 		}
 		// Resolves once CHANNEL_CREATE has added the DM, so it can be looked up here.
-		await this.localuser.goToChannel(json.id);
+		await this.localuser.showChannel(json.id);
 		if (message) {
 			const dm = this.localuser.channelids.get(json.id);
 			await dm?.sendMessage(

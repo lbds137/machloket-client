@@ -75,7 +75,7 @@ import {resolveTypedMentions} from "./utils/typedMentions.js";
 import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
 import {isolate} from "./utils/bidi.js";
 import {holdPlace} from "./utils/holdPlace.js";
-import {inPhoneLayout, showChat} from "./utils/phoneLayout.js";
+import {chatInFront, inPhoneLayout, showChat} from "./utils/phoneLayout.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
 
@@ -3360,7 +3360,7 @@ class Channel extends SnowFlake {
 					posting = false;
 					post.disabled = false;
 				}
-				if (created) this.localuser.goToChannel(created);
+				if (created) this.localuser.showChannel(created);
 			};
 			post.onclick = postF;
 			post.textContent = I18n.forum.post();
@@ -3664,7 +3664,8 @@ class Channel extends SnowFlake {
 		this.refreshComposerLock();
 		(document.getElementById("typediv") as HTMLElement).style.visibility = "visible";
 		if (!mobile) {
-			(document.getElementById("typebox") as HTMLDivElement).focus();
+			// Behind the channel list it would take what is typed out of sight; showing the chat focuses it.
+			if (chatInFront()) (document.getElementById("typebox") as HTMLDivElement).focus();
 		} else {
 			(document.getElementById("typebox") as HTMLDivElement).blur();
 		}
