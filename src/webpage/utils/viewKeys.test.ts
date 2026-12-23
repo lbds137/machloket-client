@@ -2,6 +2,7 @@ import {afterEach, expect, it, onTestFinished, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's order.
 await import("../localuser");
+const {I18n} = await import("../i18n");
 const {actAsButton, actAsRow, focusOpenChannel} = await import("./viewKeys");
 const {enterPanel, leavePanel} = await import("./panelFocus");
 
@@ -93,4 +94,25 @@ it.each([
 	mount(`<div id="channels">${rows}</div>`);
 	focusOpenChannel();
 	expect(document.activeElement?.id).toBe("want");
+});
+
+it("a panel that comes late leaves the focus where it went meanwhile", () => {
+	const host = mount("<button>opener</button><button>elsewhere</button><div></div>");
+	const [opener, elsewhere, panel] = [...host.children] as HTMLElement[];
+	elsewhere.focus();
+	enterPanel(panel, () => opener);
+	expect(document.activeElement).toBe(elsewhere);
+	press(elsewhere, "Escape");
+	expect(panel.isConnected).toBe(false);
+	expect(document.activeElement).toBe(elsewhere);
+});
+
+it("a button whose name has no text leaves the names after it alone", () => {
+	const log = vi.spyOn(console, "error").mockImplementation(() => {});
+	onTestFinished(() => log.mockRestore());
+	const host = mount(
+		`<button i18n-label="no.such"></button><button i18n-label="pins.open"></button>`,
+	);
+	I18n.translatePage();
+	expect(host.lastElementChild?.getAttribute("aria-label")).toBe(I18n.pins.open());
 });

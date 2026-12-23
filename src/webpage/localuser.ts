@@ -4069,14 +4069,16 @@ class Localuser {
 		const token = ++this.inboxBuildToken;
 		this.inboxTab = tab;
 		/** Every button and row is built anew: the keyboard stays on the one it was on, or in the panel
-		 * if that one is gone. */
+		 * if that one is gone or disabled. Not holdPlace: it goes by place, and here a row read goes away. */
 		const replace = (...content: HTMLElement[]) => {
 			const active = menu.contains(document.activeElement) ? document.activeElement : null;
 			// From a link in a preview, to its row.
 			const stop = active?.closest<HTMLElement>("[data-stop]")?.dataset.stop;
 			menu.replaceChildren(...content);
 			if (!stop) return;
-			const stops = [...menu.querySelectorAll<HTMLElement>("[data-stop]")];
+			const stops = [...menu.querySelectorAll<HTMLElement>("[data-stop]:not(:disabled)")];
+			// Opened with the mouse, the panel can't take the focus yet.
+			menu.tabIndex = -1;
 			(stops.find((element) => element.dataset.stop === stop) ?? menu).focus({preventScroll: true});
 		};
 		this.inboxRenderedKey = this.inboxKey(tab);

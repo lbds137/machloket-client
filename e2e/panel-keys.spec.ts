@@ -185,6 +185,27 @@ test("the inbox keeps the keyboard's place while its rows change", async ({page,
 	await expect(page.locator("#typebox")).toBeFocused();
 });
 
+for (const by of ["key", "mouse"])
+	test(`marking all as read keeps the keyboard in an inbox opened by ${by}`, async ({
+		page,
+		mockInstance,
+	}) => {
+		void mockInstance;
+		await openMockChannel(page);
+		const icon = button(page, "Inbox");
+		if (by === "mouse") await icon.click();
+		else await icon.press("Enter");
+		await expect(inbox(page).locator(".inboxItem")).toHaveCount(2);
+		const all = inbox(page).getByRole("button", {name: "Mark all as read"});
+		await all.press("Enter");
+		await expect(all).toBeDisabled();
+		await expect(inbox(page)).toBeFocused();
+		if (by === "mouse") return;
+		await page.keyboard.press("Escape");
+		await expect(inbox(page)).toHaveCount(0);
+		await expect(icon).toBeFocused();
+	});
+
 test("a channel one can't write in sends the focus to the inbox's button", async ({
 	page,
 	mockInstance,
