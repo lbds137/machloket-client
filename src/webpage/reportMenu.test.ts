@@ -567,3 +567,105 @@ it("an accepted report-menu GET returns a ReportMenu (the control)", async () =>
 	expect(menu).toBeInstanceOf(ReportMenu);
 	expect(document.body.textContent?.trim()).toBe("");
 });
+
+const escape = () =>
+	document.activeElement!.dispatchEvent(
+		new KeyboardEvent("keydown", {key: "Escape", bubbles: true}),
+	);
+const clickOutside = () =>
+	document.querySelector(".reportMenu")!.parentElement!.dispatchEvent(new MouseEvent("click"));
+const question = () => document.querySelector<HTMLElement>(".background[role=dialog]");
+const answer = (text: string) =>
+	[...question()!.querySelectorAll("button")].find((b) => b.textContent === text)!.click();
+
+it.each([
+	["Escape", escape],
+	["a click outside", clickOutside],
+])("%s asks before dropping what the reporter wrote", async (_, leave) => {
+	guildReport();
+	button("Spam").click();
+	type("Look at #general");
+	words().focus();
+
+	leave();
+	await after(600);
+	expect(document.querySelector(".reportMenu")).not.toBeNull();
+	expect(question()?.getAttribute("aria-label")).toBe("Discard this report?");
+	// So that a stray Enter keeps the words.
+	expect(document.activeElement!.textContent).toBe("Keep writing");
+
+	answer("Keep writing");
+	await after(600);
+	expect(question()).toBeNull();
+	expect(words().value).toBe("Look at #general");
+	expect(document.activeElement).toBe(words());
+
+	leave();
+	answer("Discard");
+	await after(600);
+	expect(question()).toBeNull();
+	expect(document.querySelector(".reportMenu")).toBeNull();
+});
+
+it("Escape on the question keeps the report", async () => {
+	guildReport();
+	button("Spam").click();
+	type("Look at #general");
+
+	escape();
+	escape();
+	await after(600);
+
+	expect(question()).toBeNull();
+	expect(words().value).toBe("Look at #general");
+});
+
+it("a report with only spaces written closes at once", async () => {
+	guildReport();
+	button("Spam").click();
+	type("  \n");
+
+	escape();
+	await after(600);
+
+	expect(question()).toBeNull();
+	expect(document.querySelector(".reportMenu")).toBeNull();
+});
+
+it("Cancel asks too, for words written on another screen", async () => {
+	guildReport({type: "cancel", target: null});
+	button("Spam").click();
+	type("Look at #general");
+	press("Back");
+	await after(600);
+
+	press("Cancel");
+
+	expect(question()).not.toBeNull();
+});
+
+it("Done asks when the report with the words failed, not when they were sent", async () => {
+	let status = 500;
+	captureRequests(POSTBACK, () => new Response(null, {status}));
+	const done = {button: {type: "done", target: null}};
+	guildReport(null, done, done);
+	button("Spam").click();
+	type("Look at #general");
+	press("Submit");
+	await vi.waitFor(() => expect(menuText()).toContain("Report failed"));
+	press("Done");
+	expect(question()).not.toBeNull();
+	answer("Keep writing");
+	await after(600);
+
+	press("Back");
+	await after(600);
+	status = 204;
+	press("Submit");
+	await vi.waitFor(() => expect(menuText()).toContain("Thanks for reporting"));
+	press("Done");
+	await after(600);
+
+	expect(question()).toBeNull();
+	expect(document.querySelector(".reportMenu")).toBeNull();
+});

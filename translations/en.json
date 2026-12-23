@@ -839,6 +839,10 @@
 		"summary": "Report summary:",
 		"done": "Done",
 		"description": "Anything else we should know? (optional)",
+		"discard": "Discard",
+		"discardBody": "What you wrote hasn't been sent, and will be lost.",
+		"discardTitle": "Discard this report?",
+		"keepWriting": "Keep writing",
 		"textLine": "Text $1 to $2",
 		"unsupported": "This instance doesn't take this kind of report. You can still block people, and server moderators can remove messages."
 	},
