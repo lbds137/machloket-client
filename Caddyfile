@@ -6,7 +6,11 @@
 :{$PORT:8080} {
 	root * {$CADDY_ROOT:/srv}
 	encode zstd gzip
-	import {$CADDY_HEADERS_FILE:/etc/caddy/headers.caddy}
+
+	# The API server's own pages carry their own Content-Security-Policy, so ours stays off them.
+	@clientPages not path_regexp ^(/rules|/privacy)$
+	import {$CADDY_HEADERS_FILE:/etc/caddy/headers.caddy} @clientPages
+	import {$CADDY_SERVER_PAGES_FILE:/etc/caddy/server-pages.caddy}
 
 	handle /healthz {
 		header Cache-Control "no-store"
@@ -56,12 +60,15 @@
 	}
 
 	handle_errors {
-		import {$CADDY_HEADERS_FILE:/etc/caddy/headers.caddy}
+		import {$CADDY_HEADERS_FILE:/etc/caddy/headers.caddy} *
 		@404 expression {err.status_code} == 404
 		handle @404 {
 			header Cache-Control "no-cache"
 			rewrite * /404.html
 			file_server
+		}
+		handle {
+			respond "{err.status_code} {err.status_text}"
 		}
 	}
 }

@@ -71,18 +71,21 @@ export function pagesHeadersFile(): string {
 }
 
 /** The Caddy header snippet imported by `Caddyfile` (Railway / Docker deploys): keeps Caddy's
- * CSP and security headers in lockstep with `SECURITY_HEADERS`, plus HSTS and `-Server`. */
+ * CSP and security headers in lockstep with `SECURITY_HEADERS`, plus HSTS and `-Server`. The
+ * import names the requests the CSP is for (`*` for all), because the server's own pages
+ * (serverPages.ts) carry their own; the other headers go on every response. */
 export function caddyHeadersFile(): string {
-	const entries: readonly (readonly [string, string])[] = [
-		...SECURITY_HEADERS,
-		["Strict-Transport-Security", "max-age=31536000"],
-	];
-	const lines = entries.map(([name, value]) => {
+	const line = ([name, value]: readonly [string, string]) => {
 		if (/[\s"\\\r\n]/.test(name) || /["\\\r\n]/.test(value)) {
 			throw new Error(`Unsafe Caddy header entry: ${name}`);
 		}
 		return `\t${name} "${value}"`;
-	});
-	lines.push("\t-Server");
-	return `header {\n${lines.join("\n")}\n}\n`;
+	};
+	const lines = [
+		...SECURITY_HEADERS.filter(([name]) => name !== "Content-Security-Policy").map(line),
+		line(["Strict-Transport-Security", "max-age=31536000"]),
+		"\t-Server",
+	];
+	const csp = line(["Content-Security-Policy", CONTENT_SECURITY_POLICY]);
+	return `header {args[0]} {\n${csp}\n}\nheader {\n${lines.join("\n")}\n}\n`;
 }
