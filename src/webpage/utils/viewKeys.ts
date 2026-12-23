@@ -31,9 +31,15 @@ export function actAsButton(element: HTMLElement | null, on = true, label?: stri
 /** Whether a click came from the keyboard (or a screen reader) and not from a pointer. */
 export const fromKeyboard = (event: MouseEvent) => event.detail === 0;
 
-/** Takes what a view covers out of the tab order, or puts it back. */
-export function setCovered(selector: string, covered: boolean) {
-	for (const element of document.querySelectorAll<HTMLElement>(selector)) element.inert = covered;
+/** Puts the focus on the open channel's row in the channel list, on its category if that is closed,
+ * or on the first row. */
+export function focusOpenChannel() {
+	const rows = "button, [role=button]";
+	const open = document.querySelector("#channels .viewChannel");
+	const category = open?.closest(".channels[inert]")?.parentElement;
+	const row = !category && open?.matches(rows) ? open : (category ?? open)?.querySelector(rows);
+	const target = row ?? document.querySelector(`#channels :is(${rows})`);
+	(target as HTMLElement | null)?.focus();
 }
 
 /** Escape closes the view, unless something over it is open: a dialog gets the key itself, and a menu

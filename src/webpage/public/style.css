@@ -2183,6 +2183,20 @@ textarea:focus,
 	cursor: pointer;
 }
 
+/* On the icon itself, the mask that draws it cuts the ring away. */
+.searchMeta:has(#searchX:focus-visible)::after {
+	content: "";
+	position: absolute;
+	top: 2px;
+	right: 8px;
+	width: 24px;
+	height: 24px;
+	border-radius: 4px;
+	outline: var(--focus-ring-width) solid var(--focus);
+	outline-offset: calc(-1 * var(--focus-ring-width));
+	pointer-events: none;
+}
+
 #pinnedM {
 	width: 0.25in;
 	height: 0.25in;
@@ -5434,6 +5448,8 @@ img.bigembedimg {
 	min-width: 0;
 	padding: 0;
 	background: var(--sidebar-bg);
+	/* Out of the tab order too, while nothing below shows it. */
+	visibility: hidden;
 	opacity: 0;
 	transform: translateX(20px);
 	transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
@@ -5455,6 +5471,7 @@ img.bigembedimg {
 #page:has(#memberlisttoggle:checked) #sideContainDiv {
 	padding: 16px 16px 8px 8px;
 	min-width: 250px;
+	visibility: visible;
 	opacity: 1;
 	transform: translateX(0);
 }
@@ -5464,6 +5481,9 @@ img.bigembedimg {
 		display: flex;
 		width: max(30vw, 400px);
 		padding: 0;
+		visibility: visible;
+		opacity: 1;
+		transform: translateX(0);
 	}
 
 	.topMessage {
@@ -7119,7 +7139,7 @@ fieldset input[type="radio"] {
 
 .SettingsButton:focus-visible {
 	outline: var(--focus-ring-width) solid var(--focus, var(--primary-text));
-	outline-offset: -2px;
+	outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .SettingsButton:hover,
@@ -7985,6 +8005,11 @@ fieldset input[type="radio"] {
 		margin: 0;
 	}
 
+	/* Closed, Tab passes it by. Emptied while typing in it, it closes with the focus still in. */
+	.searchMeta:not(.searching) #searchBox:not(:focus) {
+		visibility: hidden;
+	}
+
 	/* The magnifier rides the input's right end only while searching; with the box closed
 	   it flows after it, so the pin→search gap matches the search→inbox one instead of
 	   accumulating the empty box's reserved space. */
@@ -8005,6 +8030,20 @@ fieldset input[type="radio"] {
 		margin: 0;
 		transition: height 0.2s;
 		cursor: pointer;
+	}
+
+	.searchMeta:has(#searchX:focus-visible)::after {
+		top: 2px;
+		right: 0;
+		width: 28px;
+		height: 28px;
+	}
+
+	/* The icon alone, with the padding the phone layout gives it. */
+	.searchMeta:not(.searching):has(#searchX:focus-visible)::after {
+		inset: 0;
+		width: auto;
+		height: auto;
 	}
 
 	.searchMeta {
@@ -8140,10 +8179,14 @@ fieldset input[type="radio"] {
 		margin-left: -100vw;
 		/* Opacity and transform ride the same slide so the panel fades out as it leaves,
 			rather than going transparent the instant the class drops. */
+		visibility: hidden;
+		opacity: 0;
+		transform: translateX(20px);
 		transition:
 			right 0.3s,
 			opacity 0.3s,
-			transform 0.3s;
+			transform 0.3s,
+			visibility 0.3s;
 	}
 
 	.channelnamediv {
@@ -8181,12 +8224,6 @@ fieldset input[type="radio"] {
 		cursor: pointer;
 	}
 
-	/* On the magnifier itself, the mask that draws it cuts the ring away. */
-	.searchMeta:has(#searchX:focus-visible) {
-		outline: var(--focus-ring-width) solid var(--focus);
-		outline-offset: -2px;
-	}
-
 	/* 9c, retired per the owner's call after the walk: the channel title is the way in. */
 	#memberlisttoggleicon {
 		display: none;
@@ -8217,6 +8254,7 @@ fieldset input[type="radio"] {
 		/* The desktop sidebar rests hidden (opacity 0 + a 20px shift, revealed only by the
 			#memberlisttoggle checkbox — off in this layout); a slid-in panel must also be
 			revealed, or it covers the chat invisibly and eats its touches. */
+		visibility: visible;
 		opacity: 1;
 		transform: translateX(0);
 	}
@@ -8234,10 +8272,12 @@ fieldset input[type="radio"] {
 		margin: 0;
 		z-index: 5;
 		transform: translateX(100vw);
+		visibility: hidden;
 		opacity: 0;
 		transition:
 			transform 0.3s,
-			opacity 0.3s;
+			opacity 0.3s,
+			visibility 0.3s;
 	}
 
 	/* hideSearchDiv is the search flow's own hide (a result tap) and gets stripped again by
@@ -8245,6 +8285,9 @@ fieldset input[type="radio"] {
 		out rides whichever is present, so neither the flow nor the async rebuild can cancel
 		it mid-window. */
 	#page.mobileSearchOpen #sideContainDiv:not(.hideSearchDiv):not(.searchViewClosing) {
+		/* At once: the search box in it takes the focus as it opens. */
+		visibility: visible;
+		transition-duration: 0.3s, 0.3s, 0s;
 		transform: none;
 		opacity: 1;
 		overflow: auto;

@@ -14,6 +14,7 @@ import {Discovery} from "./discovery.js";
 import {createImg, mobile} from "./utils/utils.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {showChat} from "./utils/phoneLayout.js";
+import {actAsButton} from "./utils/viewKeys.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
@@ -84,6 +85,7 @@ class Direct extends Guild {
 		this.freindDiv = freindDiv;
 
 		freindDiv.append(I18n.friends.friends());
+		actAsButton(freindDiv);
 		freindDiv.onclick = () => {
 			this.loadChannel(null);
 			showChat();
@@ -714,6 +716,7 @@ class Group extends Channel {
 
 		div.appendChild(myhtml);
 		(div as any).myinfo = this;
+		actAsButton(div);
 		div.onclick = (_) => {
 			this.getHTML();
 			showChat();

@@ -8,8 +8,9 @@
 import {I18n} from "../i18n.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
 import {passMarker} from "./historyMove.js";
+import {setCovered} from "./covers.js";
 import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
-import {actAsButton, closeOnEscape, fromKeyboard, setCovered} from "./viewKeys.js";
+import {actAsButton, closeOnEscape, fromKeyboard} from "./viewKeys.js";
 
 let installed = false;
 let suppressPop = false;
@@ -29,7 +30,7 @@ function backEntryIsOurs() {
 /** Shows or hides the view itself, without its history entry. */
 function showMembers(open: boolean) {
 	page?.classList.toggle("mobileMembersOpen", open);
-	setCovered("#callAndChat", open);
+	setCovered("members", "#callAndChat", open);
 	updateTitle();
 }
 

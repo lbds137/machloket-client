@@ -10,8 +10,9 @@ import {I18n} from "../i18n.js";
 import {handOffMembersView} from "./membersView.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
 import {passMarker} from "./historyMove.js";
-import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
-import {actAsButton, closeOnEscape, fromKeyboard, setCovered} from "./viewKeys.js";
+import {setCovered} from "./covers.js";
+import {chatInFront, inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
+import {actAsButton, closeOnEscape, focusOpenChannel, fromKeyboard} from "./viewKeys.js";
 
 /** What the view needs from its installer (index.ts): resetting the query touches the MarkDown
  * instance and the header's magnifier/✕ state, which live in the entry's closure. */
@@ -54,15 +55,18 @@ function searchOpen() {
 /** Everything in #page but the panel the view shows in. */
 const COVERED = "#servers, .channelflex, .channelnamediv, #callAndChat";
 
-/** The magnifier is a button in the phone layout only. There the closed header's box has no width, so
- * Tab skips it; in a wide window Tab reaches the box itself. */
-function updateHeader() {
-	const phone = inPhoneLayout();
-	actAsButton(document.getElementById("searchX"), phone, I18n.search.search());
-	const searchBox = document.getElementById("searchBox");
-	if (phone && !searchOpen()) searchBox?.setAttribute("tabindex", "-1");
-	else searchBox?.removeAttribute("tabindex");
+/** Where style.css folds the header's search box into its icon. */
+const foldedQuery = window.matchMedia("(max-width: 1000px)");
+
+/** The header's icon is a button where it does something the box beside it can't: it opens a folded
+ * box, or the view, and clears the text. */
+export function updateMagnifier() {
+	const icon = document.getElementById("searchX");
+	const clears = !inPhoneLayout() && !!icon?.classList.contains("svg-plainx");
+	const label = clears ? I18n.settings.clear() : I18n.search.search();
+	actAsButton(icon, clears || foldedQuery.matches, label);
 }
+foldedQuery.addEventListener("change", updateMagnifier);
 
 /** A button for the view's row, split as the header's are: a padded target with the .svgicon glyph
  * inside, which fills its container and masks away a focus ring of its own. */
@@ -79,7 +83,8 @@ function rowButton(className: string, icon: string, label: string) {
 /** Closes the view and puts the focus back on what opened it. */
 function closeFromKeyboard() {
 	setSearchOpen(false);
-	document.getElementById("searchX")?.focus();
+	if (chatInFront()) document.getElementById("searchX")?.focus();
+	else focusOpenChannel();
 }
 
 /** Whether the history entry now current is the one this view pushed when it opened. */
@@ -97,8 +102,8 @@ function backEntryIsOurs() {
 function teardown() {
 	if (!installed) return;
 	viewOpen = false;
-	setCovered(COVERED, false);
-	updateHeader();
+	setCovered("search", COVERED, false);
+	updateMagnifier();
 	if (closeTimer) {
 		clearTimeout(closeTimer);
 		closeTimer = undefined;
@@ -141,7 +146,7 @@ onPhoneLayoutChange((phone) => {
 	const searchBox = document.getElementById("searchBox");
 	if (!installed || !searchBox) return;
 	const typing = searchBox === document.activeElement;
-	updateHeader();
+	updateMagnifier();
 	if (phone) {
 		const panel = document.getElementById("sideContainDiv")?.classList;
 		// Opening a result ends a search in this view, so one that did so in the wide window ends here.
@@ -154,7 +159,7 @@ onPhoneLayoutChange((phone) => {
 	} else if (searchOpen()) {
 		consumeOwnEntry();
 		viewOpen = false;
-		setCovered(COVERED, false);
+		setCovered("search", COVERED, false);
 		page?.classList.remove("mobileSearchOpen");
 		boxToHeader(searchBox);
 		const unfolded = typing || !!searchBox.textContent;
@@ -228,8 +233,8 @@ function setSearchOpen(open: boolean, focus = true) {
 		}
 		page.classList.add("mobileSearchOpen");
 		viewOpen = true;
-		setCovered(COVERED, true);
-		updateHeader();
+		setCovered("search", COVERED, true);
+		updateMagnifier();
 		// Discord's app opens the keyboard with the search; the input is the point of the view.
 		if (focus) searchBox.focus();
 	} else {
@@ -299,7 +304,7 @@ export function installSearchView(pageEl: HTMLElement, viewDeps: SearchViewDeps)
 	// Installing re-derives the rested state (the #page class is animation state and may
 	// linger; the logical state must not).
 	viewOpen = false;
-	updateHeader();
+	updateMagnifier();
 
 	// The header magnifier opens the view instead of expanding an input over the channel
 	// name (the pre-18b mess). The intercept sits on .searchMeta in the CAPTURE phase: at the

@@ -129,11 +129,12 @@ test("the member list opens and closes from the keyboard", async ({page}) => {
 	await expect(page.locator("#typebox")).toBeInViewport();
 });
 
-test("the header's arrow goes to the channels and back from the keyboard", async ({page}) => {
+test("the header's arrow goes to the channels, and the open one's row back", async ({page}) => {
 	await openMockChannel(page);
 	await tabTo(page, "#maintoggleicon");
 	await page.keyboard.press("Enter");
 	await expect(page.locator("#typebox")).not.toBeInViewport();
+	await expect(row(page)).toBeFocused();
 	await page.keyboard.press("Space");
 	await expect(page.locator("#typebox")).toBeInViewport();
 });
@@ -179,15 +180,15 @@ test("Tab doesn't stop at what a view covers", async ({page}) => {
 		}
 		return [...found].sort();
 	};
-	// The search box has no width in the closed header.
-	expect(await stops()).toEqual(["channelname", "channels", "typebox"]);
+	// The search box has no width in the closed header, and the chat covers the channels.
+	expect(await stops()).toEqual(["channelname", "typebox"]);
 	await page.locator("#channelname").click();
-	expect(await stops()).toEqual(["channelname", "channels"]);
+	expect(await stops()).toEqual(["channelname"]);
 	await page.keyboard.press("Escape");
 	await page.locator("#searchX").click();
 	expect(await stops()).toEqual(["searchBox"]);
 	await page.keyboard.press("Escape");
-	expect(await stops()).toEqual(["channelname", "channels", "typebox"]);
+	expect(await stops()).toEqual(["channelname", "typebox"]);
 });
 
 test("Escape with a view open keeps the reply the composer holds", async ({page}) => {
@@ -287,9 +288,9 @@ async function swipeLeft(page: Page) {
 const waysBack: [string, (page: Page) => Promise<void>][] = [
 	["its row in the list", (page) => row(page).click()],
 	[
-		"the header's arrow",
+		"its row, from the keyboard,",
 		async (page) => {
-			await page.locator("#maintoggleicon").focus();
+			await row(page).focus();
 			await page.keyboard.press("Enter");
 		},
 	],
