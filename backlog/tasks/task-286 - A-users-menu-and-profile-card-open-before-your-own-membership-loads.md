@@ -1,10 +1,10 @@
 ---
 id: TASK-286
 title: A user's menu and profile card open before your own membership loads
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-23T02:05:17Z'
-updated_date: '2026-12-23T02:16:33Z'
+updated_date: '2026-12-23T02:38:04Z'
 labels: []
 dependencies: []
 priority: low
@@ -19,6 +19,6 @@ guild.member (src/webpage/guild.ts) is declared as always set, but it arrives by
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 With your own membership missing, a member's right-click menu opens without the moderation entries
-- [ ] #2 With your own membership missing, the profile card opens without the role button
+- [x] #1 With your own membership missing, a member's right-click menu opens without the moderation entries
+- [x] #2 With your own membership missing, the profile card opens without the role button
 <!-- AC:END -->
