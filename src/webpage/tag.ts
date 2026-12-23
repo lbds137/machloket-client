@@ -22,6 +22,11 @@ export class Tag extends SnowFlake {
 		this.emoji_id = json.emoji_id;
 		this.emoji_name = json.emoji_name;
 	}
+	/** Everything the server says of this tag: two alike are drawn and offered alike. */
+	get key() {
+		const {id, name, moderated, emoji_id, emoji_name} = this;
+		return JSON.stringify([id, name, !!moderated, emoji_id ?? null, emoji_name ?? null]);
+	}
 	makeHTML() {
 		const tagDiv = document.createElement("div");
 		tagDiv.classList.add("forumTag");

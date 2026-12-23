@@ -5,6 +5,7 @@ import {afterEach, expect, it, vi} from "vitest";
 const {Localuser} = await import("./localuser");
 const {Channel} = await import("./channel");
 const {Guild} = await import("./guild");
+const {Form, Options} = await import("./settings");
 const {I18n} = await import("./i18n");
 await I18n.done;
 
@@ -56,7 +57,6 @@ async function openForum(posts: ReturnType<typeof post>[], text = "", tags: stri
 	lu.guildids.set("g1", guild);
 	lu.lookingguild = guild;
 	vi.spyOn(Channel.prototype, "slowmode").mockResolvedValue(undefined as never);
-	vi.spyOn(Channel.prototype, "refreshComposerLock").mockReturnValue(undefined as never);
 	const forum = new Channel(
 		{
 			id: "f1",
@@ -433,4 +433,111 @@ it("a picked tag made moderators-only elsewhere isn't sent by someone else", asy
 	await send("CHANNEL_UPDATE", update);
 	expect((await sent()).applied_tags).toEqual(["t2"]);
 	expect(row()).toEqual(["Idea"]);
+});
+
+it("a forum update with the same tags doesn't draw the list again", async () => {
+	const {forum, send} = await openForum([post(1)]);
+	const reads = vi.spyOn(forum, "findMatches");
+	await send("CHANNEL_UPDATE", forumTags(["t1", "Bug"]));
+	await settle();
+	expect(reads).not.toHaveBeenCalled();
+});
+
+// A pin, not red-first.
+it("a tag picked in the menu of all tags filters the list", async () => {
+	const {titles, view} = await openForum([post(1, "one", ["t1"]), post(2, "two")]);
+	view.querySelector<HTMLElement>(".allTagButton")!.click();
+	const entry = [...document.querySelectorAll<HTMLElement>(".contextmenu button")].find((e) =>
+		e.textContent!.includes("Bug"),
+	);
+	entry!.click();
+	await vi.waitFor(() => expect(titles()).toEqual(["one"]));
+});
+
+it("the New post form's tag buttons stay as they are when its tags didn't change", async () => {
+	const {send} = await openNewPost("Bug");
+	const button = document.querySelector(".forumHead .forumTag.selected");
+	await send("CHANNEL_UPDATE", forumTags(["t1", "Bug"], ["t2", "Idea"]));
+	expect(document.querySelector(".forumHead .forumTag.selected")).toBe(button);
+});
+
+// A pin, not red-first.
+it("a forum update that says nothing of tags leaves the New post form's picks alone", async () => {
+	const {picked, send, sent} = await openNewPost("Idea");
+	await send("CHANNEL_UPDATE", {...forumTags(), available_tags: undefined, name: "renamed"});
+	expect(picked()).toEqual(["Idea"]);
+	expect((await sent()).applied_tags).toEqual(["t2"]);
+});
+
+it.each(["your roles", "the forum's overwrites"])(
+	"a picked moderators-only tag goes once %s no longer allow it",
+	async (by) => {
+		const {forum, lu, row, send, sent, tap} = await openNewPost();
+		const may = vi.spyOn(forum, "hasPermission").mockReturnValue(true);
+		const update = forumTags(["t1", "Bug"], ["t2", "Idea"]);
+		Object.assign(update.available_tags[0], {moderated: true});
+		await send("CHANNEL_UPDATE", update);
+		["Bug", "Idea"].forEach(tap);
+
+		if (by === "your roles") {
+			may.mockReturnValue(false);
+			lu.guildids.get("g1")!.recalcPrivate();
+		} else {
+			may.mockImplementation(() => !forum.permission_overwrites.has("r1"));
+			Object.assign(forum.guild, {roleids: new Map([["r1", {}]])});
+			const permission_overwrites = [{id: "r1", type: 0, allow: "0", deny: "17179869184"}];
+			await send("CHANNEL_UPDATE", {
+				...forumTags(),
+				available_tags: undefined,
+				permission_overwrites,
+			});
+		}
+
+		expect(row()).toEqual(["Idea"]);
+		expect((await sent()).applied_tags).toEqual(["t2"]);
+	},
+);
+
+it("a late THREAD_CREATE doesn't bring back a deleted post", async () => {
+	const {forum, send} = await openForum([post(1), post(2)]);
+	await send("THREAD_DELETE", {id: id(2), guild_id: "g1", parent_id: "f1", type: 11});
+	await send("THREAD_CREATE", {...post(2), newly_created: false});
+	expect(forum.children.map(({name}) => name)).toEqual(["post 1"]);
+});
+
+it("a tag renamed in the forum's settings shows in the open list, its emoji kept", async () => {
+	const {forum, send, view} = await openForum([post(1, "one", ["t1"])]);
+	const update = forumTags(["t1", "Bug"]);
+	Object.assign(update.available_tags[0], {emoji_name: "🐛"});
+	await send("CHANNEL_UPDATE", update);
+	await vi.waitFor(() => expect(tagRow(view)).toEqual(["🐛Bug"]));
+
+	Object.assign(forum.guild, {roleids: new Map()});
+	vi.spyOn(forum, "sortPerms").mockImplementation(() => {});
+	vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({}));
+	const forms: InstanceType<typeof Form>[] = [];
+	const real = Options.prototype.addForm;
+	vi.spyOn(Options.prototype, "addForm").mockImplementation(function (
+		this: InstanceType<typeof Options>,
+		...args
+	) {
+		const form = real.apply(this, args);
+		forms.push(form);
+		return form;
+	});
+	forum.generateSettings();
+	const inSettings = () =>
+		[...document.querySelectorAll<HTMLElement>(".forumTagSelect .forumTag")].filter(
+			(e) => !view.contains(e),
+		);
+	inSettings()[0].click();
+	const form = forms.at(-1)!;
+	(form.names.get("name") as {value: string}).value = "Fault";
+	await form.submit();
+	expect(inSettings().map((e) => e.textContent)).toEqual(["🐛Fault"]);
+
+	// The gateway's word can come after the answer.
+	update.available_tags[0].name = "Fault";
+	await send("CHANNEL_UPDATE", update);
+	await vi.waitFor(() => expect(tagRow(view)).toEqual(["🐛Fault"]));
 });

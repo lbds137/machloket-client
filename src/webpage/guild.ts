@@ -2133,6 +2133,7 @@ class Guild extends SnowFlake {
 		this.roleids.delete(id);
 		this.roles.splice(this.roles.indexOf(role), 1);
 		this.roleUpdate(role, -1);
+		this.recalcPrivate();
 		this.redrawForRoles();
 	}
 	onEmojiUpdate = (_: emojipjson[]) => {};
@@ -2957,13 +2958,11 @@ class Guild extends SnowFlake {
 				channel.children = channel.children.sort((a, b) => a.position - b.position);
 			}
 			this.sortchannels();
-		} else if (
-			json.thread_metadata?.archived === false &&
-			this.localuser.channelids.get(json.parent_id ?? "")?.isForum()
-		) {
-			// An archived post not read yet was reopened: the server's archived list, the only
-			// other way to it, no longer holds it.
-			this.createChannelpac(json);
+		} else if (json.thread_metadata?.archived === false) {
+			// An open post not known here: most likely an archived one not read yet, now reopened.
+			// The server's archived list, the only other way to it, doesn't hold it.
+			const forum = this.localuser.channelids.get(json.parent_id ?? "");
+			if (forum?.isForum() && !forum.deletedPosts.has(json.id)) this.createChannelpac(json);
 		}
 	}
 	createChannelpac(json: channeljson) {
@@ -2974,8 +2973,9 @@ class Guild extends SnowFlake {
 		if (!thischannel.parent) {
 			this.headchannels.push(thischannel);
 		}
-		// A post may be reopened, not new, and in a page of archived posts still on its way.
-		thischannel.parent?.archivedPostLeft(false);
+		// A post that isn't new may have just been reopened (whoever joins it by answering in it is
+		// sent a THREAD_CREATE), so be in a page of archived posts still on its way.
+		if (!json.newly_created) thischannel.parent?.archivedPostLeft(false);
 		// A channel someone else created is not a reorder: sortchannels keeps the top level in
 		// server-position order without writing positions back (calculateReorder PATCHes).
 		// Children of a category keep their arrival order: threads carry no distinct server
@@ -3028,7 +3028,7 @@ class Guild extends SnowFlake {
 		const channel = this.localuser.channelids.get(json.id);
 		this.localuser.channelids.delete(json.id);
 		const forum = channel?.parent ?? this.localuser.channelids.get(json.parent_id ?? "");
-		forum?.postDeleted(json.id, !!channel?.threadData?.archived);
+		forum?.postDeleted(json.id, channel);
 		if (!channel) return;
 		// A thread isn't in these lists; indexOf's -1 would splice off the last channel.
 		this.channels = this.channels.filter((_) => _ !== channel);

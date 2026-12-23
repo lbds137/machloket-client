@@ -419,3 +419,82 @@ it("a post reopened before it was read joins the list, however often it's update
 	expect(shown()).toContain("post 5");
 	expect(asked.map((q) => q.get("offset"))).toEqual(["0", "25", "50"]);
 });
+
+it("deleting an open post while a page is on its way doesn't ask for that page again", async () => {
+	let release = () => {};
+	let held = Promise.resolve();
+	const {forum, guild, view, asked, shown, next} = forumOnServer(many(60, "post"), () => held);
+	guild.localuser.channelids.set("f1", forum);
+	const active = post(100, "active");
+	archivedNow(guild, active, false);
+	await forum.forumSearch("", view);
+	held = new Promise<void>((res) => (release = res));
+
+	next().click();
+	await vi.waitFor(() => expect(asked).toHaveLength(2));
+	deleted(guild, active);
+	release();
+	await vi.waitFor(() => expect(shown()[0]).toBe("post 34"));
+
+	expect(asked.map((q) => q.get("offset"))).toEqual(["0", "25", "50"]);
+});
+
+it.each([
+	["new", true, ["0", "25", "50"]],
+	// Reopening a post by answering in it announces it this way to whoever joins it by that.
+	["reopened", false, ["0", "25", "50", "50"]],
+])("a %s post announced while a page is on its way", async (_, newly_created, offsets) => {
+	let release = () => {};
+	let held = Promise.resolve();
+	const {forum, guild, view, asked, next} = forumOnServer(many(80, "post"), () => held);
+	guild.localuser.channelids.set("f1", forum);
+	// The announced post, newest of all, comes last: it moves no archived one.
+	forum.forumFilters.recentFirst = false;
+	await forum.forumSearch("", view);
+	held = new Promise<void>((res) => (release = res));
+
+	next().click();
+	await vi.waitFor(() => expect(asked).toHaveLength(3));
+	const json = {...post(200, "other"), type: 11, guild_id: "g1", parent_id: "f1", newly_created};
+	guild.createChannelpac(json as never);
+	release();
+	await vi.waitFor(() => expect(next().disabled).toBe(false));
+
+	expect(asked.map((q) => q.get("offset"))).toEqual(offsets);
+});
+
+it("an update that comes after a post's deletion doesn't bring it back", async () => {
+	const posts = many(3, "post");
+	const {forum, guild, view} = forumOnServer(posts);
+	guild.localuser.channelids.set("f1", forum);
+	await forum.forumSearch("", view);
+
+	const gone = posts.pop()!;
+	deleted(guild, gone);
+	archivedNow(guild, gone, false);
+
+	expect(forum.children.map(({name}) => name).sort()).toEqual(["post 0", "post 1"]);
+});
+
+it("oldest activity first, answering in the last post read doesn't end the reading", async () => {
+	const posts = many(80, "post");
+	const {forum, guild, view, shown, next} = forumOnServer(posts);
+	guild.localuser.channelids.set("f1", forum);
+	Object.assign(forum.forumFilters, {recentFirst: false, sortActive: true});
+	// Open posts, all with later activity than the archived ones.
+	for (const open of many(40, "open", 200)) archivedNow(guild, open, false);
+	await forum.forumSearch("", view);
+	expect(shown().at(-1)).toBe("post 24");
+
+	// Its new message makes it the last of the list, after the posts not read yet.
+	next().click();
+	await vi.waitFor(() => expect(shown().at(-1)).toBe("post 49"));
+	const read = forum.children.filter((c) => c.threadData?.archived).length;
+	const [open] = posts.splice(read - 1, 1);
+	archivedNow(guild, open, false);
+	guild.localuser.channelids.get(open.id)!.lastmessageid = post(500, "").id;
+	next().click();
+	await vi.waitFor(() => expect(shown()[0]).toBe("post 50"));
+
+	expect(shown().filter((name) => name?.startsWith("open"))).toEqual([]);
+});

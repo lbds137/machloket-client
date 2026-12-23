@@ -201,3 +201,14 @@ it("a guild that isn't open leaves the member list alone", () => {
 
 	expect(memberListQue).not.toHaveBeenCalled();
 });
+
+it("deleting a role checks again what you may do in the open channel", () => {
+	const {guild} = guildWithMember();
+	vi.mocked(guild.recalcPrivate).mockImplementation(() => {
+		expect(guild.roleids.has(MODS)).toBe(false);
+	});
+
+	guild.deleteRole(MODS);
+
+	expect(guild.recalcPrivate).toHaveBeenCalledOnce();
+});
