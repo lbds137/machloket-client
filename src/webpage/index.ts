@@ -557,7 +557,11 @@ export async function initChannelsPage() {
 			}
 		});
 		searchBox.addEventListener("input", () => {
-			if (searchBox.textContent === "") setTimeout(() => (searchBox.innerHTML = ""), 0);
+			// Still empty by then: what is typed meanwhile stays.
+			const empty = () => {
+				if (searchBox.textContent === "") searchBox.innerHTML = "";
+			};
+			setTimeout(empty, 0);
 			showQueryState();
 		});
 		const sideContainDiv = document.getElementById("sideContainDiv") as HTMLElement;
