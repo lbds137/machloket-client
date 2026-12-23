@@ -1,9 +1,10 @@
 ---
 id: TASK-322
 title: Pass /rules and /privacy through to the API server
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T21:46:18Z'
+updated_date: '2026-12-23T23:09:35Z'
 labels: []
 dependencies: []
 priority: high
@@ -21,3 +22,9 @@ From code reading, nothing run:
 - src/webpage/service.ts: the service worker answers the site's own GET requests except under /api/, so both paths must be let through (exact match, not a prefix), or a stale copy can show.
 - The server's address has to come from the environment, like the Caddyfile's other settings.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Merged in #435. Caddy hands GET /rules and /privacy to the server named by MACHLOKET_DEFAULT_INSTANCE_URL at build time; a build that names none answers 404. The server's 404 shows the client's 404 page. The service worker leaves both paths alone. Not checked: a real https server upstream.
+<!-- SECTION:FINAL_SUMMARY:END -->
