@@ -2988,7 +2988,8 @@ class Channel extends SnowFlake {
 	}
 	/** The list drawn or on its way last: an earlier one, answered late, isn't drawn over it. */
 	private forumPage?: symbol;
-	/** Says a post of this forum came, went or changed: its open list, if any, draws itself again. */
+	/** Says a post of this forum came, went or changed, or the forum's tags did: its open list, if
+	 * any, draws itself again. */
 	postsChanged?: () => void;
 
 	async forumSearch(text: string, div: HTMLDivElement) {
@@ -3019,7 +3020,12 @@ class Channel extends SnowFlake {
 			}
 		}
 		let offset = 0;
+		let drawn = "";
 		const drawPage = async (redraw: boolean): Promise<void> => {
+			const before = drawn;
+			drawn = this.forumSearchKey(text);
+			// A picked tag was removed elsewhere: this page is one of a list that's gone.
+			if (redraw && offset && drawn !== before) return refilter();
 			const asked = (this.forumPage = Symbol("forum page"));
 			const latest = () => this.forumPage === asked && div.isConnected;
 			const [match, more] = await this.findMatches(text, offset, latest);
@@ -3172,31 +3178,21 @@ class Channel extends SnowFlake {
 			for (const tag of this.availableTags) {
 				const html = tag.makeHTML();
 				if (this.forumFilters.tags.includes(tag.id)) html.classList.add("selected");
-				html.onclick = () => {
+				const pick = () => {
 					if (this.forumFilters.tags.includes(tag.id)) {
 						this.forumFilters.tags = this.forumFilters.tags.filter((id) => id !== tag.id);
-					} else {
+					} else if (this.availableTags.some(({id}) => id === tag.id)) {
+						// Not one removed since: its button stays up until the redraw is ready.
 						this.forumFilters.tags.push(tag.id);
 						this.forumFilters.tags.sort();
 					}
 					refilter();
 				};
+				html.onclick = pick;
 				tags.append(html);
-				allMenu.addButton(
-					tag.name,
-					() => {
-						if (this.forumFilters.tags.includes(tag.id)) {
-							this.forumFilters.tags = this.forumFilters.tags.filter((id) => id !== tag.id);
-						} else {
-							this.forumFilters.tags.push(tag.id);
-							this.forumFilters.tags.sort();
-						}
-						refilter();
-					},
-					{
-						icon: {css: this.forumFilters.tags.includes(tag.id) ? "svg-select" : "svg-noSelect"},
-					},
-				);
+				allMenu.addButton(tag.name, pick, {
+					icon: {css: this.forumFilters.tags.includes(tag.id) ? "svg-select" : "svg-noSelect"},
+				});
 			}
 
 			const allTags = document.createElement("button");
@@ -4278,8 +4274,14 @@ class Channel extends SnowFlake {
 			this.rate_limit_per_user = json.rate_limit_per_user || 0;
 		}
 		this.appliedTags = json.applied_tags || this.appliedTags;
-		this.availableTags =
-			json.available_tags?.map((tag) => new Tag(tag, this)) || this.availableTags;
+		if (json.available_tags) {
+			this.availableTags = json.available_tags.map((tag) => new Tag(tag, this));
+			// A picked tag that's gone has no button left to unpick it.
+			this.forumFilters.tags = this.forumFilters.tags.filter((id) =>
+				this.availableTags.some((tag) => tag.id === id),
+			);
+			this.postsChanged?.();
+		}
 		this.slowmode();
 		this.refreshComposerLock();
 
