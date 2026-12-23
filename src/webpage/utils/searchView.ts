@@ -1,14 +1,16 @@
 // The phone layout's search is its own full-screen view, on Discord's app model (tracker 18b): the
 // header magnifier opens it, and the view owns its whole surface — a back arrow and the input
 // in a row of its own, results below — instead of an input squeezed over the channel header
-// whose only dismissals were a toggle nobody found. The back arrow, Android back and a right
-// swipe close it. The members view keeps its below-header slide-over (9c); the two share the
+// whose only dismissals were a toggle nobody found. The back arrow, Android back, Escape and
+// a right swipe close it. The members view keeps its below-header slide-over (9c); the two share the
 // side panel and this panel's swipe machinery, and only one is ever open — opening either
 // closes the other.
 
+import {I18n} from "../i18n.js";
 import {handOffMembersView} from "./membersView.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
 import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
+import {actAsButton, closeOnEscape, fromKeyboard, setCovered} from "./viewKeys.js";
 
 /** What the view needs from its installer (index.ts): resetting the query touches the MarkDown
  * instance and the header's magnifier/✕ state, which live in the entry's closure. */
@@ -48,6 +50,37 @@ function searchOpen() {
 	return viewOpen;
 }
 
+/** Everything in #page but the panel the view shows in. */
+const COVERED = "#servers, .channelflex, .channelnamediv, #callAndChat";
+
+/** The magnifier is a button in the phone layout only. There the closed header's box has no width, so
+ * Tab skips it; in a wide window Tab reaches the box itself. */
+function updateHeader() {
+	const phone = inPhoneLayout();
+	actAsButton(document.getElementById("searchX"), phone, I18n.search.search());
+	const searchBox = document.getElementById("searchBox");
+	if (phone && !searchOpen()) searchBox?.setAttribute("tabindex", "-1");
+	else searchBox?.removeAttribute("tabindex");
+}
+
+/** A button for the view's row, split as the header's are: a padded target with the .svgicon glyph
+ * inside, which fills its container and masks away a focus ring of its own. */
+function rowButton(className: string, icon: string, label: string) {
+	const button = document.createElement("span");
+	button.classList.add(className);
+	const glyph = document.createElement("span");
+	glyph.classList.add("svgicon", icon);
+	button.append(glyph);
+	actAsButton(button, true, label);
+	return button;
+}
+
+/** Closes the view and puts the focus back on what opened it. */
+function closeFromKeyboard() {
+	setSearchOpen(false);
+	document.getElementById("searchX")?.focus();
+}
+
 /** Whether the history entry now current is the one this view pushed when it opened. */
 function backEntryIsOurs() {
 	return (history.state as {machloketSearchView?: boolean} | null)?.machloketSearchView === true;
@@ -63,6 +96,8 @@ function backEntryIsOurs() {
 function teardown() {
 	if (!installed) return;
 	viewOpen = false;
+	setCovered(COVERED, false);
+	updateHeader();
 	if (closeTimer) {
 		clearTimeout(closeTimer);
 		closeTimer = undefined;
@@ -105,6 +140,7 @@ onPhoneLayoutChange((phone) => {
 	const searchBox = document.getElementById("searchBox");
 	if (!installed || !searchBox) return;
 	const typing = searchBox === document.activeElement;
+	updateHeader();
 	if (phone) {
 		const panel = document.getElementById("sideContainDiv")?.classList;
 		// Opening a result ends a search in this view, so one that did so in the wide window ends here.
@@ -117,6 +153,7 @@ onPhoneLayoutChange((phone) => {
 	} else if (searchOpen()) {
 		consumeOwnEntry();
 		viewOpen = false;
+		setCovered(COVERED, false);
 		page?.classList.remove("mobileSearchOpen");
 		boxToHeader(searchBox);
 		const unfolded = typing || !!searchBox.textContent;
@@ -163,17 +200,14 @@ function setSearchOpen(open: boolean, focus = true) {
 		if (!searchBox) return;
 		const row = document.createElement("div");
 		row.classList.add("flexltr", "searchViewRow");
-		// The hit-target/glyph split the header uses (a padded wrapper, .svgicon glyph inside
-		// — svgicon fills its container, so a bare span would size to the row).
-		const back = document.createElement("span");
-		back.classList.add("searchBack");
-		back.onclick = () => setSearchOpen(false);
-		const backGlyph = document.createElement("span");
-		backGlyph.classList.add("svgicon", "svg-category");
-		back.append(backGlyph);
-		const clear = document.createElement("span");
-		clear.classList.add("svgicon", "svg-plainx", "searchClear");
-		clear.onclick = () => deps?.onQueryClear();
+		const back = rowButton("searchBack", "svg-category", I18n.search.back());
+		back.onclick = (event) => (fromKeyboard(event) ? closeFromKeyboard() : setSearchOpen(false));
+		const clear = rowButton("searchClear", "svg-plainx", I18n.settings.clear());
+		clear.onclick = (event) => {
+			deps?.onQueryClear();
+			// The button hides with the text gone.
+			if (fromKeyboard(event)) searchBox.focus();
+		};
 		// Moved here with a search in it, the box keeps its clear button.
 		searchBox.parentElement?.classList.remove("searching");
 		row.classList.toggle("searching", !!searchBox.textContent);
@@ -193,6 +227,8 @@ function setSearchOpen(open: boolean, focus = true) {
 		}
 		page.classList.add("mobileSearchOpen");
 		viewOpen = true;
+		setCovered(COVERED, true);
+		updateHeader();
 		// Discord's app opens the keyboard with the search; the input is the point of the view.
 		if (focus) searchBox.focus();
 	} else {
@@ -253,6 +289,8 @@ export function closeSearchOnNavigation() {
 	if (searchOpen()) setSearchOpen(false);
 }
 
+closeOnEscape(searchOpen, closeFromKeyboard);
+
 export function installSearchView(pageEl: HTMLElement, viewDeps: SearchViewDeps) {
 	page = pageEl;
 	deps = viewDeps;
@@ -260,6 +298,7 @@ export function installSearchView(pageEl: HTMLElement, viewDeps: SearchViewDeps)
 	// Installing re-derives the rested state (the #page class is animation state and may
 	// linger; the logical state must not).
 	viewOpen = false;
+	updateHeader();
 
 	// The header magnifier opens the view instead of expanding an input over the channel
 	// name (the pre-18b mess). The intercept sits on .searchMeta in the CAPTURE phase: at the

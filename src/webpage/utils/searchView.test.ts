@@ -4,11 +4,14 @@ import {page as browserPage} from "vitest/browser";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("../localuser");
+const {I18n} = await import("../i18n");
 const {installDrawerSwipe} = await import("./drawerSwipe");
 const {phoneLayoutQuery} = await import("./phoneLayout");
 const {installMembersView, consumeMembersPop} = await import("./membersView");
 const {installSearchView, consumeSearchPop, closeSearchOnNavigation, SEARCH_RESULT_CLASS} =
 	await import("./searchView");
+
+await I18n.done;
 
 // The entry's popstate wiring, once for the whole file: the members guard runs before the
 // search guard (index.ts chains them), and what navigation would receive lands in navStates.
@@ -31,7 +34,7 @@ beforeEach(() => {
 	page.innerHTML = `
 		<input type="checkbox" id="maintoggle" checked />
 		<input type="checkbox" id="memberlisttoggle" />
-		<div class="header">
+		<div class="header channelnamediv">
 			<label for="maintoggle" id="maintoggleicon"><span class="chev"></span></label>
 			<span id="channelTitle"><span id="channelname">#general</span></span>
 			<div class="searchMeta">
@@ -41,6 +44,7 @@ beforeEach(() => {
 			<div id="pinnedMDiv"><span class="svgicon svg-pin"></span></div>
 			<div id="inboxMDiv"><span class="svgicon svg-inbox"></span></div>
 		</div>
+		<div id="callAndChat"></div>
 		<div id="sideContainDiv" style="width: 360px; height: 560px">
 			<div id="sideDiv"><div class="topMessage ${SEARCH_RESULT_CLASS}"><span class="result">a search result</span></div></div>
 		</div>`;
@@ -57,6 +61,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	expect(searchShown(), "test left search view open").toBe(false);
+	expect(document.querySelector("[inert]"), "still covered").toBeNull();
 	expect(page.classList.contains("mobileMembersOpen"), "test left members view open").toBe(false);
 	expect(
 		(history.state as {machloketSearchView?: boolean} | null)?.machloketSearchView,

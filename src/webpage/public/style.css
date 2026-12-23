@@ -8128,6 +8128,19 @@ fieldset input[type="radio"] {
 		cursor: pointer;
 	}
 
+	#channelname {
+		/* A taller target, in the same place. */
+		margin: -4px 0;
+		padding: 4px 0;
+		cursor: pointer;
+	}
+
+	/* On the magnifier itself, the mask that draws it cuts the ring away. */
+	.searchMeta:has(#searchX:focus-visible) {
+		outline: var(--focus-ring-width) solid var(--focus);
+		outline-offset: -2px;
+	}
+
 	/* 9c, retired per the owner's call after the walk: the channel title is the way in. */
 	#memberlisttoggleicon {
 		display: none;

@@ -12,6 +12,7 @@ import {I18n} from "./i18n.js";
 import {Localuser} from "./localuser.js";
 import {MarkDown} from "./markdown.js";
 import {fetchRetryOnce} from "./utils/rateLimit.js";
+import {ignoreHeldKey} from "./utils/heldKey.js";
 import {CLOSING} from "./utils/layers.js";
 import {errorPaths, nodeMessages, serverReason} from "./utils/refusalText.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
@@ -1499,24 +1500,6 @@ class Float {
 		this.html = new WeakRef(html);
 		return html;
 	}
-}
-/** What the button and the page behind still get of a key press that closed a dialog: held down it
- * repeats, and let go it can close the settings page or send the draft in the composer. Drops both,
- * until one of these keys is pressed anew. */
-function ignoreHeldKey() {
-	const done = new AbortController();
-	const options = {capture: true, signal: done.signal};
-	const drop = (e: KeyboardEvent) => {
-		if (!["Escape", "Enter", " "].includes(e.key)) return;
-		if (e.type === "keydown" && !e.repeat) {
-			done.abort();
-			return;
-		}
-		e.preventDefault();
-		e.stopImmediatePropagation();
-	};
-	window.addEventListener("keydown", drop, options);
-	window.addEventListener("keyup", drop, options);
 }
 /** Where focus was when a dialog opened, and the page or dialog that was in. */
 type Opener = {element: HTMLElement; page: HTMLElement | null};
