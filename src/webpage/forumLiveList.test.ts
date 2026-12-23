@@ -131,6 +131,64 @@ it("a post on show takes its new name and tags", async () => {
 	expect(view.querySelector(".tagDiv")!.textContent).toContain("Bug");
 });
 
+/** The forum's own update, with these tags to pick from. */
+const forumTags = (...tags: [string, string][]) => ({
+	id: "f1",
+	type: 15,
+	guild_id: "g1",
+	name: "forum",
+	available_tags: tags.map(([id, name]) => ({id, name})),
+});
+const tagRow = (view: HTMLElement) =>
+	[...view.querySelectorAll(".forumTagSelect .forumTag")].map((e) => e.textContent);
+
+it("the forum's tags added, renamed or removed elsewhere show in the open list", async () => {
+	const {send, view} = await openForum([post(1, "one", ["t1"])]);
+	expect(tagRow(view)).toEqual(["Bug"]);
+
+	await send("CHANNEL_UPDATE", forumTags(["t1", "Fault"], ["t2", "Idea"]));
+	await vi.waitFor(() => expect(tagRow(view)).toEqual(["Fault", "Idea"]));
+	expect(view.querySelector(".tagDiv")!.textContent).toContain("Fault");
+
+	await send("CHANNEL_UPDATE", forumTags(["t2", "Idea"]));
+	await vi.waitFor(() => expect(tagRow(view)).toEqual(["Idea"]));
+});
+
+it("a picked tag removed elsewhere no longer filters the list; the others picked still do", async () => {
+	const posts = [post(1, "one", ["t2"]), post(2, "two", ["t1"]), post(3, "three")];
+	const {forum, send, titles} = await openForum(posts, "", ["t1", "t2"]);
+	await send("CHANNEL_UPDATE", forumTags(["t1", "Bug"], ["t2", "Idea"]));
+	expect(forum.forumFilters.tags).toEqual(["t1", "t2"]);
+
+	await send("CHANNEL_UPDATE", forumTags(["t2", "Idea"]));
+	expect(forum.forumFilters.tags).toEqual(["t2"]);
+	await vi.waitFor(() => expect(titles()).toEqual(["one"]));
+
+	await send("CHANNEL_UPDATE", forumTags());
+	await vi.waitFor(() => expect(titles()).toEqual(["three", "two", "one"]));
+});
+
+it("a removed tag tapped before its button goes isn't picked again", async () => {
+	const posts = [post(1, "one", ["t1"]), post(2, "two")];
+	const {forum, send, titles, view} = await openForum(posts, "", ["t1"]);
+	await send("CHANNEL_UPDATE", forumTags());
+	view.querySelector<HTMLElement>(".forumTagSelect .forumTag")!.click();
+	expect(forum.forumFilters.tags).toEqual([]);
+	await vi.waitFor(() => expect(titles()).toEqual(["two", "one"]));
+});
+
+it("a picked tag removed on a later page starts the wider list at its first page", async () => {
+	const tagged = Array.from({length: 30}, (_, i) => post(i + 1, undefined, ["t1"]));
+	const untagged = Array.from({length: 30}, (_, i) => post(i + 31));
+	const {buttons, send, titles} = await openForum([...tagged, ...untagged], "", ["t1"]);
+	buttons()[1].click();
+	await vi.waitFor(() => expect(titles()[0]).toBe("post 5"));
+
+	await send("CHANNEL_UPDATE", forumTags());
+	await vi.waitFor(() => expect(titles()).toHaveLength(25));
+	expect(titles()[0]).toBe("post 60");
+});
+
 it("a new post that doesn't match the typed text stays out of the list", async () => {
 	const {send, titles} = await openForum([post(1, "apple")], "app");
 	await send("THREAD_CREATE", post(2, "pear"));
