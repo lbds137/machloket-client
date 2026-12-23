@@ -3574,7 +3574,7 @@ class Channel extends SnowFlake {
 			// behavior) — AFTER the push: the view's marker entry is then no longer top, so
 			// the close issues no history.back() of its own (a same-task back-then-push
 			// interleave would let the traversal swallow the entry just pushed). The buried
-			// marker stays transparent to back via the skip rule in consumeMembersPop. The
+			// marker stays transparent to both via the skip rule in consumeMembersPop. The
 			// search view closes on navigation the same way (18b).
 			closeMembersOnNavigation();
 			closeSearchOnNavigation();
