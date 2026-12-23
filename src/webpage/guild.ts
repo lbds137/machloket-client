@@ -2982,7 +2982,7 @@ class Guild extends SnowFlake {
 			// An open post not known here: most likely an archived one not read yet, now reopened.
 			// The server's archived list, the only other way to it, doesn't hold it.
 			const forum = this.localuser.channelids.get(json.parent_id ?? "");
-			if (forum?.isForum() && !forum.deletedPosts.has(json.id)) this.createChannelpac(json);
+			if (forum?.isForum() && !forum.wasDeleted(json.id)) this.createChannelpac(json);
 		}
 	}
 	createChannelpac(json: channeljson) {

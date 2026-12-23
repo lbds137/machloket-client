@@ -594,13 +594,7 @@ class Channel extends SnowFlake {
 			void guild.calculateReorder(this.id, restore);
 			// The drag path moves the DOM row itself; move-to redraws from the model at
 			// once, the way snapshotLayout's restore does — the gateway echo can lag.
-			if (guild.localuser.lookingguild === guild) {
-				const channels = document.getElementById("channels");
-				if (channels) {
-					channels.innerHTML = "";
-					channels.appendChild(guild.buildChannelList());
-				}
-			}
+			guild.redrawChannelList();
 			dio.hide();
 		});
 		dio.show();
@@ -2828,7 +2822,11 @@ class Channel extends SnowFlake {
 	hasAllThreads = false;
 	/** This forum's posts deleted since it loaded: an answer already on its way may still hold them,
 	 * and an update to one may still follow its deletion. */
-	readonly deletedPosts = new Set<string>();
+	private deletedPosts = new Set<string>();
+	/** Whether this forum's post `id` was deleted since the forum loaded. */
+	wasDeleted(id: string) {
+		return this.deletedPosts.has(id);
+	}
 	/** How often a post left the server's archived list, or may have. */
 	private archiveLosses = 0;
 
@@ -2922,7 +2920,7 @@ class Channel extends SnowFlake {
 			return false;
 		}
 		for (const threadjson of res.threads) {
-			if (this.deletedPosts.has(threadjson.id)) continue;
+			if (this.wasDeleted(threadjson.id)) continue;
 			if (this.localuser.channelids.has(threadjson.id)) continue;
 			const thread = new Channel(threadjson, this.guild);
 			this.localuser.channelids.set(threadjson.id, thread);
@@ -3100,6 +3098,8 @@ class Channel extends SnowFlake {
 				}
 			} finally {
 				following = false;
+				// Closed: let go of the list. Opening the forum again sets its own.
+				if (this.postsChanged === follow && !div.isConnected) this.postsChanged = undefined;
 			}
 		};
 		this.postsChanged = follow;
@@ -3404,7 +3404,7 @@ class Channel extends SnowFlake {
 				const offered = this.availableTags.filter(
 					(tag) => !tag.moderated || this.hasPermission("MANAGE_THREADS"),
 				);
-				const now = offered.map(({key}) => key).join();
+				const now = Tag.listKey(offered);
 				if (now === drawn) return;
 				drawn = now;
 				// A picked tag that's gone has no button left to unpick it.
@@ -4337,14 +4337,15 @@ class Channel extends SnowFlake {
 		}
 		this.appliedTags = json.applied_tags || this.appliedTags;
 		const newTags = json.available_tags?.map((tag) => new Tag(tag, this));
-		const keys = (tags: Tag[]) => tags.map(({key}) => key).join();
-		if (newTags && keys(newTags) !== keys(this.availableTags)) {
+		if (newTags && Tag.listKey(newTags) !== Tag.listKey(this.availableTags)) {
 			this.availableTags = newTags;
 			// A picked tag that's gone has no button left to unpick it.
 			this.forumFilters.tags = this.forumFilters.tags.filter((id) =>
 				this.availableTags.some((tag) => tag.id === id),
 			);
 			this.postsChanged?.();
+			// The New post form's tags follow in refreshComposerLock, below: only the open forum has
+			// that form on the page.
 		}
 
 		const span = this.nameSpan.deref();

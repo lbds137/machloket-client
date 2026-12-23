@@ -443,6 +443,8 @@ it.each([
 	["new", true, ["0", "25", "50"]],
 	// Reopening a post by answering in it announces it this way to whoever joins it by that.
 	["reopened", false, ["0", "25", "50", "50"]],
+	// Not said to be new, so it may have been reopened.
+	["just joined", undefined, ["0", "25", "50", "50"]],
 ])("a %s post announced while a page is on its way", async (_, newly_created, offsets) => {
 	let release = () => {};
 	let held = Promise.resolve();

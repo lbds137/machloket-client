@@ -4,6 +4,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Channel} = await import("./channel");
+const {Guild} = await import("./guild");
 const {Options} = await import("./settings");
 const {I18n} = await import("./i18n");
 await I18n.done;
@@ -49,6 +50,7 @@ function guild(): G {
 		localuser: {lookingguild: undefined, user: {id: "me-1"}},
 		snapshotLayout: vi.fn(() => () => undefined),
 		calculateReorder: vi.fn(async () => undefined),
+		redrawChannelList: Guild.prototype.redrawChannelList,
 	} as unknown as G;
 }
 
