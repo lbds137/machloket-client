@@ -34,6 +34,7 @@ const PUBLISHED = {status: 200, headers: {"Content-Security-Policy": PAGE_CSP}};
 let answer = PUBLISHED;
 const upstream = createServer((req, res) => {
 	seen.push(req);
+	if (answer.stall) return;
 	res.writeHead(answer.status, {
 		"Content-Type": "text/html; charset=utf-8",
 		"Cache-Control": "public, max-age=300",
@@ -41,7 +42,7 @@ const upstream = createServer((req, res) => {
 		Server: "stand-in",
 		...answer.headers,
 	});
-	res.end(answer.status === 304 ? undefined : `api server: ${req.url}`);
+	res.end(answer.status === 304 ? undefined : "the server's page");
 });
 await new Promise((done) => upstream.listen(0, "127.0.0.1", done));
 const upstreamHost = `127.0.0.1:${upstream.address().port}`;
@@ -112,12 +113,12 @@ function assertClientHeaders(res) {
 	assertSharedHeaders(res);
 	assert.equal(res.headers.get("content-security-policy"), CONTENT_SECURITY_POLICY);
 }
-async function assertOwn502(res) {
-	assert.equal(res.status, 502);
+async function assertPlainError(res, text = "502 Bad Gateway") {
+	assert.equal(`${res.status} ${res.statusText}`, text);
 	assertClientHeaders(res);
 	assert.equal(res.headers.get("set-cookie"), null);
 	assert.equal(res.headers.get("location"), null);
-	assert.equal(await res.text(), "502 Bad Gateway");
+	assert.equal(await res.text(), text);
 }
 async function assertOwn404(res) {
 	assert.equal(res.status, 404);
@@ -169,7 +170,8 @@ try {
 					for (const path of ["/rules", "/privacy"]) {
 						const res = await get(path, {headers: {Cookie: "a=b", Authorization: "secret"}});
 						assert.equal(res.status, 200);
-						assert.equal(await res.text(), `api server: ${path}`);
+						assert.equal(await res.text(), "the server's page");
+						assert.equal(seen.at(-1).url, path);
 						assert.equal(res.headers.get("content-security-policy"), PAGE_CSP);
 						assert.equal(res.headers.get("cache-control"), "public, max-age=300");
 						assert.equal(res.headers.get("set-cookie"), null);
@@ -205,18 +207,23 @@ try {
 			await check("  any other answer (an error page, a redirect) is a 502", async () => {
 				for (const status of [301, 302, 308, 403, 429, 500, 503]) {
 					answer = {status, headers: {...PUBLISHED.headers, Location: "/login"}};
-					await assertOwn502(await get("/rules"));
+					await assertPlainError(await get("/rules"));
 				}
 				// A page without a policy isn't one of the server's.
 				answer = {status: 200};
-				await assertOwn502(await get("/rules"));
+				await assertPlainError(await get("/rules"));
+			});
+			await check("  a server that never answers is a 504 after ten seconds", async () => {
+				answer = {stall: true};
+				const res = await get("/rules", {signal: AbortSignal.timeout(15_000)});
+				await assertPlainError(res, "504 Gateway Timeout");
 			});
 			await check("  a server that is down gives a 502 that says so", async () => {
 				await new Promise((done) => {
 					upstream.close(done);
 					upstream.closeAllConnections();
 				});
-				await assertOwn502(await get("/rules"));
+				await assertPlainError(await get("/rules"));
 			});
 		}),
 	);

@@ -7,10 +7,10 @@
 	root * {$CADDY_ROOT:/srv}
 	encode zstd gzip
 
-	# The API server's own pages carry their own Content-Security-Policy, so ours stays off them.
-	@clientPages not path_regexp ^(/rules|/privacy)$
-	import {$CADDY_HEADERS_FILE:/etc/caddy/headers.caddy} @clientPages
+	# The API server's own pages (/rules, /privacy). They carry their own Content-Security-Policy,
+	# so ours goes only on @clientPages, which this import defines (utils/serverPages.ts).
 	import {$CADDY_SERVER_PAGES_FILE:/etc/caddy/server-pages.caddy}
+	import {$CADDY_HEADERS_FILE:/etc/caddy/headers.caddy} @clientPages
 
 	handle /healthz {
 		header Cache-Control "no-store"

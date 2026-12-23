@@ -36,10 +36,11 @@ Set these as Railway service variables on the `client` service. Because they are
 
 ## The server's own pages
 
-`GET /rules` and `GET /privacy` on the client's address are pages the API server writes, so Caddy passes those two exact paths on to it, without the visitor's cookies. The server is the one the build names in `MACHLOKET_DEFAULT_INSTANCE_URL` (its origin: a path in that URL is not used); `vite.config.js` writes the routes to `dist/caddy-server-pages.caddy` (`src/webpage/utils/serverPages.ts`).
+`GET /rules` and `GET /privacy` on the client's address are pages the API server writes, so Caddy passes those two exact paths on to it, without the visitor's cookies (the address, browser and referring page do reach it, as on any request to the server). The server is the one the build names in `MACHLOKET_DEFAULT_INSTANCE_URL` (its origin: a path in that URL is not used); `vite.config.js` writes the routes to `dist/caddy-server-pages.caddy` (`src/webpage/utils/serverPages.ts`).
 
 - No server named: both paths are ordinary 404s.
 - The server answers 404 (it does until the texts are approved): the client's 404 page shows.
+- The server takes over 10 seconds: a plain `504 Gateway Timeout`.
 - The server is unreachable, or answers anything but a page with its own Content-Security-Policy (an error page, a redirect): a plain `502 Bad Gateway`.
 - `/rules/` with a trailing slash is a 404, so set the server's `tosPage` without one.
 - The service worker leaves both paths alone, so a cached copy never shows.
