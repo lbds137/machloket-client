@@ -189,7 +189,7 @@ export async function initChannelsPage() {
 		},
 		{
 			visible: function () {
-				return thisUser.lookingguild?.member.hasPermission("MANAGE_CHANNELS") || false;
+				return thisUser.lookingguild?.member?.hasPermission("MANAGE_CHANNELS") ?? false;
 			},
 		},
 	);
@@ -203,7 +203,7 @@ export async function initChannelsPage() {
 		},
 		{
 			visible: function () {
-				return thisUser.lookingguild?.member.hasPermission("MANAGE_CHANNELS") || false;
+				return thisUser.lookingguild?.member?.hasPermission("MANAGE_CHANNELS") ?? false;
 			},
 		},
 	);

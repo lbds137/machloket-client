@@ -378,7 +378,7 @@ class Guild extends SnowFlake {
 	headchannels!: Channel[];
 	position!: number;
 	parent_id!: string;
-	member!: Member;
+	member?: Member;
 	/** Settles once `member` is resolved (or the resolve failed): deep-link boots await it
 	 * before resolving the URL's channel, so permission checks see the viewer's member; the
 	 * open guild's channel list redraws as it settles. The shell constructor (-1) keeps it
@@ -409,7 +409,7 @@ class Guild extends SnowFlake {
 			},
 			{
 				enabled: function () {
-					return this.member.hasPermission("CREATE_INSTANT_INVITE");
+					return this.member?.hasPermission("CREATE_INSTANT_INVITE") ?? false;
 				},
 				color: "blue",
 			},
@@ -447,7 +447,12 @@ class Guild extends SnowFlake {
 		this.contextmenu.addButton(
 			() => I18n.user.editServerProfile(),
 			function () {
-				this.member.showEditProfile();
+				this.member?.showEditProfile();
+			},
+			{
+				visible: function () {
+					return !!this.member;
+				},
 			},
 		);
 		Guild.contextmenu.addSeperator();
@@ -459,7 +464,7 @@ class Guild extends SnowFlake {
 			},
 			{
 				visible: function (_) {
-					return this.properties.owner_id !== this.member.user.id;
+					return this.properties.owner_id !== this.localuser.user.id;
 				},
 				color: "red",
 			},
@@ -472,7 +477,7 @@ class Guild extends SnowFlake {
 			},
 			{
 				visible: function (_) {
-					return this.properties.owner_id === this.member.user.id;
+					return this.properties.owner_id === this.localuser.user.id;
 				},
 				color: "red",
 				icon: {
@@ -489,11 +494,12 @@ class Guild extends SnowFlake {
 			{
 				visible: function () {
 					return (
-						this.member.hasPermission("MANAGE_GUILD") ||
-						this.member.hasPermission("MANAGE_WEBHOOKS") ||
-						this.member.hasPermission("BAN_MEMBERS") ||
-						this.member.hasPermission("MANAGE_GUILD_EXPRESSIONS") ||
-						this.member.hasPermission("MANAGE_ROLES")
+						this.member?.hasPermission("MANAGE_GUILD") ||
+						this.member?.hasPermission("MANAGE_WEBHOOKS") ||
+						this.member?.hasPermission("BAN_MEMBERS") ||
+						this.member?.hasPermission("MANAGE_GUILD_EXPRESSIONS") ||
+						this.member?.hasPermission("MANAGE_ROLES") ||
+						false
 					);
 				},
 				icon: {
@@ -521,7 +527,7 @@ class Guild extends SnowFlake {
 			},
 			{
 				visible: function () {
-					return this.member.hasPermission("MANAGE_CHANNELS");
+					return this.member?.hasPermission("MANAGE_CHANNELS") ?? false;
 				},
 			},
 		);
@@ -532,7 +538,7 @@ class Guild extends SnowFlake {
 			},
 			{
 				visible: function () {
-					return this.member.hasPermission("MANAGE_CHANNELS");
+					return this.member?.hasPermission("MANAGE_CHANNELS") ?? false;
 				},
 			},
 		);
@@ -1030,7 +1036,7 @@ class Guild extends SnowFlake {
 			//TODO there are almost certainly more types. is Voice valid?
 			return new Set([0, 5]).has(e.type);
 		});
-		if (this.member.hasPermission("MANAGE_GUILD")) {
+		if (this.member?.hasPermission("MANAGE_GUILD")) {
 			const overview = settings.addButton(I18n.guild.overview());
 			// The next save builds on these, which can be before the server's own update arrives.
 			const saved = (answer: Partial<Guild["properties"]>) => {
@@ -1176,17 +1182,17 @@ class Guild extends SnowFlake {
 			);
 		}
 		this.makeInviteMenu(settings.addButton(I18n.invite.inviteMaker()), textChannels);
-		if (this.member.hasPermission("MANAGE_GUILD")) {
+		if (this.member?.hasPermission("MANAGE_GUILD")) {
 			const inviteMenu = settings.addButton(I18n.guild.invites());
 			makeInviteMenu(inviteMenu, this, this.info.api + `/guilds/${this.id}/invites`);
 		}
 		let com = false;
 		if (this.properties.features.includes("COMMUNITY")) {
-			if (this.member.hasPermission("MANAGE_GUILD")) this.addCommunity(settings, textChannels);
+			if (this.member?.hasPermission("MANAGE_GUILD")) this.addCommunity(settings, textChannels);
 			com = true;
 		}
 		settings.addSection(sectionLabel("settingsCategories.guild.roles", "Roles"));
-		if (this.member.hasPermission("MANAGE_ROLES")) {
+		if (this.member?.hasPermission("MANAGE_ROLES")) {
 			const s1 = settings.addButton(I18n.guild.roles(), {optName: "", fullWidth: true});
 			const permlist: [Role, Permissions][] = [];
 			for (const thing of this.roles) {
@@ -1195,7 +1201,7 @@ class Guild extends SnowFlake {
 			s1.options.push(new RoleList(permlist, this, this.updateRolePermissions.bind(this), false));
 		}
 		settings.addSection(sectionLabel("settingsCategories.guild.bans", "Bans"));
-		if (this.member.hasPermission("BAN_MEMBERS")) {
+		if (this.member?.hasPermission("BAN_MEMBERS")) {
 			const banMenu = settings.addButton(I18n.guild.bans(), {fullWidth: true});
 			banMenu.addButtonInput("", I18n.guild.banId(), () => {
 				const opt = banMenu.addSubOptions(I18n.guild.banId(), {noSubmit: true});
@@ -1223,7 +1229,7 @@ class Guild extends SnowFlake {
 			banMenu.addHTMLArea(() => makeBanList(banMenu, this));
 		}
 		settings.addSection(sectionLabel("settingsCategories.guild.expressions", "Expressions"));
-		if (this.member.hasPermission("MANAGE_GUILD_EXPRESSIONS")) {
+		if (this.member?.hasPermission("MANAGE_GUILD_EXPRESSIONS")) {
 			const emoji = settings.addButton(I18n.emoji.title());
 			emoji.addButtonInput("", I18n.emoji.upload(), () => {
 				const popup = new Dialog(I18n.emoji.upload());
@@ -1364,7 +1370,7 @@ class Guild extends SnowFlake {
 			genDiv();
 			emoji.addHTMLArea(containdiv);
 		}
-		if (this.member.hasPermission("MANAGE_GUILD_EXPRESSIONS")) {
+		if (this.member?.hasPermission("MANAGE_GUILD_EXPRESSIONS")) {
 			const emoji = settings.addButton(I18n.sticker.title());
 			emoji.addButtonInput("", I18n.sticker.upload(), () => {
 				const popup = new Dialog(I18n.sticker.upload());
@@ -1546,7 +1552,7 @@ class Guild extends SnowFlake {
 			emoji.addHTMLArea(containdiv);
 		}
 		settings.addSection(sectionLabel("settingsCategories.guild.community", "Community"));
-		if (this.member.hasPermission("MANAGE_GUILD")) {
+		if (this.member?.hasPermission("MANAGE_GUILD")) {
 			const onboard = settings.addButton(I18n.onboarding.name());
 			let onboardNote: HTMLElement | undefined;
 			const genOnboard = async () => {
@@ -1721,7 +1727,7 @@ class Guild extends SnowFlake {
 			genOnboard();
 		}
 		if (
-			this.member.hasPermission("MANAGE_GUILD") &&
+			this.member?.hasPermission("MANAGE_GUILD") &&
 			isInstanceFeatureEnabled(this.localuser?.instanceConfig, "guild_widget_enabled")
 		) {
 			const widgetMenu = settings.addButton(I18n.widget());
@@ -1766,12 +1772,12 @@ class Guild extends SnowFlake {
 			})();
 		}
 		settings.addSection(sectionLabel("settingsCategories.guild.integrations", "Integrations"));
-		if (this.member.hasPermission("MANAGE_WEBHOOKS")) {
+		if (this.member?.hasPermission("MANAGE_WEBHOOKS")) {
 			const webhooks = settings.addButton(I18n.webhooks.base());
 			webhookMenu(this, this.info.api + `/guilds/${this.id}/webhooks`, webhooks);
 		}
 		if (
-			this.member.hasPermission("MANAGE_GUILD") &&
+			this.member?.hasPermission("MANAGE_GUILD") &&
 			isInstanceFeatureEnabled(this.localuser?.instanceConfig, "templates_enabled")
 		) {
 			const template = settings.addButton(I18n.guild.templates());
@@ -2812,7 +2818,7 @@ class Guild extends SnowFlake {
 		if (r instanceof Role) {
 			r = r.id;
 		}
-		return this.member.hasRole(r);
+		return this.member?.hasRole(r) ?? false;
 	}
 	async loadChannel(ID?: string | undefined | null, addstate = true, message?: string) {
 		if (this.id !== "@me" && !this.member) {

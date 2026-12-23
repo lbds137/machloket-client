@@ -30,6 +30,7 @@ async function openPopout(
 	viewerCanManageRoles: boolean,
 	extra: Record<string, unknown> = {},
 	x = 20,
+	selfLoaded = true,
 ) {
 	const {Localuser} = await import("./localuser");
 	const localuser = Object.assign(Object.create(Localuser.prototype), {
@@ -86,7 +87,7 @@ async function openPopout(
 			localuser,
 			info: localuser.info,
 			headers: localuser.headers,
-			member: stub,
+			member: selfLoaded ? stub : undefined,
 		},
 	});
 	return user.buildprofile(x, x, stub, 5);
@@ -212,4 +213,11 @@ it("a refused DELETE keeps the chip; a refused PUT adds none", async () => {
 	await vi.waitFor(() => expect(document.querySelector(".dialogModal")).not.toBeNull());
 	expect(fetch).toHaveBeenCalledTimes(2);
 	expect(roleChips(popout)).toHaveLength(1);
+});
+
+it("the popout opens without role controls while the viewer's own membership is missing", async () => {
+	const popout = await openPopout([role("r1", "Knights", true)], true, {}, 20, false);
+	await vi.waitFor(() => expect(roleChips(popout).length).toBe(1));
+	expect(popout.querySelector(".removerole")).toBeNull();
+	expect(popout.querySelector(".addrole")).toBeNull();
 });

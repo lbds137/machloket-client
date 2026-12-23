@@ -155,7 +155,7 @@ class Role extends SnowFlake {
 	/** Whether this member may edit, delete, grant or take this role: only below their own top role. */
 	canManage() {
 		const me = this.guild.member;
-		if (!me.hasPermission("MANAGE_ROLES")) return false;
+		if (!me?.hasPermission("MANAGE_ROLES")) return false;
 		if (this.guild.properties.owner_id === me.id) return true;
 		return me.roles.some((r) => Role.compare(this.guild.id, r, this) > 0);
 	}

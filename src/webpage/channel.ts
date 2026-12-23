@@ -1417,7 +1417,7 @@ class Channel extends SnowFlake {
 			decdiv.appendChild(myhtml);
 			caps.appendChild(decdiv);
 
-			if (this.guild.member.hasPermission("MANAGE_CHANNELS")) {
+			if (this.guild.member?.hasPermission("MANAGE_CHANNELS")) {
 				const addchannel = document.createElement("span");
 				addchannel.classList.add("addchannel", "svgicon", "svg-plus");
 				caps.appendChild(addchannel);
