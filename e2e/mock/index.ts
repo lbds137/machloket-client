@@ -328,7 +328,7 @@ export const MOCK_BOT_USER: userjson = {
 };
 
 // src/webpage/role.ts & src/webpage/channel.ts (hasPermission checks @everyone role id === guild.id)
-// Bits: VIEW_CHANNEL (1<<10) | SEND_MESSAGES (1<<11) | READ_MESSAGE_HISTORY (1<<16) | USE_APPLICATION_COMMANDS (1<<31) = 2147552256.
+// Bits: VIEW_CHANNEL (1<<10) | SEND_MESSAGES (1<<11) | READ_MESSAGE_HISTORY (1<<16) | USE_APPLICATION_COMMANDS (1<<31) | ATTACH_FILES (1<<15) = 2147585024.
 // Deliberately NOT admin (no 1<<3): the slash-perm pins need a member whose filtering is
 // visible - an ADMINISTRATOR skips the per-command filter (channelCommandAccess).
 export const MOCK_EVERYONE_ROLE: rolesjson = {
@@ -338,7 +338,7 @@ export const MOCK_EVERYONE_ROLE: rolesjson = {
 	color: 0,
 	hoist: false,
 	position: 0,
-	permissions: "2147552256",
+	permissions: "2147585024",
 	managed: false,
 	mentionable: false,
 	icon: "",
@@ -764,7 +764,7 @@ export const MOCK_INVITE = {
 
 // src/webpage/guild.ts (getCommandsFetch / getCommands: chat-input type 1 only;
 // memberCanSee: per-command overrides via commandAllowedFor, then default_member_permissions
-// where "0" is Discord's admins-only). The member holds only 2147552256 - no ADMINISTRATOR - so
+// where "0" is Discord's admins-only). The member holds only 2147585024 - no ADMINISTRATOR - so
 // the two hidden commands below are hidden BY the pins being tested. The app's owner is the
 // bot itself, so the app-owner bypass can't leak the denied command either.
 let commandIdCounter = 500;
@@ -1167,6 +1167,8 @@ const PERM_BITS: Record<string, bigint> = {
 	MANAGE_CHANNELS: 4n,
 	MANAGE_GUILD: 5n,
 	SEND_POLLS: 49n,
+	// The upload entry, pastes and drops (`src/webpage/channel.ts`, takesFiles).
+	ATTACH_FILES: 15n,
 	// The member menu's moderation rows (`src/webpage/user.ts` Kick / Ban / Timeout / roles).
 	KICK_MEMBERS: 1n,
 	BAN_MEMBERS: 2n,
