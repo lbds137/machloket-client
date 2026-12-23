@@ -9,6 +9,7 @@
 import {I18n} from "../i18n.js";
 import {handOffMembersView} from "./membersView.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
+import {passMarker} from "./historyMove.js";
 import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
 import {actAsButton, closeOnEscape, fromKeyboard, setCovered} from "./viewKeys.js";
 
@@ -29,7 +30,7 @@ export const SEARCH_RESULT_CLASS = "searchViewResult";
 
 let installed = false;
 let suppressPop = false;
-/** A marker entry is being skipped: the pop landing below it is real navigation. */
+/** A marker entry is being skipped: the pop landing past it is real navigation. */
 let skipLanding = false;
 /** #page; the class is the one writer of this view. */
 let page: HTMLElement | null = null;
@@ -90,7 +91,7 @@ function backEntryIsOurs() {
  * out. No history operations — the caller decides whether the marker entry is consumed (a UI
  * close), left on top (a result tap into the same channel, which pushes nothing), or buried
  * under a navigation (which then closes through closeSearchOnNavigation). A stale marker is
- * transparent to Android back: consumeSearchPop skips past it.
+ * transparent to Back and Forward: consumeSearchPop skips past it.
  *
  * Safe to run twice; opening while a slide-out is still under way cancels its class drop. */
 function teardown() {
@@ -164,7 +165,7 @@ onPhoneLayoutChange((phone) => {
 
 /** Takes our history entry off again; consumeSearchPop swallows the popstate that causes. When a
  * navigation has pushed above the marker, the entry is no longer ours and the marker stays buried —
- * transparent to back via consumeSearchPop's skip rule. */
+ * transparent to both via consumeSearchPop's skip rule. */
 function consumeOwnEntry() {
 	if (!backEntryIsOurs()) return;
 	suppressPop = true;
@@ -245,7 +246,7 @@ function setSearchOpen(open: boolean, focus = true) {
  *
  * The marker can sit on top with the view already closed (a result tap into the same channel
  * pushes nothing) or between channel entries (navigation pushed above it while it was open);
- * in both a landing on it skips straight past — one back press, one visible result.
+ * in both a landing on it skips straight past — one press, one visible result.
  */
 export function consumeSearchPop(): boolean {
 	if (suppressPop) {
@@ -260,7 +261,7 @@ export function consumeSearchPop(): boolean {
 		// dies on the marker state. Skip chained markers in one press.
 		if (backEntryIsOurs()) {
 			skipLanding = true;
-			history.back();
+			passMarker();
 			return true;
 		}
 		return false;
@@ -268,7 +269,7 @@ export function consumeSearchPop(): boolean {
 	if (backEntryIsOurs()) {
 		if (searchOpen()) teardown();
 		skipLanding = true;
-		history.back();
+		passMarker();
 		return true;
 	}
 	if (installed && searchOpen()) {
