@@ -898,14 +898,15 @@ class Embed {
 		if (thumbnail && (httpSrc(thumbnail.proxy_url) ?? httpSrc(thumbnail.url))) {
 			const img = document.createElement("img");
 			let thumbW = thumbnail.width;
-			let thumbH = thumbnail.height;
+			const thumbH = thumbnail.height;
 			if (thumbW) {
 				let scale = 1;
 				const inch = 96;
 				scale = Math.max(scale, thumbW / inch / 4);
 				if (thumbH) {
 					scale = Math.max(scale, thumbH / inch / 3);
-					thumbH /= scale;
+					// Holds the image's room until it loads. A file of another shape then keeps its own.
+					img.style.aspectRatio = `auto ${thumbW} / ${thumbH}`;
 				}
 				thumbW /= scale;
 				img.style.width = thumbW + "px";

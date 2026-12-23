@@ -116,27 +116,36 @@ class InfiniteScroller {
 				this.visibleElements.has(_),
 			) as HTMLElement[];
 		};
+		this.viewHeight = 0;
+		const watch = (observer: ResizeObserver, elm: Element) => {
+			observer.observe(elm);
+			this.watchers.push(observer);
+		};
 		if ("ResizeObserver" in globalThis) {
-			let height = 0;
-			new ResizeObserver((e) => {
+			const view = new ResizeObserver((e) => {
+				const height = this.viewHeight;
 				const nh = e[0].target.getBoundingClientRect().height;
-				if (height) {
-					if (this.scrollBottom - height + nh < 2) root.scrollTop = root.scrollHeight;
-					else if (root.scrollTop + nh + 6 > root.scrollHeight) root.scrollTop += -height + nh;
-					else root.scrollTop += height - nh;
-				}
-				height = nh;
-			}).observe(root);
+				this.viewHeight = nh;
+				if (!height || height === nh || this.gliding) return;
+				if (this.scrollBottom - height + nh < 2) root.scrollTop = root.scrollHeight;
+				else if (root.scrollTop + nh + 6 > root.scrollHeight) root.scrollTop += -height + nh;
+				else root.scrollTop += height - nh;
+			});
+			watch(view, root);
 		}
 		// The list changes height as images load. A view at the newest message follows it down.
 		// Watching the list and not its rows also catches an image that lands before a row's
 		// first measurement.
-		if ("ResizeObserver" in globalThis)
-			new ResizeObserver(() => {
+		if ("ResizeObserver" in globalThis) {
+			const list = new ResizeObserver(() => {
 				if (this.pinned && this.newestLoaded()) this.toBottom();
-			}).observe(scroller);
+			});
+			watch(list, scroller);
+		}
 		// Any other view keeps its place. The browser's scroll anchoring sees to that where there
 		// is any; elsewhere, a row that starts above the view is made up for when it changes height.
+		// A browser that has it can still hold it back for a change (its suppression triggers), and
+		// then nothing makes up for that one.
 		const heights = new WeakMap<Element, number>();
 		const re =
 			"ResizeObserver" in globalThis
@@ -150,9 +159,10 @@ class InfiniteScroller {
 							heights.set(target, row.height);
 							if (height && row.height && row.top < top) above += row.height - height;
 						}
-						if (above && !anchored && !this.pinned) root.scrollTop += above;
+						if (above && !anchored && !this.pinned && !this.gliding) root.scrollTop += above;
 					})
 				: undefined;
+		if (re) this.watchers.push(re);
 		//TODO maybe a workarround?
 		this.observer = new IntersectionObserver(
 			(obvs) => {
@@ -190,31 +200,17 @@ class InfiniteScroller {
 			},
 			{root, threshold: 0.1},
 		);
+		this.watchers.push(this.observer);
 		let time = Date.now();
 		const handleScroll = async () => {
 			await new Promise((res) => requestAnimationFrame(res));
-			if (this.scrollBottom < 5) {
-				const scroll = this.scroller;
-				if (!scroll) return;
-				const last = this.weakElmId.get(Array.from(scroll.children).at(-1) as HTMLElement);
-				if (!last) return;
-				if (this.backElm.get(last) || !this.backElm.has(last)) return;
-				this.reachesBottom();
-			}
+			if (!this.gliding && this.scrollBottom < 5 && this.newestLoaded()) this.reachesBottom();
 		};
 		let last = 0;
-		let scrollIdleTimer: ReturnType<typeof setTimeout> | undefined;
-		const markScrollIdle = () => {
-			if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
-			scrollIdleTimer = setTimeout(() => {
-				this.scrolling = false;
-				scrollIdleTimer = undefined;
-			}, 700);
-		};
 		root.addEventListener("scroll", async () => {
 			this.scrolling = true;
 			this.notePin();
-			markScrollIdle();
+			this.stopWhenIdle();
 			const now = Date.now();
 			const thisid = ++last;
 			if (now - time < 500) {
@@ -224,10 +220,23 @@ class InfiniteScroller {
 			time = now;
 			handleScroll();
 		});
-		root.addEventListener("scrollend", () => {
-			if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
-			this.scrolling = false;
-		});
+		root.addEventListener("scrollend", () => this.scrollStopped());
+	}
+	/** Everything watching the list, to be let go of with it. */
+	private watchers: {disconnect(): void}[] = [];
+
+	private idleTimer?: ReturnType<typeof setTimeout>;
+	/** For browsers without `scrollend`, and a glide that never moves. */
+	private stopWhenIdle() {
+		clearTimeout(this.idleTimer);
+		this.idleTimer = setTimeout(() => this.scrollStopped(), 700);
+	}
+	private scrollStopped() {
+		clearTimeout(this.idleTimer);
+		this.scrolling = false;
+		if (!this.gliding) return;
+		this.gliding = false;
+		this.notePin();
 	}
 
 	async getDiv(initialId: string, flash = false): Promise<HTMLDivElement> {
@@ -286,7 +295,25 @@ class InfiniteScroller {
 		return this.backElm.has(last) && !this.backElm.get(last);
 	}
 	atBottom() {
-		return this.newestLoaded() && this.scrollBottom < 4;
+		return !this.gliding && this.newestLoaded() && this.scrollBottom < 4;
+	}
+
+	/** Whether a smooth jump to somewhere above the bottom is under way. Its first frames can still
+	 * be at the bottom, and any write to `scrollTop` ends it there, so what keeps the view in place
+	 * waits until it lands. */
+	private gliding = false;
+	/** The view's height that its place was last set for. */
+	private viewHeight = 0;
+	/** Whether centring this row moves the view, and to somewhere above the bottom. */
+	private glidesTo(elm: HTMLElement) {
+		const div = this.div;
+		if (!div) return false;
+		const row = elm.getBoundingClientRect();
+		const view = div.getBoundingClientRect();
+		const by = row.top + row.height / 2 - (view.top + view.height / 2);
+		const end = div.scrollHeight - div.clientHeight;
+		const to = Math.max(div.scrollTop + by, 0);
+		return to < end - 1 && Math.abs(to - div.scrollTop) >= 1;
 	}
 
 	/** Whether the view is resting at the newest message. `atBottom` can't say so once an image
@@ -310,14 +337,14 @@ class InfiniteScroller {
 		return row.bottom > view.top && row.top < view.bottom;
 	}
 	toBottom() {
+		this.gliding = false;
 		if (this.div) this.div.scrollTop = this.div.scrollHeight;
 	}
 
 	snapBottom(): () => void {
 		if (this.div && this.atBottom()) {
-			const trigger = this.scrollBottom < 4;
 			return () => {
-				if (this.div && trigger) this.toBottom();
+				if (!this.gliding) this.toBottom();
 			};
 		} else {
 			return () => {};
@@ -531,7 +558,9 @@ class InfiniteScroller {
 		// Not before the fill: a list still waiting for its older page can fit the view, and a
 		// view of all of it is at the newest message.
 		this.pinned = false;
+		this.gliding = had && !sec && this.glidesTo(div);
 		if (had && !sec) {
+			if (this.gliding) this.stopWhenIdle();
 			div.scrollIntoView({
 				behavior: "smooth",
 				inline: "center",
@@ -542,8 +571,10 @@ class InfiniteScroller {
 				block: "center",
 			});
 		}
-		// A jump that stays at the newest message scrolls nothing, so no scroll event says so. One
-		// that is about to glide away takes the pin with its first move up.
+		// The jump was placed for the view as it is now. The page that just landed may have made it
+		// taller, which its observer has yet to report: that change is already accounted for.
+		this.viewHeight = this.div?.getBoundingClientRect().height ?? 0;
+		// A jump that stays at the newest message scrolls nothing, so no scroll event says so.
 		this.notePin();
 
 		if (flash) {
@@ -559,6 +590,9 @@ class InfiniteScroller {
 	}
 
 	async delete(): Promise<void> {
+		for (const watcher of this.watchers.splice(0)) watcher.disconnect();
+		this.visibleElements.clear();
+		this.scrollStopped();
 		if (this.div) {
 			this.div.remove();
 		}
