@@ -1,9 +1,10 @@
 ---
 id: TASK-286
 title: A user's menu and profile card open before your own membership loads
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-23T02:05:17Z'
+updated_date: '2026-12-23T02:16:33Z'
 labels: []
 dependencies: []
 priority: low

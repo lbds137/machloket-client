@@ -1,10 +1,10 @@
 ---
 id: TASK-279
 title: Deleting an archived forum post makes the next page skip one
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22T19:53:52Z'
-updated_date: '2026-12-23T01:47:12Z'
+updated_date: '2026-12-23T02:16:12Z'
 labels:
   - forum
 dependencies: []
@@ -20,8 +20,8 @@ Forum paging asks the server by offset (umap/search in src/webpage/channel.ts fe
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 After an archived post is deleted, paging on shows every remaining post
-- [ ] #2 A post deleted while a page is loading does not come back
+- [x] #1 After an archived post is deleted, paging on shows every remaining post
+- [x] #2 A post deleted while a page is loading does not come back
 <!-- AC:END -->
 
 ## Implementation Notes
