@@ -7,12 +7,13 @@
 
 import {I18n} from "../i18n.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
+import {passMarker} from "./historyMove.js";
 import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
 import {actAsButton, closeOnEscape, fromKeyboard, setCovered} from "./viewKeys.js";
 
 let installed = false;
 let suppressPop = false;
-/** A marker entry is being skipped: the pop landing below it is real navigation. */
+/** A marker entry is being skipped: the pop landing past it is real navigation. */
 let skipLanding = false;
 let page: HTMLElement | null = null;
 
@@ -64,8 +65,8 @@ function setMembersOpen(open: boolean) {
  * close triggered) and channel navigation stands down; false lets navigation proceed.
  *
  * The marker entry can sit BETWEEN channel entries — navigation pushes above it while the
- * view stays open — so a pop landing on it skips straight past (the pop below then navigates,
- * one back press, one visible result) rather than counting as a dead press.
+ * view stays open — so a pop landing on it skips straight past (the next pop then navigates,
+ * one press, one visible result) rather than counting as a dead press.
  */
 export function consumeMembersPop(): boolean {
 	if (suppressPop) {
@@ -81,7 +82,7 @@ export function consumeMembersPop(): boolean {
 		// in one press (the backstop searchView's pop guard carries).
 		if (backEntryIsOurs()) {
 			skipLanding = true;
-			history.back();
+			passMarker();
 			return true;
 		}
 		return false;
@@ -89,7 +90,7 @@ export function consumeMembersPop(): boolean {
 	if (backEntryIsOurs()) {
 		if (membersOpen()) showMembers(false);
 		skipLanding = true;
-		history.back();
+		passMarker();
 		return true;
 	}
 	if (installed && membersOpen()) {
