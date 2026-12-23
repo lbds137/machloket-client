@@ -82,6 +82,7 @@ import type {
 	mainuserjson,
 	memberjson,
 	messagejson,
+	readStateEntry,
 	readyjson,
 	rolesjson,
 	select,
@@ -1192,6 +1193,8 @@ export function permissionBits(names: string[]): string {
 export interface MockInstanceOptions {
 	/** Override initial channel messages returned by GET /api/v9/channels/:id/messages. */
 	messages?: messagejson[];
+	/** The channels READY says the viewer has read, and up to which message. Defaults to none. */
+	readState?: readStateEntry[];
 	/** Suppress the first-run "What's new" changelog modal (src/webpage/changelog.ts). Defaults to true. */
 	suppressChangelog?: boolean;
 	/** Override fields returned by GET /api/v9/policies/instance/config. */
@@ -1305,6 +1308,7 @@ export async function mountMockInstance(
 ): Promise<MockInstanceHandle> {
 	const {
 		messages: baseMessages = MOCK_MESSAGES,
+		readState = [],
 		suppressChangelog = true,
 		policiesConfig,
 		extraEveryonePermissions,
@@ -1489,7 +1493,11 @@ export async function mountMockInstance(
 					ws.close({code: handle.identifyCloses, reason: "Authentication failed"}).catch(() => {});
 					return;
 				}
-				sendFrame(send, MOCK_READY_FRAME);
+				const {d} = MOCK_READY_FRAME;
+				sendFrame(send, {
+					...MOCK_READY_FRAME,
+					d: {...d, read_state: {...d.read_state, entries: readState}},
+				});
 				sendFrame(send, guildCreateFrame);
 				const readyCloseCode = handle.readyThenCloses;
 				if (readyCloseCode !== undefined) {

@@ -68,6 +68,15 @@ async function buildScroller(
 	getIDFromOffset?: (id: string, offset: number) => Promise<string | undefined>,
 	idToPrev = new Map<string, string>(),
 	idToNext = new Map<string, string>(),
+	{
+		focus = "30",
+		onOpen,
+		anchor = true,
+	}: {
+		focus?: string;
+		onOpen?: (msgs: Map<string, InstanceType<typeof Message>>) => void;
+		anchor?: boolean;
+	} = {},
 ) {
 	const {channel} = messageIn("guild-1");
 	Object.assign(channel.owner as object, {localuser: {resolvemember: async () => undefined}});
@@ -106,12 +115,14 @@ async function buildScroller(
 	// handler. Nothing it gates on is under test, so every permission reads as denied.
 	Object.assign(channel as object, {hasPermission: () => false});
 	infinite.div = root;
-	await infinite.getDiv("30", false);
+	if (!anchor) root.style.overflowAnchor = "none";
+	await infinite.getDiv(focus, false);
+	onOpen?.(msgs);
 
 	// IntersectionObserver delivery is async: the per-element ResizeObserver must be
 	// observing the visible messages before any operation is measured.
 	await vi.waitFor(() => {
-		expect(infinite.getVisibleIds().length).toBeGreaterThan(2);
+		expect(infinite.getVisibleIds().length).toBeGreaterThan(1);
 	});
 	return {channel, msgs, infinite, root, idToPrev, idToNext};
 }
@@ -257,4 +268,175 @@ it("history loading above a collapsed blocked group while scrolling up holds the
 	);
 	await settle();
 	expect(Math.abs(topOf(msgs, "27") - afterScroll)).toBeLessThanOrEqual(1);
+});
+
+/** Messages 1..n with the newest one opened, unless `focus` names another. `onOpen` runs as
+ * soon as the list is up, before any observer has reported a row. */
+async function openChannel(
+	n: number,
+	{focus, onOpen, anchor = true}: {focus?: string; onOpen?: Grow; anchor?: boolean} = {},
+) {
+	const idToPrev = new Map<string, string>();
+	const idToNext = new Map<string, string>();
+	// Clear of the blocked group's ids, so every row is a plain message.
+	const ids = Array.from({length: n}, (_, i) => String(i + 100));
+	return buildScroller(ids, undefined, idToPrev, idToNext, {
+		focus: focus ?? ids.at(-1)!,
+		onOpen,
+		anchor,
+	});
+}
+type Grow = (msgs: Map<string, InstanceType<typeof Message>>) => void;
+
+/** An image arriving in this message: its row gains the height. */
+const grow = (msgs: Map<string, InstanceType<typeof Message>>, id: string, by: number) => {
+	const image = document.createElement("div");
+	image.style.cssText = `height:${by}px; flex:none;`;
+	msgs.get(id)!.div!.append(image);
+};
+
+const fromBottom = (root: HTMLElement) => root.scrollHeight - root.scrollTop - root.clientHeight;
+
+it("a channel opened at its newest message stays there when an image lands straight away", async () => {
+	const {root} = await openChannel(20, {onOpen: (msgs) => grow(msgs, "117", 200)});
+	await settle();
+	expect(root.scrollHeight).toBeGreaterThan(VIEW + 200);
+	expect(fromBottom(root)).toBeLessThan(4);
+});
+
+it("a view at the newest message stays there while images in it load", async () => {
+	const {msgs, root} = await openChannel(20);
+	await settle();
+	expect(fromBottom(root)).toBeLessThan(4);
+	grow(msgs, "118", 300);
+	grow(msgs, "117", 120);
+	await settle();
+	expect(fromBottom(root)).toBeLessThan(4);
+	grow(msgs, "118", 20);
+	await settle();
+	expect(fromBottom(root)).toBeLessThan(4);
+});
+
+for (const anchor of [true, false]) {
+	const browser = anchor ? "" : ", in a browser without scroll anchoring";
+
+	it(`a reader at the top keeps their place while an image below loads${browser}`, async () => {
+		const {msgs, root} = await openChannel(20, {anchor, focus: "100"});
+		root.scrollTop = 0;
+		await settle();
+		const before = topOf(msgs, "100");
+		grow(msgs, "101", 300);
+		await settle();
+		expect(topOf(msgs, "100") - before).toBeCloseTo(0, 0);
+	});
+
+	it(`a reader mid-history keeps their place while images load around them${browser}`, async () => {
+		const {msgs, root} = await openChannel(30, {anchor, focus: "115"});
+		await settle();
+		// The top of 114 sits at the view's top edge: 113 is out of sight above, 115 in it.
+		root.scrollTop += topOf(msgs, "114") - root.getBoundingClientRect().top;
+		await settle();
+		const before = topOf(msgs, "114");
+		grow(msgs, "115", 300);
+		await settle();
+		expect(topOf(msgs, "114") - before).toBeCloseTo(0, 0);
+	});
+
+	it(`a reader just above the newest message isn't pulled down to it${browser}`, async () => {
+		const {msgs, root} = await openChannel(20, {anchor});
+		await settle();
+		root.scrollTop -= 60;
+		await settle();
+		const first = [...msgs.keys()].find(
+			(id) => topOf(msgs, id) >= root.getBoundingClientRect().top,
+		)!;
+		const before = topOf(msgs, first);
+		grow(msgs, "119", 300);
+		await settle();
+		expect(topOf(msgs, first) - before).toBeCloseTo(0, 0);
+	});
+}
+
+it("without scroll anchoring, an image growing a row cut off by the top edge is made up for", async () => {
+	const {msgs, root} = await openChannel(30, {anchor: false, focus: "115"});
+	await settle();
+	const row = msgs.get("114")!.div!;
+	root.scrollTop += topOf(msgs, "114") - root.getBoundingClientRect().top + row.offsetHeight / 2;
+	await settle();
+	const before = topOf(msgs, "115");
+	grow(msgs, "114", 300);
+	await settle();
+	expect(topOf(msgs, "115") - before).toBeCloseTo(0, 0);
+});
+
+it("jumping from the newest message to an old one stays at the old one while images load", async () => {
+	const {msgs, infinite, root} = await openChannel(40);
+	await settle();
+	expect(fromBottom(root)).toBeLessThan(4);
+	await infinite.focus("110", false, true);
+	grow(msgs, "111", 300);
+	await settle();
+	const view = root.getBoundingClientRect();
+	expect(topOf(msgs, "110")).toBeGreaterThanOrEqual(view.top);
+	expect(topOf(msgs, "110")).toBeLessThan(view.bottom);
+	expect(fromBottom(root)).toBeGreaterThan(100);
+});
+
+it("deleting the newest message leaves the view following the one before it", async () => {
+	const {msgs, root} = await openChannel(20, {focus: "105"});
+	await settle();
+	root.scrollTop = root.scrollHeight;
+	await settle();
+	const newest = msgs.get("119")!;
+	const row = newest.div!;
+	newest.deleteEvent();
+	await settle();
+	expect(row.isConnected).toBe(false);
+	expect(fromBottom(root)).toBeLessThan(4);
+	grow(msgs, "117", 300);
+	await settle();
+	expect(fromBottom(root)).toBeLessThan(4);
+});
+
+it("a jump that has nowhere to scroll leaves the view following the newest message", async () => {
+	const {msgs, infinite, root} = await openChannel(20);
+	await settle();
+	await infinite.focus("118", false);
+	await settle();
+	expect(fromBottom(root)).toBeLessThan(4);
+	grow(msgs, "117", 300);
+	await settle();
+	expect(fromBottom(root)).toBeLessThan(4);
+});
+
+it("a jump near the newest message stays put when the older page arrives late", async () => {
+	const idToPrev = new Map<string, string>();
+	const idToNext = new Map<string, string>();
+	const ids = Array.from({length: 120}, (_, i) => String(i + 100));
+	let slow = false;
+	const {msgs, infinite, root} = await buildScroller(
+		ids,
+		async (id, offset) => {
+			if (offset !== 1) return idToNext.get(id);
+			if (slow) {
+				slow = false;
+				await settle();
+			}
+			return idToPrev.get(id);
+		},
+		idToPrev,
+		idToNext,
+		{focus: "100"},
+	);
+	root.scrollTop = 200;
+	await settle();
+	// Everything from the target down fits the view, but takes more than half of it.
+	const rows = Math.floor((VIEW * 0.85) / msgs.get("101")!.div!.offsetHeight);
+	const target = ids.at(-rows)!;
+	expect(msgs.get(target)!.div?.isConnected ?? false).toBe(false);
+	slow = true;
+	await infinite.focus(target, false, true);
+	expect(fromBottom(root)).toBeGreaterThan(4);
+	await settle();
+	expect(fromBottom(root)).toBeGreaterThan(4);
 });

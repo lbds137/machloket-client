@@ -6,6 +6,7 @@ import {
 	MOCK_VOICE_CHANNEL,
 	type MockInstanceHandle,
 	openMockChannel,
+	panelSettled,
 	authedTest as test,
 } from "./fixtures";
 
@@ -35,12 +36,6 @@ async function openVoiceChat(page: Page, mockInstance: MockInstanceHandle) {
 	await expect.poll(() => width(page, "#sideContainDiv")).toBe(0);
 	return chatButton;
 }
-
-/** The side panel changes its width over a third of a second, moving the rest with it. */
-const panelSettled = (page: Page) =>
-	page.locator("#sideContainDiv").evaluate(async (panel) => {
-		await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
-	});
 
 /** Drags the edge by `dx`, grabbing the handle away from its middle. */
 async function drag(page: Page, dx: number) {
@@ -189,6 +184,7 @@ test("a search opened beside a call and its chat is on screen", async ({page, mo
 	await page.locator("#searchBox").press("Enter");
 
 	await expect.poll(inView).toEqual({wide: true, onScreen: true});
+	await panelSettled(page);
 	const chat = await width(page, "#chatArea");
 	await drag(page, 40);
 	expect(Math.abs((await width(page, "#chatArea")) - (chat - 40))).toBeLessThanOrEqual(1);

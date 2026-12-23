@@ -128,18 +128,29 @@ class InfiniteScroller {
 				height = nh;
 			}).observe(root);
 		}
+		// The list changes height as images load. A view at the newest message follows it down.
+		// Watching the list and not its rows also catches an image that lands before a row's
+		// first measurement.
+		if ("ResizeObserver" in globalThis)
+			new ResizeObserver(() => {
+				if (this.pinned && this.newestLoaded()) this.toBottom();
+			}).observe(scroller);
+		// Any other view keeps its place. The browser's scroll anchoring sees to that where there
+		// is any; elsewhere, a row that starts above the view is made up for when it changes height.
 		const heights = new WeakMap<Element, number>();
 		const re =
 			"ResizeObserver" in globalThis
 				? new ResizeObserver((e) => {
-						for (const elm of e) {
-							const nh = elm.target.getBoundingClientRect().height;
-							const height = heights.get(elm.target);
-							if (height && nh) {
-								if (!this.atBottom()) root.scrollTop -= height - nh;
-							}
-							heights.set(elm.target, nh);
+						const anchored = supports && getComputedStyle(root).overflowAnchor !== "none";
+						const top = root.getBoundingClientRect().top;
+						let above = 0;
+						for (const {target} of e) {
+							const row = target.getBoundingClientRect();
+							const height = heights.get(target);
+							heights.set(target, row.height);
+							if (height && row.height && row.top < top) above += row.height - height;
 						}
+						if (above && !anchored && !this.pinned) root.scrollTop += above;
 					})
 				: undefined;
 		//TODO maybe a workarround?
@@ -153,6 +164,7 @@ class InfiniteScroller {
 						} else {
 							this.visibleElements.delete(obv.target);
 							re?.unobserve(obv.target);
+							heights.delete(obv.target);
 						}
 
 						this.heightMap.set(obv.target, obv.boundingClientRect.height);
@@ -201,6 +213,7 @@ class InfiniteScroller {
 		};
 		root.addEventListener("scroll", async () => {
 			this.scrolling = true;
+			this.notePin();
 			markScrollIdle();
 			const now = Date.now();
 			const thisid = ++last;
@@ -264,13 +277,30 @@ class InfiniteScroller {
 		snap();
 	}
 
-	atBottom() {
+	/** Whether the list ends at the channel's newest message, with no page left to load. */
+	private newestLoaded() {
 		const scroll = this.scroller;
 		if (!scroll) return false;
 		const last = this.weakElmId.get(Array.from(scroll.children).at(-1) as HTMLElement);
 		if (!last) return false;
-		if (this.backElm.get(last) || !this.backElm.has(last)) return false;
-		return this.scrollBottom < 4;
+		return this.backElm.has(last) && !this.backElm.get(last);
+	}
+	atBottom() {
+		return this.newestLoaded() && this.scrollBottom < 4;
+	}
+
+	/** Whether the view is resting at the newest message. `atBottom` can't say so once an image
+	 * has made the list taller, so this is kept from before. */
+	private pinned = false;
+	private pinTop = 0;
+	/** Only a move up takes the pin away: a taller list also puts the bottom out of view. */
+	private notePin() {
+		const div = this.div;
+		if (!div) return;
+		// A list that isn't on the page yet has no height, and every view of it is the bottom.
+		if (div.clientHeight && this.atBottom()) this.pinned = true;
+		else if (div.scrollTop < this.pinTop) this.pinned = false;
+		this.pinTop = div.scrollTop;
 	}
 	/** Whether any of this row is in the scroller's visible area. */
 	shows(elm: HTMLElement) {
@@ -298,8 +328,10 @@ class InfiniteScroller {
 		const prev = this.backElm.get(id) || (this.backElm.has(id) ? null : undefined);
 		const next = this.forElm.get(id) || (this.forElm.has(id) ? null : undefined);
 		await this.removeElm(id);
-		if (prev && next !== null) this.forElm.set(prev, next);
-		if (next && prev !== null) this.backElm.set(next, prev);
+		// null is an end of the channel, which its neighbour becomes; undefined isn't known, and
+		// stays unlinked for a later fill to ask.
+		if (prev && next !== undefined) this.forElm.set(prev, next ?? undefined);
+		if (next && prev !== undefined) this.backElm.set(next, prev ?? undefined);
 	}
 
 	private async clearElms() {
@@ -496,6 +528,9 @@ class InfiniteScroller {
 			div = obj;
 		}
 		await this.fillIn(true);
+		// Not before the fill: a list still waiting for its older page can fit the view, and a
+		// view of all of it is at the newest message.
+		this.pinned = false;
 		if (had && !sec) {
 			div.scrollIntoView({
 				behavior: "smooth",
@@ -507,6 +542,9 @@ class InfiniteScroller {
 				block: "center",
 			});
 		}
+		// A jump that stays at the newest message scrolls nothing, so no scroll event says so. One
+		// that is about to glide away takes the pin with its first move up.
+		this.notePin();
 
 		if (flash) {
 			await new Promise((resolve) => {
