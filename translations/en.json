@@ -52,6 +52,7 @@
 	"dismiss": "Dismiss",
 	"UrlGen": "Bot invite generator",
 	"Voice": {
+		"resizeChat": "Resize call and chat",
 		"userVol": "User volume:",
 		"status": {
 			"badWS": "Bad response from WS",

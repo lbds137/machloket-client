@@ -649,6 +649,76 @@ body {
 	background: var(--black);
 }
 
+/* The call and its chat share what the side panel leaves them. */
+#callAndChat {
+	min-width: 40%;
+	max-width: 100%;
+}
+/* A call has no member list: the panel only takes room for a search or the player. */
+#callAndChat:has(#voiceArea:not(:empty)) ~ #sideContainDiv:has(#sideDiv:empty):has(#player:empty) {
+	min-width: 0;
+}
+
+/* The edge between a call and its chat (voiceChatResize.ts). It overlaps both, taking no room. */
+#voiceChatResize {
+	position: relative;
+	/* Under the side panel, which lies over the chat in a narrow window. */
+	z-index: 3;
+	flex: none;
+	width: 24px;
+	margin: 0 -12px;
+	cursor: col-resize;
+	user-select: none;
+	touch-action: none;
+}
+#voiceArea:empty + #voiceChatResize,
+#voiceChatResize:has(+ #chatArea[style*="display: none"]) {
+	display: none;
+}
+#voiceChatResize:focus-visible {
+	outline-offset: -2px;
+}
+/* The grip sits on the call's side, whose background is --black in every theme. */
+#voiceChatResize::before {
+	content: "";
+	position: absolute;
+	top: calc(50% - 20px);
+	left: 4px;
+	width: 4px;
+	height: 40px;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--black) 40%, white);
+}
+#voiceChatResize:hover::before,
+#voiceChatResize:focus-visible::before {
+	left: 3px;
+	width: 6px;
+}
+@media (forced-colors: active) {
+	#voiceChatResize::before {
+		forced-color-adjust: none;
+		background: CanvasText;
+	}
+}
+
+@media screen and (max-width: 600px) {
+	#voiceChatResize {
+		display: none;
+	}
+}
+/* The same limits as chatLimits in voiceChatResize.ts. */
+@media screen and (width > 600px) {
+	.voiceChatSized > #voiceArea {
+		flex: 1 1 0;
+		min-width: min(320px, 60%);
+	}
+	.voiceChatSized > #voiceArea:not(:empty) ~ #chatArea {
+		flex: none;
+		width: clamp(min(240px, 40%), var(--voice-chat-width), 100% - min(320px, 60%));
+		min-width: 0;
+	}
+}
+
 .voiceUsers {
 	display: flex;
 	flex-direction: row;
@@ -690,6 +760,7 @@ body {
 	box-sizing: border-box;
 	margin: 8px;
 	width: 340px;
+	max-width: calc(100% - 16px);
 	aspect-ratio: 3/2;
 	display: flex;
 	align-items: center;
