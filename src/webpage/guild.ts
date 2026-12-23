@@ -2118,7 +2118,8 @@ class Guild extends SnowFlake {
 
 		if (!member) {
 			// Yours, still on its way or its request failed: this fills it in. With several waiting,
-			// only the first to land draws the list, so each draws its own roles.
+			// only the first to land draws the list, so each draws its own roles. That first one
+			// draws it twice.
 			if (id === this.localuser.user?.id) {
 				Member.new(json, this)
 					.then((mine) => mine && this.redrawForMember(mine))
