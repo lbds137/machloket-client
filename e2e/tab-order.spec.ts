@@ -42,6 +42,15 @@ test.beforeEach(async ({page, mockInstance}) => {
 	);
 });
 
+/** Resizes the window and waits until the page has changed its layout: two sizes set within one frame
+ * can arrive as one change. */
+async function resize(page: Page, size: typeof PHONE) {
+	await page.setViewportSize(size);
+	const name = page.locator("#channelname");
+	if (size === PHONE) await expect(name).toHaveAttribute("role", "button");
+	else await expect(name).not.toHaveAttribute("role");
+}
+
 async function open(page: Page, size: {width: number; height: number}) {
 	await page.setViewportSize(size);
 	await openMockChannel(page);
@@ -147,8 +156,10 @@ test("closing a view leaves the pane behind the chat out of reach", async ({page
 	await page.keyboard.press("Escape");
 	await page.locator("#channelname").click();
 	await page.keyboard.press("Escape");
+	// It can be reached until it has slid out.
+	await expect(members(page)).toBeHidden();
 	expect(await stops(page)).toEqual(["channelname", "searchX", "typebox"]);
-	await page.setViewportSize(WIDE);
+	await resize(page, WIDE);
 	await expect(page.locator("[inert]")).toHaveCount(0);
 });
 
@@ -157,9 +168,9 @@ test("a search kept while the window narrows works with the channel list in fron
 }) => {
 	await open(page, PHONE);
 	await page.locator("#maintoggleicon").click();
-	await page.setViewportSize(WIDE);
+	await resize(page, WIDE);
 	await page.locator("#searchBox").pressSequentially("zebra");
-	await page.setViewportSize(PHONE);
+	await resize(page, PHONE);
 	const box = page.locator(".searchViewRow #searchBox");
 	await expect(box).toBeFocused();
 	await page.keyboard.press("Enter");
@@ -226,14 +237,14 @@ test("a search closed or widened over the channel list keeps the keyboard's plac
 }) => {
 	await open(page, PHONE);
 	await page.locator("#maintoggleicon").click();
-	await page.setViewportSize(WIDE);
+	await resize(page, WIDE);
 	await page.locator("#searchBox").pressSequentially("zebra");
-	await page.setViewportSize(PHONE);
+	await resize(page, PHONE);
 	await expect(page.locator(".searchViewRow #searchBox")).toBeFocused();
-	await page.setViewportSize(WIDE);
+	await resize(page, WIDE);
 	await expect(page.locator(".searchMeta #searchBox")).toBeFocused();
 
-	await page.setViewportSize(PHONE);
+	await resize(page, PHONE);
 	await expect(page.locator(".searchViewRow #searchBox")).toBeFocused();
 	await page.keyboard.press("Escape");
 	const row = page.locator("#channels .channelbutton", {hasText: MOCK_CHANNEL.name}).first();
@@ -279,7 +290,7 @@ test.describe("a category", () => {
 		await page.locator("#channels .channelbutton", {hasText: "tucked-away"}).click();
 		await expect(page.locator("#channelname")).toContainText("tucked-away");
 		await page.locator("#channels").getByText("Drawer", {exact: true}).click();
-		await page.setViewportSize(PHONE);
+		await resize(page, PHONE);
 		// Opening the channel in the wide window left the phone layout's chat in front.
 		await page.locator("#maintoggleicon").focus();
 		await page.keyboard.press("Enter");
