@@ -43,7 +43,13 @@ function forumOnServer(archived: Post[], delay: (name: string) => Promise<void> 
 		await delay(name);
 		const threads = found.slice(offset, offset + 25);
 		return Response.json({
-			threads: threads.map((p) => ({...p, type: 11, guild_id: "g1", parent_id: "f1"})),
+			threads: threads.map((p) => ({
+				...p,
+				type: 11,
+				guild_id: "g1",
+				parent_id: "f1",
+				thread_metadata: {archived: true},
+			})),
 			members: [],
 			messages: [],
 			total_results: found.length,
@@ -62,6 +68,8 @@ function forumOnServer(archived: Post[], delay: (name: string) => Promise<void> 
 		id: "g1",
 		owner: localuser,
 		headers: {},
+		channels: [],
+		headchannels: [],
 	});
 	const forum = new Channel({id: "f1", type: 15, guild_id: "g1", name: "forum"} as never, guild);
 	forum.hasFetchedForForum = true;
@@ -217,4 +225,81 @@ it("closing the forum stops it reading on through the archive", async () => {
 	await forum.forumSearch("", view);
 
 	expect(asked).toHaveLength(1);
+});
+
+const deleted = (guild: InstanceType<typeof Guild>, {id}: Post) =>
+	guild.delChannel({id, guild_id: "g1", parent_id: "f1", type: 11} as never);
+
+it.each(["", "post"])(
+	"a deleted post doesn't make the next page skip one (typed: '%s')",
+	async (text) => {
+		const posts = many(60, "post");
+		const {forum, guild, view, shown, next} = forumOnServer(posts);
+		await forum.forumSearch(text, view);
+
+		// Two of the page on show, gone from the server's list as well.
+		for (const gone of posts.splice(-2)) deleted(guild, gone);
+		next().click();
+		await vi.waitFor(() => expect(shown()[0]).toBe("post 32"));
+		next().click();
+		await vi.waitFor(() => expect(shown()).toHaveLength(8));
+
+		expect(forum.children.map(({name}) => name).sort()).toEqual(posts.map((p) => p.name).sort());
+	},
+);
+
+// A pin, not red-first: nothing stepped back before.
+it("a post that isn't archived doesn't send the next page back when it's deleted", async () => {
+	const {forum, guild, view, asked, next} = forumOnServer(many(60, "post"));
+	const active = {...post(100, "active"), type: 11, guild_id: "g1", parent_id: "f1"};
+	guild.localuser.channelids.set("f1", forum);
+	guild.localuser.channelids.set(active.id, new Channel(active as never, guild));
+	guild.localuser.channelids.get(active.id)!.resolveparent();
+	await forum.forumSearch("", view);
+
+	deleted(guild, active);
+	next().click();
+	await vi.waitFor(() => expect(asked).toHaveLength(3));
+
+	expect(asked.map((q) => q.get("offset"))).toEqual(["0", "25", "50"]);
+});
+
+it("a post deleted while the page holding it is on its way doesn't come back", async () => {
+	let release = () => {};
+	const held = new Promise<void>((res) => (release = res));
+	const posts = many(60, "post");
+	const {forum, guild, view, asked, shown, next} = forumOnServer(posts, () => held);
+	guild.localuser.channelids.set("f1", forum);
+	const search = forum.forumSearch("", view);
+	await vi.waitFor(() => expect(asked).toHaveLength(1));
+
+	deleted(guild, posts.pop()!);
+	release();
+	await search;
+
+	expect(shown()[0]).toBe("post 58");
+	next().click();
+	await vi.waitFor(() => expect(shown()[0]).toBe("post 33"));
+	expect(shown()).toHaveLength(25);
+	// An answer from around the deletion may have a gap: the same page was asked for again.
+	expect(asked.map((q) => q.get("offset"))).toEqual(["0", "0", "25", "50"]);
+});
+
+it("a post deleted while the next page is on its way doesn't leave a gap in that page", async () => {
+	let release = () => {};
+	let held = Promise.resolve();
+	const posts = many(51, "post");
+	const {forum, guild, view, asked, shown, next} = forumOnServer(posts, () => held);
+	await forum.forumSearch("", view);
+	held = new Promise<void>((res) => (release = res));
+
+	// The server deletes it before it answers; its event overtakes the answer.
+	const gone = posts.pop()!;
+	next().click();
+	await vi.waitFor(() => expect(asked).toHaveLength(3));
+	deleted(guild, gone);
+	release();
+
+	await vi.waitFor(() => expect(shown()[0]).toBe("post 24"));
+	expect(shown().at(-1)).toBe("post 0");
 });
