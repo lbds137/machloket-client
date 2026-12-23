@@ -24,7 +24,10 @@ describe("security header generation (Pages + Caddy parity)", () => {
 
 	it("emits a Caddy header block matching SECURITY_HEADERS plus HSTS and -Server", () => {
 		const text = caddyHeadersFile();
-		expect(text).toMatch(/^header \{\n/);
+		// The CSP sits alone in the block whose matcher the import picks.
+		expect(text).toMatch(
+			/^header \{args\[0\]\} \{\n\tContent-Security-Policy "[^"\n]+"\n\}\nheader \{\n/,
+		);
 		expect(text).toMatch(/\n\}\n$/);
 		for (const [name, value] of SECURITY_HEADERS) {
 			expect(text).toContain(`\t${name} "${value}"\n`);

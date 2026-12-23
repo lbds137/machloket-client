@@ -11,7 +11,7 @@ import {
 	rmSync,
 } from "fs";
 import {execSync} from "child_process";
-import {servedInstanceList} from "./src/webpage/utils/instanceOverlay.ts";
+import {envInstanceOverlay, servedInstanceList} from "./src/webpage/utils/instanceOverlay.ts";
 import {prunePrecacheTree} from "./src/webpage/utils/precacheManifest.ts";
 import {sourceUrl} from "./src/webpage/utils/sourceOffer.ts";
 import {
@@ -25,6 +25,7 @@ import {
 	pagesHeadersFile,
 	SECURITY_HEADERS,
 } from "./src/webpage/utils/contentSecurityPolicy.ts";
+import {caddyServerPagesFile} from "./src/webpage/utils/serverPages.ts";
 
 // Dev and build load this config too, and neither is a test run.
 if (process.env.VITEST) printTestTree("vitest");
@@ -207,6 +208,11 @@ function generateBuildFiles() {
 	// (outside `dist/webpage`, so never served or precached) for Caddy / Railway deploys.
 	writeFileSync(resolve(distDir, "_headers"), pagesHeadersFile());
 	writeFileSync(resolve(__dirname, "dist/caddy-headers.caddy"), caddyHeadersFile());
+	// The paths Caddy hands to the deployment's own server, when the build names one.
+	writeFileSync(
+		resolve(__dirname, "dist/caddy-server-pages.caddy"),
+		caddyServerPagesFile(envInstanceOverlay(process.env)?.[0].url),
+	);
 
 	const legacyRuntimeFiles = ["emoji.bin", "manifest.json"];
 	for (const file of legacyRuntimeFiles) {

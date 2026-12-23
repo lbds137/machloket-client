@@ -1,5 +1,6 @@
 import type {messageFrom, messageTo} from "./utils/serviceType";
 import {parseContentLength, precacheBodyTimeoutMs} from "./utils/servicePrecache";
+import {SERVER_PAGE_PATHS} from "./utils/serverPages";
 import {putCdnResponseWithQuotaFallback, type CdnPutResult} from "./utils/serviceCdnQuota";
 
 // Registered as /service.js?notifications in the default mode (utils.ts, SW.register): it only
@@ -1214,6 +1215,11 @@ function onFetch(e: Event) {
 	const event = e as FetchEvent;
 	const host = URL.canParse(event.request.url) && new URL(event.request.url).host;
 	let req = event.request;
+
+	// The server's own pages: a cached copy would outlive a change to their text.
+	if (samedomain(req.url) && SERVER_PAGE_PATHS.includes(new URL(req.url).pathname)) {
+		return;
+	}
 
 	const port = getRefreshPort(host || "");
 	if (port) {

@@ -1493,6 +1493,34 @@ it("client routes hit precached /*.html cache entries (TASK-42)", async () => {
 	}
 }, 20000);
 
+it("the server's own pages never come from the worker's cache (TASK-322)", async () => {
+	await setUpdates("server-pages-rev", "text/plain", 200, {files: JSON.stringify({})});
+	const {controller, frame} = await cachingWorker();
+	const {port, messages} = connectPort(controller);
+	await seedMarker("server-pages-rev");
+	controller.postMessage({data: "enabled", code: "setMode"});
+	await pingPort(port, messages);
+	const cache = await caches.open("cache");
+	const stale = () => new Response("stale", {headers: {"x-precache": "stale"}});
+	for (const path of ["/rules", "/privacy", "/rules/more", "/rulesx"]) {
+		await cache.put(path, stale());
+	}
+	try {
+		const from = async (path: string) =>
+			(await frame.contentWindow!.fetch(path)).headers.get("x-precache");
+		expect(await from("/rules")).toBeNull();
+		expect(await from("/privacy")).toBeNull();
+		// Exact paths only: their neighbours are the client's, and still cached.
+		expect(await from("/rules/more")).toBe("stale");
+		expect(await from("/rulesx")).toBe("stale");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
 it("persisted SW mode survives a worker restart without re-sending setMode (TASK-42 EU-1)", async () => {
 	await setUpdates("persist-mode-rev", "text/plain", 200, {files: JSON.stringify({})});
 	const {controller: c1, frame: f1} = await cachingWorker();

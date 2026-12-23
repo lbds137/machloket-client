@@ -25,20 +25,32 @@ Machloket Client deploys as a standalone static-site container (`Dockerfile` + `
 
 Set these as Railway service variables on the `client` service. Because they are consumed during `npm run build` (declared as `ARG` in `Dockerfile`), changing any of them requires a rebuild (`railway-ops redeploy <env> client --rebuild --yes`), not an image-reusing redeploy.
 
-| Variable                                 | Example (`production`)       | Purpose                                                                     |
-| ---------------------------------------- | ---------------------------- | --------------------------------------------------------------------------- |
-| `MACHLOKET_DEFAULT_INSTANCE_URL`         | `https://api.machloket.chat` | Puts this server first in `/instances.json`; drops the "Local server" entry |
-| `MACHLOKET_DEFAULT_INSTANCE_NAME`        | `Machloket`                  | Display name in the instance picker (defaults to URL hostname)              |
-| `MACHLOKET_DEFAULT_INSTANCE_DESCRIPTION` | `The Machloket instance`     | Optional description in the instance picker                                 |
-| `MACHLOKET_PUBLIC_ORIGIN`                | `https://machloket.chat`     | Rewrites `og:image` meta tags to absolute URLs                              |
-| `MACHLOKET_SOURCE_URL`                   | _(unset for upstream repo)_  | Overrides AGPL-3.0 §13 source link repository URL                           |
-| `VER`                                    | _(unset on Git deploys)_     | Overrides build revision; Railway auto-injects `RAILWAY_GIT_COMMIT_SHA`     |
+| Variable                                 | Example (`production`)       | Purpose                                                                                                      |
+| ---------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `MACHLOKET_DEFAULT_INSTANCE_URL`         | `https://api.machloket.chat` | Puts this server first in `/instances.json`; drops the "Local server" entry; answers `/rules` and `/privacy` |
+| `MACHLOKET_DEFAULT_INSTANCE_NAME`        | `Machloket`                  | Display name in the instance picker (defaults to URL hostname)                                               |
+| `MACHLOKET_DEFAULT_INSTANCE_DESCRIPTION` | `The Machloket instance`     | Optional description in the instance picker                                                                  |
+| `MACHLOKET_PUBLIC_ORIGIN`                | `https://machloket.chat`     | Rewrites `og:image` meta tags to absolute URLs                                                               |
+| `MACHLOKET_SOURCE_URL`                   | _(unset for upstream repo)_  | Overrides AGPL-3.0 §13 source link repository URL                                                            |
+| `VER`                                    | _(unset on Git deploys)_     | Overrides build revision; Railway auto-injects `RAILWAY_GIT_COMMIT_SHA`                                      |
+
+## The server's own pages
+
+`GET /rules` and `GET /privacy` on the client's address are pages the API server writes, so Caddy passes those two exact paths on to it, without the visitor's cookies. The server is the one the build names in `MACHLOKET_DEFAULT_INSTANCE_URL` (its origin: a path in that URL is not used); `vite.config.js` writes the routes to `dist/caddy-server-pages.caddy` (`src/webpage/utils/serverPages.ts`).
+
+- No server named: both paths are ordinary 404s.
+- The server answers 404 (it does until the texts are approved): the client's 404 page shows.
+- The server is unreachable, or answers anything but a page with its own Content-Security-Policy (an error page, a redirect): a plain `502 Bad Gateway`.
+- `/rules/` with a trailing slash is a 404, so set the server's `tosPage` without one.
+- The service worker leaves both paths alone, so a cached copy never shows.
+
+`node scripts/hosting-smoke.mjs` (after `npm run build`; needs a `caddy` binary) checks this and the headers below against a stand-in server. CI's `hosting` job runs it with the Caddy version the `Dockerfile` pins.
 
 ## Security headers and caching
 
 Railway's edge does not add security headers or honour Cloudflare Pages `_headers` / `_redirects`. `vite.config.js` emits `dist/caddy-headers.caddy` from the single source of truth `src/webpage/utils/contentSecurityPolicy.ts`, and `Caddyfile` imports it on both normal responses and `handle_errors`:
 
-- `Content-Security-Policy` (matches `e2e/csp.spec.ts` and `_headers`)
+- `Content-Security-Policy` (matches `e2e/csp.spec.ts` and `_headers`); not on the server's own pages, which carry their own
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: strict-origin-when-cross-origin`
 - `Strict-Transport-Security: max-age=31536000`
@@ -62,6 +74,7 @@ curl -sI "$ORIGIN/"                            # 200, CSP + nosniff + HSTS; Serv
 curl -sI "$ORIGIN/channels/@me"                # 200, same security headers, no-cache
 curl -sI "$ORIGIN/assets/does-not-exist.js"    # 404 (not 200 HTML)
 curl -sI "$ORIGIN/_headers"                    # 404
+curl -sI "$ORIGIN/rules"                       # 200 with one CSP, the server's; 404 until the server publishes it
 curl -s  "$ORIGIN/getupdates"                  # 40-char git SHA (not "dev")
 curl -s  "$ORIGIN/instances.json"              # first entry is api.machloket.chat; no {hostname} entry
 ```

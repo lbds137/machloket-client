@@ -91,24 +91,50 @@ jobs:
             playwright-report/
           if-no-files-found: ignore
 
+  # The Caddyfile over a real build, with the Caddy binary of the image the Dockerfile pins.
+  hosting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Never contacted: the build and the check must agree on the routes it yields.
+      MACHLOKET_DEFAULT_INSTANCE_URL: https://api.example.org
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Take Caddy from the pinned image
+        shell: bash
+        run: |
+          image=$(sed -n 's/^FROM \(caddy:[^ ]*\)$/\1/p' Dockerfile)
+          container=$(docker create "$image")
+          docker cp "$container:/usr/bin/caddy" "$RUNNER_TEMP/caddy"
+          "$RUNNER_TEMP/caddy" version
+      - run: CADDY="$RUNNER_TEMP/caddy" node scripts/hosting-smoke.mjs
+
   # Required status check context in Repo standard ruleset (26368526).
   # Uses `if: always()` because GitHub treats a skipped required check as passing:
   # fail unless every upstream job result is strictly `success` (failure, cancelled,
   # and skipped all fail the gate).
   gate:
-    needs: [unit, e2e]
+    needs: [unit, e2e, hosting]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify unit and e2e passed
+      - name: Verify unit, e2e and hosting passed
         env:
           UNIT_RESULT: ${{ needs.unit.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          HOSTING_RESULT: ${{ needs.hosting.result }}
         run: |
-          echo "unit: ${UNIT_RESULT}"
-          echo "e2e:  ${E2E_RESULT}"
-          if [ "${UNIT_RESULT}" != "success" ] || [ "${E2E_RESULT}" != "success" ]; then
-            echo "::error::gate failed (unit=${UNIT_RESULT}, e2e=${E2E_RESULT})"
+          echo "unit:    ${UNIT_RESULT}"
+          echo "e2e:     ${E2E_RESULT}"
+          echo "hosting: ${HOSTING_RESULT}"
+          if [ "${UNIT_RESULT}" != "success" ] || [ "${E2E_RESULT}" != "success" ] || [ "${HOSTING_RESULT}" != "success" ]; then
+            echo "::error::gate failed (unit=${UNIT_RESULT}, e2e=${E2E_RESULT}, hosting=${HOSTING_RESULT})"
             exit 1
           fi
