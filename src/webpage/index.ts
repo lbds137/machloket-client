@@ -595,6 +595,8 @@ export async function initChannelsPage() {
 	document.addEventListener("paste", async (e: ClipboardEvent) => {
 		if (!thisUser.channelfocus) return;
 		if (!e.clipboardData) return;
+		// The composer is neither: this paste is for a dialog's field, or a search box.
+		if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
 		const files = Array.from(e.clipboardData.files);
 		if (files.length) e.preventDefault();
