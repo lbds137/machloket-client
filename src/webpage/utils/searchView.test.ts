@@ -5,6 +5,7 @@ import {page as browserPage} from "vitest/browser";
 // order (index.ts imports localuser first).
 await import("../localuser");
 const {installDrawerSwipe} = await import("./drawerSwipe");
+const {phoneLayoutQuery} = await import("./phoneLayout");
 const {installMembersView, consumeMembersPop} = await import("./membersView");
 const {installSearchView, consumeSearchPop, closeSearchOnNavigation, SEARCH_RESULT_CLASS} =
 	await import("./searchView");
@@ -485,9 +486,8 @@ describe("a window that changes between the phone layout and a wide one", () => 
 	const PHONE = [414, 896] as const;
 	const WIDE = [900, 420] as const;
 	const layout = async (size: readonly [number, number]) => {
-		const query = matchMedia("(max-width: 600px)");
 		const changed = new Promise((resolve) =>
-			query.addEventListener("change", resolve, {once: true}),
+			phoneLayoutQuery.addEventListener("change", resolve, {once: true}),
 		);
 		await browserPage.viewport(...size);
 		await changed;

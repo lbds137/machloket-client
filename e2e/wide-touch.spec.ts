@@ -7,6 +7,8 @@ import {MOCK_CHANNEL} from "./mock";
 
 const WIDE = {width: 1280, height: 720};
 const PHONE = {width: 412, height: 839};
+/** How long drawerSwipe.ts takes any click after a swipe for the swipe's own. */
+const SWIPE_CLICK_MS = 250;
 
 const OTHER_CHANNEL: typeof MOCK_CHANNEL = {
 	...MOCK_CHANNEL,
@@ -129,8 +131,8 @@ test("a chat put away on a phone takes taps again once the window is wide", asyn
 	await expect(page.locator("#maintoggle")).not.toBeChecked();
 
 	await page.setViewportSize(WIDE);
-	// The swipe's own trailing click is ignored for a moment.
-	await page.waitForTimeout(300);
+	// One click and no retry: the bug this guards against ate only the first.
+	await page.waitForTimeout(SWIPE_CLICK_MS + 50);
 	await page.locator(".messagediv .username").first().click();
 	await expect(page.locator(".profile, .hypoprofile").first()).toBeVisible();
 });
