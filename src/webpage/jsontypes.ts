@@ -568,10 +568,9 @@ type guildjson = {
 	member_count: number;
 	premium_subscription_count: number;
 	properties: {
-		/** Both only on a whole guild (GUILD_UPDATE, discovery): the `properties` of READY and
-		 * GUILD_CREATE carry neither. */
+		/** Only on a whole guild (GUILD_UPDATE, discovery): the `properties` of READY and
+		 * GUILD_CREATE don't carry it. */
 		member_count?: number;
-		region?: string | null;
 		name: string;
 		description: string | null;
 		icon: string | null;
