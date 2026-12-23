@@ -1,0 +1,138 @@
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=b03c134
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:35:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| guildChannelMove.test.ts (4 tests | 1 failed) 235ms
+   × a deleted channel inside a category leaves the category too 230ms
+ ❯ |chromium| forumPaging.test.ts (5 tests | 4 failed) 582ms
+   × a refused post search still shows the posts already loaded 182ms
+   × a dead network still shows the posts already loaded 93ms
+   × a 2xx answer that is not the expected JSON still shows the posts already loaded 115ms
+   × a 2xx null body still shows the posts already loaded 83ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| forumPaging.test.ts > a refused post search still shows the posts already loaded
+TypeError: Cannot read properties of undefined (reading 'size')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/forumPaging.test.ts/chromium-a-refused-post-search-still-shows-the-posts-already-loaded.png
+
+ ❯ Channel.findMatches channel.ts:3003:38
+    3001|    }
+    3002|    before = lastid;
+    3003|    const deleted = this.deletedPosts.size;
+       |                                      ^
+    3004|    if (!(await this.fetchThreads(text, next))) break;
+    3005|    // A post was deleted meanwhile: the same place is asked for again.
+ ❯ drawPage channel.ts:3052:37
+ ❯ flipPage channel.ts:3061:11
+ ❯ Channel.forumSearch channel.ts:3258:9
+ ❯ forumPaging.test.ts:77:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  |chromium| forumPaging.test.ts > a dead network still shows the posts already loaded
+TypeError: Cannot read properties of undefined (reading 'size')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/forumPaging.test.ts/chromium-a-dead-network-still-shows-the-posts-already-loaded.png
+
+ ❯ Channel.findMatches channel.ts:3003:38
+    3001|    }
+    3002|    before = lastid;
+    3003|    const deleted = this.deletedPosts.size;
+       |                                      ^
+    3004|    if (!(await this.fetchThreads(text, next))) break;
+    3005|    // A post was deleted meanwhile: the same place is asked for again.
+ ❯ drawPage channel.ts:3052:37
+ ❯ flipPage channel.ts:3061:11
+ ❯ Channel.forumSearch channel.ts:3258:9
+ ❯ forumPaging.test.ts:107:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  |chromium| forumPaging.test.ts > a 2xx answer that is not the expected JSON still shows the posts already loaded
+TypeError: Cannot read properties of undefined (reading 'size')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/forumPaging.test.ts/chromium-a-2xx-answer-that-is-not-the-expected-JSON-still-shows-the-posts-already-loaded.png
+
+ ❯ Channel.findMatches channel.ts:3003:38
+    3001|    }
+    3002|    before = lastid;
+    3003|    const deleted = this.deletedPosts.size;
+       |                                      ^
+    3004|    if (!(await this.fetchThreads(text, next))) break;
+    3005|    // A post was deleted meanwhile: the same place is asked for again.
+ ❯ drawPage channel.ts:3052:37
+ ❯ flipPage channel.ts:3061:11
+ ❯ Channel.forumSearch channel.ts:3258:9
+ ❯ forumPaging.test.ts:139:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  |chromium| forumPaging.test.ts > a 2xx null body still shows the posts already loaded
+TypeError: Cannot read properties of undefined (reading 'size')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/forumPaging.test.ts/chromium-a-2xx-null-body-still-shows-the-posts-already-loaded.png
+
+ ❯ Channel.findMatches channel.ts:3003:38
+    3001|    }
+    3002|    before = lastid;
+    3003|    const deleted = this.deletedPosts.size;
+       |                                      ^
+    3004|    if (!(await this.fetchThreads(text, next))) break;
+    3005|    // A post was deleted meanwhile: the same place is asked for again.
+ ❯ drawPage channel.ts:3052:37
+ ❯ flipPage channel.ts:3061:11
+ ❯ Channel.forumSearch channel.ts:3258:9
+ ❯ forumPaging.test.ts:169:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  |chromium| guildChannelMove.test.ts > a deleted channel inside a category leaves the category too
+TypeError: forum?.postDeleted is not a function
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/guildChannelMove.test.ts/chromium-a-deleted-channel-inside-a-category-leaves-the-category-too.png
+
+ ❯ Guild.delChannel guild.ts:2996:10
+    2994|   this.localuser.channelids.delete(json.id);
+    2995|   const forum = channel?.parent ?? this.localuser.channelids.get(json.…
+    2996|   forum?.postDeleted(json.id, !!channel?.threadData?.archived);
+       |          ^
+    2997|   if (!channel) return;
+    2998|   // A thread isn't in these lists; indexOf's -1 would splice off the …
+ ❯ guildChannelMove.test.ts:76:8
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed | 333 passed (335)
+      Tests  5 failed | 3939 passed (3944)
+   Start at  01:49:29
+   Duration  70.88s (tests 80%, worker 10%, import 9%, setup 1%)
+
+rc=1
