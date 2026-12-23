@@ -7,6 +7,7 @@ import {
 	MOCK_GUILD_ID,
 	MOCK_NSFW_CHANNEL,
 	MOCK_VOICE_CHANNEL,
+	permissionBits,
 } from "./mock";
 
 // A dropped or pasted file joins the open channel's draft only when that draft can be sent and
@@ -23,9 +24,41 @@ const READ_ONLY_CHANNEL: typeof MOCK_CHANNEL = {
 	permission_overwrites: [{id: MOCK_GUILD_ID, type: 0, allow: "0", deny: "2048"}],
 };
 
+const NO_FILES_CHANNEL: typeof MOCK_CHANNEL = {
+	...READ_ONLY_CHANNEL,
+	id: "1200000000000000300",
+	name: "nofiles",
+	position: 10,
+	permission_overwrites: [
+		{
+			id: MOCK_GUILD_ID,
+			type: 0,
+			allow: permissionBits(["SEND_POLLS"]),
+			deny: permissionBits(["ATTACH_FILES"]),
+		},
+	],
+};
+const TEXT_ONLY_CHANNEL: typeof MOCK_CHANNEL = {
+	...READ_ONLY_CHANNEL,
+	id: "1200000000000000301",
+	name: "textonly",
+	position: 11,
+	permission_overwrites: [
+		{id: MOCK_GUILD_ID, type: 0, allow: "0", deny: permissionBits(["ATTACH_FILES", "SEND_POLLS"])},
+	],
+};
+
 test.use({
 	...DESKTOP,
-	mockInstanceOptions: {extraChannels: [MOCK_FORUM_CHANNEL, READ_ONLY_CHANNEL, MOCK_VOICE_CHANNEL]},
+	mockInstanceOptions: {
+		extraChannels: [
+			MOCK_FORUM_CHANNEL,
+			READ_ONLY_CHANNEL,
+			NO_FILES_CHANNEL,
+			TEXT_ONLY_CHANNEL,
+			MOCK_VOICE_CHANNEL,
+		],
+	},
 });
 
 test.beforeEach(async ({page, mockInstance}) => {
@@ -61,14 +94,15 @@ async function dragFileOver(page: Page, target: Locator) {
 	};
 }
 
-async function pasteFile(page: Page) {
-	await page.evaluate(() => {
+async function pasteFile(page: Page, text?: string) {
+	await page.evaluate((text) => {
 		const data = new DataTransfer();
 		data.items.add(new File(["x"], "shot.png", {type: "image/png"}));
+		if (text !== undefined) data.setData("text/plain", text);
 		document.body.dispatchEvent(
 			new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}),
 		);
-	});
+	}, text);
 }
 
 const openChannel = (page: Page, name: string) =>
@@ -183,6 +217,70 @@ for (const {what, name, arrived} of LOCKED) {
 		await expect(thumbnails(page)).toHaveCount(1);
 	});
 }
+
+for (const {what, channel, polls} of [
+	{what: "you may send polls", channel: NO_FILES_CHANNEL, polls: true},
+	{what: "you may not send polls either", channel: TEXT_ONLY_CHANNEL, polls: false},
+]) {
+	test(`no file is attached where you may only write, and ${what}`, async ({page}) => {
+		await openChannel(page, channel.name);
+		await expect(page.locator("#channelname")).toContainText(channel.name);
+		await expect(typebox(page)).toHaveAttribute("contenteditable", "plaintext-only");
+
+		const drop = await dragFileOver(page, page.locator("#channelw"));
+		expect(await overlay(page).isHidden()).toBe(true);
+		const url = page.url();
+		await drop();
+		expect(page.url()).toBe(url);
+		await expect(thumbnails(page)).toHaveCount(0);
+
+		// A paste shows no sign beforehand that it won't be taken.
+		await pasteFile(page);
+		await expect(page.getByRole("alert")).toHaveText("You can't attach files in this channel.");
+		await expect(thumbnails(page)).toHaveCount(0);
+
+		const upload = page.locator("#upload");
+		if (polls) {
+			await upload.click();
+			await expect(page.getByText("Make poll")).toBeVisible();
+			await expect(page.getByText("Upload files")).toHaveCount(0);
+		} else {
+			await expect(upload).toBeHidden();
+		}
+	});
+}
+
+test("where files aren't taken, text copied with one is still pasted", async ({page}) => {
+	await openChannel(page, TEXT_ONLY_CHANNEL.name);
+	await expect(page.locator("#channelname")).toContainText(TEXT_ONLY_CHANNEL.name);
+	await typebox(page).click();
+	await typebox(page).evaluate((box) => {
+		const data = new DataTransfer();
+		data.items.add(new File(["x"], "shot.png", {type: "image/png"}));
+		data.setData("text/plain", "a table cell");
+		box.dispatchEvent(
+			new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}),
+		);
+	});
+	await expect(typebox(page)).toHaveText("a table cell");
+	await expect(page.getByRole("alert")).toHaveCount(0);
+	await expect(thumbnails(page)).toHaveCount(0);
+});
+
+test("where files aren't taken, a file pasted outside the box says so, text or not", async ({
+	page,
+}) => {
+	await openChannel(page, TEXT_ONLY_CHANNEL.name);
+	await expect(page.locator("#channelname")).toContainText(TEXT_ONLY_CHANNEL.name);
+	await pasteFile(page, "a table cell");
+	await expect(page.getByRole("alert")).toHaveText("You can't attach files in this channel.");
+	await expect(thumbnails(page)).toHaveCount(0);
+});
+
+test("the upload button lists uploads where files are taken", async ({page}) => {
+	await page.locator("#upload").click();
+	await expect(page.getByText("Upload files")).toBeVisible();
+});
 
 test("a file held over a server or channel row is not that row's to take", async ({page}) => {
 	await openChannel(page, READ_ONLY_CHANNEL.name);
