@@ -183,6 +183,31 @@ it("a refused report can be gone back to and sent again, words and all", async (
 	expect(menuText()).toContain("Thanks for reporting");
 });
 
+it("Back from a failed automatic report leads to the choice that sent it", async () => {
+	let status = 502;
+	const sent = captureRequests(POSTBACK, () => new Response(null, {status}));
+	const menu = guildReport(null, {}, {button: {type: "done", target: null}});
+	const sender = menu.reportNodes[2];
+	sender.isAutoSubmit = true;
+	sender.buttonType = "done";
+	button("Spam").click();
+	await after(600);
+	expect(menuText()).toContain("Report failed");
+
+	// Not to the screen that sends by itself, which would send again unasked.
+	press("Back");
+	await after(600);
+	expect(menuText()).toContain("What's wrong?");
+	expect(sent).toHaveLength(1);
+
+	status = 204;
+	press("Spam");
+	await after(600);
+	expect(sent).toHaveLength(2);
+	expect(sent[1]).toEqual(sent[0]);
+	expect(menuText()).toContain("Which kind?");
+});
+
 it("Back does nothing while the report is being sent", async () => {
 	let answer!: (response: Response) => void;
 	captureRequests(POSTBACK, () => new Promise<Response>((done) => (answer = done)));

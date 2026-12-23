@@ -55,7 +55,10 @@ async function dragFileOver(page: Page, target: Locator) {
 	await send("dragEnter");
 	await send("dragOver");
 	await send("dragOver");
-	return () => send("drop");
+	return async () => {
+		await send("drop");
+		await cdp.detach();
+	};
 }
 
 async function pasteFile(page: Page) {
@@ -194,7 +197,8 @@ test("a file held over a server or channel row is not that row's to take", async
 	await (
 		await dragFileOver(page, icon)
 	)();
-	// The browser would leave the app to show the file.
+	// The browser would leave the app to show the file. That it did not leaves nothing to wait for;
+	// a file from this machine opens well within this.
 	await page.waitForTimeout(500);
 	expect(page.url()).toBe(url);
 	expect(page.context().pages()).toHaveLength(1);

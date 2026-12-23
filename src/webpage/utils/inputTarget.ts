@@ -25,7 +25,7 @@ export function carriesFiles(data: DataTransfer | null): data is DataTransfer {
 	return !!data && (data.types.includes("Files") || data.types.includes("application/x-moz-file"));
 }
 
-/** Whether `target` is a file field, which takes a dropped file without help. */
+/** Whether `target` is a file field that takes a dropped file without help: a disabled one doesn't. */
 export function isFileField(target: EventTarget | null): boolean {
-	return target instanceof Element && target.matches('input[type="file"]');
+	return target instanceof Element && target.matches('input[type="file"]:enabled');
 }

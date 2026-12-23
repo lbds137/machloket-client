@@ -11,6 +11,7 @@ const {Role, RoleList} = await import("./role");
 const {Search} = await import("./search");
 const {I18n} = await import("./i18n");
 const {isolate} = await import("./utils/bidi");
+const {CLOSING} = await import("./utils/layers");
 
 const API = "http://concurrent.test/api/v9";
 const ROLE_URL = API + "/guilds/g1/roles/r1";
@@ -809,7 +810,7 @@ describe("a role deleted while the server's list is open", () => {
 	}
 	afterEach(() => document.querySelectorAll(".Buttons, .savediv").forEach((e) => e.remove()));
 	const messages = () =>
-		[...document.querySelectorAll(".background:not(.removeElm)")].map((d) => d.textContent);
+		[...document.querySelectorAll(`.background:not(${CLOSING})`)].map((d) => d.textContent);
 
 	it("gives way to another one and says so", () => {
 		const {list, guild} = openList();

@@ -54,7 +54,8 @@ export class ReportMenu {
 	options: string[] = [];
 	infoMap: InfoMap;
 	node?: ReportNode;
-	/** What the reporter wrote on the screen with Submit. */
+	/** What the reporter wrote on the screen with Submit. A menu can have several such screens: one
+	 * reached another way starts with these words, so going back to pick another reason keeps them. */
 	description = "";
 	constructor(json: report, localuser: Localuser, infoMap: InfoMap) {
 		if (json.version !== "1.0") throw new Error("uh oh");
