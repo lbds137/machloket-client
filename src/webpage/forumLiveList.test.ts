@@ -168,6 +168,18 @@ it("a picked tag removed elsewhere no longer filters the list; the others picked
 	await vi.waitFor(() => expect(titles()).toEqual(["three", "two", "one"]));
 });
 
+// A pin, not red-first.
+it("a forum update that says nothing of tags keeps them and the picks", async () => {
+	const posts = [post(1, "one", ["t1"]), post(2, "two")];
+	const {forum, send, titles, view} = await openForum(posts, "", ["t1"]);
+	await send("CHANNEL_UPDATE", {...forumTags(), available_tags: undefined, name: "renamed"});
+	await settle();
+	expect(forum.name).toBe("renamed");
+	expect(forum.forumFilters.tags).toEqual(["t1"]);
+	expect(tagRow(view)).toEqual(["Bug"]);
+	expect(titles()).toEqual(["one"]);
+});
+
 it("a removed tag tapped before its button goes isn't picked again", async () => {
 	const posts = [post(1, "one", ["t1"]), post(2, "two")];
 	const {forum, send, titles, view} = await openForum(posts, "", ["t1"]);
@@ -344,4 +356,81 @@ it("a post answered while the list is being drawn shows its new message count", 
 
 	await send("MESSAGE_CREATE", {id: id(51), channel_id: id(1), guild_id: "g1"});
 	await vi.waitFor(() => expect(answers()).toBe(String(was + 2)));
+});
+
+/** The forum's page with its New post form open: a title, a text and the picks given. */
+async function openNewPost(...picks: string[]) {
+	const page = await openForum([]);
+	for (const id of ["typediv", "scrollWrap"]) {
+		const el = document.createElement("div");
+		el.id = id;
+		document.body.append(el);
+	}
+	await page.send("CHANNEL_UPDATE", forumTags(["t1", "Bug"], ["t2", "Idea"]));
+	page.forum.renderForum();
+	const post = document.querySelector<HTMLButtonElement>(".newPostForumButton")!;
+	post.click(); // opens the form
+	const head = document.querySelector<HTMLElement>(".forumHead")!;
+	head.querySelector<HTMLInputElement>(".forumSearch")!.value = "A title";
+	const area = head.querySelector<HTMLElement>(".editMessage")!;
+	area.textContent = "Hello";
+	area.dispatchEvent(new InputEvent("input", {bubbles: true}));
+	const names = (css: string) => [...head.querySelectorAll(css)].map((e) => e.textContent);
+	const tap = (name: string) =>
+		[...head.querySelectorAll<HTMLElement>(".forumTag")]
+			.find((e) => e.textContent === name)!
+			.click();
+	picks.forEach(tap);
+	return {
+		...page,
+		tap,
+		row: () => names(".forumTag"),
+		picked: () => names(".forumTag.selected"),
+		text: () => area.textContent,
+		/** Posts, and gives what was sent. */
+		async sent() {
+			const fetched = vi
+				.spyOn(globalThis, "fetch")
+				.mockResolvedValue(Response.json({message: "no"}, {status: 403}));
+			post.click();
+			await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
+			return JSON.parse(fetched.mock.lastCall![1]!.body as string);
+		},
+	};
+}
+
+it("an open New post form follows the forum's tags, keeping its text and picks", async () => {
+	const {picked, row, send, sent, tap, text} = await openNewPost("Idea");
+
+	await send("CHANNEL_UPDATE", forumTags(["t1", "Fault"], ["t2", "Plan"], ["t3", "Help"]));
+	expect(row()).toEqual(["Fault", "Plan", "Help"]);
+	expect(picked()).toEqual(["Plan"]);
+	expect(text()).toBe("Hello");
+
+	tap("Help");
+	expect(await sent()).toEqual({
+		name: "A title",
+		applied_tags: ["t2", "t3"],
+		message: {content: "Hello"},
+	});
+});
+
+it("a picked tag removed elsewhere isn't sent with the new post", async () => {
+	const {picked, row, send, sent} = await openNewPost("Bug", "Idea");
+
+	await send("CHANNEL_UPDATE", forumTags(["t2", "Idea"]));
+	expect((await sent()).applied_tags).toEqual(["t2"]);
+	expect(row()).toEqual(["Idea"]);
+	expect(picked()).toEqual(["Idea"]);
+});
+
+it("a picked tag made moderators-only elsewhere isn't sent by someone else", async () => {
+	const {forum, row, send, sent} = await openNewPost("Bug", "Idea");
+	vi.spyOn(forum, "hasPermission").mockReturnValue(false);
+
+	const update = forumTags(["t1", "Bug"], ["t2", "Idea"]);
+	Object.assign(update.available_tags[0], {moderated: true});
+	await send("CHANNEL_UPDATE", update);
+	expect((await sent()).applied_tags).toEqual(["t2"]);
+	expect(row()).toEqual(["Idea"]);
 });

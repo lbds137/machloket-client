@@ -2991,6 +2991,8 @@ class Channel extends SnowFlake {
 	/** Says a post of this forum came, went or changed, or the forum's tags did: its open list, if
 	 * any, draws itself again. */
 	postsChanged?: () => void;
+	/** Says this forum's tags changed: its open New post form, if any, draws them again. */
+	private newPostTagsChanged?: () => void;
 
 	async forumSearch(text: string, div: HTMLDivElement) {
 		if (!this.hasFetchedForForum) {
@@ -3237,6 +3239,7 @@ class Channel extends SnowFlake {
 		await flipPage(0);
 	}
 	renderForum() {
+		this.newPostTagsChanged = undefined;
 		(document.getElementById("typediv") as HTMLElement).style.visibility = "hidden";
 		const container = document.createElement("div");
 
@@ -3355,22 +3358,32 @@ class Channel extends SnowFlake {
 
 			const tags = document.createElement("div");
 			tags.classList.add("forumTagSelect");
-			for (const tag of this.availableTags.filter(
-				(tag) => !tag.moderated || this.hasPermission("MANAGE_THREADS"),
-			)) {
-				const html = tag.makeHTML();
-				html.onclick = () => {
-					if (tagList.includes(tag.id)) {
-						tagList = tagList.filter((id) => id !== tag.id);
-						html.classList.remove("selected");
-					} else {
-						tagList.push(tag.id);
-						tagList.sort();
-						html.classList.add("selected");
-					}
-				};
-				tags.append(html);
-			}
+			const drawTags = () => {
+				const offered = this.availableTags.filter(
+					(tag) => !tag.moderated || this.hasPermission("MANAGE_THREADS"),
+				);
+				// A picked tag that's gone has no button left to unpick it.
+				tagList = tagList.filter((id) => offered.some((tag) => tag.id === id));
+				tags.replaceChildren(
+					...offered.map((tag) => {
+						const html = tag.makeHTML();
+						html.classList.toggle("selected", tagList.includes(tag.id));
+						html.onclick = () => {
+							if (tagList.includes(tag.id)) {
+								tagList = tagList.filter((id) => id !== tag.id);
+								html.classList.remove("selected");
+							} else {
+								tagList.push(tag.id);
+								tagList.sort();
+								html.classList.add("selected");
+							}
+						};
+						return html;
+					}),
+				);
+			};
+			drawTags();
+			this.newPostTagsChanged = drawTags;
 			superContainer.append(tags);
 			function showError(text: string) {
 				errorText.textContent = text;
@@ -4281,6 +4294,7 @@ class Channel extends SnowFlake {
 				this.availableTags.some((tag) => tag.id === id),
 			);
 			this.postsChanged?.();
+			this.newPostTagsChanged?.();
 		}
 		this.slowmode();
 		this.refreshComposerLock();
