@@ -1174,12 +1174,6 @@ class Guild extends SnowFlake {
 				},
 				[1, 0],
 			);
-			form.addHR();
-			let region = this.properties.region;
-			if (!region) {
-				region = "";
-			}
-			form.addTextInput(I18n.guild["region:"](), "region", {initText: region});
 		}
 		this.makeInviteMenu(settings.addButton(I18n.invite.inviteMaker()), textChannels);
 		if (this.member.hasPermission("MANAGE_GUILD")) {
@@ -1542,7 +1536,7 @@ class Guild extends SnowFlake {
 						genDiv();
 						return;
 					}
-					sayClosed(editing);
+					void sayClosed(editing);
 					emoji.dropSaveBar();
 				}
 				emoji.returnFromSub();

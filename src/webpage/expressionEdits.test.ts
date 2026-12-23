@@ -256,21 +256,18 @@ describe("a sticker form closed by someone else's change", () => {
 		expect(notices()).toEqual([I18n.sticker.deletedElsewhere(isolate("one"))]);
 	});
 
-	it.each([
+	it.each<[string, [string, string][], "changedElsewhereUnsaved" | "deletedElsewhereUnsaved"]>([
 		["changed", [["s1", "theirs"]], "changedElsewhereUnsaved"],
 		["deleted", [["s2", "two"]], "deletedElsewhereUnsaved"],
-	] as const)(
-		"%s: says what you typed is gone, and takes the save bar away",
-		async (_, now, key) => {
-			const {stickers} = await openForm();
-			type("half");
-			expect(document.querySelector(".savediv")).not.toBeNull();
-			stickers(...(now as unknown as [string, string][]));
-			await drain();
-			expect(notices()).toEqual([I18n.sticker[key](isolate("one"))]);
-			expect(document.querySelector(".savediv")).toBeNull();
-		},
-	);
+	])("%s: says what you typed is gone, and takes the save bar away", async (_, now, key) => {
+		const {stickers} = await openForm();
+		type("half");
+		expect(document.querySelector(".savediv")).not.toBeNull();
+		stickers(...now);
+		await drain();
+		expect(notices()).toEqual([I18n.sticker[key](isolate("one"))]);
+		expect(document.querySelector(".savediv")).toBeNull();
+	});
 
 	it("on another settings page it says nothing: leaving the form already gave it up", async () => {
 		const {stickers} = await openForm();

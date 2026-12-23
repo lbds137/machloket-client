@@ -307,7 +307,14 @@ describe("server settings", () => {
 		};
 	}
 
-	it("a rename sends the name alone: no flags, features or empty region", async () => {
+	it("has no region box: a server has no region of its own", () => {
+		const {overview} = guildForms();
+
+		expect([...overview.names.keys()]).toContain("name");
+		expect([...overview.names.keys()]).not.toContain("region");
+	});
+
+	it("a rename sends the name alone: no flags or features", async () => {
 		const {sent, overview} = guildForms({system_channel_flags: 32});
 
 		set(overview, "name", "H");
