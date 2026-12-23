@@ -64,7 +64,8 @@ export function closeOnEscape(isShown: () => boolean, close: () => void) {
 	document.addEventListener(
 		"keydown",
 		(event) => {
-			if (event.key !== "Escape" || event.isComposing) return;
+			// Prevented: something else has already closed with this press.
+			if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
 			if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
 			if (!isShown() || layerOpen()) return;
 			event.preventDefault();

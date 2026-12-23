@@ -41,8 +41,8 @@ beforeEach(() => {
 				<div contenteditable="true" class="searchBox" id="searchBox"></div>
 				<span id="searchX" class="svgicon svg-search"></span>
 			</div>
-			<div id="pinnedMDiv"><span class="svgicon svg-pin"></span></div>
-			<div id="inboxMDiv"><span class="svgicon svg-inbox"></span></div>
+			<button id="pinnedMDiv"><span class="svgicon svg-pin"></span></button>
+			<button id="inboxMDiv"><span class="svgicon svg-inbox"></span></button>
 		</div>
 		<div id="callAndChat"></div>
 		<div id="sideContainDiv" style="width: 360px; height: 560px">

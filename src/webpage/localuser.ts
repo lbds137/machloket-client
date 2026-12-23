@@ -1896,7 +1896,8 @@ class Localuser {
 					if (!channel) break;
 					delete channel.pinnedMessages;
 					channel.lastpin = new Date() + "";
-					Channel.markPins(true);
+					// Another channel's pin shows when that one is opened.
+					if (channel === this.channelfocus) Channel.markPins(true);
 					break;
 				case "CHANNEL_UPDATE":
 					if (this.initialized) {
@@ -4200,7 +4201,7 @@ class Localuser {
 			row.onclick = async (event) => {
 				await this.showChannel(entry.channel.id, entry.messageId);
 				if (fromKeyboard(event)) focusMessageBox(menu, "inboxMDiv");
-				this.closeInboxMenu();
+				if (this.inboxMenu === menu) this.closeInboxMenu();
 			};
 
 			list.append(row);

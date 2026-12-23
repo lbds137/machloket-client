@@ -1,6 +1,7 @@
 import {expect, type Locator, type Page} from "@playwright/test";
 import {
 	DESKTOP,
+	drain,
 	MOCK_CHANNEL,
 	MOCK_CHANNEL_ID,
 	MOCK_GUILD_ID,
@@ -71,6 +72,14 @@ async function pinned(page: Page) {
 			json: [message(SECOND, "keep [this](https://example.com/page)"), message(FIRST, "and that")],
 		}),
 	);
+}
+
+/** The focus on `target` is there to see. */
+async function hasRing(target: Locator) {
+	await target.focus();
+	await expect(target).toBeFocused();
+	await expect(target).toHaveCSS("outline-style", "solid");
+	await expect(target).toHaveCSS("outline-width", "2px");
 }
 
 /** Tab, until the focus is on `target`. */
@@ -324,4 +333,44 @@ test("the member list's icon says whether the list is open", async ({page, mockI
 	await page.keyboard.press("Enter");
 	await expect(icon).toHaveAttribute("aria-expanded", "false");
 	await expect(page.locator("#sideDiv .memberListStyle").first()).toBeHidden();
+});
+
+test("each stop shows the focus", async ({page, mockInstance}) => {
+	void mockInstance;
+	await pinned(page);
+	await page.route(`**/api/v9/guilds/${MOCK_GUILD_ID}/messages/search/?*`, (route) =>
+		route.fulfill({json: {messages: [[message(FIRST, "zebra")]], total_results: 1}}),
+	);
+	await openMockChannel(page);
+	await page.keyboard.press("Tab");
+	for (const name of ["Pinned messages", "Inbox", "Member list"]) await hasRing(button(page, name));
+	await hasRing(page.locator(".memberListStyle").first());
+
+	await button(page, "Pinned messages").focus();
+	await page.keyboard.press("Enter");
+	await hasRing(pins(page).getByRole("article").first());
+	await page.keyboard.press("Escape");
+	await button(page, "Inbox").focus();
+	await page.keyboard.press("Enter");
+	await hasRing(inbox(page).locator(".inboxItem").first());
+	await page.keyboard.press("Escape");
+	await page.locator("#searchBox").pressSequentially("zebra");
+	await page.keyboard.press("Enter");
+	await hasRing(page.locator("#sideDiv .searchViewResult"));
+});
+
+test("only a new pin in the open channel marks the pin icon", async ({page, mockInstance}) => {
+	await openMockChannel(page);
+	const newPin = (channel_id: string) =>
+		mockInstance.sendGatewayEvent({
+			op: 0,
+			t: "CHANNEL_PINS_UPDATE",
+			d: {guild_id: MOCK_GUILD_ID, channel_id, last_pin_timestamp: "2026-12-01T00:00:00.000Z"},
+		});
+	const icon = page.locator("#pinnedMDiv");
+	newPin(UNREAD.id);
+	await drain(page);
+	await expect(icon).toHaveAccessibleName("Pinned messages");
+	newPin(MOCK_CHANNEL_ID);
+	await expect(icon).toHaveAccessibleName("Pinned messages, new pins");
 });
