@@ -3,7 +3,7 @@ id: TASK-308
 title: >-
   The browser's Forward button gets stuck where the member list or search was
   opened
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T14:38:53Z'
 updated_date: '2026-12-23T15:28:29Z'
