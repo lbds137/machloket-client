@@ -1,7 +1,7 @@
 ---
 id: TASK-306
 title: A focused or hovered button's text is hard to read in the Dark theme
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T14:18:57Z'
 labels: []

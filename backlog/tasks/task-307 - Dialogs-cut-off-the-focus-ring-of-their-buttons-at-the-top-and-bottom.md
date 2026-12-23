@@ -1,7 +1,7 @@
 ---
 id: TASK-307
 title: Dialogs cut off the focus ring of their buttons at the top and bottom
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T14:19:00Z'
 labels: []
