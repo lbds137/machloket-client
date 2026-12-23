@@ -105,6 +105,7 @@ import {getDeveloperSettings, setDeveloperSettings} from "./utils/storage/devSet
 import {getLocalSettings, ServiceWorkerModeValues} from "./utils/storage/localSettings.js";
 import {PromiseLock} from "./utils/promiseLock.js";
 import {CDNParams} from "./utils/cdnParams.js";
+import {showChat} from "./utils/phoneLayout.js";
 import {SEARCH_RESULT_CLASS} from "./utils/searchView.js";
 import {externalUrl, pageNav} from "./utils/netUtils.js";
 import {creditLine} from "./utils/sourceOffer.js";
@@ -2976,18 +2977,10 @@ class Localuser {
 		// re-point that focus: the composer, typing and read-acks all read it.
 		// A deep-link landing resolves into a channel with no click to slide the phone layout's
 		// chat in, so the composer would stay off canvas: open it here, the same state
-		// a channel-list tap produces. The change event drives #page's class sync (the
-		// wiring lives in index.ts). Only the first resolve may open:
+		// a channel-list tap produces. Only the first resolve may open:
 		// reconnect retries re-run init() on this instance with the URL unchanged, and
 		// must not yank the chat open over a drawer the user has closed since.
-		if (landing && this.channelfocus) {
-			const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
-			// checked only when the chat is not already open - a redundant dispatch.
-			if (toggle && !toggle.checked) {
-				toggle.checked = true;
-				toggle.dispatchEvent(new Event("change"));
-			}
-		}
+		if (landing && this.channelfocus) showChat();
 	}
 	loaduser(): void {
 		(document.getElementById("username") as HTMLSpanElement).textContent = this.user.username;

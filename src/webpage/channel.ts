@@ -75,7 +75,7 @@ import {resolveTypedMentions} from "./utils/typedMentions.js";
 import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
 import {isolate} from "./utils/bidi.js";
 import {holdPlace} from "./utils/holdPlace.js";
-import {inPhoneLayout} from "./utils/phoneLayout.js";
+import {inPhoneLayout, showChat} from "./utils/phoneLayout.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
 
@@ -229,7 +229,8 @@ class Channel extends SnowFlake {
 	isChatViewActive(): boolean {
 		if (this.localuser.channelfocus !== this) return false;
 		const div = this.infinite.div;
-		if (!div?.isConnected) return false;
+		// No height: a voice channel has its chat hidden.
+		if (!div?.isConnected || !div.clientHeight) return false;
 		if (inPhoneLayout()) {
 			const maintoggle = document.getElementById("maintoggle") as HTMLInputElement | null;
 			if (maintoggle && !maintoggle.checked) return false;
@@ -237,6 +238,10 @@ class Channel extends SnowFlake {
 		return true;
 	}
 
+	/** The chat has come into view: at its newest message, that is as good as scrolling there. */
+	chatShown() {
+		if (this.isChatViewActive() && this.infinite.atBottom()) this.readbottom();
+	}
 	private onReachedBottom() {
 		if (!this.isChatViewActive()) return;
 		this.readbottom();
@@ -1482,8 +1487,7 @@ class Channel extends SnowFlake {
 			button.appendChild(myhtml);
 			button.onclick = (_) => {
 				this.getHTML();
-				const toggle = document.getElementById("maintoggle") as HTMLInputElement;
-				toggle.checked = true;
+				showChat();
 			};
 			if (
 				this.type === 2 &&

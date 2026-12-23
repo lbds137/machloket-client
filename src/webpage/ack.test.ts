@@ -76,6 +76,32 @@ describe("marking a channel read", () => {
 	});
 });
 
+describe("a chat that comes into view", () => {
+	it("is not read while a voice channel keeps it hidden", () => {
+		const chatArea = document.createElement("div");
+		const div = document.createElement("div");
+		div.style.height = "100px";
+		chatArea.append(div);
+		document.body.append(chatArea);
+		const readbottom = vi.fn();
+		const localuser: {channelfocus?: object} = {};
+		const channel = Object.assign(Object.create(Channel.prototype), {
+			owner: {localuser},
+			infinite: {div, atBottom: () => true},
+			readbottom,
+		}) as InstanceType<typeof Channel>;
+		localuser.channelfocus = channel;
+
+		chatArea.style.display = "none";
+		channel.chatShown();
+		expect(readbottom).not.toHaveBeenCalled();
+		chatArea.style.display = "";
+		channel.chatShown();
+		expect(readbottom).toHaveBeenCalledOnce();
+		chatArea.remove();
+	});
+});
+
 describe("marking a whole server read", () => {
 	// RED: at HEAD the 429 is dropped, so the bulk-ack count stays 1.
 	it("a 429 waits its window and acks in bulk again once", async () => {

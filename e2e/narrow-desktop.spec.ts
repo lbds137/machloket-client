@@ -1,5 +1,13 @@
 import {expect, type Page} from "@playwright/test";
-import {DESKTOP, MOCK_CHANNEL, authedTest as test, openMockChannel} from "./fixtures";
+import {
+	DESKTOP,
+	MOCK_CHANNEL,
+	authedTest as test,
+	openMockChannel,
+	panelSettled,
+	drain,
+} from "./fixtures";
+import {MOCK_BOT_USER, MOCK_CHANNEL_ID, MOCK_GUILD_ID, type MockInstanceHandle} from "./mock";
 
 // A narrow window on a computer gets the phone layout (style.css), so it needs that layout's ways
 // to open and close each view as well.
@@ -230,4 +238,106 @@ test("a search open when the window turns wide leaves the page usable", async ({
 	await expect(page.locator("[inert]")).toHaveCount(0);
 	await page.locator("#typebox").click();
 	await expect(page.locator("#typebox")).toBeFocused();
+});
+
+/** A message from someone else in the open channel, and the requests that mark it read. */
+async function receive(page: Page, mockInstance: MockInstanceHandle, id: string) {
+	mockInstance.sendGatewayEvent({
+		op: 0,
+		t: "MESSAGE_CREATE",
+		d: {
+			id,
+			channel_id: MOCK_CHANNEL_ID,
+			guild_id: MOCK_GUILD_ID,
+			author: MOCK_BOT_USER,
+			content: "news " + id,
+			timestamp: new Date().toISOString(),
+			edited_timestamp: null,
+			mentions: [],
+			mention_roles: [],
+			mention_everyone: false,
+			attachments: [],
+			embeds: [],
+			reactions: [],
+			tts: false,
+			pinned: false,
+			type: 0,
+		},
+	});
+	await expect(page.locator(".messagediv", {hasText: "news " + id})).toBeAttached();
+	return () =>
+		mockInstance.capturedRequests.filter((req) => req.pathname.endsWith(`/messages/${id}/ack`))
+			.length;
+}
+
+const row = (page: Page) =>
+	page.locator("#channels .channelbutton", {hasText: MOCK_CHANNEL.name}).first();
+const unreadRow = (page: Page) => page.locator("#channels .cunread", {hasText: MOCK_CHANNEL.name});
+
+/** Drags one finger 300px to the left across the channel list. */
+async function swipeLeft(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	const drag = (type: "touchStart" | "touchMove" | "touchEnd", x?: number) =>
+		cdp.send("Input.dispatchTouchEvent", {type, touchPoints: x ? [{x, y: 500}] : []});
+	await drag("touchStart", 420);
+	for (let x = 360; x >= 120; x -= 60) await drag("touchMove", x);
+	await drag("touchEnd");
+}
+
+const waysBack: [string, (page: Page) => Promise<void>][] = [
+	["its row in the list", (page) => row(page).click()],
+	[
+		"the header's arrow",
+		async (page) => {
+			await page.locator("#maintoggleicon").focus();
+			await page.keyboard.press("Enter");
+		},
+	],
+	["a wider window", (page) => page.setViewportSize(DESKTOP.viewport)],
+	["a swipe to the left", swipeLeft],
+];
+test.describe("a message that came while the channel list was showing", () => {
+	test.use({
+		mockInstanceOptions: {
+			readState: [
+				{
+					id: MOCK_CHANNEL_ID,
+					channel_id: MOCK_CHANNEL_ID,
+					last_message_id: MOCK_CHANNEL.last_message_id!,
+					mention_count: 0,
+				},
+			],
+		},
+	});
+	for (const [name, back] of waysBack) {
+		test(`is read once ${name} shows the chat`, async ({page, mockInstance}) => {
+			await openMockChannel(page);
+			await page.locator("#maintoggleicon").click();
+			await expect(page.locator("#typebox")).not.toBeInViewport();
+			const acks = await receive(page, mockInstance, "1500000000000000001");
+			await expect(unreadRow(page)).toHaveCount(1);
+			expect(acks()).toBe(0);
+
+			await back(page);
+			await expect(page.locator("#typebox")).toBeInViewport();
+			await expect(unreadRow(page)).toHaveCount(0);
+			await expect.poll(acks).toBe(1);
+		});
+	}
+
+	test("stays unread for someone scrolled up", async ({page, mockInstance}) => {
+		await openMockChannel(page);
+		await page.locator("#maintoggleicon").click();
+		const acks = await receive(page, mockInstance, "1500000000000000001");
+		await expect(unreadRow(page)).toHaveCount(1);
+		await page
+			.locator(".scroller", {has: page.locator(".messagediv")})
+			.evaluate((list) => (list.scrollTop -= 200));
+		await page.setViewportSize({...DESKTOP.viewport, height: 300});
+		await expect(page.locator("#typebox")).toBeInViewport();
+		await panelSettled(page);
+		await drain(page);
+		await expect(unreadRow(page)).toHaveCount(1);
+		expect(acks()).toBe(0);
+	});
 });

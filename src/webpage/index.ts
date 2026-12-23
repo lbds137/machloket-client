@@ -682,9 +682,10 @@ export async function initChannelsPage() {
 		const updateMainClass = () => {
 			if (!pageEl || !maintoggle) return;
 			pageEl.classList.toggle("mobileMainOpen", maintoggle.checked);
+			if (maintoggle.checked) thisUser.channelfocus?.chatShown();
 		};
 		const setMainOpen = (isOpen: boolean) => {
-			if (!maintoggle) return;
+			if (!maintoggle || maintoggle.checked === isOpen) return;
 			maintoggle.checked = isOpen;
 			updateMainClass();
 		};
@@ -692,6 +693,7 @@ export async function initChannelsPage() {
 			maintoggle.onchange = updateMainClass;
 			updateMainClass();
 		}
+		onPhoneLayoutChange(() => thisUser.channelfocus?.chatShown());
 		channelWrapper.addEventListener("click", () => {
 			if (!maintoggle) return;
 			setMainOpen(true);
