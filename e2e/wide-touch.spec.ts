@@ -129,8 +129,9 @@ test("a chat put away on a phone takes taps again once the window is wide", asyn
 	await expect(page.locator("#maintoggle")).not.toBeChecked();
 
 	await page.setViewportSize(WIDE);
-	// The swipe's own trailing click is ignored for a moment.
-	await page.waitForTimeout(300);
-	await page.locator(".messagediv .username").first().click();
-	await expect(page.locator(".profile, .hypoprofile").first()).toBeVisible();
+	// Clicks are the swipe's own for a moment, and ignored: keep tapping until one counts.
+	await expect(async () => {
+		await page.locator(".messagediv .username").first().click();
+		await expect(page.locator(".profile, .hypoprofile").first()).toBeVisible({timeout: 200});
+	}).toPass({timeout: 5000});
 });

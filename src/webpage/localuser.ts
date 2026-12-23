@@ -2950,8 +2950,8 @@ class Localuser {
 			await this.openResolvedGuild(guildId, channelId, messageId, landing);
 		}
 	}
-	/** @internal Boot-frozen mobile layout flag (aligned with index.ts); test seam for overrides. */
-	isMobileLayout(): boolean {
+	/** @internal Whether this is a touch device, fixed at boot (as in index.ts), whatever its window's width; test seam for overrides. */
+	isMobileDevice(): boolean {
 		return mobile;
 	}
 	private async openResolvedGuild(
@@ -2985,7 +2985,7 @@ class Localuser {
 		// wiring lives in index.ts's mobile block). Only the first resolve may open:
 		// reconnect retries re-run init() on this instance with the URL unchanged, and
 		// must not yank the chat open over a drawer the user has closed since.
-		if (this.isMobileLayout() && landing && this.channelfocus) {
+		if (this.isMobileDevice() && landing && this.channelfocus) {
 			const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
 			// checked only when the chat is not already open - a redundant dispatch.
 			if (toggle && !toggle.checked) {

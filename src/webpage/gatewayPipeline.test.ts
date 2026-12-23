@@ -592,7 +592,7 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			toggle.addEventListener("change", changes);
 
 			const {user, cleanup} = urlSession("/channels/g1/c1");
-			vi.spyOn(user, "isMobileLayout").mockReturnValue(true);
+			vi.spyOn(user, "isMobileDevice").mockReturnValue(true);
 			Object.assign(user, {firstUrlResolve: true});
 			try {
 				await user.init();
@@ -640,7 +640,7 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			}
 		});
 
-		it("openResolvedGuild follows the boot-frozen mobile layout const even if matchMedia flips after boot (TASK-246)", async () => {
+		it("openResolvedGuild follows the boot-frozen mobile device const even if matchMedia flips after boot (TASK-246)", async () => {
 			const matchMediaSpy = vi
 				.spyOn(window, "matchMedia")
 				.mockReturnValue({matches: !mobile} as MediaQueryList);

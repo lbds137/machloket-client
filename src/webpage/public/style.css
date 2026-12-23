@@ -1414,7 +1414,6 @@ textarea {
 .settingsCard input[type="date"],
 .settingsCard textarea,
 .settingsCard select {
-	border: 1px solid var(--text-input-edge);
 	background: var(--primary-bg);
 }
 
@@ -1439,6 +1438,7 @@ textarea:focus,
 	box-shadow: inset 0 0 0 1px var(--focus, var(--primary-text));
 	/* Unseen, except where forced colours take the shadow away and paint this instead. */
 	outline: 2px solid transparent;
+	outline-offset: -2px;
 }
 
 ::-webkit-calendar-picker-indicator {
@@ -1457,6 +1457,7 @@ textarea:focus,
 #typebox:focus-visible {
 	/* As for the fields above: painted only by forced colours. */
 	outline: 2px solid transparent;
+	outline-offset: -2px;
 }
 
 .voiceTray {
@@ -4332,10 +4333,10 @@ img.animatedGif:focus-visible {
 	flex-grow: 1;
 	flex-shrink: 1;
 	width: 1px;
-	margin: -10px 0;
+	margin: -9px 0;
 	margin-right: 0.03in;
 	margin-left: 0.06in;
-	padding: 10px 0;
+	padding: 9px 0;
 	overflow-y: auto;
 	white-space: preserve-breaks;
 	text-wrap: auto;
@@ -4353,10 +4354,16 @@ img.animatedGif:focus-visible {
 	display: flex;
 	position: relative;
 	flex-direction: row;
-	padding: 10px 10px;
+	padding: 9px;
 	max-height: 50svh;
+	border: 1px solid var(--text-input-edge);
 	border-radius: 4px;
 	background: var(--typebox-bg);
+}
+
+.outerTypeBox:has(> #typebox:focus) {
+	border-color: var(--focus, var(--primary-text));
+	box-shadow: inset 0 0 0 1px var(--focus, var(--primary-text));
 }
 
 .searchBox:empty {
@@ -8006,6 +8013,7 @@ fieldset input[type="radio"] {
 	}
 }
 
+/* The phone layout. utils/phoneLayout.ts asks for this same width: change both together. */
 @media screen and (max-width: 600px) {
 	html,
 	body {
@@ -9151,7 +9159,6 @@ img.error::after {
 	box-sizing: border-box;
 	width: 100%;
 	padding: 10px;
-	border: 1px solid var(--text-input-edge);
 	border-radius: 4px;
 	background: var(--secondary-bg);
 	color: var(--primary-text);
