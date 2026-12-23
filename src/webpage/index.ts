@@ -454,9 +454,7 @@ export async function initChannelsPage() {
 
 	const getNavigableChannels = (guild: Guild): Channel[] => {
 		if (guild.id === "@me") return [...guild.channels];
-		return guild.channels.filter(
-			(ch) => ch.visible && ch.type !== 4 && !ch.isThread() && ch.type !== 13,
-		);
+		return guild.listedChannels().filter((ch) => ch.visible && !ch.isThread() && ch.type !== 13);
 	};
 
 	const getGuildList = (): Guild[] => {
