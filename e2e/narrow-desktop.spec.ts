@@ -1,4 +1,4 @@
-import {expect} from "@playwright/test";
+import {expect, type Page} from "@playwright/test";
 import {DESKTOP, MOCK_CHANNEL, authedTest as test, openMockChannel} from "./fixtures";
 
 // A narrow window on a computer gets the phone layout (style.css), so it needs that layout's ways
@@ -80,4 +80,154 @@ test("Enter sends the message, and Shift+Enter starts a new line", async ({page}
 	await page.keyboard.press("Enter");
 	await expect(composer).toHaveText("");
 	await expect(page.locator(".messagediv", {hasText: "second line"})).toContainText("first line");
+});
+
+const inside = (page: Page, selector: string) =>
+	page.evaluate((selector) => !!document.activeElement?.closest(selector), selector);
+
+/** Presses Tab until the focus is in `selector`. */
+async function tabTo(page: Page, selector: string, key: "Tab" | "Shift+Tab" = "Tab") {
+	for (let i = 0; i < 40; i++) {
+		if (await inside(page, selector)) return;
+		await page.keyboard.press(key);
+	}
+	throw new Error(`${key} doesn't reach ${selector}`);
+}
+
+test("the member list opens and closes from the keyboard", async ({page}) => {
+	await openMockChannel(page);
+	const panel = page.locator("#sideContainDiv");
+	const title = page.getByRole("button", {name: "#" + MOCK_CHANNEL.name, exact: true});
+	await page.locator("#typebox").focus();
+	await tabTo(page, "#channelname", "Shift+Tab");
+	await expect(title.and(page.locator("#channelname"))).toHaveAttribute("aria-expanded", "false");
+	await page.keyboard.press("Enter");
+	await expect(panel).toBeInViewport({ratio: 0.9});
+	await expect(page.locator("#channelname")).toHaveAttribute("aria-expanded", "true");
+	await page.keyboard.press("Escape");
+	await expect(panel).not.toBeInViewport();
+	await expect(page.locator("#channelname")).toBeFocused();
+
+	await page.keyboard.press("Space");
+	await expect(panel).toBeInViewport({ratio: 0.9});
+	await page.keyboard.press("Enter");
+	await expect(panel).not.toBeInViewport();
+	await page.keyboard.press("Enter");
+	await expect(panel).toBeInViewport({ratio: 0.9});
+	await page.keyboard.press("Shift+Tab");
+	await expect(page.locator("#maintoggleicon")).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(panel).not.toBeInViewport();
+	await expect(page.locator("#typebox")).toBeInViewport();
+});
+
+test("the header's arrow goes to the channels and back from the keyboard", async ({page}) => {
+	await openMockChannel(page);
+	await tabTo(page, "#maintoggleicon");
+	await page.keyboard.press("Enter");
+	await expect(page.locator("#typebox")).not.toBeInViewport();
+	await page.keyboard.press("Space");
+	await expect(page.locator("#typebox")).toBeInViewport();
+});
+
+test("the search view opens and closes from the keyboard", async ({page}) => {
+	await openMockChannel(page);
+	const row = page.locator(".searchViewRow");
+	const box = page.locator("#searchBox");
+	await tabTo(page, "#searchX");
+	await expect(page.locator("#searchX")).toHaveAccessibleName("Search");
+	await page.keyboard.press("Enter");
+	await expect(box).toBeFocused();
+	await expect(box).toHaveText("");
+	await page.keyboard.press("Escape");
+	await expect(row).toHaveCount(0);
+	await expect(page.locator("#searchX")).toBeFocused();
+
+	await page.keyboard.press("Space");
+	await expect(box).toBeFocused();
+	await page.keyboard.type("query");
+	await page.keyboard.press("Tab");
+	await expect(row.getByRole("button", {name: "Clear"})).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(box).toHaveText("");
+	await expect(box).toBeFocused();
+	await page.keyboard.press("Shift+Tab");
+	await expect(row.getByRole("button", {name: "Back"})).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(row).toHaveCount(0);
+	await expect(page.locator("#searchX")).toBeFocused();
+	await expect(page.locator("#typebox")).toBeInViewport();
+});
+
+test("Tab doesn't stop at what a view covers", async ({page}) => {
+	await openMockChannel(page);
+	/** Where 40 presses of Tab stop. */
+	const stops = async () => {
+		const found = new Set<string>();
+		for (let i = 0; i < 40; i++) {
+			await page.keyboard.press("Tab");
+			for (const id of ["typebox", "channelname", "searchBox", "channels"])
+				if (await inside(page, "#" + id)) found.add(id);
+		}
+		return [...found].sort();
+	};
+	// The search box has no width in the closed header.
+	expect(await stops()).toEqual(["channelname", "channels", "typebox"]);
+	await page.locator("#channelname").click();
+	expect(await stops()).toEqual(["channelname", "channels"]);
+	await page.keyboard.press("Escape");
+	await page.locator("#searchX").click();
+	expect(await stops()).toEqual(["searchBox"]);
+	await page.keyboard.press("Escape");
+	expect(await stops()).toEqual(["channelname", "channels", "typebox"]);
+});
+
+test("Escape with a view open keeps the reply the composer holds", async ({page}) => {
+	await openMockChannel(page);
+	await page
+		.locator(".messagediv", {hasText: "Welcome to the mock guild!"})
+		.click({button: "right"});
+	await page.locator(".contextmenu").getByText("Reply", {exact: true}).click();
+	const reply = page.locator("#replybox");
+	await expect(reply).not.toHaveClass(/hideReplyBox/);
+	await page.locator("#channelname").click();
+	await page.keyboard.press("Escape");
+	await expect(page.locator("#sideContainDiv")).not.toBeInViewport();
+	await expect(reply).not.toHaveClass(/hideReplyBox/);
+});
+
+test("in a wide window the channel's name is no button", async ({page}) => {
+	await openMockChannel(page);
+	const name = page.locator("#channelname");
+	await expect(name).toHaveAttribute("role", "button");
+	await page.setViewportSize(DESKTOP.viewport);
+	await expect(name).not.toHaveAttribute("role");
+	await expect(name).not.toHaveAttribute("tabindex");
+	await expect(page.locator("#searchX")).not.toHaveAttribute("role");
+	await expect(page.locator("#searchBox")).not.toHaveAttribute("tabindex");
+	await page.locator("#searchBox").focus();
+	await page.keyboard.type("query");
+	await expect(page.locator("#searchBox")).toHaveText("query");
+});
+
+test("Enter held down on the magnifier doesn't reach the search box", async ({page}) => {
+	await openMockChannel(page);
+	await tabTo(page, "#searchX");
+	for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+	await page.keyboard.up("Enter");
+	const box = page.locator("#searchBox");
+	await expect(box).toBeFocused();
+	expect(await box.innerHTML()).toBe("");
+	await page.keyboard.type("query");
+	expect(await box.textContent()).toBe("query");
+});
+
+test("a search open when the window turns wide leaves the page usable", async ({page}) => {
+	await openMockChannel(page);
+	await page.locator("#searchX").click();
+	await expect(page.locator("#callAndChat")).toHaveAttribute("inert");
+	await page.setViewportSize(DESKTOP.viewport);
+	await expect(page.locator("[inert]")).toHaveCount(0);
+	await page.locator("#typebox").click();
+	await expect(page.locator("#typebox")).toBeFocused();
 });

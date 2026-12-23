@@ -1,12 +1,14 @@
 // The phone layout's member list is a transient view over the chat, on Discord's app model (tracker
 // 9c): tapping the channel name opens it, the header's left icon is its back arrow while
-// it is up, Android back and a right swipe close it, and a second right swipe — with the view
-// gone — is the drawer's. The desktop layout keeps its own switch (#memberlisttoggle, a
+// it is up, Android back, Escape and a right swipe close it, and a second right swipe — with the
+// view gone — is the drawer's. The desktop layout keeps its own switch (#memberlisttoggle, a
 // persisted preference); in the phone layout that is unchecked and the #page class is the
 // one writer of this view.
 
+import {I18n} from "../i18n.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
 import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
+import {actAsButton, closeOnEscape, fromKeyboard, setCovered} from "./viewKeys.js";
 
 let installed = false;
 let suppressPop = false;
@@ -23,6 +25,22 @@ function backEntryIsOurs() {
 	return (history.state as {machloketMembersView?: boolean} | null)?.machloketMembersView === true;
 }
 
+/** Shows or hides the view itself, without its history entry. */
+function showMembers(open: boolean) {
+	page?.classList.toggle("mobileMembersOpen", open);
+	setCovered("#callAndChat", open);
+	updateTitle();
+}
+
+/** The channel's name is a button in the phone layout only. */
+function updateTitle() {
+	const name = document.getElementById("channelname");
+	const phone = inPhoneLayout();
+	actAsButton(name, phone);
+	if (phone) name?.setAttribute("aria-expanded", String(membersOpen()));
+	else name?.removeAttribute("aria-expanded");
+}
+
 function setMembersOpen(open: boolean) {
 	if (!page || open === membersOpen()) return;
 	if (open) {
@@ -37,7 +55,7 @@ function setMembersOpen(open: boolean) {
 		suppressPop = true;
 		history.back();
 	}
-	page.classList.toggle("mobileMembersOpen", open);
+	showMembers(open);
 }
 
 /**
@@ -69,7 +87,7 @@ export function consumeMembersPop(): boolean {
 		return false;
 	}
 	if (backEntryIsOurs()) {
-		if (membersOpen()) page?.classList.remove("mobileMembersOpen");
+		if (membersOpen()) showMembers(false);
 		skipLanding = true;
 		history.back();
 		return true;
@@ -77,7 +95,7 @@ export function consumeMembersPop(): boolean {
 	if (installed && membersOpen()) {
 		// Android back with the view open and our entry below the current one: this pop
 		// walks the navigation stacked above the marker; the view closes with it.
-		page?.classList.remove("mobileMembersOpen");
+		showMembers(false);
 		return true;
 	}
 	return false;
@@ -100,17 +118,24 @@ export function closeMembersOnNavigation() {
  */
 export function handOffMembersView(): boolean {
 	if (!membersOpen()) return false;
-	page?.classList.remove("mobileMembersOpen");
+	showMembers(false);
 	return backEntryIsOurs();
 }
 
 onPhoneLayoutChange((phone) => {
 	if (!phone) setMembersOpen(false);
+	if (installed) updateTitle();
+});
+
+closeOnEscape(membersOpen, () => {
+	setMembersOpen(false);
+	document.getElementById("channelname")?.focus();
 });
 
 export function installMembersView(pageEl: HTMLElement) {
 	page = pageEl;
 	installed = true;
+	updateTitle();
 
 	const channelTitle = document.getElementById("channelTitle");
 	channelTitle?.addEventListener("click", (event) => {
@@ -118,10 +143,16 @@ export function installMembersView(pageEl: HTMLElement) {
 		// request for this view.
 		if ((event.target as HTMLElement).closest("#channelTopic")) return;
 		// A wide window has the member list beside the chat, with its own switch.
-		if (inPhoneLayout() && !membersOpen()) setMembersOpen(true);
+		if (!inPhoneLayout()) return;
+		// Tab reaches the chat's header even with the channel list in front of it.
+		const toggle = document.getElementById("maintoggle") as HTMLInputElement | null;
+		if (toggle && !toggle.checked) return;
+		if (!membersOpen()) setMembersOpen(true);
+		else if (fromKeyboard(event)) setMembersOpen(false);
 	});
 
 	const backArrow = document.getElementById("maintoggleicon");
+	actAsButton(backArrow, true, I18n.search.back());
 	backArrow?.addEventListener("click", (event) => {
 		if (!membersOpen()) return;
 		// While the view is up, the header's left icon is its back arrow, not the drawer

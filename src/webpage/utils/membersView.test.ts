@@ -3,9 +3,13 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("../localuser");
+const {I18n} = await import("../i18n");
+const {Contextmenu} = await import("../contextmenu");
 const {installDrawerSwipe, drawerSwipeJustEnded} = await import("./drawerSwipe");
 const {installMembersView, consumeMembersPop, closeMembersOnNavigation} =
 	await import("./membersView");
+
+await I18n.done;
 
 // The entry's popstate wiring, once for the whole file: the members guard runs before channel
 // navigation would, and a UI close's swallowed pop actually clears its flag. What navigation
@@ -40,6 +44,7 @@ beforeEach(() => {
 			<div id="pinnedMDiv"></div>
 			<div id="inboxMDiv"></div>
 		</div>
+		<div id="callAndChat"></div>
 		<div id="mainarea" style="position: absolute; top: 40px; left: 0; width: 360px; height: 560px">
 			<div class="message">hello</div>
 		</div>
@@ -55,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	expect(membersShown(), "test left members view open").toBe(false);
+	expect(document.querySelector("[inert]"), "still covered").toBeNull();
 	expect(
 		(history.state as {machloketMembersView?: boolean} | null)?.machloketMembersView,
 		"test left members marker current in history",
@@ -118,7 +124,8 @@ const popArmed = () => new Promise((res) => window.addEventListener("popstate", 
  * the armed promise from an async helper would make awaiting the helper await the pop itself. */
 function openAndView() {
 	install();
-	channelTitle.click();
+	// A tap: a click() has no click count, as a key press on the name does.
+	channelTitle.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, detail: 1}));
 	expect(membersShown()).toBe(true);
 	return popArmed();
 }
@@ -374,6 +381,13 @@ describe("the marker entry between channel entries", () => {
 });
 
 describe("what a tap on the title is not", () => {
+	it("the name of a chat out of sight behind the channel list opens nothing", () => {
+		install();
+		maintoggle.checked = false;
+		channelTitle.click();
+		expect(membersShown()).toBe(false);
+	});
+
 	it("a tap on the topic keeps the members view closed (the topic has its own UI)", () => {
 		install();
 
@@ -434,5 +448,77 @@ describe("navigation closes the view (the owner's call, Discord's app behavior)"
 		closeMembersOnNavigation();
 
 		expect(membersShown()).toBe(false);
+	});
+});
+
+describe("Escape", () => {
+	const press = (target: HTMLElement, init: KeyboardEventInit = {}) => {
+		const event = new KeyboardEvent("keydown", {
+			key: "Escape",
+			bubbles: true,
+			cancelable: true,
+			...init,
+		});
+		target.dispatchEvent(event);
+		return event;
+	};
+
+	it("closes the view and nothing under it hears the key", async () => {
+		const pop = openAndView();
+		const heard = vi.fn();
+		page.addEventListener("keydown", heard);
+		press(maintoggleIcon);
+		expect(membersShown()).toBe(false);
+		expect(heard).not.toHaveBeenCalled();
+		await pop;
+
+		press(maintoggleIcon);
+		expect(heard).toHaveBeenCalledOnce();
+	});
+
+	it("goes to a dialog or a menu over the view first", async () => {
+		const pop = openAndView();
+		const dialog = document.createElement("div");
+		dialog.className = "background testPage";
+		// As Dialog does: it is on its way out before the key reaches the document.
+		dialog.onkeydown = () => dialog.classList.add("removeElm");
+		document.body.append(dialog);
+		press(dialog);
+		expect(dialog.classList.contains("removeElm")).toBe(true);
+		expect(membersShown()).toBe(true);
+
+		const menu = document.createElement("div");
+		menu.className = "contextmenu testPage";
+		document.body.append(menu);
+		Contextmenu.declareMenu(menu);
+		press(maintoggleIcon);
+		expect(Contextmenu.currentmenu).toBe("");
+		expect(membersShown()).toBe(true);
+		// Still held down.
+		press(maintoggleIcon, {repeat: true});
+		expect(membersShown()).toBe(true);
+
+		press(maintoggleIcon);
+		expect(membersShown()).toBe(false);
+		await pop;
+	});
+
+	it("closes the view when the menu over it is already gone", async () => {
+		const pop = openAndView();
+		// A menu item removes its menu without telling Contextmenu.
+		Contextmenu.declareMenu(document.createElement("div"));
+		press(maintoggleIcon);
+		expect(membersShown()).toBe(false);
+		Contextmenu.declareMenu();
+		await pop;
+	});
+
+	it("that drops a word being composed leaves the view open", async () => {
+		const pop = openAndView();
+		press(maintoggleIcon, {isComposing: true});
+		expect(membersShown()).toBe(true);
+		press(maintoggleIcon);
+		expect(membersShown()).toBe(false);
+		await pop;
 	});
 });
