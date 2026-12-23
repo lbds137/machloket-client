@@ -33,6 +33,8 @@ interface InfoMap {
 	dyn_preview?: () => HTMLElement;
 	application_id?: string;
 }
+/** The longest description the server takes. */
+const MAX_DESCRIPTION = 4000;
 export class ReportMenu {
 	variant: string;
 	name: reportTypes;
@@ -52,6 +54,8 @@ export class ReportMenu {
 	options: string[] = [];
 	infoMap: InfoMap;
 	node?: ReportNode;
+	/** What the reporter wrote on the screen with Submit. */
+	description = "";
 	constructor(json: report, localuser: Localuser, infoMap: InfoMap) {
 		if (json.version !== "1.0") throw new Error("uh oh");
 		this.name = json.name;
@@ -75,9 +79,18 @@ export class ReportMenu {
 		const background = document.createElement("div");
 		background.classList.add("background");
 		background.onkeydown = (e) => {
-			if (e.key == "Escape") this.close();
+			// While text is being composed, Escape only cancels the composition.
+			if (e.key == "Escape" && !e.isComposing) this.close();
 		};
-		background.onclick = () => this.close();
+		// A drag that selects text and ends out here also ends in a click here.
+		let pressedInside = false;
+		background.onpointerdown = (e) => {
+			pressedInside = e.target !== background;
+		};
+		background.onclick = () => {
+			if (!pressedInside) this.close();
+			pressedInside = false;
+		};
 
 		const div = document.createElement("div");
 		div.classList.add("flexttb", "reportMenu");
@@ -124,7 +137,7 @@ export class ReportMenu {
 			return;
 		}
 	}
-	private submitting = false;
+	submitting = false;
 	/** Sends the report once, however often Submit is tapped (or auto-submit fires with it). */
 	async submit(takeToScreen = true) {
 		if (this.submitting) return;
@@ -151,6 +164,9 @@ export class ReportMenu {
 			breadcrumbs: [...this.nodes.map((_) => _.id), this.node?.id as number],
 			elements: this.gatherElements(),
 		};
+		// Only when the box is on screen: the reporter may have gone back and taken another way.
+		const description = this.node?.buttonType === "submit" && this.description.trim();
+		if (description) obj.description = description;
 		let realBody: any;
 		switch (this.name) {
 			case "message": {
@@ -236,6 +252,11 @@ export class ReportMenu {
 		const error = this.reportNodes[this.failNodeId];
 		this.infoMap.failMessage = message;
 		if (!error) throw new Error("unable to find suc node");
+		// So that Back leads to the screen with Submit, and what was written there.
+		if (this.node?.buttonType === "submit") {
+			this.nodes.push(this.node);
+			this.options.push("");
+		}
 		error.render();
 	}
 	gatherElements() {
@@ -320,6 +341,7 @@ class ReportNode {
 			div.append(info);
 		}
 		div.append(...this.elements.map((e) => e.makeHTML()));
+		if (this.buttonType === "submit") div.append(this.descriptionBox());
 		const children = document.createElement("div");
 		children.classList.add("reportChildren", "flexttb");
 		children.append(
@@ -393,7 +415,8 @@ class ReportNode {
 		}
 		if (
 			this.buttonType !== "cancel" &&
-			this.buttonType !== "done" &&
+			// The menus' fail screens offer only Done, which would drop what was written.
+			(this.buttonType !== "done" || this.id === this.owner.failNodeId) &&
 			!this.elements.find((e) => e.json.type === "skip") &&
 			this.owner.nodes.length
 		) {
@@ -401,6 +424,8 @@ class ReportNode {
 			back.textContent = I18n.report.back();
 			buttonDiv.prepend(back);
 			back.onclick = () => {
+				// The answer to the report decides the next screen.
+				if (this.owner.submitting) return;
 				const pop = this.owner.nodes.pop();
 				this.owner.options.pop();
 				if (pop) {
@@ -416,6 +441,19 @@ class ReportNode {
 		// The button that led here leaves with its screen: without focus in the menu, Escape and Tab
 		// would act on the page behind it.
 		this.owner.div?.parentElement?.focus();
+	}
+	private descriptionBox() {
+		const label = document.createElement("label");
+		label.classList.add("reportWords");
+		label.textContent = I18n.report.description();
+		const box = document.createElement("textarea");
+		box.maxLength = MAX_DESCRIPTION;
+		box.value = this.owner.description;
+		box.oninput = () => {
+			this.owner.description = box.value;
+		};
+		label.append(box);
+		return label;
 	}
 	gatherElements() {
 		const elms: Record<string, string[]> = {};

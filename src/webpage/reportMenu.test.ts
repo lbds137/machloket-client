@@ -32,7 +32,11 @@ const node = (id: number, header: string, extra: Record<string, unknown> = {}) =
 });
 
 /** Root → "Spam" → a reasons checklist with Submit; success and fail screens. */
-function guildReport(rootButton: unknown = null, success: Record<string, unknown> = {}) {
+function guildReport(
+	rootButton: unknown = null,
+	success: Record<string, unknown> = {},
+	fail: Record<string, unknown> = {},
+) {
 	const json = {
 		version: "1.0",
 		name: "guild",
@@ -61,7 +65,7 @@ function guildReport(rootButton: unknown = null, success: Record<string, unknown
 				],
 			}),
 			3: node(3, "Thanks for reporting", success),
-			4: node(4, "Report failed"),
+			4: node(4, "Report failed", fail),
 		},
 	};
 	const menu = new ReportMenu(
@@ -97,6 +101,134 @@ it("the reasons picked on the last screen are sent", async () => {
 
 	expect(sent).toEqual([expect.objectContaining({elements: {reasons: ["scam"]}})]);
 	expect(menuText()).toContain("Thanks for reporting");
+});
+
+const words = () => document.querySelector<HTMLTextAreaElement>(".reportWords textarea")!;
+function type(text: string) {
+	words().value = text;
+	words().dispatchEvent(new Event("input", {bubbles: true}));
+}
+const press = (text: string) => {
+	// The screen before stays in the page while it fades out: take the newest one's button.
+	const screens = document.querySelectorAll(".reportElm");
+	[...screens[screens.length - 1].querySelectorAll("button")]
+		.find((b) => b.textContent === text)!
+		.click();
+};
+
+it("what the reporter writes is sent with the report", async () => {
+	const sent = captureRequests(POSTBACK, () => new Response(null, {status: 204}));
+	guildReport();
+	button("Spam").click();
+
+	expect(words().maxLength).toBe(4000);
+	expect(words().labels![0].textContent).toBe("Anything else we should know? (optional)");
+	type("  They post links to pirated films.\nEvery day.  ");
+	press("Submit");
+	await after(50);
+
+	expect(sent).toEqual([
+		expect.objectContaining({description: "They post links to pirated films.\nEvery day."}),
+	]);
+});
+
+it.each(["", " \n "])("a box left blank (%j) sends no description", async (text) => {
+	const sent = captureRequests(POSTBACK, () => new Response(null, {status: 204}));
+	guildReport();
+	button("Spam").click();
+	type(text);
+	press("Submit");
+	await after(50);
+
+	expect(sent).toHaveLength(1);
+	expect(sent[0]).not.toHaveProperty("description");
+});
+
+it("only the screen that sends the report asks for words", () => {
+	guildReport();
+
+	expect(words()).toBeNull();
+});
+
+it("Back and forth keeps what the reporter wrote", async () => {
+	guildReport();
+	button("Spam").click();
+	type("Look at #general");
+	press("Back");
+	await after(600);
+	press("Spam");
+
+	expect(words().value).toBe("Look at #general");
+});
+
+it("a refused report can be gone back to and sent again, words and all", async () => {
+	let status = 502;
+	const sent = captureRequests(POSTBACK, () => new Response(null, {status}));
+	guildReport(null, {}, {button: {type: "done", target: null}});
+	button("Spam").click();
+	type("Look at #general");
+	press("Submit");
+	await after(600);
+	expect(menuText()).toContain("Report failed");
+
+	press("Back");
+	await after(600);
+	expect(words().value).toBe("Look at #general");
+	status = 204;
+	press("Submit");
+	await after(600);
+
+	expect(sent).toHaveLength(2);
+	expect(sent[1]).toEqual(sent[0]);
+	expect(menuText()).toContain("Thanks for reporting");
+});
+
+it("Back does nothing while the report is being sent", async () => {
+	let answer!: (response: Response) => void;
+	captureRequests(POSTBACK, () => new Promise<Response>((done) => (answer = done)));
+	guildReport(null, {}, {button: {type: "done", target: null}});
+	button("Spam").click();
+	type("Look at #general");
+	press("Submit");
+	await after(50);
+	press("Back");
+	answer(new Response(null, {status: 502}));
+	await after(600);
+	expect(menuText()).toContain("Report failed");
+
+	press("Back");
+	await after(600);
+	expect(words().value).toBe("Look at #general");
+});
+
+it("words are left out of a report sent from a screen that doesn't show them", async () => {
+	const sent = captureRequests(POSTBACK, () => new Response(null, {status: 204}));
+	const menu = guildReport();
+	button("Spam").click();
+	type("Look at #general");
+	press("Back");
+	await after(600);
+	await menu.submit();
+
+	expect(sent).toHaveLength(1);
+	expect(sent[0]).not.toHaveProperty("description");
+});
+
+it("a text selection that ends outside the menu doesn't close it", async () => {
+	guildReport();
+	button("Spam").click();
+	const background = document.querySelector<HTMLElement>(".background")!;
+	// The browser gives the click to what holds both ends of the drag.
+	words().dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+	background.dispatchEvent(new PointerEvent("pointerup", {bubbles: true}));
+	background.click();
+	await after(600);
+	expect(document.querySelector(".reportMenu")).not.toBeNull();
+
+	background.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+	background.click();
+	await after(600);
+	expect(document.querySelector(".reportMenu")).toBeNull();
 });
 
 it("a double tap on Submit sends one report", async () => {

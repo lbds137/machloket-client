@@ -24,6 +24,7 @@ interface StoredReport {
 	channel_id: string | null;
 	message_id: string | null;
 	application_id: string | null;
+	description: string | null;
 }
 
 /** Right-clicks `target` and opens the report menu its row starts. */
@@ -36,8 +37,8 @@ async function openReport(page: Page, target: Locator, row: string): Promise<voi
 }
 
 /** Answers screen after screen with the first choice (`first` names the first one) up to Submit,
- * then checks that the server took it and closes the menu. */
-async function finishReport(page: Page, first?: string): Promise<void> {
+ * writes `words` there, then checks that the server took it and closes the menu. */
+async function finishReport(page: Page, first?: string, words?: string): Promise<void> {
 	const screen = page.locator(".reportElm:not(.removeElm)");
 	const press = (name: string) => screen.getByRole("button", {name, exact: true});
 	for (let step = 0; ; step++) {
@@ -55,6 +56,7 @@ async function finishReport(page: Page, first?: string): Promise<void> {
 		}
 		await shown!.waitForElementState("hidden");
 	}
+	if (words) await screen.getByLabel("Anything else we should know?").fill(words);
 	await press("Submit").click();
 
 	await expect(screen.getByRole("heading", {name: "Report Submitted"})).toBeVisible();
@@ -111,7 +113,7 @@ test("a report on a message, a user, a bot, a server and a discovery entry is st
 	const message = (text: string) => page.locator(".messagediv", {hasText: text});
 
 	await openReport(page, message("buy my spam").locator(".commentrow, p").last(), "Report message");
-	await finishReport(page, "Spam");
+	await finishReport(page, "Spam", "  The third time today.\nPlease look.  ");
 
 	await openReport(page, message("buy my spam").locator(".username"), "Report user");
 	await finishReport(page);
@@ -150,10 +152,12 @@ test("a report on a message, a user, a bot, a server and a discovery entry is st
 			report_type: "message",
 			channel_id: channel.id,
 			message_id: spam.id,
+			description: "The third time today.\nPlease look.",
 		}),
 		expect.objectContaining({
 			report_type: "user",
 			target_user_id: owner.id,
+			description: null,
 			guild_id: guild.id,
 		}),
 		expect.objectContaining({report_type: "application", application_id: app.id}),

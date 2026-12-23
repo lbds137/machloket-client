@@ -241,6 +241,10 @@ export interface reportPut {
 	elements: {
 		[key: string]: string[];
 	};
+	/**
+	 * What the reporter wrote in their own words
+	 */
+	description?: string;
 
 	name: reportTypes;
 }
