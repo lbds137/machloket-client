@@ -274,7 +274,9 @@ export async function initChannelsPage() {
 	}
 	const markdown = new MarkDown("", thisUser, {
 		everyoneChips: () => true,
-		takesFiles: composerTakesFiles,
+		// With none that fits, the text beside them is all there is to paste.
+		takesFiles: (files) =>
+			composerTakesFiles() && splitBySize(files, thisUser.attachmentLimit).fits.length > 0,
 	});
 	async function sendMessage(channel: Channel, content: string) {
 		if (!channel.canMessageRightNow()) return;
@@ -595,16 +597,20 @@ export async function initChannelsPage() {
 	let images: Blob[] = [];
 	let imagesHtml = new WeakMap<Blob, HTMLElement>();
 
-	/** Adds files to the open channel's draft, if it takes one, leaving out any the instance would
-	 * refuse for size. */
-	function attachFiles(files: globalThis.File[]) {
-		if (!composerTakesFiles()) return;
-		const {fits, refused} = splitBySize(files, thisUser.attachmentLimit);
+	/** Adds files to a channel's draft, if it takes any, leaving out those the instance would
+	 * refuse for size. The channel may have been left since, or rebuilt by a new session. */
+	function attachFiles(files: globalThis.File[], to = thisUser.channelfocus) {
+		const channel = to?.live;
+		if (!channel) return;
+		const open = channel === thisUser.channelfocus;
+		if (!(open ? composerTakesFiles() : channel.takesFiles())) return;
+		const [list, thumbnails] = open ? [images, imagesHtml] : [channel.files, channel.htmls];
+		const {fits, refused} = splitBySize(files, channel.localuser.attachmentLimit);
 		for (const file of fits) {
-			const html = File.initFromBlob(file).upHTML(images, imagesHtml, file);
-			pasteImageElement.appendChild(html);
-			images.push(file);
-			imagesHtml.set(file, html);
+			const html = File.initFromBlob(file).upHTML(list, thumbnails, file);
+			if (open) pasteImageElement.appendChild(html);
+			list.push(file);
+			thumbnails.set(file, html);
 		}
 		if (refused) Channel.showSendError(refused);
 	}
@@ -617,7 +623,7 @@ export async function initChannelsPage() {
 		const files = Array.from(e.clipboardData.files);
 		if (!files.length) return;
 		if (composerInUse() && !composerTakesFiles()) {
-			// The box itself pastes any text that came along.
+			// The box pastes any text that came along (markdown.ts's onpaste, which reads it the same).
 			const inBox = e.target instanceof Node && typebox.contains(e.target);
 			if (inBox && e.clipboardData.getData("text/plain")) return;
 			e.preventDefault();
@@ -846,7 +852,9 @@ export async function initChannelsPage() {
 	umenu.addButton(
 		I18n.upload(),
 		() => {
-			pickFiles(attachFiles);
+			// The picker can stay open while the channel changes.
+			const channel = thisUser.channelfocus;
+			pickFiles((files) => attachFiles(files, channel));
 		},
 		{
 			// Anywhere else the picks would go nowhere.

@@ -520,3 +520,23 @@ test("an op 9 invalid-session reconnect keeps waiting files and a pasted draft (
 	await expect(thumbnails(page)).toHaveCount(1);
 	expect(await sendAndReadFiles(page)).toEqual(["one.txt"]);
 });
+
+test("files picked for a channel join its draft when another one is open by then", async ({
+	page,
+}) => {
+	await openMockChannel(page);
+	const chooser = page.waitForEvent("filechooser");
+	await page.locator("#upload").click();
+	await page.locator(".contextmenu button", {hasText: "Upload"}).click();
+	const picker = await chooser;
+
+	await channelRow(page, OTHER_CHANNEL.name).click();
+	await expect(page).toHaveURL(new RegExp(`/${OTHER_CHANNEL.id}$`));
+	await picker.setFiles([{name: "late.txt", mimeType: "text/plain", buffer: Buffer.from("x")}]);
+	// Its own file, so the strip is known to have settled.
+	await attach(page, "here.txt");
+	await expect(thumbnails(page)).toHaveText([/here\.txt/]);
+
+	await channelRow(page, MOCK_CHANNEL.name).click();
+	await expect(thumbnails(page)).toHaveText([/late\.txt/]);
+});

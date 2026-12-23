@@ -2433,7 +2433,7 @@ class Channel extends SnowFlake {
 	}
 	/** This channel as the account has it now: a READY rebuild replaces the object, and work begun
 	 * on the old one finishes after that. */
-	private get live(): Channel {
+	get live(): Channel {
 		return this.localuser?.channelids?.get(this.id) ?? this;
 	}
 	private setStoredDraft(content: string) {
@@ -4970,8 +4970,7 @@ class Channel extends SnowFlake {
 				: "false";
 		}
 		// Its menu has two entries, a file and a poll: with neither allowed it would open empty.
-		const canAdd =
-			canMessage && (this.hasPermission("ATTACH_FILES") || this.hasPermission("SEND_POLLS"));
+		const canAdd = this.takesFiles() || (canMessage && this.hasPermission("SEND_POLLS"));
 		(document.getElementById("upload") as HTMLElement).style.visibility = canAdd
 			? "visible"
 			: "hidden";
