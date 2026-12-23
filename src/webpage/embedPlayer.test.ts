@@ -78,6 +78,7 @@ it("an article thumbnail with width but no height scales without producing NaNpx
 function boxIn(columnWidth: number, img: HTMLImageElement) {
 	const column = document.createElement("div");
 	column.style.width = columnWidth + "px";
+	// Stands in for `.message img` in style.css, which isn't loaded here.
 	img.style.maxWidth = "100%";
 	column.append(img);
 	document.body.append(column);

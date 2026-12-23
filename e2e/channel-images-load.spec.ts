@@ -39,7 +39,9 @@ async function holdImage(page: Page) {
 	return async () => {
 		const before = (await view(page)).height;
 		release();
-		await expect.poll(async () => (await view(page)).height).toBeGreaterThan(before + 100);
+		// Its embed says 480x360, and that room is held before it loads. The file is square, so
+		// the message still grows by the difference: about 96 px.
+		await expect.poll(async () => (await view(page)).height).toBeGreaterThan(before + 50);
 		// Size observers report in the frame that lays the image out, before it is painted.
 		await page.evaluate(
 			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
