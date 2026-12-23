@@ -836,30 +836,33 @@ async function expectedOpaqueCap(): Promise<number> {
 // Chromium pads each opaque response it stores by a random amount (0 to ~14.8 MB measured), drawn
 // per network fetch and shared by every clone. 67 clones of an unlucky one need ~990 MB, about what
 // a headless context allows (~890-1030 MB measured on one machine), so tests clone one measured to
-// be small (TASK-258). Call this before a worker caches the probe URL: a cached answer never draws
-// again.
-const MAX_PROBE_PADDING_BYTES = 3_000_000;
+// be small (TASK-258), or else the smallest of 40: a CI run drew 40 from 3.1 to 14.6 MB (TASK-290).
+// Call this before a worker caches the probe URL: a cached answer never draws again.
+const LIGHT_PROBE_PADDING_BYTES = 3_000_000;
 
 async function fetchLightOpaque(fetchOpaque: () => Promise<Response>): Promise<Response> {
 	const name = "opaque-padding-scratch";
 	const usage = async () => (await navigator.storage.estimate()).usage ?? 0;
 	const costs: number[] = [];
+	let lightest: {res: Response; cost: number} | undefined;
 	try {
 		const scratch = await caches.open(name);
-		// About one draw in five is small enough, so 40 misses in a row is very unlikely.
+		// About one draw in five is light, so this rarely takes many.
 		for (let i = 0; i < 40; i++) {
 			const res = await fetchOpaque();
 			const before = await usage();
 			await scratch.put("/padding", res.clone());
 			const cost = (await usage()) - before;
 			await scratch.delete("/padding");
-			if (cost > 0 && cost <= MAX_PROBE_PADDING_BYTES) return res;
 			costs.push(cost);
+			if (cost > 0 && cost < (lightest?.cost ?? Infinity)) lightest = {res, cost};
+			if (lightest && lightest.cost <= LIGHT_PROBE_PADDING_BYTES) break;
 		}
 	} finally {
 		await caches.delete(name);
 	}
-	throw new Error(`no opaque response under ${MAX_PROBE_PADDING_BYTES} bytes: ${costs.join(", ")}`);
+	if (lightest) return lightest.res;
+	throw new Error(`no opaque response had a measurable cost: ${costs.join(", ")}`);
 }
 
 async function withOpaqueProbe<T>(
