@@ -518,7 +518,7 @@ class ReportElement {
 			case "mute_users": {
 				const message = map.message;
 				if (!message) break;
-				if (!message.guild.member.hasPermission("MUTE_MEMBERS")) break;
+				if (!message.guild.member?.hasPermission("MUTE_MEMBERS")) break;
 				(async () => {
 					const member = await Member.resolveMember(message.author, message.guild);
 					if (!member) return;

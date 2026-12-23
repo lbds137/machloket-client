@@ -542,7 +542,7 @@ class User extends SnowFlake {
 					return (
 						!!member &&
 						member?.id !== this.localuser.user.id &&
-						member.guild.member.hasPermission("MANAGE_NICKNAMES") &&
+						!!member.guild.member?.hasPermission("MANAGE_NICKNAMES") &&
 						member.guild.member.canActOn(member)
 					);
 				},
@@ -561,7 +561,7 @@ class User extends SnowFlake {
 
 					return (
 						!member.commuicationDisabledLeft() &&
-						member.guild.member.hasPermission("MODERATE_MEMBERS") &&
+						!!member.guild.member?.hasPermission("MODERATE_MEMBERS") &&
 						member.guild.member.canActOn(member)
 					);
 				},
@@ -582,7 +582,7 @@ class User extends SnowFlake {
 
 					return (
 						!!member.commuicationDisabledLeft() &&
-						member.guild.member.hasPermission("MODERATE_MEMBERS") &&
+						!!member.guild.member?.hasPermission("MODERATE_MEMBERS") &&
 						member.guild.member.canActOn(member)
 					);
 				},
@@ -599,7 +599,7 @@ class User extends SnowFlake {
 				visible: function (member) {
 					if (!member) return false;
 					const us = member.guild.member;
-					if (member.id === us.id) {
+					if (!us || member.id === us.id) {
 						return false;
 					}
 					return (
@@ -624,7 +624,7 @@ class User extends SnowFlake {
 				visible: function (member) {
 					if (!member) return false;
 					const us = member.guild.member;
-					if (member.id === us.id) {
+					if (!us || member.id === us.id) {
 						return false;
 					}
 					return (
@@ -664,7 +664,7 @@ class User extends SnowFlake {
 				visible: (member) => {
 					if (!member) return false;
 					const us = member.guild.member;
-					return us.hasPermission("MANAGE_ROLES") || false;
+					return us?.hasPermission("MANAGE_ROLES") ?? false;
 				},
 			},
 		);
@@ -691,7 +691,7 @@ class User extends SnowFlake {
 				visible: (member) => {
 					if (!member) return false;
 					const us = member.guild.member;
-					return us.hasPermission("MANAGE_ROLES") || false;
+					return us?.hasPermission("MANAGE_ROLES") ?? false;
 				},
 			},
 		);
@@ -2429,7 +2429,7 @@ class User extends SnowFlake {
 				// truncate the role-fetch URL into the member's real id — the kick route. The
 				// preview shows chips only; its buttons never exist.
 				const canManageRoles =
-					us.hasPermission("MANAGE_ROLES") && x !== -1 && !member.id.includes("#clone");
+					!!us?.hasPermission("MANAGE_ROLES") && x !== -1 && !member.id.includes("#clone");
 				const roles = document.createElement("div");
 				roles.classList.add("flexltr", "rolesbox");
 				const roleChip = (role: Role) => {
