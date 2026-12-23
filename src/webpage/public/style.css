@@ -1460,7 +1460,8 @@ textarea:focus,
 }
 
 ::placeholder {
-	color: color-mix(in srgb, var(--primary-text-soft), transparent);
+	color: var(--primary-text-soft);
+	opacity: 1;
 }
 
 :focus-visible {
@@ -4370,7 +4371,7 @@ img.animatedGif:focus-visible {
 #typebox:not([contenteditable="false"]):has(span:only-child:empty):before {
 	content: var(--channel-text);
 	position: absolute;
-	opacity: 0.5;
+	color: var(--primary-text-soft);
 	cursor: text;
 }
 
@@ -4437,7 +4438,7 @@ img.animatedGif:focus-visible {
 
 #typebox[contenteditable="false"]:before {
 	content: "You can't send messages here";
-	opacity: 0.5;
+	color: var(--primary-text-soft);
 }
 
 #typebox.typeboxreplying {
@@ -7430,6 +7431,13 @@ fieldset input[type="radio"] {
 	margin: 16px 16px 0 16px;
 	overflow: hidden;
 	word-break: break-word;
+}
+
+/* A button or a checkbox shows its focus around itself, so its row and a group of rows don't clip. */
+.optionElement:has(> div > button, > div > input[type="checkbox"]),
+.optionElement:has(.optionElement):not(:has(.Buttons)) {
+	min-width: 0;
+	overflow: visible;
 }
 
 .permbox {
