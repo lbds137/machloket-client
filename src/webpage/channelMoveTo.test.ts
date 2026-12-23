@@ -19,6 +19,7 @@ type G = {
 	localuser: {lookingguild?: unknown; user: {id: string}};
 	snapshotLayout: () => () => void;
 	calculateReorder: (movedId?: string, restore?: () => void) => Promise<void>;
+	redrawChannelList: () => void;
 	buildChannelList?: () => HTMLElement;
 };
 

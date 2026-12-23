@@ -1,6 +1,8 @@
 /** Call just before replacing a scrolling list's rows (each with its id in `data-post`), and the
  * function it gives just after: what was being read stays where it was, and the keyboard stays on
- * its button, or goes to the nearest one if that's now disabled. A list at its top stays there. */
+ * its button, or goes to the nearest one if that's now disabled. A list at its top stays there.
+ * The button is found by its place among all the list's buttons: one that is added or gone above it
+ * moves the keyboard along. */
 export function holdPlace(list: HTMLElement): () => void {
 	const rows = () => [...list.querySelectorAll<HTMLElement>("[data-post]")];
 	const topOf = (row: HTMLElement) => row.getBoundingClientRect().top;
