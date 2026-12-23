@@ -1,4 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
+import type {memberjson} from "./jsontypes";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -28,7 +29,10 @@ const everyone = {id: "1", name: "@everyone", permissions: "1024", position: 0, 
 
 /** Server "1" with an unread channel, as READY builds it: your membership is asked for, and each
  * request takes the next of these answers. Unasked, READY came without it, or with this one. */
-async function openServer(answers: (Answer | Promise<Answer>)[], asked: boolean | object = true) {
+async function openServer(
+	answers: (Answer | Promise<Answer>)[],
+	asked: boolean | ReturnType<typeof own> = true,
+) {
 	const lu = Object.assign(Object.create(Localuser.prototype), {
 		initialized: true,
 		info: {api: "http://own-member.test/api/v9"},
@@ -68,7 +72,7 @@ async function openServer(answers: (Answer | Promise<Answer>)[], asked: boolean 
 			stickers: [],
 		} as never,
 		lu,
-		asked === true ? user : ((asked || undefined) as never),
+		asked === true ? user : ((asked || undefined) as memberjson | undefined),
 	);
 	lu.guildids.set("1", guild);
 	const icon = document.createElement("div");
