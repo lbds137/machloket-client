@@ -3422,14 +3422,14 @@ span.instanceStatus {
 	height: 40px;
 	margin-left: 16px;
 	border-radius: 50%;
-	background: var(--typebox-bg);
+	background: var(--button-bg);
 }
 
 .loadingcontent {
 	height: 16px;
 	margin: 0 0 12px 68px;
 	border-radius: 8px;
-	background: var(--typebox-bg);
+	background: var(--button-bg);
 }
 
 .folder-icon-div {
@@ -7434,7 +7434,12 @@ fieldset input[type="radio"] {
 }
 
 /* A button or a checkbox shows its focus around itself, so its row and a group of rows don't clip. */
-.optionElement:has(> div > button, > div > input[type="checkbox"]),
+.optionElement:has(
+	> button,
+	> div > button,
+	> div > .fileinputdiv > button,
+	> div > input[type="checkbox"]
+),
 .optionElement:has(.optionElement):not(:has(.Buttons)) {
 	min-width: 0;
 	overflow: visible;
