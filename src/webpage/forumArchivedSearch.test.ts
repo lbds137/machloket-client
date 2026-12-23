@@ -34,11 +34,14 @@ function forumOnServer(archived: Post[], delay: (name: string) => Promise<void> 
 		asked.push(searchParams);
 		const name = searchParams.get("name") ?? "";
 		const tags = (searchParams.get("tag") || "").split(",").filter(Boolean);
+		const every = searchParams.get("tag_setting") === "match_all";
 		const offset = Number(searchParams.get("offset"));
 		const sign = searchParams.get("sort_order") === "asc" ? 1 : -1;
 		const found = archived
 			.filter((p) => p.name.toLowerCase().includes(name.toLowerCase()))
-			.filter((p) => !tags.length || tags.some((t) => p.applied_tags.includes(t)))
+			.filter(
+				(p) => !tags.length || tags[every ? "every" : "some"]((t) => p.applied_tags.includes(t)),
+			)
 			.sort((a, b) => sign * (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
 		await delay(name);
 		const threads = found.slice(offset, offset + 25);
@@ -140,6 +143,23 @@ it("a server page of posts already loaded doesn't end the list", async () => {
 
 	expect(shown()).toHaveLength(25);
 	expect(next().disabled).toBe(false);
+});
+
+// A pin, not red-first.
+it.each([
+	["any", false, ["both 1", "both 0", "one 1", "one 0"]],
+	["all", true, ["both 1", "both 0"]],
+])("posts with %s of the tags picked are asked for and shown", async (_, tagMatchAll, names) => {
+	const {forum, view, asked, shown} = forumOnServer([
+		...many(2, "one", 0, ["t1"]),
+		...many(2, "both", 100, ["t1", "t2"]),
+	]);
+	Object.assign(forum.forumFilters, {tagMatchAll, tags: ["t1", "t2"]});
+
+	await forum.forumSearch("", view);
+
+	expect(asked[0].get("tag_setting")).toBe(tagMatchAll ? "match_all" : "match_some");
+	expect(shown()).toEqual(names);
 });
 
 it("reaching the end of one tag's posts doesn't count as having them all", async () => {

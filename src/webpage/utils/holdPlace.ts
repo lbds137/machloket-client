@@ -1,6 +1,6 @@
 /** Call just before replacing a scrolling list's rows (each with its id in `data-post`), and the
  * function it gives just after: what was being read stays where it was, and the keyboard stays on
- * its button. A list at its top stays at its top. */
+ * its button, or goes to the nearest one if that's now disabled. A list at its top stays there. */
 export function holdPlace(list: HTMLElement): () => void {
 	const rows = () => [...list.querySelectorAll<HTMLElement>("[data-post]")];
 	const topOf = (row: HTMLElement) => row.getBoundingClientRect().top;
@@ -15,7 +15,13 @@ export function holdPlace(list: HTMLElement): () => void {
 	const focused = buttons().findIndex((button) => button === document.activeElement);
 
 	return () => {
-		buttons()[focused]?.focus({preventScroll: true});
+		if (focused !== -1) {
+			const [nearest] = [...buttons().entries()]
+				.filter(([, button]) => !button.disabled)
+				.map(([at, button]) => ({button, away: Math.abs(at - focused)}))
+				.sort((a, b) => a.away - b.away);
+			nearest?.button.focus({preventScroll: true});
+		}
 		list.scrollTop = scrollTop;
 		if (!scrollTop) return;
 		// The middle one of the rows' moves: a row that itself went elsewhere (an old post
