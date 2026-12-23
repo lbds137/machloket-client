@@ -211,6 +211,19 @@ test("in a middling window the magnifier is a button and the folded box no stop"
 	await expect(box).toHaveText("once more");
 });
 
+test("letters typed right after the search box is emptied stay", async ({page}) => {
+	await open(page, WIDE);
+	const box = page.locator("#searchBox");
+	await box.pressSequentially("q");
+	// In one go: on a busy page the next letters come before its timers.
+	await page.evaluate(async () => {
+		document.execCommand("delete");
+		document.execCommand("insertText", false, "once");
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	});
+	await expect(box).toHaveText("once");
+});
+
 test("in a wide window the box's icon is a button while there is text to clear", async ({page}) => {
 	await open(page, WIDE);
 	const icon = page.locator("#searchX");
