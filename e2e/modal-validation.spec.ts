@@ -108,3 +108,24 @@ test("the length window rejects out-of-band values, then a valid submit sends", 
 		{type: 18, component: {type: 4, custom_id: "window", value: "valid"}},
 	]);
 });
+
+test("a file pasted into a dialog's text field isn't attached to the message behind it", async ({
+	page,
+	mockInstance,
+}) => {
+	await openMockChannel(page);
+	await openModalViaButton(page, mockInstance, MOCK_REQUIRED_MODAL);
+	const field = page.locator(DIALOG).locator("input, textarea").first();
+	await field.focus();
+	const pasted = await field.evaluate((el) => {
+		const data = new DataTransfer();
+		data.items.add(new File(["x"], "shot.png", {type: "image/png"}));
+		// False when the page kept the paste from the field.
+		return el.dispatchEvent(
+			new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}),
+		);
+	});
+
+	expect(pasted).toBe(true);
+	await expect(page.locator("#pasteimage .containedFile")).toHaveCount(0);
+});
