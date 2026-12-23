@@ -13,6 +13,7 @@ Defined on `body` (inherited by every theme and overridden under `prefers-reduce
 | `--interactive-press-scale` | `0.95`                                                                                    | `1`            | Tactile press scale for `:active:enabled` buttons, icon buttons, and chips     |
 | `--disabled-opacity`        | `0.45`                                                                                    | same           | Uniform disabled visual attenuation                                            |
 | `--focus-ring-width`        | `2px`                                                                                     | same           | Focus ring thickness (paired with `var(--focus)`)                              |
+| `--text-input-edge`         | `color-mix(in srgb, var(--primary-text) 78%, transparent)`                                | same           | Resting edge of every text field, at 3:1 or more on every theme (WCAG 1.4.11)  |
 
 Theme-specific surface hover tokens (`--primary-hover`, `--secondary-hover`, `--button-hover`, `--channel-hover`, `--sidebar-hover`, `--dock-hover`, `--settings-panel-hover`, `--spoiler-hover`, `--mention`) remain the surface hover palette for their respective panes. Hardcoded literal colours (`#hex`, `rgb()`, `rgba()`, named colours) are forbidden in interaction-state rules; the sole documented exception is the dual `#000000` + `#ffffff` high-contrast focus ring and dark scrim over arbitrary user media frames (`.gifPauseBtn`, `.messageimgdiv` focus halo, `img.animatedGif`).
 
@@ -32,10 +33,18 @@ Examples: composer buttons (`.composerIconBtn`: `#upload`, `#gifTB`, `#stickerTB
 
 Examples: `button`, `input::file-selector-button`, `.interButton`, `.joinb`, `.emojiJoin`, `.leave`, `.acceptinvbutton`, `.contextbutton`, `.profileActionButton`, `.oauthApproveButton`, `.oauthDenyButton`, `.oauthDeauthorizeButton`, `.oauthSwitchAccount`, `.heroCta`, `#openClient`, `.copycontainer`, `.settingsFeedback`, `.cardLink`, `.interactionModalSubmit`, `.selectSheetApply`.
 
-- **Hover:** Surface hover token (`--button-hover`, `--secondary-hover`, `--primary-hover`) or `color-mix(...)` over semantic tokens (`--green`, `--red`, `--interColor`, `--accent-color`). No layout-shifting `border: none` or `padding` jumps.
+- **Hover:** Surface hover token (`--button-hover`, `--secondary-hover`, `--primary-hover`) or `color-mix(...)` over semantic tokens (`--green`, `--red`, `--blue`, `--interColor`, `--accent-color`). A button filled with a colour keeps that colour on hover, in another shade. No layout-shifting `border: none` or `padding` jumps.
 - **Active:** `transform: scale(var(--interactive-press-scale))` on `:active:enabled` (low-specificity `:where(...)` default; full-width row/tab buttons like `.channelbutton`, `.contextbutton`, `.switchtable`, `.oauthAccountOption`, `.logoutButton`, and `.inboxTab` are exempt).
 - **Focus-visible:** `outline: var(--focus-ring-width) solid var(--focus)` plus the same hover background/border shift.
 - **Disabled:** `opacity: var(--disabled-opacity)`, no hover/active state (`pointer-events: none` blocks clicks on `button:disabled`).
+
+#### Text fields
+
+Examples: text, password, search, date and number inputs, `textarea`, `.settingsCard select`, `.settingsSearch`, `.interactionModalInput`, `.searchGifBar`, `.emojiNameInput`, `.searchBox`, `.editMessage`, `.fancySelect` (the edge is on the box around its input). The message composer (`#typebox`) has no edge yet.
+
+- **Resting:** `border: 1px solid var(--text-input-edge)`, so an empty field shows without relying on its fill.
+- **Focus:** the edge takes `var(--focus)` and an inset 1px `box-shadow` thickens it, so focus is not told by colour alone and no clipping box cuts it off. It replaces the outline.
+- `darkThemeContrast.test.ts` checks both on every theme.
 
 ### 3. List Rows, Navigation Items & Selectable Options
 

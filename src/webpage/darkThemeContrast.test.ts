@@ -712,3 +712,124 @@ for (const [theme, accents] of themeAccents) {
 		}
 	});
 }
+
+/** One of each text field the client makes, by how its edge is drawn: `edge` is the element whose
+ * border you see. */
+const textFields: [string, string, string][] = [
+	["one-line", `<input type="text">`, "input"],
+	["password", `<input type="password">`, "input"],
+	["search", `<input type="search">`, "input"],
+	["date", `<input type="date">`, "input"],
+	["several-line", `<textarea></textarea>`, "textarea"],
+	["settings card", `<div class="settingsCard"><input type="text"></div>`, "input"],
+	[
+		"settings card's several-line",
+		`<div class="settingsCard"><textarea></textarea></div>`,
+		"textarea",
+	],
+	["settings card's select", `<div class="settingsCard"><select></select></div>`, "select"],
+	["settings search", `<input type="text" class="settingsSearch">`, "input"],
+	["bot form", `<input class="interactionModalInput">`, "input"],
+	["bot form's several-line", `<textarea class="interactionModalInput"></textarea>`, "textarea"],
+	["profile message", `<div class="profile hypoprofile"><input></div>`, "input"],
+	["GIF search", `<input class="searchGifBar">`, "input"],
+	["emoji name", `<input type="text" class="emojiNameInput">`, "input"],
+	["command option", `<div class="commandinput"><input type="text"></div>`, "input"],
+	["command number", `<div class="commandinput"><input type="number"></div>`, "input"],
+	["searchable select", `<div class="fancySelect"><input type="text"></div>`, ".fancySelect"],
+	["emoji search", `<div class="emojiPicker"><input type="text"></div>`, "input"],
+	["sticker search", `<div class="stickerPicker"><input type="text"></div>`, "input"],
+	["forum search", `<input type="text" class="forumSearch">`, "input"],
+	["header search", `<div contenteditable="true" class="searchBox"></div>`, ".searchBox"],
+	["message edit", `<div contenteditable="true" class="editMessage"></div>`, ".editMessage"],
+];
+const textSurfaces = ["--primary-bg", "--secondary-bg", "--channels-bg", "--card-bg", "--dock-bg"];
+
+for (const [theme, accents] of themeAccents) {
+	it(`every text field has an edge at 3:1 on ${theme}, and a thicker one in focus`, () => {
+		document.body.className = theme + "-theme";
+		const failures: string[] = [];
+		for (const accent of accents) {
+			document.documentElement.style.setProperty("--accent-color", accent);
+			for (const surface of textSurfaces) {
+				for (const [name, html, edge] of textFields) {
+					const place = document.createElement("div");
+					place.style.background = `var(${surface})`;
+					place.innerHTML = html;
+					document.body.append(place);
+					const field = place.querySelector<HTMLElement>(
+						"input, textarea, select, [contenteditable]",
+					)!;
+					const box = place.querySelector<HTMLElement>(edge)!;
+					for (const element of [field, box]) element.style.transition = "none";
+					const under = backdrop(box.parentElement);
+					const read = () => {
+						const {borderTopWidth, borderTopStyle, borderTopColor, boxShadow} =
+							getComputedStyle(box);
+						return {
+							drawn: borderTopStyle === "solid" && parseFloat(borderTopWidth) >= 1,
+							// A border is painted over its own field's fill, not over what is around it.
+							ratio: contrast(over(borderTopColor, backdrop(box)), under),
+							thicker: boxShadow.includes("inset"),
+						};
+					};
+					const rest = read();
+					const what = `${name} on ${surface} at ${accent}`;
+					if (!rest.drawn || rest.ratio < 3) failures.push(`${what}: ${rest.ratio.toFixed(2)}`);
+					field.focus();
+					const focused = read();
+					if (focused.ratio < 3) failures.push(`${what}, focused: ${focused.ratio.toFixed(2)}`);
+					// Told apart without colour, and inside the field, where no scrolling box cuts it off.
+					if (rest.thicker || !focused.thicker) failures.push(`${what}: no thicker in focus`);
+					const inner = getComputedStyle(field);
+					if (field !== box && (inner.borderTopStyle !== "none" || inner.boxShadow !== "none"))
+						failures.push(`${what}: a second edge inside the first`);
+					place.remove();
+				}
+			}
+		}
+		expect(failures).toEqual([]);
+	});
+}
+
+for (const [theme] of themeAccents) {
+	it(`the blue buttons keep their colour under the pointer on ${theme}, and a readable label`, async () => {
+		document.body.className = theme + "-theme";
+		for (const name of ["interactionModalSubmit", "selectSheetApply"]) {
+			const button = document.createElement("button");
+			button.className = name;
+			button.textContent = "Submit";
+			button.style.transition = "none";
+			document.body.append(button);
+			const read = () => {
+				const fill = backdrop(button);
+				const [r, , b] = channels(fill);
+				expect(b, `${name} is blue: ${fill}`).toBeGreaterThan(r + 40);
+				expect(contrast(shownColor(button), fill), `${name}'s label`).toBeGreaterThanOrEqual(4.5);
+				return fill;
+			};
+			const rest = read();
+			await userEvent.hover(button);
+			expect(button.matches(":hover")).toBe(true);
+			expect(read(), `${name} under the pointer`).not.toBe(rest);
+			await userEvent.unhover(button);
+			button.focus({focusVisible: true} as FocusOptions);
+			expect(button.matches(":focus-visible:not(:hover)")).toBe(true);
+			expect(read(), `${name} in focus`).not.toBe(rest);
+			button.remove();
+		}
+	});
+}
+
+for (const [theme] of themeAccents) {
+	it(`a chosen option in a searchable select reads at 4.5:1 on ${theme}`, () => {
+		document.body.className = theme + "-theme";
+		const select = document.createElement("div");
+		select.className = "fancySelect";
+		select.innerHTML = `<div class="selected">Chosen</div>`;
+		document.body.append(select);
+		const chosen = select.querySelector(".selected")!;
+		expect(contrast(shownColor(chosen), backdrop(chosen))).toBeGreaterThanOrEqual(4.5);
+		select.remove();
+	});
+}

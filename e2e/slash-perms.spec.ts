@@ -28,6 +28,9 @@ test("the slash popup lists allowed commands and filters denied ones", async ({
 	await expect(popup).not.toContainText("e2eadminonly");
 	await expect(popup).not.toContainText("e2edenied");
 
+	// The popup's top edge falls between two pixels, so whatever message is behind it would show
+	// in the picture.
+	await page.locator("#scrollWrap").evaluate((chat) => (chat.style.visibility = "hidden"));
 	// The popup's look, Deck-local baseline (DOM asserts lead; this pins the chrome).
 	await pinShot(popup, "slash-popup.png");
 });
