@@ -76,6 +76,7 @@ import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
 import {isolate} from "./utils/bidi.js";
 import {holdPlace} from "./utils/holdPlace.js";
 import {chatInFront, inPhoneLayout, showChat} from "./utils/phoneLayout.js";
+import {actAsButton} from "./utils/viewKeys.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
 
@@ -1444,7 +1445,14 @@ class Channel extends SnowFlake {
 				decoration.classList.add("hiddencat");
 				childrendiv.style.height = "0px";
 			}
+			const updateReach = () => {
+				childrendiv.inert = this.perminfo.collapsed;
+				decdiv.setAttribute("aria-expanded", String(!this.perminfo.collapsed));
+			};
+			actAsButton(decdiv);
+			updateReach();
 			const handleColapse = async (animate: boolean = true) => {
+				updateReach();
 				if (this.perminfo.collapsed) {
 					decoration.classList.add("hiddencat");
 					childrendiv.style.height = childrendiv.scrollHeight + "px";

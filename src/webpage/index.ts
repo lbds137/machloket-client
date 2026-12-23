@@ -15,7 +15,9 @@ import {
 } from "./utils/utils.js";
 import {setTheme} from "./utils/utils.js";
 import {consumeMembersPop, installMembersView} from "./utils/membersView.js";
-import {consumeSearchPop, installSearchView} from "./utils/searchView.js";
+import {consumeSearchPop, installSearchView, updateMagnifier} from "./utils/searchView.js";
+import {coverHiddenPane} from "./utils/covers.js";
+import {focusOpenChannel, fromKeyboard} from "./utils/viewKeys.js";
 import {MarkDown} from "./markdown.js";
 import {File} from "./file.js";
 import {I18n} from "./i18n.js";
@@ -540,6 +542,14 @@ export async function initChannelsPage() {
 		const markdown = new MarkDown("", thisUser, {everyoneChips: () => true});
 		searchBox.markdown = markdown;
 		const searchX = document.getElementById("searchX") as HTMLElement;
+		/** The header's icon clears a query, and opens the box when there is none. */
+		const showQueryState = () => {
+			const query = searchBox.textContent !== "";
+			searchX.classList.toggle("svg-search", !query);
+			searchX.classList.toggle("svg-plainx", query);
+			searchBox.parentElement!.classList.toggle("searching", query);
+			updateMagnifier();
+		};
 		searchBox.addEventListener("keydown", (event) => {
 			if (event.key === "Enter") {
 				event.preventDefault();
@@ -547,33 +557,22 @@ export async function initChannelsPage() {
 			}
 		});
 		searchBox.addEventListener("input", () => {
-			if (searchBox.textContent === "") {
-				setTimeout(() => (searchBox.innerHTML = ""), 0);
-				searchX.classList.add("svg-search");
-				searchX.classList.remove("svg-plainx");
-				searchBox.parentElement!.classList.remove("searching");
-			} else {
-				searchX.classList.remove("svg-search");
-				searchX.classList.add("svg-plainx");
-				searchBox.parentElement!.classList.add("searching");
-			}
+			if (searchBox.textContent === "") setTimeout(() => (searchBox.innerHTML = ""), 0);
+			showQueryState();
 		});
 		const sideContainDiv = document.getElementById("sideContainDiv") as HTMLElement;
 		searchBox.onclick = () => {
 			sideContainDiv.classList.remove("hideSearchDiv");
 		};
-		searchX.onclick = () => {
+		searchX.onclick = (event) => {
 			if (searchX.classList.contains("svg-plainx")) {
-				markdown.txt = "";
-				searchBox.innerHTML = "";
-				searchX.classList.add("svg-search");
-				searchBox.parentElement!.classList.remove("searching");
-				searchX.classList.remove("svg-plainx");
+				clearSearchQuery?.();
 				thisUser.mSearch("");
-			} else {
-				searchBox.parentElement!.classList.add("searching");
-				searchBox.focus();
+				// The keyboard needs somewhere to go on from: the icon may be no button now.
+				if (!fromKeyboard(event)) return;
 			}
+			searchBox.parentElement!.classList.add("searching");
+			searchBox.focus();
 		};
 
 		markdown.giveBox(searchBox);
@@ -589,9 +588,7 @@ export async function initChannelsPage() {
 		clearSearchQuery = () => {
 			markdown.txt = "";
 			searchBox.innerHTML = "";
-			searchX.classList.add("svg-search");
-			searchX.classList.remove("svg-plainx");
-			searchBox.parentElement!.classList.remove("searching");
+			showQueryState();
 		};
 	}
 	let images: Blob[] = [];
@@ -680,7 +677,14 @@ export async function initChannelsPage() {
 		const updateMainClass = () => {
 			if (!pageEl || !maintoggle) return;
 			pageEl.classList.toggle("mobileMainOpen", maintoggle.checked);
-			if (!maintoggle.checked) return;
+			// A mouse or a finger on the arrow focuses it too, without the ring.
+			const byKey = document.getElementById("maintoggleicon")?.matches(":focus-visible");
+			coverHiddenPane();
+			if (!maintoggle.checked) {
+				// The arrow leaves with the chat, so the keyboard goes on from the open channel.
+				if (byKey && inPhoneLayout()) focusOpenChannel();
+				return;
+			}
 			thisUser.channelfocus?.chatShown();
 			// A channel opened behind the list left the message box alone (channel.ts, openMessages).
 			if (!mobile && inPhoneLayout()) document.getElementById("typebox")?.focus();
