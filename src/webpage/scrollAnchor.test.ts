@@ -122,7 +122,7 @@ async function buildScroller(
 	// IntersectionObserver delivery is async: the per-element ResizeObserver must be
 	// observing the visible messages before any operation is measured.
 	await vi.waitFor(() => {
-		expect(infinite.getVisibleIds().length).toBeGreaterThan(1);
+		expect(infinite.getVisibleIds().length).toBeGreaterThan(2);
 	});
 	return {channel, msgs, infinite, root, idToPrev, idToNext};
 }
@@ -437,6 +437,132 @@ it("a jump near the newest message stays put when the older page arrives late", 
 	slow = true;
 	await infinite.focus(target, false, true);
 	expect(fromBottom(root)).toBeGreaterThan(4);
+	expect(offCentre(root, msgs, target)).toBeLessThan(2);
 	await settle();
 	expect(fromBottom(root)).toBeGreaterThan(4);
+	// The view itself grew when the page landed, after the jump had been placed for it.
+	expect(offCentre(root, msgs, target)).toBeLessThan(2);
+});
+
+/** How far this message's middle is from the middle of the view. */
+const offCentre = (
+	root: HTMLElement,
+	msgs: Map<string, InstanceType<typeof Message>>,
+	id: string,
+) => {
+	const view = root.getBoundingClientRect();
+	const row = msgs.get(id)!.div!.getBoundingClientRect();
+	return Math.abs(row.top + row.height / 2 - (view.top + view.height / 2));
+};
+
+/** What can happen in the first frames of a glide, while the view is still at the bottom. */
+const interruptions: [string, (at: Awaited<ReturnType<typeof openChannel>>) => void][] = [
+	["an image loads below it", ({msgs}) => grow(msgs, "139", 40)],
+	["the view gets shorter", ({root}) => (root.style.height = VIEW - 40 + "px")],
+	["a message changes", ({infinite}) => infinite.snapBottom()()],
+];
+for (const [what, interrupt] of interruptions) {
+	it(`a glide away from the newest message arrives when ${what} as it starts`, async () => {
+		const at = await openChannel(40);
+		const {msgs, infinite, root} = at;
+		await settle();
+		expect(fromBottom(root)).toBeLessThan(4);
+		await infinite.focus("110", false);
+		interrupt(at);
+		await vi.waitFor(() => expect(offCentre(root, msgs, "110")).toBeLessThan(50), {timeout: 3000});
+	});
+}
+
+it("a glide away from the newest message outlasts a snap taken before it", async () => {
+	const {msgs, infinite, root} = await openChannel(40);
+	await settle();
+	const snap = infinite.snapBottom();
+	await infinite.focus("110", false);
+	snap();
+	await vi.waitFor(() => expect(offCentre(root, msgs, "110")).toBeLessThan(2), {timeout: 3000});
+});
+
+it("a glide away from the newest message doesn't count as reaching it", async () => {
+	const {msgs, infinite, root} = await openChannel(40);
+	// Past the scroll handler's half-second debounce, so it looks at the glide's first frames.
+	await new Promise((r) => setTimeout(r, 700));
+	await infinite.focus("137", false);
+	// What the channel does there when it has unread messages. Set once the glide is under way:
+	// the fill before it calls this too, for a list that doesn't fill its parent.
+	const reached = vi.fn(() => infinite.toBottom());
+	Object.assign(infinite, {reachesBottom: reached});
+	// A scroll just before the jump, looked at only now.
+	root.dispatchEvent(new Event("scroll"));
+	await vi.waitFor(() => expect(offCentre(root, msgs, "137")).toBeLessThan(2), {timeout: 3000});
+	expect(reached).not.toHaveBeenCalled();
+});
+
+it("without scroll anchoring, a glide arrives when an image above the view loads", async () => {
+	const {msgs, infinite, root} = await openChannel(40, {anchor: false, focus: "130"});
+	await settle();
+	// The row cut off by the top edge is one the scroller makes up for.
+	const cut = [...msgs.keys()].findLast(
+		(id) => topOf(msgs, id) < root.getBoundingClientRect().top,
+	)!;
+	await infinite.focus("110", false);
+	grow(msgs, cut, 40);
+	await vi.waitFor(() => expect(offCentre(root, msgs, "110")).toBeLessThan(2), {timeout: 3000});
+});
+
+it("a glide that ends at the newest message leaves the view following it", async () => {
+	const {msgs, infinite, root} = await openChannel(40, {focus: "130"});
+	await settle();
+	await infinite.focus("139", false);
+	await vi.waitFor(() => expect(fromBottom(root)).toBeLessThan(1), {timeout: 3000});
+	// A frame for the arrival's scroll event; not for `scrollend`, which some browsers lack.
+	await new Promise((r) => requestAnimationFrame(r));
+	grow(msgs, "138", 300);
+	await settle();
+	expect(fromBottom(root)).toBeLessThan(4);
+});
+
+it("deleting the oldest loaded message leaves the page before it to be asked for", async () => {
+	const idToPrev = new Map<string, string>();
+	const idToNext = new Map<string, string>();
+	let online = false;
+	const {msgs, infinite, root} = await buildScroller(
+		Array.from({length: 20}, (_, i) => String(i + 100)),
+		async (id, offset) => {
+			if (offset !== 1) return idToNext.get(id);
+			if (!idToPrev.has(id) && !online) throw new Error("history page failed");
+			return idToPrev.get(id);
+		},
+		idToPrev,
+		idToNext,
+		{focus: "105"},
+	);
+	const first = () => root.children[0]!.firstElementChild;
+	expect(first()).toBe(msgs.get("100")!.div);
+	await infinite.deleteId("100");
+	expect(first()).toBe(msgs.get("101")!.div);
+	idToPrev.set("101", "99");
+	online = true;
+	await (infinite as unknown as {fillIn: (refill?: boolean) => Promise<void>}).fillIn(true);
+	expect(first()).toBe(msgs.get("99")!.div);
+});
+
+it("a deleted list is no longer watched", async () => {
+	const live = new Set<object>();
+	for (const type of [ResizeObserver, IntersectionObserver]) {
+		const {observe, disconnect} = type.prototype;
+		vi.spyOn(type.prototype, "observe").mockImplementation(function (this: never, target: Element) {
+			live.add(this);
+			observe.call(this, target);
+		});
+		vi.spyOn(type.prototype, "disconnect").mockImplementation(function (this: never) {
+			live.delete(this);
+			disconnect.call(this);
+		});
+	}
+	onTestFinished(() => void vi.restoreAllMocks());
+	const {infinite} = await openChannel(20);
+	expect(live.size).toBe(4);
+	await infinite.delete();
+	expect(live.size).toBe(0);
+	expect(infinite.getVisibleIds()).toEqual([]);
 });

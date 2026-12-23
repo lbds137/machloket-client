@@ -1,4 +1,4 @@
-import {expect, it, vi} from "vitest";
+import {expect, it, onTestFinished, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -53,17 +53,56 @@ it("with no size on either, the player is left to its default box", () => {
 	expect(player.style.aspectRatio).toBe("");
 });
 
-it("an article thumbnail with width but no height scales without producing NaNpx", () => {
-	const refreshIfNeeded = vi.fn(async (url: string) => url);
+/** An article embed's image, still waiting for its file. */
+function articleImage(size: object) {
+	const refreshIfNeeded = () => new Promise(() => {});
 	const owner = {channel: {guild: {localuser: {refreshIfNeeded}}}};
 	const json = {
 		type: "article",
 		title: "post",
 		url: "https://example.test/post",
-		thumbnail: {url: "https://i.example/thumb.jpg", width: 800},
+		thumbnail: {url: "https://i.example/thumb.jpg", ...size},
 	};
 	const html = new Embed(json as unknown as Args[0], owner as unknown as Args[1]).generateHTML();
-	const img = html.querySelector<HTMLImageElement>("img")!;
+	return html.querySelector<HTMLImageElement>("img")!;
+}
+
+it("an article thumbnail with width but no height scales without producing NaNpx", () => {
+	const img = articleImage({width: 800});
 
 	expect(img.style.width).toBe("384px");
+	expect(img.style.aspectRatio).toBe("");
+});
+
+/** The image's box in a column this wide. */
+function boxIn(columnWidth: number, img: HTMLImageElement) {
+	const column = document.createElement("div");
+	column.style.width = columnWidth + "px";
+	img.style.maxWidth = "100%";
+	column.append(img);
+	document.body.append(column);
+	onTestFinished(() => column.remove());
+	return img.getBoundingClientRect();
+}
+
+it.each([
+	["at its full size", 600, 384, 192],
+	["on a narrow screen", 200, 200, 100],
+])("an article image takes its height before it loads, %s", (_label, column, width, height) => {
+	const box = boxIn(column, articleImage({width: 800, height: 400}));
+
+	expect(box.width).toBeCloseTo(width, 0);
+	expect(box.height).toBeCloseTo(height, 0);
+});
+
+it("an article image whose file isn't the shape the embed said keeps the file's shape", async () => {
+	const square = document.createElement("canvas");
+	square.width = square.height = 20;
+	const img = articleImage({width: 800, height: 400});
+	boxIn(600, img);
+	img.src = square.toDataURL();
+	await img.decode();
+
+	const box = img.getBoundingClientRect();
+	expect(box.height).toBeCloseTo(box.width, 0);
 });
