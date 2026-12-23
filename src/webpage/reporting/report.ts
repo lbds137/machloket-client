@@ -81,7 +81,7 @@ export class ReportMenu {
 		background.classList.add("background");
 		background.onkeydown = (e) => {
 			// While text is being composed, Escape only cancels the composition.
-			if (e.key == "Escape" && !e.isComposing) this.close();
+			if (e.key === "Escape" && !e.isComposing) this.leave();
 		};
 		// A drag that selects text and ends out here also ends in a click here.
 		let pressedInside = false;
@@ -89,7 +89,7 @@ export class ReportMenu {
 			pressedInside = e.target !== background;
 		};
 		background.onclick = () => {
-			if (!pressedInside) this.close();
+			if (!pressedInside) this.leave();
 			pressedInside = false;
 		};
 
@@ -108,7 +108,36 @@ export class ReportMenu {
 		background.tabIndex = 0;
 		background.focus();
 	}
-	close() {
+	/** What the last accepted report said in the reporter's words. */
+	private sentDescription = "";
+	private asking = false;
+	/** Closes the menu, asking first when that would drop words that weren't sent. */
+	leave() {
+		const written = this.description.trim();
+		if (!written || written === this.sentDescription) {
+			this.close();
+			return;
+		}
+		// Words on their way: the answer to the report decides whether they'd be lost.
+		if (this.submitting || this.asking) return;
+		this.asking = true;
+		const dialog = new Dialog(I18n.report.discardTitle());
+		dialog.options.addText(I18n.report.discardBody());
+		const row = dialog.options.addOptions("", {ltr: true});
+		const keep = row.addButtonInput("", I18n.report.keepWriting(), () => {
+			this.asking = false;
+			void dialog.hide();
+		});
+		dialog.onhide = () => (this.asking = false);
+		row.addButtonInput("", I18n.report.discard(), () => {
+			// First, so that the focus doesn't return to it.
+			this.close();
+			void dialog.hide();
+		});
+		dialog.show();
+		keep.buttonHtml?.focus();
+	}
+	private close() {
 		const background = this.div?.parentElement;
 		if (background) removeAni(background);
 	}
@@ -239,6 +268,7 @@ export class ReportMenu {
 			body: JSON.stringify(realBody),
 		}).catch(() => undefined);
 		if (res?.ok) {
+			if (description) this.sentDescription = description;
 			if (takeToScreen) {
 				const suc = this.reportNodes[this.successNodeId];
 				if (!suc) throw new Error("unable to find suc node");
@@ -403,14 +433,14 @@ class ReportNode {
 				const cancel = document.createElement("button");
 				cancel.textContent = I18n.report.cancel();
 				buttonDiv.prepend(cancel);
-				cancel.onclick = () => this.owner.close();
+				cancel.onclick = () => this.owner.leave();
 				break;
 			}
 			case "done": {
 				const done = document.createElement("button");
 				done.textContent = I18n.report.done();
 				buttonDiv.append(done);
-				done.onclick = () => this.owner.close();
+				done.onclick = () => this.owner.leave();
 				break;
 			}
 		}
