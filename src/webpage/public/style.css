@@ -26,12 +26,13 @@ body {
 .emojiJoin {
 	& {
 		margin-top: 6px;
-		background: var(--green);
+		color: var(--fill-text);
+		background: var(--green-fill);
 	}
 
 	&:hover,
 	&:focus-visible {
-		background: color-mix(in srgb, var(--green), 20% white);
+		background: var(--green-fill-hover);
 	}
 }
 
@@ -169,38 +170,51 @@ body {
 	}
 }
 
+/* A bot's coloured buttons: a fill, and the label that reads on it. Link and Secondary ones take
+   the plain button's colours. */
+.buttonDanger,
+.buttonSuccess,
+.buttonPrimary,
+.buttonPremium {
+	--interText: var(--fill-text);
+	--interHover: color-mix(in srgb, var(--interColor), black 30%);
+}
+
 .buttonDanger {
-	--interColor: var(--red);
+	--interColor: var(--red-fill);
 }
 
 .buttonSuccess {
-	--interColor: var(--green);
-}
-
-.buttonLink {
-	--interColor: var(--button-bg);
+	--interColor: var(--green-fill);
 }
 
 .buttonPrimary {
 	--interColor: var(--primary-button-bg);
+	--interText: var(--primary-button-text);
 }
 
 .buttonPremium {
 	--interColor: purple;
 }
 
-.buttonSecondary {
-	--interColor: var(--button-bg);
-}
-
 .interButton {
 	margin-right: 4px;
-	background: var(--interColor);
+	color: var(--interText, var(--button-text));
+	background: var(--interColor, var(--button-bg));
 }
 
 .interButton:hover,
 .interButton:focus-visible {
-	background: color-mix(in srgb, var(--interColor), black 30%);
+	background: var(--interHover, var(--button-hover));
+}
+
+/* Off, the whole button fades already: a half-clear label on a coloured fill would be lost. */
+.interButton:disabled {
+	color: var(--interText, var(--button-disabled-text));
+}
+
+.acceptinvbutton:disabled {
+	color: var(--fill-text);
 }
 
 .compAppStatus {
@@ -542,8 +556,12 @@ body {
 	}
 }
 
-.selectedB {
-	background: color-mix(in srgb, black, var(--button-bg) 60%);
+/* The picked one of two: a button's own two colours, swapped. */
+.selectedB,
+.selectedB:hover,
+.selectedB:focus-visible {
+	color: var(--button-bg);
+	background: var(--button-text);
 }
 
 .pinnedMessages {
@@ -754,7 +772,8 @@ body {
 	right: 10px;
 	bottom: 0;
 	opacity: 0;
-	background: var(--red);
+	color: var(--fill-text);
+	background: var(--red-fill);
 	transition:
 		bottom 0.4s,
 		opacity 0.2s,
@@ -763,7 +782,7 @@ body {
 
 .leave:hover,
 .leave:focus-visible {
-	background: color-mix(in srgb, var(--red) 85%, white);
+	background: var(--red-fill-hover);
 }
 
 .voiceUsers > * {
@@ -1028,13 +1047,14 @@ audio::-webkit-media-controls-panel {
 
 .joinb {
 	border-radius: 200px;
-	background: var(--green);
+	color: var(--fill-text);
+	background: var(--green-fill);
 	transition: background 0.2s;
 }
 
 .joinb:hover,
 .joinb:focus-visible {
-	background: color-mix(in srgb, var(--green) 80%, transparent);
+	background: var(--green-fill-hover);
 }
 
 .discoverButton {
@@ -2253,7 +2273,7 @@ textarea:focus,
 	font-weight: 700;
 	line-height: 14px;
 	color: white;
-	background: var(--red);
+	background: var(--red-fill);
 	pointer-events: none;
 }
 
@@ -2569,7 +2589,8 @@ textarea:focus,
 		left: 34px;
 		padding: 6px;
 		border-radius: 4px;
-		background: var(--red);
+		color: var(--fill-text);
+		background: var(--red-fill);
 	}
 
 	&.removeElm {
@@ -3628,7 +3649,8 @@ span.instanceStatus {
 	font-size: 0.75rem;
 	font-weight: bold;
 	line-height: 15px;
-	background: var(--red);
+	color: var(--fill-text);
+	background: var(--red-fill);
 	transform: translate(34px, 34px);
 	pointer-events: none;
 }
@@ -5451,13 +5473,14 @@ img.bigembedimg {
 	text-align: center;
 	font-size: 1.15rem;
 	font-weight: bold;
-	background: var(--green);
+	color: var(--fill-text);
+	background: var(--green-fill);
 }
 
 .acceptinvbutton:hover,
 .acceptinvbutton:focus-visible,
 .acceptinvbutton:disabled {
-	background: color-mix(in hsl, var(--green) 80%, var(--black));
+	background: var(--green-fill-hover);
 }
 
 /* Sidebar */
@@ -5554,13 +5577,27 @@ img.bigembedimg {
 	outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
+/* The picture dims and a plain name gets quieter: fading the whole row makes the name too faint. A
+   role's colour stays as the server set it, as any fading could make it unreadable. */
 .memberList.offline .liststyle {
-	opacity: 0.5;
+	> :not(.ellipsis) {
+		opacity: 0.5;
+	}
+
+	> .ellipsis {
+		background-image: var(--userbg, linear-gradient(var(--primary-text-soft)));
+	}
 }
 
-/* Dimmed, its focus ring would be too faint. */
+.memberList.offline .liststyle:hover,
 .memberList.offline .liststyle:focus-visible {
-	opacity: 1;
+	> :not(.ellipsis) {
+		opacity: 1;
+	}
+
+	> .ellipsis {
+		background-image: var(--userbg, linear-gradient(var(--primary-text)));
+	}
 }
 
 #memberlisttoggle {
@@ -9578,7 +9615,16 @@ textarea.interactionModalInput {
 	background: var(--primary-bg);
 }
 .searchPanel .commandRow.commandRowSelected {
-	background: var(--button-bg);
+	& {
+		background: var(--button-bg);
+	}
+
+	/* The quiet text colour is too faint on this fill. */
+	.commandRowSubs,
+	.commandRowDesc,
+	.commandRowApp {
+		color: var(--button-text);
+	}
 }
 /* The generic .searchOptions span:hover would highlight the panel's inner spans; the row
  * owns its own hover. */
@@ -9591,6 +9637,15 @@ textarea.interactionModalInput {
 .commandRowSubs {
 	font-weight: 400;
 	color: var(--primary-text-soft);
+}
+/* The typed command's popup: its highlighted rows have the same fill as the panel's selected one. */
+.searchOptions > span.selected,
+.searchOptions > span:hover,
+.searchOptions > span:focus-visible {
+	.commandRowSubs,
+	.commandRowApp {
+		color: var(--button-text);
+	}
 }
 /* Discord's "used /command" pill on an interaction reply line. */
 .interactionCommand {

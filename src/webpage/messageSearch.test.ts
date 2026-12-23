@@ -111,12 +111,15 @@ it("a refused re-sort leaves the picked order highlighted, the order a retry use
 	localuser.mSearch("hello");
 	await vi.waitFor(() => expect(sideDiv.querySelector(".sortBar")).not.toBeNull());
 	const [newest, oldest] = [...sideDiv.querySelectorAll(".sortBar button")].slice(-2);
+	const pressed = () => [newest, oldest].map((b) => b.getAttribute("aria-pressed"));
+	expect(pressed()).toEqual(["true", "false"]);
 
 	(oldest as HTMLButtonElement).click();
 
 	await vi.waitFor(() => expect(sideDiv.querySelector("h3.searchRefusal")).not.toBeNull());
 	expect(oldest.classList.contains("selectedB")).toBe(true);
 	expect(newest.classList.contains("selectedB")).toBe(false);
+	expect(pressed()).toEqual(["false", "true"]);
 });
 
 it("a page that comes back empty, then refused on the page before, keeps the sort bar", async () => {
