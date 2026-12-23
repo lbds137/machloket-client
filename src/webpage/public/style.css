@@ -6888,6 +6888,18 @@ fieldset input[type="radio"] {
 	cursor: pointer;
 }
 
+.reportWords {
+	& {
+		flex-shrink: 0;
+		margin-top: 8px;
+	}
+
+	/* An empty box is otherwise nearly the menu's own colour. */
+	textarea:not(:focus) {
+		border-color: color-mix(in srgb, var(--primary-text) 65%, transparent);
+	}
+}
+
 .reportButtonDiv {
 	& {
 		flex-shrink: 0;
