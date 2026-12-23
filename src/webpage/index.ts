@@ -24,6 +24,7 @@ import {makeLogin} from "./login.js";
 import {Hover} from "./hover.js";
 import "./templatePage.js";
 import {installDrawerSwipe} from "./utils/drawerSwipe.js";
+import {inPhoneLayout, onPhoneLayoutChange} from "./utils/phoneLayout.js";
 import "./more.js";
 import "./recover.js";
 import "./home.js";
@@ -569,6 +570,7 @@ export async function initChannelsPage() {
 				thisUser.mSearch("");
 			} else {
 				searchBox.parentElement!.classList.add("searching");
+				searchBox.focus();
 			}
 		};
 
@@ -636,19 +638,13 @@ export async function initChannelsPage() {
 	const memberListToggle = document.getElementById("memberlisttoggle") as HTMLInputElement;
 	const pageEl = document.getElementById("page") as HTMLDivElement | null;
 	memberListToggle.checked = !localStorage.getItem("memberNotChecked");
-	const updateMemberListClass = () => {
-		if (!pageEl) return;
-		pageEl.classList.toggle("mobileMembersOpen", memberListToggle.checked);
-	};
 	memberListToggle.onchange = () => {
 		if (!memberListToggle.checked) {
 			trySetItem("memberNotChecked", "true");
 		} else {
 			localStorage.removeItem("memberNotChecked");
 		}
-		updateMemberListClass();
 	};
-	updateMemberListClass();
 	if (mobile) {
 		const channelWrapper = document.getElementById("channelw") as HTMLDivElement;
 		const mainArea = document.getElementById("mainarea") as HTMLDivElement;
@@ -691,7 +687,7 @@ export async function initChannelsPage() {
 			scrollWrap.addEventListener(
 				"click",
 				(event) => {
-					if (!maintoggle || maintoggle.checked) return;
+					if (!inPhoneLayout() || !maintoggle || maintoggle.checked) return;
 					event.stopImmediatePropagation();
 					event.preventDefault();
 					setMainOpen(true);
@@ -715,7 +711,13 @@ export async function initChannelsPage() {
 			});
 		}
 		memberListToggle.checked = false;
-		updateMemberListClass();
+		// The phone layout has its own member view and hides this switch, so a list left open would
+		// cover the chat there with no way to close it.
+		let listOpenWhenWide = false;
+		onPhoneLayoutChange((phone) => {
+			if (phone) listOpenWhenWide = memberListToggle.checked;
+			memberListToggle.checked = !phone && listOpenWhenWide;
+		});
 		// 9c: the member list as a transient view — channel-name tap opens it, the header's
 		// left icon, Android back and a right swipe close it. Desktop keeps the checkbox.
 		if (pageEl) installMembersView(pageEl);
