@@ -383,7 +383,8 @@ class Member extends SnowFlake {
 				const member = await memb; //I should do something else, though for now this is "good enough";
 				// That lookup failed, but this answer has the member.
 				if (!member) {
-					// Its caller normally clears it; left in place, this would await it without end.
+					// Its caller normally clears it, so nothing in the app is known to get here with it
+					// still in place; if one did, this would await it without end.
 					if (user.members.get(owner) === memb) user.members.delete(owner);
 					return Member.new(memberjson, owner);
 				}

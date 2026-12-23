@@ -286,6 +286,26 @@ it("a hit in a channel this client doesn't know doesn't end the search early", a
 	expect(next().disabled).toBe(false);
 });
 
+it("a DM search leaves out a hit in a channel this client doesn't know", async () => {
+	const {localuser, sideDiv} = searcher();
+	channelWithHit(localuser);
+	Object.assign(localuser, {lookingguild: {id: "@me"}, channelfocus: {id: "dm1", users: []}});
+	const looked = captureRequests(API + "/channels/gone", () => new Response(null, {status: 404}));
+	captureRequests(API + "/channels/dm1/messages/search/", () =>
+		Response.json({
+			messages: [[{id: "m2", channel_id: "gone"}], [{id: "m1", channel_id: "c1"}]],
+			total_results: 2,
+		}),
+	);
+
+	localuser.mSearch("hello");
+
+	await vi.waitFor(() => expect(sideDiv.textContent).toContain("old hit"));
+	expect(sideDiv.textContent!.split("old hit")).toHaveLength(2);
+	// Only a server has threads to look up.
+	expect(looked).toHaveLength(0);
+});
+
 it("the server's total ends the search on a full last page", async () => {
 	const {next, asked} = await paged([50, 0, 100], [50, 0, 100]);
 	const first = next();
