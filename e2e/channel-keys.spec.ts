@@ -16,7 +16,6 @@ test.use({...DESKTOP, mockInstanceOptions: {extraChannels: [OTHER_CHANNEL]}});
 /** Presses Alt and an arrow; says whether the page kept the press from the browser. */
 async function altArrow(page: Page, key: "ArrowUp" | "ArrowDown") {
 	await page.evaluate(() => {
-		document.documentElement.dataset.kept = "";
 		// On the window, so after the page's own handler on the document.
 		window.addEventListener("keydown", function seen(e) {
 			if (!e.key.startsWith("Arrow")) return;
@@ -25,7 +24,12 @@ async function altArrow(page: Page, key: "ArrowUp" | "ArrowDown") {
 		});
 	});
 	await page.keyboard.press(`Alt+${key}`);
-	const kept = await page.evaluate(() => document.documentElement.dataset.kept);
+	const kept = await page.evaluate(() => {
+		const {dataset} = document.documentElement;
+		const {kept} = dataset;
+		delete dataset.kept;
+		return kept;
+	});
 	expect(kept).toMatch(/true|false/);
 	return kept === "true";
 }
@@ -56,6 +60,21 @@ test("Alt and an arrow change the channel, but not behind a dialog", async ({
 
 	await page.keyboard.press("Escape");
 	await expect(settings).toHaveCount(0);
+	expect(await altArrow(page, "ArrowDown")).toBe(true);
+	await expect.poll(channel).not.toBe(start);
+});
+
+test("Alt and an arrow still change the channel with a picker open", async ({
+	page,
+	mockInstance,
+}) => {
+	void mockInstance;
+	await openMockChannel(page);
+	const channel = () => new URL(page.url()).pathname;
+	const start = channel();
+
+	await page.locator("#emojiTB").click();
+	await expect(page.locator(".emojiPicker")).toBeVisible();
 	expect(await altArrow(page, "ArrowDown")).toBe(true);
 	await expect.poll(channel).not.toBe(start);
 });
