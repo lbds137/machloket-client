@@ -4245,6 +4245,21 @@ span.instanceStatus {
 	}
 }
 
+/* The bar is a border in the label's colour, as forced colours drop backgrounds. */
+.friendTab[aria-current="true"] {
+	& {
+		position: relative;
+	}
+
+	&::after {
+		content: "";
+		position: absolute;
+		inset-inline: 10px;
+		inset-block-end: 2px;
+		border-block-end: 2px solid currentColor;
+	}
+}
+
 #channelTopic[hidden] {
 	display: none;
 }
