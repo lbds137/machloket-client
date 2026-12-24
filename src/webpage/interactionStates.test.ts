@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it} from "vitest";
 
 await import("./localuser");
+const {I18n} = await import("./i18n");
 
 // @ts-expect-error Vite's ?inline import returns the stylesheet text.
 const {default: style} = await import("./public/style.css?inline");
@@ -600,6 +601,7 @@ describe("interaction-state UX standard enforcement (TASK-220)", () => {
 		const outer = doc.querySelector(".outerTypeBox");
 		expect(outer).toBeTruthy();
 		document.body.append(document.importNode(outer!, true));
+		I18n.translatePage(); // fills in their names
 
 		const ids = ["upload", "gifTB", "stickerTB", "emojiTB"] as const;
 		const geometries: {width: number; height: number; borderRadius: string}[] = [];
