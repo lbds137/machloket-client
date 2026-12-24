@@ -31,28 +31,45 @@ export class Tag extends SnowFlake {
 	static listKey(tags: Tag[]) {
 		return tags.map(({key}) => key).join();
 	}
+	/** The tag as a label; one to press is `makeButton`. */
 	makeHTML() {
 		const tagDiv = document.createElement("div");
 		tagDiv.classList.add("forumTag");
-
+		this.fill(tagDiv);
+		return tagDiv;
+	}
+	makeButton(onclick: () => void) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.classList.add("forumTag");
+		button.onclick = onclick;
+		this.fill(button);
+		return button;
+	}
+	/** Shows a tag's button as picked or not. */
+	static markPicked(button: HTMLButtonElement, picked: boolean) {
+		button.classList.toggle("selected", picked);
+		button.setAttribute("aria-pressed", String(picked));
+	}
+	/** Puts the tag's emoji and name in `elm`, in place of what it held. */
+	fill(elm: HTMLElement) {
+		elm.replaceChildren();
 		if (this.emoji_id) {
 			// Tag JSON carries no animated flag; the guild's own emoji list does, so a guild
 			// emoji animates and an unknown id falls back to static (all the client can do).
 			const animated = this.owner.guild.emojis.find((e) => e.id === this.emoji_id)?.animated;
-			tagDiv.append(
+			elm.append(
 				new Emoji(
 					{id: this.emoji_id, name: this.emoji_name ?? "", animated},
 					this.owner.guild,
 				).getHTML(false, false),
 			);
 		} else if (this.emoji_name) {
-			tagDiv.append(this.emoji_name);
+			elm.append(this.emoji_name);
 		}
 
 		const name = document.createElement("span");
 		name.textContent = this.name;
-		tagDiv.append(name);
-
-		return tagDiv;
+		elm.append(name);
 	}
 }

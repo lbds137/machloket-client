@@ -6827,7 +6827,7 @@ class Localuser {
 		const tabButtons: HTMLButtonElement[] = [];
 		const markPicked = (btn: HTMLButtonElement, picked: boolean) => {
 			btn.classList.toggle("active", picked);
-			btn.ariaPressed = String(picked);
+			btn.setAttribute("aria-pressed", String(picked));
 		};
 		const switchProvider = async (provider: string) => {
 			selectedProvider = provider;

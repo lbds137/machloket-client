@@ -1,4 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
+import {userEvent} from "vitest/browser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -467,6 +468,39 @@ it("a tag picked in the menu of all tags filters the list", async () => {
 	await vi.waitFor(() => expect(titles()).toEqual(["one"]));
 });
 
+it("a tag filter picked by keyboard keeps the focus on that tag, and says it's picked", async () => {
+	const {send, titles, view} = await openForum([post(1, "one", ["t2"]), post(2, "two")]);
+	await send("CHANNEL_UPDATE", forumTags(["t1", "Bug"], ["t2", "Idea"]));
+	await vi.waitFor(() => expect(tagRow(view)).toEqual(["Bug", "Idea"]));
+	const idea = () => view.querySelectorAll<HTMLElement>(".forumTagSelect .forumTag")[1];
+	expect(idea().getAttribute("aria-pressed")).toBe("false");
+
+	idea().focus();
+	await userEvent.keyboard("{Enter}");
+	await vi.waitFor(() => expect(titles()).toEqual(["one"]));
+	expect(idea().getAttribute("aria-pressed")).toBe("true");
+	expect(document.activeElement).toBe(idea());
+
+	await userEvent.keyboard("{Enter}");
+	await vi.waitFor(() => expect(titles()).toEqual(["two", "one"]));
+	expect(document.activeElement).toBe(idea());
+});
+
+it("the New post form's tags are picked by keyboard and say so", async () => {
+	const {picked} = await openNewPost();
+	const [bug, idea] = document.querySelectorAll<HTMLElement>(".forumHead .forumTag");
+	// The form takes the focus to its text a moment after it opens.
+	const area = document.querySelector(".forumHead .editMessage");
+	await vi.waitFor(() => expect(document.activeElement).toBe(area));
+	idea.focus();
+	expect(document.activeElement).toBe(idea);
+	await userEvent.keyboard("{Enter}");
+	expect(picked()).toEqual(["Idea"]);
+	expect([bug, idea].map((tag) => tag.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+	await userEvent.keyboard(" ");
+	expect(idea.getAttribute("aria-pressed")).toBe("false");
+});
+
 it("the New post form's tag buttons stay as they are when its tags didn't change", async () => {
 	const {send} = await openNewPost("Bug");
 	const button = document.querySelector(".forumHead .forumTag.selected");
@@ -552,11 +586,15 @@ it("a tag renamed in the forum's settings shows in the open list, its emoji kept
 		[...document.querySelectorAll<HTMLElement>(".forumTagSelect .forumTag")].filter(
 			(e) => !view.contains(e),
 		);
-	inSettings()[0].click();
+	const chip = inSettings()[0];
+	chip.click();
 	const form = forms.at(-1)!;
 	(form.names.get("name") as {value: string}).value = "Fault";
 	await form.submit();
 	expect(inSettings().map((e) => e.textContent)).toEqual(["🐛Fault"]);
+	// The dialog gives the focus back to the button that opened it: that one has to stay.
+	expect(inSettings()[0]).toBe(chip);
+	expect(chip.matches("button:not([aria-pressed])")).toBe(true);
 
 	// The gateway's word can come after the answer.
 	update.available_tags[0].name = "Fault";

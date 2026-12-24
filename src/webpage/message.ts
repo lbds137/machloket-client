@@ -2263,6 +2263,7 @@ class Message extends SnowFlake {
 					const check = document.createElement("input");
 					check.type = "checkbox";
 					check.disabled = expired;
+					check.setAttribute("aria-label", a.poll_media.text ?? "");
 					check.checked = !!r.get(a.answer_id ?? -1)?.me_voted;
 
 					aarea.append(span, check);
@@ -2292,9 +2293,8 @@ class Message extends SnowFlake {
 						let per = Math.round((c / total) * 100);
 						if (isNaN(per)) per = 0;
 						count.textContent = I18n.poll.count("" + c, per + "");
-						aarea.append(count);
-						if (per)
-							aarea.style.background = `linear-gradient(to right, var(--green) ${per}%, var(--bg) ${100 - per}%)`;
+						check.before(count);
+						aarea.style.setProperty("--share", per + "%");
 					}
 					aarea.onclick = () => check.click();
 					pollbody.append(aarea);

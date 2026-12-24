@@ -758,19 +758,15 @@ class Channel extends SnowFlake {
 				const tagSet = new Set<string>();
 				const makeTagHTML = (tag: Tag) => {
 					tagSet.add(tag.id);
-					let html = tag.makeHTML();
-					html.onclick = () => {
+					const html = tag.makeButton(() => {
 						const d = new Dialog(I18n.forum.settings.editTag());
 						const f = d.options.addForm(
 							"",
 							(_, obj) => {
 								// Not the forum's own tag: the gateway's update has to find that one changed.
 								tag = new Tag({...tag, ...(obj as tagjson)}, this);
-								const newhtml = tag.makeHTML();
-								html.parentNode?.insertBefore(newhtml, html);
-								html.remove();
-								newhtml.onclick = html.onclick;
-								html = newhtml;
+								// The same button: the dialog gives the focus back to it.
+								tag.fill(html);
 								d.hide();
 							},
 							{
@@ -802,7 +798,7 @@ class Channel extends SnowFlake {
 							}
 						});
 						d.show();
-					};
+					});
 					tags.append(html);
 				};
 				for (const tag of this.availableTags) {
@@ -2781,7 +2777,7 @@ class Channel extends SnowFlake {
 			} else if (seq === patchSeq) {
 				tagList = accepted;
 				for (const [id, elm] of tagElms) {
-					elm.classList.toggle("selected", tagList.includes(id));
+					Tag.markPicked(elm, tagList.includes(id));
 				}
 				await showRefusal(res);
 			}
@@ -2789,23 +2785,21 @@ class Channel extends SnowFlake {
 
 		const tags = document.createElement("div");
 		tags.classList.add("forumTagSelect");
-		const tagElms = new Map<string, HTMLDivElement>();
+		const tagElms = new Map<string, HTMLButtonElement>();
 		for (const tag of this.parent.availableTags.filter(
 			(tag) => !tag.moderated || this.hasPermission("MANAGE_THREADS"),
 		)) {
-			const html = tag.makeHTML();
-			tagElms.set(tag.id, html);
-			html.onclick = () => {
+			const html = tag.makeButton(() => {
 				if (tagList.includes(tag.id)) {
 					tagList = tagList.filter((id) => id !== tag.id);
-					html.classList.remove("selected");
 				} else {
 					tagList = [...tagList, tag.id].sort();
-					html.classList.add("selected");
 				}
+				Tag.markPicked(html, tagList.includes(tag.id));
 				void patchList(tagList);
-			};
-			if (tagList.includes(tag.id)) html.classList.add("selected");
+			});
+			tagElms.set(tag.id, html);
+			Tag.markPicked(html, tagList.includes(tag.id));
 			tags.append(html);
 		}
 		const opt = d.options;
@@ -3146,6 +3140,12 @@ class Channel extends SnowFlake {
 		) => {
 			const sortRow = document.createElement("div");
 			sortRow.classList.add("flexltr", "forumSortRow");
+			// The reader's own pick draws the tags again: the picked one keeps the focus.
+			const focused = document.activeElement;
+			const focusedTag =
+				!redraw && focused instanceof HTMLElement && div.contains(focused)
+					? focused.dataset.tag
+					: undefined;
 			// A redraw the reader didn't ask for leaves the old list up until the new one is ready.
 			if (!redraw) div.replaceChildren(sortRow);
 
@@ -3248,8 +3248,6 @@ class Channel extends SnowFlake {
 			const allMenu = new Contextmenu<void, void>("allTagMenu");
 
 			for (const tag of this.availableTags) {
-				const html = tag.makeHTML();
-				if (this.forumFilters.tags.includes(tag.id)) html.classList.add("selected");
 				const pick = () => {
 					if (this.forumFilters.tags.includes(tag.id)) {
 						this.forumFilters.tags = this.forumFilters.tags.filter((id) => id !== tag.id);
@@ -3260,7 +3258,9 @@ class Channel extends SnowFlake {
 					}
 					refilter();
 				};
-				html.onclick = pick;
+				const html = tag.makeButton(pick);
+				html.dataset.tag = tag.id;
+				Tag.markPicked(html, this.forumFilters.tags.includes(tag.id));
 				tags.append(html);
 				allMenu.addButton(tag.name, pick, {
 					icon: {css: this.forumFilters.tags.includes(tag.id) ? "svg-select" : "svg-noSelect"},
@@ -3280,6 +3280,11 @@ class Channel extends SnowFlake {
 			};
 
 			sortRow.append(sortOptionButton, tags, allTags);
+			if (focusedTag) {
+				[...tags.querySelectorAll("button")]
+					.find((button) => button.dataset.tag === focusedTag)
+					?.focus({preventScroll: true});
+			}
 
 			const posts = await Promise.all(threads.map((_) => _.renderThread()));
 			if (!latest()) return;
@@ -3302,9 +3307,14 @@ class Channel extends SnowFlake {
 			back.onclick = () => flip(-25);
 
 			buttonRow.append(back, next);
-			const restore = redraw ? holdPlace(div) : undefined;
+			if (!redraw) {
+				// The sort row is up already; taking it out and back would drop the focus.
+				div.append(...posts, buttonRow);
+				return;
+			}
+			const restore = holdPlace(div);
 			div.replaceChildren(sortRow, ...posts, buttonRow);
-			restore?.();
+			restore();
 		};
 		await flipPage(0);
 	}
@@ -3440,18 +3450,16 @@ class Channel extends SnowFlake {
 				tagList = tagList.filter((id) => offered.some((tag) => tag.id === id));
 				tags.replaceChildren(
 					...offered.map((tag) => {
-						const html = tag.makeHTML();
-						html.classList.toggle("selected", tagList.includes(tag.id));
-						html.onclick = () => {
+						const html = tag.makeButton(() => {
 							if (tagList.includes(tag.id)) {
 								tagList = tagList.filter((id) => id !== tag.id);
-								html.classList.remove("selected");
 							} else {
 								tagList.push(tag.id);
 								tagList.sort();
-								html.classList.add("selected");
 							}
-						};
+							Tag.markPicked(html, tagList.includes(tag.id));
+						});
+						Tag.markPicked(html, tagList.includes(tag.id));
 						return html;
 					}),
 				);

@@ -4,6 +4,10 @@ import {userEvent} from "vitest/browser";
 await import("./localuser");
 const {MarkDown} = await import("./markdown");
 const {creditLine} = await import("./utils/sourceOffer");
+const {Channel} = await import("./channel");
+const {Message} = await import("./message");
+const {Tag} = await import("./tag");
+const {messageIn} = await import("./test/interactionFixture");
 
 // @ts-expect-error Vite's ?inline import returns the stylesheet text.
 const {default: style} = await import("./public/style.css?inline");
@@ -535,3 +539,186 @@ it.each([...THEMES, "Dark-Accent"])(
 		expectFloor(3, readings);
 	},
 );
+
+// TASK-327.
+describe.each([...THEMES, "Dark-Accent"])("polls and forum tags in the %s theme", (theme) => {
+	const STILL = "<style>* { transition: none !important; }</style>";
+
+	/** A poll someone voted in, drawn by the message itself: 3 votes to 7. */
+	function poll() {
+		const {channel, localuser} = messageIn("@me");
+		Object.assign(localuser, {
+			user: {id: "me"},
+			userMap: new Map(),
+			subToPollUpdate: () => {},
+		});
+		const message = Object.assign(Object.create(Message.prototype), {
+			mentions: new Set<string>(),
+			id: "500",
+			flags: 0,
+			author: {id: "300", username: "Someone"},
+			owner: channel,
+			headers: {},
+			reactions: [],
+			embeds: [],
+			attachments: [],
+			stickers: [],
+			edited_timestamp: null,
+			content: {
+				makeHTML: () => document.createElement("div"),
+				rawString: "",
+				textContent: "",
+				onUpdate: () => {},
+			},
+			poll: {
+				question: {text: "Which day?"},
+				answers: [
+					{answer_id: 1, poll_media: {text: "A long answer that fills the whole row of the poll"}},
+					{answer_id: 2, poll_media: {text: "No"}},
+				],
+				expiry: new Date(Date.now() + 86_400_000).toISOString(),
+				allow_multiselect: false,
+				results: {
+					is_finalized: false,
+					answer_counts: [
+						{id: 1, count: 3, me_voted: true},
+						{id: 2, count: 7, me_voted: false},
+					],
+				},
+			},
+		}) as InstanceType<typeof Message>;
+		document.body.innerHTML = `${STILL}<div id="page" style="background: var(--primary-bg); width: 340px"></div>`;
+		const div = document.createElement("div");
+		document.querySelector("#page")!.append(div);
+		message.generateMessage(undefined, false, div);
+		return div;
+	}
+	/** What fills an answer's row beside its bar, and every colour the bar is painted with. */
+	function rowFills(area: Element) {
+		const row = fillOf(area);
+		const bars = getComputedStyle(area)
+			.backgroundImage.split("linear-gradient(")
+			.slice(1)
+			.map((bar) => over(rgba(bar.match(/(?:rgba?|color|oklab)\([^()]*\)/)![0]), row));
+		return {row, bars};
+	}
+
+	it("a poll's text reads at 4.5:1 on its bars and beside them", () => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const div = poll();
+			for (const plain of [".pollBody h3", ".pollBody > span"]) {
+				readings[`${plain}, ${accent}`] = labelContrast(div.querySelector(plain)!);
+			}
+			const area = div.querySelector(".answerArea")!;
+			const {row, bars} = rowFills(area);
+			expect(bars.length).toBeGreaterThan(0);
+			for (const [name, text] of Object.entries({
+				answer: area.querySelector("span")!,
+				count: area.querySelector(".countpollspan")!,
+			})) {
+				const color = rgba(getComputedStyle(text).color);
+				readings[`${name} beside the bar, ${accent}`] = contrast(color, row);
+				// The last one drawn lies under the whole text.
+				readings[`${name} on the bar, ${accent}`] = contrast(color, bars.at(-1)!);
+			}
+		}
+		expectFloor(4.5, readings);
+	});
+
+	it("a poll's bar has an edge at 3:1 to its row", () => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const {row, bars} = rowFills(poll().querySelector(".answerArea")!);
+			readings[accent] = Math.max(...bars.map((bar) => contrast(bar, row)));
+		}
+		expectFloor(3, readings);
+	});
+
+	it("a poll's bar ends at the answer's share of the votes", () => {
+		use(theme, ACCENTS[0]);
+		const sizes = [...poll().querySelectorAll(".answerArea")].map((area) =>
+			getComputedStyle(area)
+				.backgroundSize.split(", ")
+				// The row's own colour is a layer too, with no size.
+				.filter((size) => size !== "auto")
+				.map((size) => size.split(" ")[0]),
+		);
+		expect(sizes).toEqual([
+			["30%", "30%"],
+			["70%", "70%"],
+		]);
+	});
+
+	it("a long answer wraps clear of its count", () => {
+		use(theme, ACCENTS[0]);
+		const area = poll().querySelector(".answerArea")!;
+		const answer = area.querySelector("span")!.getBoundingClientRect();
+		const count = area.querySelector(".countpollspan")!.getBoundingClientRect();
+		const box = area.querySelector("input")!.getBoundingClientRect();
+		expect(answer.right).toBeLessThanOrEqual(count.left);
+		expect(count.right).toBeLessThanOrEqual(box.left);
+	});
+
+	/** The tag list of a post, "Bug" picked and "Docs" not, on one of the fills it's used on. */
+	function tags(fill: string) {
+		const parent = Object.create(Channel.prototype) as InstanceType<typeof Channel>;
+		parent.availableTags = [
+			new Tag({id: "t1", name: "Bug", moderated: false}, parent),
+			new Tag({id: "t2", name: "Docs", moderated: false}, parent),
+		];
+		const post = Object.assign(Object.create(Channel.prototype), {
+			id: "th1",
+			headers: {},
+			appliedTags: ["t1"],
+			parent,
+			owner: {info: {api: "http://tags.test/api/v9"}},
+			hasPermission: () => true,
+		}) as InstanceType<typeof Channel>;
+		post.editTags();
+		const list = document.querySelector(".forumTagSelect")!;
+		document.body.innerHTML = `${STILL}<div id="page" style="background: var(${fill})"></div>`;
+		document.querySelector("#page")!.append(list);
+		const [picked, other] = list.querySelectorAll<HTMLElement>(".forumTag");
+		return {picked, other};
+	}
+
+	it("a forum tag, picked or not, reads at 4.5:1 and shows which it is", async () => {
+		const labels: Record<string, number> = {};
+		const marks: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			for (const fill of ["--primary-bg", "--secondary-bg", "--channels-bg"]) {
+				use(theme, accent);
+				const {picked, other} = tags(fill);
+				for (const [name, tag] of Object.entries({picked, other})) {
+					const read = (state: string) => {
+						labels[`${name} ${state} on ${fill}, ${accent}`] = labelContrast(tag);
+						if (name === "other") return;
+						// Not by colour alone: a mark the other tag hasn't got.
+						const mark = getComputedStyle(tag, "::before");
+						const seen = parseFloat(mark.width) > 0 ? rgba(mark.backgroundColor) : fillOf(tag);
+						marks[`${state} on ${fill}, ${accent}`] = contrast(seen, fillOf(tag));
+					};
+					read("at rest");
+					tag.focus({focusVisible: true} as FocusOptions);
+					read("in focus");
+					tag.blur();
+					if (accent !== ACCENTS[0]) continue;
+					await userEvent.hover(tag);
+					expect(tag.matches(":hover")).toBe(true);
+					read("under the pointer");
+					await userEvent.unhover(tag);
+				}
+				expect(getComputedStyle(other, "::before").content).toBe("none");
+				expect(picked.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+			}
+		}
+		expect.soft(Object.keys(marks)).toHaveLength(3 * (2 * ACCENTS.length + 1));
+		expect
+			.soft(Object.values(marks).filter((ratio) => ratio < 3).length, "marks under 3:1")
+			.toBe(0);
+		expectFloor(4.5, labels);
+	});
+});

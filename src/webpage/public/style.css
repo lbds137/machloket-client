@@ -407,7 +407,7 @@ body {
 	}
 }
 .pollBody {
-	background: #00000059;
+	background: var(--secondary-bg);
 	padding: 10px;
 	border-radius: 4px;
 	margin-top: 2px;
@@ -416,49 +416,31 @@ body {
 		margin-bottom: 10px;
 	}
 }
+/* The answer's bar is `--share` of the row wide. The text crosses its end, so the bar is a tint of
+   the row's own colour; the strong line under it is what shows how far it goes. */
 .answerArea {
-	--bg: #0000004a;
-	background: var(--bg);
+	--bar: color-mix(in srgb, var(--green) 35%, var(--primary-bg));
+	--bar-line: color-mix(in srgb, var(--green), var(--primary-text));
+	align-items: center;
+	gap: 10px;
 	margin-top: 3px;
 	padding: 12px;
+	color: var(--primary-text);
+	background:
+		linear-gradient(var(--bar-line) 0 0) left bottom / var(--share, 0%) 3px no-repeat,
+		linear-gradient(var(--bar) 0 0) left / var(--share, 0%) 100% no-repeat,
+		var(--primary-bg);
 	cursor: pointer;
-	position: relative;
+
+	span:first-child {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
 
 	input {
-		margin-left: auto;
-		cursor: pointer;
-	}
-}
-.pollAnsM {
-	.svg-delete {
-		width: 20px;
-		cursor: pointer;
-		margin-left: 6px;
-	}
-	.flexltr {
-		align-items: center;
-	}
-}
-.pollBody {
-	background: #00000059;
-	padding: 10px;
-	border-radius: 4px;
-	margin-top: 2px;
-	margin-left: 52px;
-	h3 {
-		margin-bottom: 10px;
-	}
-}
-.answerArea {
-	--bg: #0000004a;
-	background: var(--bg);
-	margin-top: 3px;
-	padding: 12px;
-	cursor: pointer;
-	position: relative;
-
-	input {
-		margin-left: auto;
+		flex-shrink: 0;
+		margin: 0;
 		cursor: pointer;
 	}
 }
@@ -606,7 +588,8 @@ body {
 	}
 }
 
-/* The picked one of two: a button's own two colours, swapped. */
+/* The picked one of two, or a picked forum tag: a button's own two colours, swapped. */
+.forumTagSelect .selected,
 .selectedB,
 .selectedB:hover,
 .selectedB:focus-visible {
@@ -2162,7 +2145,10 @@ textarea:focus,
 		display: flex;
 		flex-direction: row;
 		flex-wrap: wrap;
+		row-gap: 4px;
 		min-height: fit-content;
+		/* Room for a tag's focus ring, which the clip would cut. */
+		padding-block: var(--focus-ring-width);
 		overflow-y: clip;
 	}
 
@@ -2170,8 +2156,12 @@ textarea:focus,
 		margin-left: 6px;
 	}
 
-	.selected {
-		background: #ff5e;
+	.selected::before {
+		content: "";
+		width: 14px;
+		height: 14px;
+		background: currentColor;
+		mask: url(./icons/check.svg) center / contain no-repeat;
 	}
 }
 
@@ -2179,7 +2169,9 @@ textarea:focus,
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	padding: 3px;
+	box-sizing: border-box;
+	min-height: 24px;
+	padding: 3px 8px;
 	border-radius: 12px;
 	background: #ff21;
 	cursor: pointer;
@@ -2332,7 +2324,7 @@ textarea:focus,
 	font-size: 10px;
 	font-weight: 700;
 	line-height: 14px;
-	color: white;
+	color: var(--fill-text);
 	background: var(--red-fill);
 	pointer-events: none;
 }
@@ -5391,8 +5383,7 @@ span .quote:last-of-type .quoteline {
 	}
 }
 .countpollspan {
-	position: absolute;
-	right: 40px;
+	flex-shrink: 0;
 }
 .pollresembed {
 	margin-left: 50px;
