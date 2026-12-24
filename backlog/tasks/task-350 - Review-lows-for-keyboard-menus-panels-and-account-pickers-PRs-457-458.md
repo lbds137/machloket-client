@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-24T21:30:15Z'
+updated_date: '2026-12-24T21:49:38Z'
 labels:
   - review-lows
   - accessibility
@@ -41,4 +41,11 @@ From the review of TASK-349 (PR #458):
 From the review of TASK-346 and TASK-347 (channel.ts, forumSearch), read from the code, not reproduced:
 - A live redraw that steps back a page, or starts the list again, while the focus is on Next or Back drops it: only the buttons with data-filter, or a page turn under way, are followed there.
 - The sort menu and the menu of all tags give enterMenu no way to find their button drawn anew: a live redraw while one is open leaves the focus on nothing when it closes. data-filter finds the button.
+
+From the review of PR #459 (channel.ts, forum list and tag dialog; all low):
+- saveTags returns early for any tagSave, not only its own edit. Only one edit can exist during a save today; say so or check it.
+- The tag comparison depends on order: a server list that is not sorted can cost one PATCH that changes nothing.
+- pressed stays set when a page turn never draws (findMatches rejects); a much later redraw could then move the focus to Next or Back.
+- openTagDialog relies on open() running before Dialog.show is spied, with no comment; open() leaves the dialog shells in the page.
+- The no-request checks wait a fixed 50 or 300 ms (can pass falsely on a slow runner; same pattern as the rest of the repo).
 <!-- SECTION:NOTES:END -->

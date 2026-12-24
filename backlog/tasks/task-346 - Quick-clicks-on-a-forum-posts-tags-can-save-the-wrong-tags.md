@@ -1,9 +1,10 @@
 ---
 id: TASK-346
 title: Quick clicks on a forum post's tags can save the wrong tags
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24T12:52:59Z'
+updated_date: '2026-12-24T21:49:35Z'
 labels: []
 dependencies: []
 priority: low

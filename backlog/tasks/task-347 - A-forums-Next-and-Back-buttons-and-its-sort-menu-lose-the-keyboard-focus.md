@@ -1,9 +1,10 @@
 ---
 id: TASK-347
 title: A forum's Next and Back buttons and its sort menu lose the keyboard focus
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24T12:53:00Z'
+updated_date: '2026-12-24T21:49:37Z'
 labels: []
 dependencies: []
 priority: low
