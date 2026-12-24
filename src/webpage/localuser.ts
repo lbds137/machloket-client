@@ -6586,10 +6586,11 @@ class Localuser {
 		// The send button shows for text or a pending attachment: a phone has no Enter to send
 		// an attachment alone.
 		const pending = document.getElementById("pasteimage");
-		// The box's own text: onUpdate's `str` stops at the caret, and with no caret in the box it's
-		// left over from another box.
+		// What the box holds: onUpdate's `str` stops at the caret, and with no caret in the box it's
+		// left over from another box, and MarkDown's own text lags while a word is being composed. A
+		// slash command draws its option fields in the box, so there it's MarkDown's.
 		const updateSend = () => {
-			const text = typeMd.rawString;
+			const text = typeMd.boxEnabled ? MarkDown.gatherBoxText(typebox) : typeMd.rawString;
 			const hasText = !!text && text !== "\n";
 			typebox.parentElement!.classList.toggle("noConent", !hasText && !pending?.childElementCount);
 		};
@@ -6597,6 +6598,9 @@ class Localuser {
 			this.search(document.getElementById("searchOptions") as HTMLDivElement, typeMd, str, pre);
 			updateSend();
 		};
+		// onUpdate waits until a composed word is done, which would leave a one-word message with no
+		// send button. `oninput` because mdBox runs again on every READY.
+		typebox.oninput = updateSend;
 		// The composer is shared across accounts: what changed while no session watched it counts.
 		updateSend();
 		// mdBox runs on every READY (reconnects too): replace the watcher rather than stack them.
