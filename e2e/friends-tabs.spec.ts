@@ -1,4 +1,4 @@
-import {expect, type Page} from "@playwright/test";
+import {expect, type Locator, type Page} from "@playwright/test";
 import {DESKTOP, authedTest as test} from "./fixtures";
 import {MOCK_CHANNEL, MOCK_GUILD_ID} from "./mock";
 
@@ -18,6 +18,19 @@ const nameField = (page: Page) =>
 const dialog = (page: Page) => page.getByRole("dialog");
 const blockedRow = (page: Page) =>
 	page.locator(".friendcontainer .liststyle", {hasText: "Blocked user"});
+
+// The tabs marked as open, by the attribute and by the bar under the label.
+const marked = (buttons: Locator) =>
+	buttons.evaluateAll((all) => {
+		const open = (button: Element) => button.getAttribute("aria-current") === "true";
+		const bar = (button: Element) => {
+			const style = getComputedStyle(button, "::after");
+			return style.content !== "none" && parseFloat(style.borderBottomWidth) >= 2;
+		};
+		const labels = (has: (button: Element) => boolean) =>
+			all.filter(has).map((button) => button.textContent);
+		return {current: labels(open), barred: labels(bar)};
+	});
 
 async function openFriends(page: Page, viewport: typeof WIDE) {
 	await page.setViewportSize(viewport);
@@ -57,6 +70,25 @@ test.describe("on a computer", () => {
 		await expect(blockedRow(page)).toBeVisible();
 	});
 
+	test("the row marks the open tab", async ({page}) => {
+		await openFriends(page, WIDE);
+		expect(await marked(shown(page))).toEqual({current: ["Online"], barred: ["Online"]});
+		await shown(page).filter({hasText: "Blocked"}).click();
+		expect(await marked(shown(page))).toEqual({current: ["Blocked"], barred: ["Blocked"]});
+	});
+
+	test("the menu button says what it opens, and its menu marks the open tab", async ({page}) => {
+		await openFriends(page, NARROW);
+		await expect(shown(page)).toHaveAccessibleName("Online, Friend list");
+		await pickFromMenu(page, "Blocked");
+		await expect(shown(page)).toHaveAccessibleName("Blocked, Friend list");
+		await expect(dialog(page)).toHaveCount(0);
+		await shown(page).click();
+		const choices = dialog(page).getByRole("button");
+		await expect(choices.filter({hasText: "Pending"})).toBeVisible();
+		expect(await marked(choices)).toEqual({current: ["Blocked"], barred: ["Blocked"]});
+	});
+
 	test("a name being typed to add a friend survives a change of width", async ({page}) => {
 		await openFriends(page, WIDE);
 		await shown(page).filter({hasText: "Add friend"}).click();
@@ -83,7 +115,13 @@ test.describe("on a computer", () => {
 		await expect(blockedRow(page)).toBeVisible();
 		await page.setViewportSize(WIDE);
 		await expect(shown(page)).toHaveText(TABS);
-		for (const tab of await shown(page).all()) await tab.click({trial: true});
+		const right = (element: Element) => element.getBoundingClientRect().right;
+		const edge = await topic(page).evaluate(right);
+		for (const tab of await shown(page).all()) {
+			// First, as the click scrolls a tab that is cut off into view.
+			expect(await tab.evaluate(right)).toBeLessThanOrEqual(edge + 0.5);
+			await tab.click({trial: true});
+		}
 	});
 
 	test("a channel opened from the friends page has no tabs at any width", async ({page}) => {

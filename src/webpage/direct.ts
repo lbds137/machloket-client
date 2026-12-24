@@ -367,26 +367,38 @@ class Direct extends Guild {
 			}
 			shownTab = tab;
 			menuBtn.textContent = tab.label;
+			menuBtn.setAttribute("aria-label", `${tab.label}, ${I18n.friends.friendlist()}`);
+			markOpenTab(rowButtons);
 			tab.activate();
+		};
+		// Takes a button for each of friendTabs, in their order.
+		const markOpenTab = (buttons: (HTMLButtonElement | undefined)[]) => {
+			for (const [i, button] of buttons.entries()) {
+				button?.classList.add("friendTab");
+				if (friendTabs[i] === shownTab) button?.setAttribute("aria-current", "true");
+				else button?.removeAttribute("aria-current");
+			}
 		};
 		menuBtn.onclick = () => {
 			const d = new Dialog(I18n.friends.friendlist());
-			for (const tab of friendTabs) {
+			const choices = friendTabs.map((tab) =>
 				d.options.addButtonInput("", tab.label, () => {
 					openTab(tab);
 					d.hide();
-				});
-			}
+				}),
+			);
 			d.show();
+			markOpenTab(choices.map((choice) => choice.buttonHtml));
 		};
 		const row = document.createElement("span");
 		row.classList.add("friendTabRow");
-		for (const tab of friendTabs) {
+		const rowButtons = friendTabs.map((tab) => {
 			const btn = document.createElement("button");
 			btn.textContent = tab.label;
 			btn.onclick = () => openTab(tab);
-			row.append(btn);
-		}
+			return btn;
+		});
+		row.append(...rowButtons);
 		const tabs = document.createElement("div");
 		tabs.classList.add("friendTabs");
 		tabs.append(row, menuBtn);
