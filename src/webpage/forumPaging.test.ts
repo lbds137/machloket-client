@@ -4,16 +4,12 @@ import {afterEach, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Channel} = await import("./channel");
+const {Tag} = await import("./tag");
 await (
 	await import("./i18n")
 ).I18n.done;
 
 it("changing a filter on a later page starts the list again from its first page", async () => {
-	const tag = {
-		id: "t1",
-		name: "Books",
-		makeHTML: () => Object.assign(document.createElement("span"), {className: "tagProbe"}),
-	};
 	// 30 posts, all tagged: a page of 25, then 5.
 	const posts = Array.from({length: 30}, (_, i) => ({
 		id: String(1553128655016763450n + BigInt(i)),
@@ -24,11 +20,11 @@ it("changing a filter on a later page starts the list again from its first page"
 	}));
 	const forum = Object.assign(Object.create(Channel.prototype), {
 		children: posts,
-		availableTags: [tag],
 		hasAllThreads: true,
 		hasFetchedForForum: true,
 		forumFilters: {recentFirst: true, sortActive: false, tagMatchAll: false, tags: []},
 	}) as InstanceType<typeof Channel>;
+	forum.availableTags = [new Tag({id: "t1", name: "Books", moderated: false}, forum)];
 	const view = document.createElement("div");
 	document.body.append(view);
 	const settle = () => new Promise((res) => setTimeout(res, 50));
@@ -39,7 +35,7 @@ it("changing a filter on a later page starts the list again from its first page"
 	await settle();
 	expect(shown()).toBe(5);
 
-	view.querySelector<HTMLElement>(".tagProbe")!.click(); // filter by the tag every post has
+	view.querySelector<HTMLElement>(".forumTag")!.click(); // filter by the tag every post has
 	await settle();
 
 	expect(shown()).toBe(25);
