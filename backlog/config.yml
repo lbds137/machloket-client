@@ -1,6 +1,6 @@
 project_name: "Machloket"
 default_status: "To Do"
-statuses: ["To Do", "In Progress", "Done"]
+statuses: ["To Do", "In Progress", "Done", "Deferred", "Merged", "Ruled Out"]
 labels:
   - u-api
   - gateway
