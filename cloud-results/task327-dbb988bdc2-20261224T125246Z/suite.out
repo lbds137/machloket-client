@@ -1,0 +1,64 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=dbb988bd
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:36:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+ ❯ |chromium| forumPaging.test.ts (5 tests | 1 failed) 143ms
+   × changing a filter on a later page starts the list again from its first page 136ms
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| forumPaging.test.ts > changing a filter on a later page starts the list again from its first page
+TypeError: tag.makeButton is not a function
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/forumPaging.test.ts/chromium-changing-a-filter-on-a-later-page-starts-the-list-again-from-its-first-page.png
+
+ ❯ renderDiv channel.ts:2861:22
+    2859|   this.deletedPosts.add(id);
+    2860|   if (post) this.postsChanged?.();
+    2861|   // An open post isn't in the server's archived list.
+       |                      ^
+    2862|   if (post && !post.threadData?.archived) return;
+    2863|   this.archivedPostLeft(!!post);
+ ❯ drawPage channel.ts:2764:10
+ ❯ Channel.forumSearch channel.ts:2908:3
+ ❯ forumPaging.test.ts:37:2
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 352 passed (353)
+      Tests  1 failed | 4407 passed (4408)
+   Start at  12:53:45
+   Duration  86.85s (tests 87%, import 6%, worker 6%, setup 1%)
+
