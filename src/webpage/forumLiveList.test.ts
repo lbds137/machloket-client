@@ -468,6 +468,22 @@ it("a tag picked in the menu of all tags filters the list", async () => {
 	await vi.waitFor(() => expect(titles()).toEqual(["one"]));
 });
 
+it("the menus over the list take the focus from the keyboard and give it back", async () => {
+	const {view} = await openForum([post(1)]);
+	const allTags = view.querySelector<HTMLElement>(".allTagButton")!;
+	const sort = allTags.parentElement!.querySelector("button")!;
+	for (const button of [sort, allTags]) {
+		button.focus();
+		button.click();
+		const menu = document.activeElement!;
+		expect(menu.matches(".contextmenu")).toBe(true);
+		expect(menu.getAttribute("aria-label")).toBe(button.textContent);
+		const escape = {key: "Escape", bubbles: true, cancelable: true};
+		menu.dispatchEvent(new KeyboardEvent("keydown", escape));
+		expect(document.activeElement).toBe(button);
+	}
+});
+
 it("a tag filter picked by keyboard keeps the focus on that tag, and says it's picked", async () => {
 	const {send, titles, view} = await openForum([post(1, "one", ["t2"]), post(2, "two")]);
 	await send("CHANNEL_UPDATE", forumTags(["t1", "Bug"], ["t2", "Idea"]));

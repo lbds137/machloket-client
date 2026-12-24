@@ -17,7 +17,8 @@ import {setTheme} from "./utils/utils.js";
 import {consumeMembersPop, installMembersView} from "./utils/membersView.js";
 import {consumeSearchPop, installSearchView, updateMagnifier} from "./utils/searchView.js";
 import {coverHiddenPane} from "./utils/covers.js";
-import {enterPanel} from "./utils/panelFocus.js";
+import {fromMenuKey} from "./utils/menuKey.js";
+import {enterMenu, enterPanel} from "./utils/panelFocus.js";
 import {actAsButton, focusOpenChannel, fromKeyboard} from "./utils/viewKeys.js";
 import {MarkDown} from "./markdown.js";
 import {File} from "./file.js";
@@ -96,7 +97,9 @@ export async function initChannelsPage() {
 		event.stopImmediatePropagation();
 		if (thisUser) {
 			const rect = userInfoElement.getBoundingClientRect();
-			Localuser.userMenu.makemenu(rect.x, rect.top - 10 - getViewportHeight(), thisUser);
+			const top = rect.top - 10 - getViewportHeight();
+			const menu = Localuser.userMenu.makemenu(rect.x, top, thisUser, undefined);
+			if (menu && fromMenuKey()) enterMenu(menu, userInfoElement);
 		}
 	});
 

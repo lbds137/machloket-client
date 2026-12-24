@@ -1,4 +1,6 @@
-import {leavePanel} from "./utils/panelFocus.js";
+import {ignoreHeldKey} from "./utils/heldKey.js";
+import {fromMenuKey} from "./utils/menuKey.js";
+import {enterMenu, leavePanel} from "./utils/panelFocus.js";
 import {getViewportHeight, getViewportWidth, removeAni} from "./utils/utils.js";
 type iconJson =
 	| {
@@ -110,6 +112,8 @@ class ContextButton<x, y> implements menuPart<x, y> {
 			e.stopImmediatePropagation();
 			// Before what the item opens, which gives the focus back to where it found it.
 			leavePanel(menu);
+			// Held down, Enter would press what has the focus now.
+			if (e.detail === 0) ignoreHeldKey();
 			removeAni(menu);
 			this.onClick.call(obj1, obj2, e);
 		};
@@ -256,6 +260,10 @@ class LayeredEvent extends CustomEvent<unknown> {
 		super("layered", {bubbles: true});
 		this.side = side;
 		this.menus = menus;
+		const byKey = mouse.type === "click" ? mouse.detail === 0 : fromMenuKey();
+		// The menu's own element may only hold what has the focus.
+		const active = document.activeElement as HTMLElement | null;
+		const from = anchor?.contains(active) ? active : anchor;
 		queueMicrotask(() => {
 			const pop = this.primary || menus.pop();
 			if (!pop) return;
@@ -267,13 +275,15 @@ class LayeredEvent extends CustomEvent<unknown> {
 			// whose detail may be 0 even at non-zero cursor coordinates); anchor the menu
 			// to the trigger's box instead of the viewport corner.
 			const keyboardClick = mouse.type === "click" && mouse.detail === 0;
-			const keyboardContextMenu = mouse.type === "contextmenu" && x === 0 && y === 0;
-			if ((keyboardClick || keyboardContextMenu) && anchor) {
+			// Chromium gives the menu key the middle of the focused element for a place, which will do.
+			const contextMenuWithoutPlace = mouse.type === "contextmenu" && x === 0 && y === 0;
+			if ((keyboardClick || contextMenuWithoutPlace) && anchor) {
 				const rect = anchor.getBoundingClientRect();
 				x = Math.max(1, Math.round(rect.left));
 				y = Math.round(this.side === "bottom" ? rect.top : rect.bottom);
 			}
-			menu.makemenu(x, y, addinfo, other, undefined, menus, "left", this.side);
+			const div = menu.makemenu(x, y, addinfo, other, undefined, menus, "left", this.side);
+			if (div && from && byKey) enterMenu(div, from, () => menu.findRebuilt?.(from, addinfo));
 		});
 	}
 }
@@ -283,7 +293,8 @@ class Contextmenu<x, y> {
 	static prevmenus: HTMLElement[] = [];
 	name: string;
 	buttons: menuPart<x, y>[];
-	div!: HTMLDivElement;
+	/** Finds what has taken the place of an element this menu was opened on, once that has gone. */
+	findRebuilt?: (from: HTMLElement, addinfo: x) => HTMLElement | undefined;
 	static declareMenu(html: HTMLElement | false = false, keep: false | true | HTMLElement = false) {
 		if (Contextmenu.currentmenu !== "") {
 			if (keep === false) {
@@ -316,6 +327,8 @@ class Contextmenu<x, y> {
 				!Contextmenu.currentmenu.contains(target) &&
 				!Contextmenu.prevmenus.some((m) => m.contains(target))
 			) {
+				// Without a scroll of its own: this may be the user's.
+				leavePanel(Contextmenu.currentmenu, {preventScroll: true});
 				Contextmenu.declareMenu();
 			}
 		};
@@ -382,7 +395,7 @@ class Contextmenu<x, y> {
 		layered: LayeredEvent["menus"] = [],
 		align: "left" | "center" = "left",
 		side: "top" | "bottom" = "top",
-	) {
+	): HTMLDivElement | undefined {
 		if (side === "bottom") {
 			y = y - window.innerHeight;
 		}
@@ -428,7 +441,7 @@ class Contextmenu<x, y> {
 		}
 		Contextmenu.keepOnScreen(div);
 
-		return this.div;
+		return div;
 	}
 	bindContextmenu(
 		obj: HTMLElement,

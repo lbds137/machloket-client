@@ -1,9 +1,10 @@
 // The keyboard's way in and out of the panels that open over the page: the pins, the inbox, a profile.
 // One opened by a key press takes the focus, closes on Escape and hands the focus back.
 
+// contextmenu.ts imports this file too: neither may use the other while it loads.
 import {Contextmenu} from "../contextmenu.js";
 import {ignoreHeldKey} from "./heldKey.js";
-import {CLOSING, layerOpen} from "./layers.js";
+import {CLOSING, openLayers} from "./layers.js";
 
 /** What gets the focus back from each panel that took it. */
 const openers = new WeakMap<HTMLElement, () => HTMLElement | null | undefined>();
@@ -15,9 +16,17 @@ export function namePanel(panel: HTMLElement, name: string) {
 }
 
 /** Moves the focus into a panel a key press opened, unless it has gone elsewhere since. `opener` is
- * asked again when the panel closes, as its element may have been rebuilt by then. */
-export function enterPanel(panel: HTMLElement, opener: () => HTMLElement | null | undefined) {
+ * asked again when the panel closes, as its element may have been rebuilt by then. `from`: where the
+ * key was pressed, if not on the opener. */
+export function enterPanel(
+	panel: HTMLElement,
+	opener: () => HTMLElement | null | undefined,
+	from = opener(),
+) {
 	openers.set(panel, opener);
+	// A menu can open over settings or a dialog: only what covers the menu too gets the key first.
+	const under = new Set(openLayers());
+	const covered = () => openLayers().some((layer) => !under.has(layer));
 	// On the document: the focus can leave the panel with Tab while it stays open.
 	const onKey = (event: KeyboardEvent) => {
 		if (!panel.isConnected || panel.matches(CLOSING)) {
@@ -26,7 +35,7 @@ export function enterPanel(panel: HTMLElement, opener: () => HTMLElement | null 
 		}
 		// Prevented: a view under the panel has already closed the menu in front with this press.
 		if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
-		if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || layerOpen()) return;
+		if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || covered()) return;
 		event.preventDefault();
 		event.stopPropagation();
 		if (event.repeat) return;
@@ -38,15 +47,32 @@ export function enterPanel(panel: HTMLElement, opener: () => HTMLElement | null 
 	document.addEventListener("keydown", onKey, true);
 	// On the panel, not in it: what is left of this key press must not reach a button or a text box.
 	panel.tabIndex = -1;
-	const from = opener();
 	if (from && !focusStillIn(from)) return;
 	panel.focus();
 	ignoreHeldKey();
 }
 
+/** Moves the focus into a context menu a key press opened on `from`, and names the menu after it.
+ * `rebuilt` finds the element that has taken the place of `from` by the time the menu closes. */
+export function enterMenu(
+	menu: HTMLElement,
+	from: HTMLElement,
+	rebuilt?: () => HTMLElement | null | undefined,
+) {
+	const name = from.getAttribute("aria-label") ?? from.textContent?.replace(/\s+/g, " ").trim();
+	// A pinned message is named by all it says.
+	if (name) namePanel(menu, name.length > 80 ? name.slice(0, 80) + "…" : name);
+	// Opening the menu closes a panel `from` was in, such as the pins: what opened that is next.
+	let panel = from.parentElement;
+	while (panel && !openers.has(panel)) panel = panel.parentElement;
+	const outer = panel && openers.get(panel);
+	const gone = () => !from.isConnected || from.closest(CLOSING);
+	enterPanel(menu, () => (gone() ? (rebuilt?.() ?? outer?.()) : from), from);
+}
+
 /** Call before closing a panel: hands the focus back if it is in there and a key press opened it. */
-export function leavePanel(panel: HTMLElement) {
-	if (panel.contains(document.activeElement)) openers.get(panel)?.()?.focus();
+export function leavePanel(panel: HTMLElement, options?: FocusOptions) {
+	if (panel.contains(document.activeElement)) openers.get(panel)?.()?.focus(options);
 }
 
 /** Closes the menu or panel in front. False if none is open. */

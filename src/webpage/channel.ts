@@ -77,7 +77,7 @@ import {inUpperHalf} from "./utils/dragPosition.js";
 import {isolate} from "./utils/bidi.js";
 import {holdPlace} from "./utils/holdPlace.js";
 import {chatInFront, inPhoneLayout, showChat} from "./utils/phoneLayout.js";
-import {enterPanel, focusMessageBox, namePanel} from "./utils/panelFocus.js";
+import {enterMenu, enterPanel, focusMessageBox, namePanel} from "./utils/panelFocus.js";
 import {actAsButton, actAsRow, fromKeyboard, plusButton} from "./utils/viewKeys.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
@@ -290,6 +290,11 @@ class Channel extends SnowFlake {
 		this.mute_config = settings.mute_config;
 	}
 	static setupcontextmenu() {
+		// A change to the channel draws its row anew. The row's first button opens the channel, or
+		// folds the category.
+		this.contextmenu.findRebuilt = (_, channel) =>
+			channel.html?.deref()?.querySelector<HTMLElement>(".channelbutton, [role=button]") ??
+			undefined;
 		this.contextmenu.addButton(
 			() => I18n.channel.markRead(),
 			function (this: Channel) {
@@ -3239,7 +3244,8 @@ class Channel extends SnowFlake {
 				e.preventDefault();
 				e.stopImmediatePropagation();
 				const box = sortOptionButton.getBoundingClientRect();
-				cMenu.makemenu(box.left, box.bottom + 6);
+				const menu = cMenu.makemenu(box.left, box.bottom + 6);
+				if (menu && fromKeyboard(e)) enterMenu(menu, sortOptionButton);
 			};
 
 			const tags = document.createElement("div");
@@ -3276,7 +3282,8 @@ class Channel extends SnowFlake {
 				e.preventDefault();
 				e.stopImmediatePropagation();
 				const box = allTags.getBoundingClientRect();
-				allMenu.makemenu(box.right - window.innerWidth, box.bottom + 6);
+				const menu = allMenu.makemenu(box.right - window.innerWidth, box.bottom + 6);
+				if (menu && fromKeyboard(e)) enterMenu(menu, allTags);
 			};
 
 			sortRow.append(sortOptionButton, tags, allTags);

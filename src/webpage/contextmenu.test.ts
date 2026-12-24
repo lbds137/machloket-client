@@ -4,6 +4,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Contextmenu} = await import("./contextmenu");
+const {enterPanel} = await import("./utils/panelFocus");
 
 const at = (target: HTMLElement, x: number, y: number) =>
 	new Touch({identifier: 1, target, pageX: x, pageY: y, clientX: x, clientY: y});
@@ -323,5 +324,126 @@ describe("LayeredEvent keyboard vs pointer positioning", () => {
 			Math.max(1, Math.round(rect.left)),
 			Math.round(rect.bottom),
 		]);
+	});
+});
+
+describe("a menu opened by the menu key", () => {
+	afterEach(() => {
+		Contextmenu.declareMenu();
+		document.body.replaceChildren();
+	});
+
+	function mount(html: string) {
+		document.body.innerHTML = html;
+		const row = document.getElementById("row")!;
+		const menu = new Contextmenu<undefined, undefined>("key test");
+		menu.addButton("item", () => {});
+		menu.bindContextmenu(row, undefined, undefined);
+		return {row, menu};
+	}
+	const ROW = `<div id="row" tabindex="0">Alice\n <b>bot</b></div>`;
+	const key = (name: string) =>
+		(document.activeElement ?? document.body).dispatchEvent(
+			new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true}),
+		);
+	/** Presses the menu key on `target`, and gives the menu that opens. */
+	async function openByKey(target: HTMLElement) {
+		target.focus();
+		key("ContextMenu");
+		return openAt(target);
+	}
+	async function openAt(target: HTMLElement) {
+		const place = {bubbles: true, cancelable: true, button: -1, clientX: 9, clientY: 9};
+		target.dispatchEvent(new PointerEvent("contextmenu", place));
+		await Promise.resolve();
+		return document.querySelector<HTMLElement>(".contextmenu:not(.removeElm)")!;
+	}
+	const focusIn = (element: HTMLElement) => element.contains(document.activeElement);
+
+	it("takes the focus and the name of what it is for, and gives the focus back on Escape", async () => {
+		const {row} = mount(ROW);
+		const div = await openByKey(row);
+		expect(document.activeElement).toBe(div);
+		expect(div.getAttribute("aria-label")).toBe("Alice bot");
+		key("Escape");
+		expect(div.matches(".removeElm")).toBe(true);
+		expect(document.activeElement).toBe(row);
+	});
+
+	it("is not taken for one that a long touch opens, whose event looks the same", async () => {
+		const {row} = mount(ROW);
+		expect(focusIn(await openByKey(row))).toBe(true);
+		row.focus();
+		row.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerType: "touch"}));
+		expect(focusIn(await openAt(row))).toBe(false);
+		expect(document.activeElement).toBe(row);
+	});
+
+	it("cuts a long name short", async () => {
+		const {row} = mount(ROW);
+		row.setAttribute("aria-label", "long ".repeat(100));
+		expect((await openByKey(row)).getAttribute("aria-label")!.length).toBeLessThan(100);
+	});
+
+	it("gives the focus back when a scroll closes it", async () => {
+		const {row} = mount(ROW);
+		const div = await openByKey(row);
+		row.dispatchEvent(new WheelEvent("wheel", {bubbles: true}));
+		expect(div.matches(".removeElm")).toBe(true);
+		expect(document.activeElement).toBe(row);
+	});
+
+	it("keeps a held Enter on an item from the element the focus goes back to", async () => {
+		const {row} = mount(ROW);
+		const div = await openByKey(row);
+		key("Enter"); // a new press, which ends the guard on the key that opened the menu
+		div.querySelector("button")!.click();
+		expect(document.activeElement).toBe(row);
+		const held = {key: "Enter", repeat: true, bubbles: true, cancelable: true};
+		expect(row.dispatchEvent(new KeyboardEvent("keydown", held))).toBe(false);
+	});
+
+	it("gives the focus back to the button in its row that had it", async () => {
+		mount(`<div id="row"><button>open</button></div>`);
+		const button = document.querySelector("button")!;
+		await openByKey(button);
+		key("Escape");
+		expect(document.activeElement).toBe(button);
+	});
+
+	it("closes on Escape over settings, but not under a dialog opened since", async () => {
+		const {row} = mount(`<div class="background">${ROW}</div>`);
+		const div = await openByKey(row);
+		const dialog = document.createElement("div");
+		dialog.classList.add("background");
+		document.body.append(dialog);
+		key("Escape");
+		expect(div.matches(".removeElm")).toBe(false);
+		dialog.remove();
+		key("Escape");
+		expect(div.matches(".removeElm")).toBe(true);
+		expect(document.activeElement).toBe(row);
+	});
+
+	it("gives the focus to what opened the panel that its menu has closed", async () => {
+		const {row} = mount(`<button id="pins">pins</button><div id="panel">${ROW}</div>`);
+		const [pins, panel] = ["pins", "panel"].map((id) => document.getElementById(id)!);
+		pins.focus();
+		Contextmenu.declareMenu(panel);
+		enterPanel(panel, () => pins);
+		const div = await openByKey(row);
+		expect(document.activeElement).toBe(div);
+		key("Escape");
+		expect(document.activeElement).toBe(pins);
+	});
+
+	it("gives the focus to the row that has taken the place of its own", async () => {
+		const {row, menu} = mount(ROW);
+		const next = row.cloneNode(true) as HTMLElement;
+		menu.findRebuilt = () => next;
+		await openByKey(row);
+		row.replaceWith(next);
+		key("Escape");
+		expect(document.activeElement).toBe(next);
 	});
 });
