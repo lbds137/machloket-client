@@ -11,9 +11,9 @@ import {Contextmenu} from "./contextmenu.js";
 import {I18n} from "./i18n.js";
 import {Dialog, Float, FormError} from "./settings.js";
 import {Discovery} from "./discovery.js";
-import {createImg, mobile} from "./utils/utils.js";
+import {createImg} from "./utils/utils.js";
 import {CDNParams} from "./utils/cdnParams.js";
-import {showChat} from "./utils/phoneLayout.js";
+import {inPhoneLayout, showChat} from "./utils/phoneLayout.js";
 import {focusMessageBox} from "./utils/panelFocus.js";
 import {actAsButton, fromKeyboard, nameWithMentions, plusButton} from "./utils/viewKeys.js";
 import {apiFetch} from "./utils/apiFetch.js";
@@ -198,50 +198,45 @@ class Direct extends Guild {
 			div.append(icons);
 			return div;
 		}
-		const openAddFriend = () => {
+		const mountAddFriend = (parent: HTMLElement) => {
+			const float = new Float("");
+			const form = float.options.addForm(
+				"",
+				() => {
+					const box = text.input.deref();
+					if (!box) return;
+					box.value = "";
+					box.placeholder = I18n.friends.requestsent();
+				},
+				{
+					method: "POST",
+					fetchURL: this.info.api + "/users/@me/relationships",
+					api: this.info.api,
+					headers: this.headers,
+				},
+			);
+			const text = form.addTextInput(I18n.friends.addfriendpromt(), "username");
+			form.onErrorBody = (e, status) => {
+				if (status === 404 || e.code === 404) throw new FormError(text, I18n.friends.notfound());
+				// Spacebar's messages are plain ("You already sent a friend request").
+				if (typeof e.message === "string") {
+					throw new FormError(text, e.message.split("Error: ")[1] ?? e.message);
+				}
+			};
+			form.addPreprocessor((obj: any) => {
+				const [username, discriminator] = obj.username.split("#");
+				obj.username = username;
+				obj.discriminator = discriminator;
+				if (!discriminator) {
+					throw new FormError(text, I18n.friends.discnotfound());
+				}
+			});
+			parent.append(float.generateHTML());
+		};
+		const genAddFriend = () => {
 			this.localuser.relationshipsUpdate = () => {};
 			container.innerHTML = "";
-			const mount = (parent: HTMLElement) => {
-				const float = new Float("");
-				const form = float.options.addForm(
-					"",
-					() => {
-						const box = text.input.deref();
-						if (!box) return;
-						box.value = "";
-						box.placeholder = I18n.friends.requestsent();
-					},
-					{
-						method: "POST",
-						fetchURL: this.info.api + "/users/@me/relationships",
-						api: this.info.api,
-						headers: this.headers,
-					},
-				);
-				const text = form.addTextInput(I18n.friends.addfriendpromt(), "username");
-				form.onErrorBody = (e, status) => {
-					if (status === 404 || e.code === 404) throw new FormError(text, I18n.friends.notfound());
-					// Spacebar's messages are plain ("You already sent a friend request").
-					if (typeof e.message === "string") {
-						throw new FormError(text, e.message.split("Error: ")[1] ?? e.message);
-					}
-				};
-				form.addPreprocessor((obj: any) => {
-					const [username, discriminator] = obj.username.split("#");
-					obj.username = username;
-					obj.discriminator = discriminator;
-					if (!discriminator) {
-						throw new FormError(text, I18n.friends.discnotfound());
-					}
-				});
-				parent.append(float.generateHTML());
-			};
-			if (mobile) {
-				const d = new Dialog(I18n.friends.addfriend());
-				mount(d.show());
-			} else {
-				mount(container);
-			}
+			mountAddFriend(container);
 		};
 
 		const genOnline = () => {
@@ -347,48 +342,62 @@ class Direct extends Guild {
 			}
 		};
 
+		const addFriendTab = {label: I18n.friends.addfriend(), activate: genAddFriend};
 		const friendTabs = [
 			{label: I18n.friends.online(), activate: genOnline},
 			{label: I18n.friends.all(), activate: genAll},
 			{label: I18n.friends.pending(), activate: genPending},
 			{label: I18n.friends.blocked(), activate: genBlocked},
-			{label: I18n.friends.addfriend(), activate: openAddFriend},
+			addFriendTab,
 		];
 
-		if (mobile) {
-			channelTopic.classList.add("friendListTopic");
-			const menuBtn = document.createElement("button");
-			menuBtn.classList.add("friendListMenuBtn");
-			let activeTab = 0;
-			const syncMenuLabel = () => {
-				menuBtn.textContent = friendTabs[activeTab].label;
-			};
-			menuBtn.onclick = () => {
-				const d = new Dialog(I18n.friends.friendlist());
-				for (let i = 0; i < friendTabs.length; i++) {
-					const tab = friendTabs[i];
-					d.options.addButtonInput("", tab.label, () => {
-						activeTab = i;
-						syncMenuLabel();
-						tab.activate();
-						d.hide();
-					});
-				}
-				d.show();
-			};
-			channelTopic.append(menuBtn);
-			syncMenuLabel();
-			friendTabs[0].activate();
-		} else {
-			channelTopic.classList.remove("friendListTopic");
-			for (const tab of friendTabs) {
-				const btn = document.createElement("button");
-				btn.textContent = tab.label;
-				btn.onclick = tab.activate;
-				channelTopic.append(btn);
+		// The header has both the row of tabs and the menu button, and style.css shows one of
+		// them, so a window that changes width keeps the open tab and what is typed in it.
+		const menuBtn = document.createElement("button");
+		menuBtn.classList.add("friendListMenuBtn");
+		menuBtn.setAttribute("aria-haspopup", "dialog");
+		let shownTab: (typeof friendTabs)[number] | undefined;
+		const openTab = (tab: (typeof friendTabs)[number]) => {
+			// Drawn again, the form would lose what is typed in it.
+			if (tab === shownTab) return;
+			// In a dialog over the open list.
+			if (tab === addFriendTab && inPhoneLayout()) {
+				mountAddFriend(new Dialog(tab.label).show());
+				return;
 			}
-			genOnline();
+			shownTab = tab;
+			menuBtn.textContent = tab.label;
+			tab.activate();
+		};
+		menuBtn.onclick = () => {
+			const d = new Dialog(I18n.friends.friendlist());
+			for (const tab of friendTabs) {
+				d.options.addButtonInput("", tab.label, () => {
+					openTab(tab);
+					d.hide();
+				});
+			}
+			d.show();
+		};
+		const row = document.createElement("span");
+		row.classList.add("friendTabRow");
+		for (const tab of friendTabs) {
+			const btn = document.createElement("button");
+			btn.textContent = tab.label;
+			btn.onclick = () => openTab(tab);
+			row.append(btn);
 		}
+		const tabs = document.createElement("div");
+		tabs.classList.add("friendTabs");
+		tabs.append(row, menuBtn);
+		channelTopic.append(tabs);
+		const fit = new ResizeObserver(() => {
+			const [needs, has] = [row, tabs].map((element) => element.getBoundingClientRect().width);
+			tabs.classList.toggle("noRoom", needs > has + 0.5);
+		});
+		fit.observe(tabs);
+		fit.observe(row);
+		openTab(friendTabs[0]);
 	}
 	get mentions() {
 		let mentions = 0;
