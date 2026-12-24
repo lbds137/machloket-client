@@ -532,6 +532,11 @@ body {
 	}
 }
 
+/* The menu of a forwarded bot message: it answers only on the bot's own message. */
+.fancySelect:has(> input:disabled) {
+	opacity: var(--disabled-opacity);
+}
+
 .reactionList {
 	div {
 		& {

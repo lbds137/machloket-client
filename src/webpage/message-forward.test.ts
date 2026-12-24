@@ -449,6 +449,75 @@ describe("received forwarded messages (message_snapshots)", () => {
 	const media = {url: "https://origin.example/a.png", content_type: "image/png"};
 	const gallery = {type: 12, items: [{media}]};
 	const words = {type: 10, content: "words"};
+
+	/** A forward of a bot's message that holds only `components`. */
+	function botForward(channel: unknown, components: unknown[]) {
+		const message = {content: "", type: 0, attachments: [], embeds: [], components};
+		return forwardJson(channel, {message_snapshots: [{message}]});
+	}
+
+	it("draws the panels, pictures and files of a forwarded bot message", () => {
+		const {channel} = setupTestChannel();
+		const file = {type: 13, file: {url: "https://origin.example/b.txt"}, name: "b.txt", size: 1};
+		const panel = {type: 17, components: [words]};
+		const {div} = render(botForward(channel, [panel, gallery, file]), channel);
+		const body = div.querySelector(".forwardBody")!;
+
+		expect(body.querySelector(".displayComp")?.textContent).toContain("words");
+		expect(body.querySelectorAll(".mediaDisp img")).toHaveLength(1);
+		expect(body.textContent).toContain("b.txt");
+	});
+
+	it("a forwarded bot message's buttons and menus don't answer, but its links open", () => {
+		const {channel} = setupTestChannel();
+		const vote = {type: 2, style: 1, label: "Vote", custom_id: "vote"};
+		const site = {type: 2, style: 5, label: "Site", url: "https://origin.example/"};
+		const one = {label: "One", value: "1"};
+		const pick = {type: 3, custom_id: "pick", placeholder: "Pick one", options: [one]};
+		const rows = [[vote, site], [pick]].map((components) => ({type: 1, components}));
+		const {div} = render(botForward(channel, rows), channel);
+		const body = div.querySelector(".forwardBody")!;
+
+		const buttons = [...body.querySelectorAll<HTMLButtonElement>("button.interButton")];
+		expect(buttons.map((b) => [b.textContent, b.disabled])).toEqual([
+			["Vote", true],
+			["Site", false],
+		]);
+		const menu = body.querySelector<HTMLInputElement>(".fancySelect input")!;
+		expect(menu.disabled).toBe(true);
+		expect(menu.placeholder).toBe("Pick one");
+	});
+
+	it("showing a forwarded spoiler leaves the menu in it switched off", () => {
+		const {channel} = setupTestChannel();
+		const menus = [
+			{type: 3, custom_id: "a", placeholder: "Pick one", options: [{label: "One", value: "1"}]},
+			{type: 3, custom_id: "b", options: [{label: "Two", value: "2", default: true}]},
+		];
+		const panel = {type: 17, spoiler: true, components: menus};
+		const {div} = render(botForward(channel, [panel]), channel);
+		const cover = div.querySelector<HTMLElement>(".componentSpoiler")!;
+		cover.click();
+
+		expect(cover.classList.contains("componentSpoiler")).toBe(false);
+		const inputs = [...cover.querySelectorAll<HTMLInputElement>(".fancySelect input")];
+		expect(inputs.map((input) => [input.placeholder, input.disabled])).toEqual([
+			["Pick one", true],
+			["Two", true],
+		]);
+	});
+
+	it("replying to a forwarded bot picture says it sent an attachment", async () => {
+		const {channel} = setupTestChannel();
+		const fwd = new Message(botForward(channel, [gallery]) as never, channel as never);
+		const preview = replyPreview(fwd, channel);
+
+		await vi.waitFor(() => {
+			expect(preview.querySelector(".username")!.textContent).toBe("Forwarder");
+		});
+		expect(preview.querySelector(".replytext")!.textContent!.trim()).toBe(I18n.message.attached());
+	});
+
 	for (const [what, components, attached] of [
 		["a gallery", [gallery], true],
 		["a file", [{type: 13, file: media, name: "a.png", size: 1}], true],

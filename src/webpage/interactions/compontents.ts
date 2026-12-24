@@ -126,7 +126,11 @@ function validRgbColor(color: unknown): color is number {
 export class Components {
 	components: compObj[];
 	owner: Message | Channel;
-	constructor(components: component[], message: Message | Channel) {
+	/** Drawn from a forward: the bot answers only on its own message, so its buttons and menus are
+	 * off here. */
+	readonly forwarded: boolean;
+	constructor(components: component[], message: Message | Channel, {forwarded = false} = {}) {
+		this.forwarded = forwarded;
 		this.owner = message;
 		this.components = Array.isArray(components) ? components.map((comp) => this.toComp(comp)) : [];
 	}
@@ -475,7 +479,8 @@ class Button extends compObj {
 		this.label = comp.label;
 		this.style = comp.style;
 		this.owner = owner;
-		this.disabled = comp.disabled || false;
+		// A link needs no answer from the bot.
+		this.disabled = comp.disabled || (owner.forwarded && !comp.url);
 		this.url = comp.url;
 	}
 	get styleVar() {
@@ -586,7 +591,20 @@ class Select extends compObj {
 			},
 		});
 	}
+	/** The menu of a forward: the look of one, with nothing behind it. */
+	private forwardedHTML() {
+		const div = document.createElement("div");
+		div.classList.add("fancySelect");
+		const input = document.createElement("input");
+		input.type = "text";
+		input.disabled = true;
+		const chosen = this.options.filter((option) => option.default).map(({label}) => label);
+		input.placeholder = chosen.join(", ") || this.placeholder || "";
+		div.append(input);
+		return div;
+	}
 	getHTML() {
+		if (this.owner.forwarded) return this.forwardedHTML();
 		const fancy = new FancySelect(
 			this.options.map((_) => {
 				return {

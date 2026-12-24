@@ -40,6 +40,7 @@ export interface ForwardSnapshot {
 	content?: MarkDown;
 	attachments: File[];
 	embeds: Embed[];
+	components?: Components;
 	timestamp?: string | number;
 	edited_timestamp?: string | null;
 }
@@ -901,6 +902,9 @@ class Message extends SnowFlake {
 						content,
 						attachments,
 						embeds,
+						components: snap.components?.length
+							? new Components(snap.components, this, {forwarded: true})
+							: undefined,
 						timestamp: snap.timestamp,
 						edited_timestamp: snap.edited_timestamp,
 					};
@@ -1666,7 +1670,7 @@ class Message extends SnowFlake {
 					const fwd = message.forwardSnapshot;
 					if (
 						fwd
-							? fwd.attachments.length || fwd.embeds.length
+							? fwd.attachments.length || fwd.embeds.length || fwd.components?.hasMedia
 							: message.attachments?.length ||
 								message.embeds?.length ||
 								message.stickers.length ||
@@ -1939,6 +1943,12 @@ class Message extends SnowFlake {
 
 					if (snapEmbeds.length) {
 						appendEmbeds(forwardBody, snapEmbeds, hiddenSnapText, visibleSnapText);
+					}
+
+					if (snap.components) {
+						const comps = snap.components.getHTML();
+						comps.classList.add("messageComps");
+						forwardBody.append(comps);
 					}
 
 					forwardBlock.appendChild(forwardBody);
