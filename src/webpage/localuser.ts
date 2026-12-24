@@ -4103,7 +4103,7 @@ class Localuser {
 		unreadTab.classList.add("inboxTab");
 		unreadTab.dataset.stop = "unread";
 		unreadTab.textContent = I18n.inbox.unread();
-		if (tab === "unread") unreadTab.classList.add("active");
+		if (tab === "unread") unreadTab.setAttribute("aria-current", "true");
 		unreadTab.onclick = (e) => {
 			e.stopImmediatePropagation();
 			this.renderInboxMenu("unread", menu);
@@ -4113,7 +4113,7 @@ class Localuser {
 		mentionsTab.classList.add("inboxTab");
 		mentionsTab.dataset.stop = "mentions";
 		mentionsTab.textContent = I18n.inbox.mentions();
-		if (tab === "mentions") mentionsTab.classList.add("active");
+		if (tab === "mentions") mentionsTab.setAttribute("aria-current", "true");
 		mentionsTab.onclick = (e) => {
 			e.stopImmediatePropagation();
 			this.renderInboxMenu("mentions", menu);

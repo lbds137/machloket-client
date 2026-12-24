@@ -2,6 +2,7 @@ import {expect, type Locator, type Page} from "@playwright/test";
 import {
 	DESKTOP,
 	drain,
+	marked,
 	MOCK_CHANNEL,
 	MOCK_CHANNEL_ID,
 	MOCK_GUILD_ID,
@@ -150,6 +151,19 @@ test("the inbox closes with Escape and opens again at once", async ({page, mockI
 	await page.keyboard.press("Enter");
 	await expect(inbox(page)).toBeFocused();
 	await expect(icon).not.toBeFocused();
+});
+
+test("the inbox marks its open tab", async ({page, mockInstance}) => {
+	void mockInstance;
+	await openMockChannel(page);
+	await button(page, "Inbox").click();
+	const tabs = inbox(page).locator(".inboxTabRow").getByRole("button");
+	await expect(inbox(page).locator(".inboxItem")).toHaveCount(2);
+	expect(await marked(tabs)).toEqual({current: ["Unread"], barred: ["Unread"]});
+
+	await tabs.filter({hasText: "Mentions"}).click();
+	await expect(inbox(page).locator(".inboxEmpty")).toHaveText("No unread mentions");
+	expect(await marked(tabs)).toEqual({current: ["Mentions"], barred: ["Mentions"]});
 });
 
 test("the inbox keeps the keyboard's place while its rows change", async ({page, mockInstance}) => {

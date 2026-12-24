@@ -1,5 +1,5 @@
-import {expect, type Locator, type Page} from "@playwright/test";
-import {DESKTOP, authedTest as test} from "./fixtures";
+import {expect, type Page} from "@playwright/test";
+import {DESKTOP, marked, authedTest as test} from "./fixtures";
 import {MOCK_CHANNEL, MOCK_GUILD_ID} from "./mock";
 
 // The friends page has its tabs in a row or, in the phone layout, behind one button. The window's
@@ -18,19 +18,6 @@ const nameField = (page: Page) =>
 const dialog = (page: Page) => page.getByRole("dialog");
 const blockedRow = (page: Page) =>
 	page.locator(".friendcontainer .liststyle", {hasText: "Blocked user"});
-
-// The tabs marked as open, by the attribute and by the bar under the label.
-const marked = (buttons: Locator) =>
-	buttons.evaluateAll((all) => {
-		const open = (button: Element) => button.getAttribute("aria-current") === "true";
-		const bar = (button: Element) => {
-			const style = getComputedStyle(button, "::after");
-			return style.content !== "none" && parseFloat(style.borderBottomWidth) >= 2;
-		};
-		const labels = (has: (button: Element) => boolean) =>
-			all.filter(has).map((button) => button.textContent);
-		return {current: labels(open), barred: labels(bar)};
-	});
 
 async function openFriends(page: Page, viewport: typeof WIDE) {
 	await page.setViewportSize(viewport);

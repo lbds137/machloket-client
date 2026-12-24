@@ -292,6 +292,19 @@ export const panelSettled = (page: Page) =>
 		await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
 	});
 
+/** Which of a row of tabs are marked as open, by the attribute and by the bar under the label. */
+export const marked = (buttons: Locator) =>
+	buttons.evaluateAll((all) => {
+		const open = (button: Element) => button.getAttribute("aria-current") === "true";
+		const bar = (button: Element) => {
+			const style = getComputedStyle(button, "::after");
+			return style.content !== "none" && parseFloat(style.borderBottomWidth) >= 2;
+		};
+		const labels = (has: (button: Element) => boolean) =>
+			all.filter(has).map((button) => button.textContent);
+		return {current: labels(open), barred: labels(bar)};
+	});
+
 /** Deep-links a pre-authenticated page straight into the fixture guild's #general.
  * Requires `authedTest`. Pass `{waitForMessages: false}` only in specs that intentionally
  * hold or stall `GET /channels/:id/messages` before opening. The tail (which message or
