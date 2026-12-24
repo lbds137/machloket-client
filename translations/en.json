@@ -33,9 +33,15 @@
 		"add": "Add someone to this DM",
 		"addPerson": "Add person",
 		"close": "Close DM",
+		"closedChats": "Closed chats",
 		"copyId": "Copy DM id",
+		"lastMessage": "Last message: $1",
 		"markRead": "Mark as read",
-		"name": "Direct Messages"
+		"name": "Direct Messages",
+		"noClosedChats": "You have no closed chats.",
+		"reopen": "Reopen",
+		"reopenChat": "Reopen chat with $1",
+		"showMore": "Show more"
 	},
 	"inbox": {
 		"name": "Inbox",

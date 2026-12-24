@@ -30,6 +30,9 @@
  *                                                      commands: visible / admins-only / denied)
  * - GET  /api/v9/guilds/:guildId/members/:userId    -> MOCK member (Member.resolveMember)
  * - PATCH /api/v9/users/@me/guilds/:guildId/settings -> {} (the guild mute / unmute)
+ * - GET  /api/v9/users/@me/channels/closed          -> the closedChats option, by limit and before
+ * - POST /api/v9/users/@me/channels                 -> reopens one of them (CHANNEL_CREATE, then
+ *                                                      the chat), else 404 10013
  * - GET  /api/v9/channels/:channelId/messages       -> per-channel history, grouped from the
  *                                                      messages option (newest-first; before/
  *                                                      after/around pages served from it)
@@ -1246,6 +1249,21 @@ export interface MockInstanceOptions {
 	archivedThread?: boolean;
 	/** Authorized OAuth2 applications served by GET /api/v9/oauth2/tokens (defaults to []). */
 	authorizedApps?: MockAuthorizedAppEntry[];
+	/** The direct messages the viewer has closed, newest first: GET /api/v9/users/@me/channels/closed
+	 * lists them, and POST /api/v9/users/@me/channels reopens one. Defaults to []; "unsupported"
+	 * is a server without the list (404). */
+	closedChats?: MockClosedChat[] | "unsupported";
+}
+
+/** As the server's DmChannelDTO, with the viewer left out of `recipients`. */
+export interface MockClosedChat {
+	id: string;
+	type: 1;
+	icon: null;
+	name: null;
+	origin_channel_id: null;
+	last_message_id: string;
+	recipients: Pick<userjson, "id" | "username" | "discriminator" | "avatar" | "public_flags">[];
 }
 
 export interface MockInstanceHandle {
@@ -1322,7 +1340,9 @@ export async function mountMockInstance(
 		archivedThread = false,
 		authCookie = false,
 		authorizedApps: initialAuthorizedApps = [],
+		closedChats: initialClosedChats = [],
 	} = options;
+	const closedChats = initialClosedChats === "unsupported" ? undefined : [...initialClosedChats];
 	const authorizedApps = initialAuthorizedApps.map((entry) => ({
 		...entry,
 		application: {...entry.application},
@@ -1767,6 +1787,36 @@ export async function mountMockInstance(
 			// capturedRequests, the app reads nothing off the answer.
 			if (method === "PATCH" && pathname === `/api/v9/users/@me/guilds/${MOCK_GUILD_ID}/settings`) {
 				return fulfillJson({});
+			}
+
+			// 10d. The viewer's closed direct messages, and opening one again (src/webpage/closedChats.ts,
+			// User.opendm). The server sends CHANNEL_CREATE before it answers.
+			if (method === "GET" && pathname === "/api/v9/users/@me/channels/closed") {
+				if (!closedChats) return fulfillJson({message: "404 endpoint not found", code: 404}, 404);
+				const limit = Number(searchParams.get("limit") ?? 50);
+				const before = searchParams.get("before") ?? undefined;
+				if (
+					!Number.isInteger(limit) ||
+					limit < 1 ||
+					limit > 100 ||
+					(before !== undefined && !/^\d+$/.test(before))
+				) {
+					return fulfillJson({code: 50035, message: "Invalid Form Body"}, 400);
+				}
+				const older = closedChats.filter(
+					(chat) => before === undefined || BigInt(chat.last_message_id) < BigInt(before),
+				);
+				return fulfillJson(older.slice(0, limit));
+			}
+			if (method === "POST" && pathname === "/api/v9/users/@me/channels") {
+				const wanted = (parsedBody as {recipients?: string[]} | undefined)?.recipients?.[0];
+				const at = (closedChats ?? []).findIndex(
+					(chat) => (chat.recipients[0]?.id ?? MOCK_USER.id) === wanted,
+				);
+				if (at === -1) return fulfillJson({code: 10013, message: "Unknown User"}, 404);
+				const [chat] = closedChats!.splice(at, 1);
+				handle.sendGatewayEvent({op: 0, t: "CHANNEL_CREATE", d: chat});
+				return fulfillJson(chat);
 			}
 
 			// 11. Channel messages history (src/webpage/channel.ts putmessages)

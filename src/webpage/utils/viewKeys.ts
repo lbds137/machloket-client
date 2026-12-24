@@ -36,15 +36,22 @@ export function actAsButton(element: HTMLElement | null, on = true, label?: stri
 export const nameWithMentions = (name: string, mentions: number) =>
 	mentions ? `${name}, ${I18n.inbox.mentionCount(String(mentions))}` : name;
 
-/** The plus at the end of a heading in the channel list. */
-export function plusButton(name: string): HTMLButtonElement {
+/** An icon button at the end of a heading in the channel list. */
+export function headerButton(name: string, iconClass: string): HTMLButtonElement {
 	const button = document.createElement("button");
 	button.type = "button";
-	button.classList.add("headerIconBtn", "addchannel");
+	button.classList.add("headerIconBtn");
 	button.setAttribute("aria-label", name);
 	const icon = document.createElement("span");
-	icon.classList.add("svgicon", "svg-plus");
+	icon.classList.add("svgicon", iconClass);
 	button.append(icon);
+	return button;
+}
+
+/** The plus at the end of a heading in the channel list. */
+export function plusButton(name: string): HTMLButtonElement {
+	const button = headerButton(name, "svg-plus");
+	button.classList.add("addchannel");
 	return button;
 }
 

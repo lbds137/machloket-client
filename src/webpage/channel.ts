@@ -3681,7 +3681,7 @@ class Channel extends SnowFlake {
 		(document.getElementById("typediv") as HTMLElement).style.visibility = "visible";
 		if (!mobile) {
 			// Behind the channel list it would take what is typed out of sight; showing the chat focuses it.
-			if (chatInFront()) (document.getElementById("typebox") as HTMLDivElement).focus();
+			if (chatInFront()) this.focusComposer();
 		} else {
 			(document.getElementById("typebox") as HTMLDivElement).blur();
 		}
@@ -4972,6 +4972,7 @@ class Channel extends SnowFlake {
 	 * form instead, whose tags depend on the user's permissions. */
 	refreshComposerLock() {
 		if (this !== this.localuser.channelfocus) return;
+		this.showComposerClosed();
 		if (this.isForum()) this.newPostTagsChanged?.();
 		if (this.isForum() || this.nsfwGated()) return;
 		const canMessage = this.canMessage;
@@ -5001,16 +5002,20 @@ class Channel extends SnowFlake {
 		(document.getElementById("mobileSend") as HTMLElement).style.display = canMessage
 			? "block"
 			: "none";
-		// A deleted account never comes back, so the reason takes the box's place.
+	}
+	/** Focuses the message box, or the reason in its place. */
+	focusComposer() {
+		const id = this.recipientDeleted ? "composerClosedReason" : "typebox";
+		document.getElementById(id)?.focus();
+	}
+	/** A deleted account never comes back, so the reason takes the message box's place. */
+	private showComposerClosed() {
 		const realbox = document.getElementById("realbox");
 		realbox?.classList.toggle("composerClosed", this.recipientDeleted);
-		realbox?.querySelector(".composerClosedReason")?.remove();
-		if (this.recipientDeleted) {
-			const reason = document.createElement("p");
-			reason.classList.add("composerClosedReason");
-			reason.textContent = I18n.channel.deletedRecipient();
-			realbox?.prepend(reason);
-		}
+		const reason = document.getElementById("composerClosedReason");
+		const text = this.recipientDeleted ? I18n.channel.deletedRecipient() : "";
+		// Left alone when it stays the same, which a screen reader would read out again.
+		if (reason && reason.textContent !== text) reason.textContent = text;
 	}
 	async slowmode(bad = false) {
 		// The composer on the page belongs to the open channel; any other channel leaves it alone.

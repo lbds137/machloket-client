@@ -10,13 +10,21 @@ import {Permissions} from "./permissions.js";
 import {SnowFlake} from "./snowflake.js";
 import {Contextmenu} from "./contextmenu.js";
 import {I18n} from "./i18n.js";
+import {Hover} from "./hover.js";
 import {Dialog, Float, FormError} from "./settings.js";
 import {Discovery} from "./discovery.js";
+import {listsClosedChats, showClosedChats} from "./closedChats.js";
 import {createImg} from "./utils/utils.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {inPhoneLayout, showChat} from "./utils/phoneLayout.js";
 import {focusMessageBox} from "./utils/panelFocus.js";
-import {actAsButton, fromKeyboard, nameWithMentions, plusButton} from "./utils/viewKeys.js";
+import {
+	actAsButton,
+	fromKeyboard,
+	headerButton,
+	nameWithMentions,
+	plusButton,
+} from "./utils/viewKeys.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
@@ -95,13 +103,32 @@ class Direct extends Guild {
 
 		const newDm = document.createElement("div");
 		newDm.classList.add("flexltr", "dmline");
-		newDm.onclick = () => this.makeGroup();
+		const closedChats = this.makeClosedChatsButton();
+		newDm.onclick = (event) => {
+			if (!closedChats.contains(event.target as Node)) this.makeGroup();
+		};
 
-		// Its click reaches the row, which a mouse can use all of.
-		newDm.append(I18n.dms(), plusButton(I18n.group.new()));
+		// The plus's click reaches the row, which a mouse can use all of.
+		newDm.append(I18n.dms(), closedChats, plusButton(I18n.group.new()));
 
 		ddiv.append(freindDiv, newDm, build);
 		return ddiv;
+	}
+	private closedChatsListed?: Promise<boolean | undefined>;
+	/** Hidden until the server has shown that it can list closed chats. */
+	private makeClosedChatsButton() {
+		const button = headerButton(I18n.DMs.closedChats(), "svg-archive");
+		button.classList.add("closedChatsBtn");
+		new Hover(I18n.DMs.closedChats()).addEvent(button, true);
+		button.hidden = true;
+		button.onclick = () => showClosedChats(this.localuser);
+		// The rows are built again on every change: one clear answer does for all of them.
+		this.closedChatsListed ??= listsClosedChats(this.localuser);
+		void this.closedChatsListed.then((listed) => {
+			button.hidden = !listed;
+			if (listed === undefined) this.closedChatsListed = undefined;
+		});
+		return button;
 	}
 	async loadChannel(id?: string | null | undefined, addstate = true, message?: string) {
 		if (id === "discover") {
