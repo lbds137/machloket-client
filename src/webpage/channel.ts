@@ -1271,6 +1271,11 @@ class Channel extends SnowFlake {
 	get threadLockedToMe(): boolean {
 		return !!this.threadData?.locked && !this.hasPermission("MANAGE_THREADS");
 	}
+	/** Whether this is a one-to-one direct message with a deleted account: the server refuses sends
+	 * to it, and still takes edits and deletes. */
+	get recipientDeleted(): boolean {
+		return false;
+	}
 	/** Whether a send would be taken. An archived thread takes one: the send unarchives it. */
 	get canMessage(): boolean {
 		if (this.threadLockedToMe) return false;
@@ -4996,6 +5001,16 @@ class Channel extends SnowFlake {
 		(document.getElementById("mobileSend") as HTMLElement).style.display = canMessage
 			? "block"
 			: "none";
+		// A deleted account never comes back, so the reason takes the box's place.
+		const realbox = document.getElementById("realbox");
+		realbox?.classList.toggle("composerClosed", this.recipientDeleted);
+		realbox?.querySelector(".composerClosedReason")?.remove();
+		if (this.recipientDeleted) {
+			const reason = document.createElement("p");
+			reason.classList.add("composerClosedReason");
+			reason.textContent = I18n.channel.deletedRecipient();
+			realbox?.prepend(reason);
+		}
 	}
 	async slowmode(bad = false) {
 		// The composer on the page belongs to the open channel; any other channel leaves it alone.

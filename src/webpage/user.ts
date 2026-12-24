@@ -1226,6 +1226,10 @@ class User extends SnowFlake {
 		}
 		if (up) {
 			this.nameChange();
+			// The open chat may be the one with this account. Any other is left alone: it may be locked
+			// while the next one loads.
+			const open = this.localuser.channelfocus;
+			if (open?.recipientDeleted) open.refreshComposerLock();
 		}
 	}
 

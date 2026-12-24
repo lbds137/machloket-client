@@ -9746,6 +9746,20 @@ textarea.interactionModalInput {
 	font-size: 0.875rem;
 }
 
+/* Why this chat takes no messages at all, in the composer's place. */
+.composerClosed .outerTypeBox {
+	display: none;
+}
+
+.composerClosedReason {
+	margin: 0;
+	padding: 9px;
+	border-radius: 4px;
+	background: var(--typebox-bg);
+	color: var(--primary-text-soft);
+	text-align: center;
+}
+
 #notifyBanner {
 	align-items: center;
 	flex-shrink: 0;

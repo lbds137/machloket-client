@@ -1,4 +1,5 @@
 import {isolate} from "./utils/bidi.js";
+import {isDeletedAccount} from "./utils/deletedAccount.js";
 import {Guild} from "./guild.js";
 import {Channel} from "./channel.js";
 import {Message} from "./message.js";
@@ -542,6 +543,9 @@ class Group extends Channel {
 				this.addPerson();
 			},
 			{
+				visible: function () {
+					return !this.recipientDeleted;
+				},
 				group: "dm",
 			},
 		);
@@ -877,6 +881,12 @@ class Group extends Channel {
 
 	hasPermission(name: string): boolean {
 		return dmPermissions.hasPermission(name);
+	}
+	get recipientDeleted(): boolean {
+		return this.type === 1 && !!this.users[0] && isDeletedAccount(this.users[0]);
+	}
+	get canMessage(): boolean {
+		return !this.recipientDeleted && super.canMessage;
 	}
 	async messageCreate(messagep: messageCreateJson): Promise<void> {
 		await super.messageCreate(messagep);

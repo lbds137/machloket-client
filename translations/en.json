@@ -183,6 +183,7 @@
 		"sendFailed": "Your message couldn't be sent.",
 		"filesTooBig": "Too big to send (the limit is $2 per file): $1",
 		"filesNotAllowed": "You can't attach files in this channel.",
+		"deletedRecipient": "You can't send messages here because this account was deleted.",
 		"pickedFilesNotTaken": "Your files weren't attached: the channel you picked them for doesn't take them now.",
 		"tooLong": "Your message is too long: $1 characters, and the limit is $2.",
 		"settings": "Settings",

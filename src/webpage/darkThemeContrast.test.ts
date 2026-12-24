@@ -980,3 +980,18 @@ it("nothing in a dialog cuts off the focus ring of a button or a checkbox", asyn
 	page.remove();
 	expect(cut).toEqual([]);
 });
+
+for (const {theme, accent} of cases) {
+	it(`the line in place of a closed message box is readable on ${label(theme, accent)}`, () => {
+		document.documentElement.style.setProperty("--accent-color", accent);
+		document.body.className = theme + "-theme";
+		const reason = document.createElement("p");
+		reason.className = "composerClosedReason";
+		document.body.append(reason);
+		const {color, backgroundColor} = getComputedStyle(reason);
+		expect(backgroundColor, "the rule applies").not.toBe("rgba(0, 0, 0, 0)");
+		const fill = over(backgroundColor, themeColor("--primary-bg"));
+
+		expect(contrast(over(color, fill), fill)).toBeGreaterThanOrEqual(4.5);
+	});
+}
