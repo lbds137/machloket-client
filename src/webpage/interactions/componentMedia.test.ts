@@ -104,6 +104,17 @@ describe("a gallery picture the server could not fetch", () => {
 		expect(html.querySelector(".unknownfile")).toBeNull();
 	});
 
+	it("is a picture too when the server gives it the type of any file", () => {
+		const html = gallery({
+			url: "https://gone.example/x.png",
+			proxy_url: `${PROXY}/unavailable`,
+			content_type: "application/octet-stream",
+			loading_state: 3,
+		});
+		expect(html.querySelector("img")).not.toBeNull();
+		expect(html.querySelector(".unknownfile")).toBeNull();
+	});
+
 	it("keeps the type the server does name, and guesses none for media that loaded", () => {
 		const video = gallery({
 			url: "https://origin.example/v",
@@ -122,14 +133,46 @@ describe("a gallery picture the server could not fetch", () => {
 	});
 });
 
+describe("the description a bot gives a picture", () => {
+	const media = {url: "https://origin.example/a.png", content_type: "image/png"};
+	const gallery = (...items: object[]) => ({type: MessageComponentType.MediaGallery, items});
+	const thumbnail = (extra: object) => ({
+		type: MessageComponentType.Section,
+		components: [],
+		accessory: {type: MessageComponentType.Thumbnail, media, ...extra},
+	});
+
+	it("is the alt text of a gallery picture and of a thumbnail", () => {
+		const html = drawn(
+			gallery({media, description: "A cat"}, {media}),
+			thumbnail({description: "A dog"}),
+		);
+		const alts = [...html.querySelectorAll("img")].map((img) => img.getAttribute("alt"));
+		expect(alts).toEqual(["A cat", null, "A dog"]);
+	});
+
+	it("stays out of the page while a spoiler covers it", () => {
+		const extra = {description: "The butler", spoiler: true};
+		const html = drawn(gallery({media, ...extra}), thumbnail(extra));
+		expect(html.outerHTML).not.toContain("The butler");
+
+		for (const cover of html.querySelectorAll<HTMLElement>(".fSpoil")) cover.click();
+		expect([...html.querySelectorAll("img")].map((img) => img.alt)).toEqual([
+			"The butler",
+			"The butler",
+		]);
+	});
+});
+
 describe("laid out", () => {
+	let sheet: HTMLStyleElement;
 	beforeEach(() => {
-		const sheet = document.createElement("style");
+		sheet = document.createElement("style");
 		sheet.textContent = style;
 		document.head.append(sheet);
 	});
 	afterEach(() => {
-		document.head.querySelector("style:last-of-type")?.remove();
+		sheet.remove();
 		document.body.replaceChildren();
 	});
 

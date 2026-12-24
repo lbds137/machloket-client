@@ -11,6 +11,8 @@ class File {
 	readonly owner: Message | null;
 	id: string;
 	filename: string;
+	/** What its sender says it shows. */
+	description: string | undefined;
 	content_type: string;
 	width: number | undefined;
 	height: number | undefined;
@@ -22,6 +24,9 @@ class File {
 		this.owner = owner;
 		this.id = fileJSON.id;
 		this.filename = typeof fileJSON.filename === "string" ? fileJSON.filename : "";
+		const {description} = fileJSON;
+		this.description =
+			typeof description === "string" && description.trim() ? description : undefined;
 		this.content_type = typeof fileJSON.content_type === "string" ? fileJSON.content_type : "";
 		if (!this.content_type || this.content_type === "application/octet-stream") {
 			this.content_type = this.guessContentType(this.filename);
@@ -101,7 +106,12 @@ class File {
 			const div = document.createElement("div");
 			const img = createImg(src, undefined, div, "gif", !fullScreen);
 			let spoilerRevealed = spoilerAction !== "blur" || fullScreen;
-			if (!spoilerRevealed) img.inert = true;
+			// Not under a cover: a picture that fails to load paints its alt text.
+			const describe = () => {
+				if (this.description) img.alt = this.description;
+			};
+			if (spoilerRevealed) describe();
+			else img.inert = true;
 			let pauseButton: HTMLButtonElement | undefined;
 			img.style.height = "auto";
 			if (!fullScreen) {
@@ -150,7 +160,12 @@ class File {
 			img.isAnimated().then(async (animated) => {
 				if (!animated || fullScreen) return;
 				const mode = await img.getAnimateMode();
-				if (img.getAttribute("role") === "button" && !img.hasAttribute("aria-label")) {
+				// Alt text names the button where there is any; a label would hide it.
+				if (
+					img.getAttribute("role") === "button" &&
+					!this.description &&
+					!img.hasAttribute("aria-label")
+				) {
 					img.setAttribute(
 						"aria-label",
 						this.filename.replace(/^SPOILER_/, "") || I18n.media.gif(),
@@ -195,6 +210,7 @@ class File {
 						makeSpoilerHTML(() => {
 							spoilerRevealed = true;
 							img.inert = false;
+							describe();
 							if (pauseButton) pauseButton.hidden = false;
 						}),
 					);
@@ -226,12 +242,24 @@ class File {
 				video.height = Math.min(this.height, 96 * 3);
 			}
 
+			const describe = () => {
+				if (this.description) video.setAttribute("aria-label", this.description);
+			};
 			if (spoilerAction === "blur") {
+				// Else the keyboard reaches the player's controls under the cover.
+				video.inert = true;
 				const div = document.createElement("div");
 				div.style.setProperty("position", "relative");
-				div.append(video, makeSpoilerHTML());
+				div.append(
+					video,
+					makeSpoilerHTML(() => {
+						video.inert = false;
+						describe();
+					}),
+				);
 				return div;
 			}
+			describe();
 			return video;
 		} else if (this.content_type.startsWith("audio/")) {
 			const a = this.getAudioHTML(url);

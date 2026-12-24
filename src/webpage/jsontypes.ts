@@ -998,6 +998,8 @@ export interface threadMetadata {
 type filejson = {
 	id: string;
 	filename: string;
+	/** What the sender says it shows: its alt text. */
+	description?: string | null;
 	content_type?: string;
 	width?: number;
 	height?: number;

@@ -183,6 +183,9 @@ describe("what a notification says and shows", () => {
 		["lines", "one\ntwo", "one\ntwo"],
 		["list items", "Options:\n- a\n- b", "Options:\na\nb"],
 		["a code block and the line after it", "```\ncode\n```\nwords", "code\nwords"],
+		["quoted lines", "> one\n> two\nwords", "one\ntwo\nwords"],
+		["headings", "# One\n## Two\n### Three\nwords", "One\nTwo\nThree\nwords"],
+		["small print lines", "-# one\n-# two\nwords", "one\ntwo\nwords"],
 	]) {
 		it(`keeps ${what} apart`, async () => {
 			expect((await notified({content})).body).toBe(body);
