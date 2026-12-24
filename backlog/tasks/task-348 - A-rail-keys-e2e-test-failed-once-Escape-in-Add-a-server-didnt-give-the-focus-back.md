@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-24T13:32:26Z'
+updated_date: '2026-12-24T21:30:14Z'
 labels: []
 dependencies: []
 priority: low
@@ -18,3 +19,9 @@ ordinal: 272960
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Seen once, 2026-12-24, in a cloud suite run on 588e2c6c (e2e/rail-keys.spec.ts:109, the last assertion, line 141). The Add a server button was on the page but did not have the focus within 5 s of Escape. The run before it passed the same test on the same app code. Not reproduced: 20 plain runs and 40 with the processor slowed 4 to 14 times all passed. Ruled out by a focus log: a channel that loads slowly taking the focus late, as the message box takes it at once. Not known: whether the dialog closed at all, and what had the focus. If it comes back, get the failure's error-context.md from the run first (the cloud run does not keep it).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Seen a second time, 2026-12-24, in a cloud run on 3f81c430 (forum changes only), at another line: 136. Enter on Discovery did nothing in 5 s and the page stayed on the channel of Other Place. The same commit passed the whole tier on the rerun (414 of 414). A guess, not reproduced: the test waits for the message box to take the focus after it opens Mock Guild, but not after Other Place, so the box may take it between the check of Discovery and the Enter. If so, the fix is the same wait after Other Place; hold back the answers of its channel to show it first.
+<!-- SECTION:NOTES:END -->

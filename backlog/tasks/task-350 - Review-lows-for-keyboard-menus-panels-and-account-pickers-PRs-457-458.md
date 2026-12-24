@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-24T19:45:15Z'
+updated_date: '2026-12-24T21:30:15Z'
 labels:
   - review-lows
   - accessibility
@@ -34,3 +34,11 @@ From the review of TASK-349 (PR #458):
 - The bot's server picker repeats its heading as an aria-label; aria-labelledby would follow the heading.
 - No keyboard test for the log-in-or-create row of the bot's account picker, nor for the switcher's Create account row.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From the review of TASK-346 and TASK-347 (channel.ts, forumSearch), read from the code, not reproduced:
+- A live redraw that steps back a page, or starts the list again, while the focus is on Next or Back drops it: only the buttons with data-filter, or a page turn under way, are followed there.
+- The sort menu and the menu of all tags give enterMenu no way to find their button drawn anew: a live redraw while one is open leaves the focus on nothing when it closes. data-filter finds the button.
+<!-- SECTION:NOTES:END -->
