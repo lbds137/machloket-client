@@ -385,6 +385,19 @@ describe("a menu opened by the menu key", () => {
 		expect((await openByKey(row)).getAttribute("aria-label")!.length).toBeLessThan(100);
 	});
 
+	it("cuts a name between characters, not inside an emoji", async () => {
+		const {row} = mount(ROW);
+		row.setAttribute("aria-label", "a".repeat(79) + "👩‍👩‍👧 and more");
+		expect((await openByKey(row)).getAttribute("aria-label")).toBe("a".repeat(79) + "👩‍👩‍👧…");
+	});
+
+	it("takes its name from the text where the label is empty", async () => {
+		const {row} = mount(ROW);
+		row.setAttribute("aria-label", "");
+		row.textContent = "general";
+		expect((await openByKey(row)).getAttribute("aria-label")).toBe("general");
+	});
+
 	it("gives the focus back when a scroll closes it", async () => {
 		const {row} = mount(ROW);
 		const div = await openByKey(row);

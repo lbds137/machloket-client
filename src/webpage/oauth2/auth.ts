@@ -16,6 +16,8 @@ import {onImgBroken} from "../utils/imgFallback.js";
 import {authorizeBot, botjsonfetch, fetchBotInvite} from "./botInvite.js";
 import {instanceUnreachableText} from "../utils/instanceUnreachable.js";
 import {fetchInstanceConfig, isInstanceFeatureEnabled} from "../utils/instanceConfig.js";
+import {enterPanel, leavePanel, namePanel} from "../utils/panelFocus.js";
+import {actAsButton, fromKeyboard} from "../utils/viewKeys.js";
 import {
 	applicationIconUrl,
 	describeOAuth2Scope,
@@ -586,7 +588,8 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 
 	await I18n.done;
 	if (signal.aborted) return;
-	function showGuilds(user: Specialuser) {
+	/** `byKey`: a key press picked the account. */
+	function showGuilds(user: Specialuser, byKey: boolean) {
 		if (!urls || signal.aborted) return;
 		fetchBotInvite(urls.api, user, window.location.search).then((json) => {
 			if (signal.aborted) return;
@@ -630,16 +633,20 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 				);
 			};
 			document.body.append(dialog);
+			namePanel(dialog, I18n.invite.botPickServer());
+			if (byKey) enterPanel(dialog, () => AcceptInvite);
 		});
 	}
-	function showAccounts(): void {
+	function showAccounts(event: MouseEvent): void {
 		const table = document.createElement("dialog");
 		for (const user of joinable) {
 			const userinfo = document.createElement("div");
 			userinfo.classList.add("flexltr", "switchtable");
+			actAsButton(userinfo);
 
 			const pfp = document.createElement("img");
 			pfp.src = user.pfpsrc;
+			pfp.alt = "";
 			pfp.classList.add("pfp");
 			userinfo.append(pfp);
 
@@ -656,14 +663,16 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 			userinfo.append(userDiv);
 			table.append(userinfo);
 
-			userinfo.addEventListener("click", () => {
+			userinfo.addEventListener("click", (event) => {
+				leavePanel(table);
 				table.remove();
-				showGuilds(user);
+				showGuilds(user, fromKeyboard(event));
 			});
 		}
 
 		const td = document.createElement("div");
 		td.classList.add("switchtable");
+		actAsButton(td);
 		td.textContent = I18n.invite.loginOrCreateAccount();
 		td.addEventListener("click", () => {
 			pageNav.go(loginUrlFor(well));
@@ -676,6 +685,8 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 		table.append(td);
 		table.classList.add("flexttb", "accountSwitcher");
 		document.body.append(table);
+		namePanel(table, I18n.oauth2.pickAccount());
+		if (fromKeyboard(event)) enterPanel(table, () => AcceptInvite);
 	}
 	const permstr = params.get("permissions");
 	const user = joinable[0];

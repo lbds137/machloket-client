@@ -59,9 +59,12 @@ export function enterMenu(
 	from: HTMLElement,
 	rebuilt?: () => HTMLElement | null | undefined,
 ) {
-	const name = from.getAttribute("aria-label") ?? from.textContent?.replace(/\s+/g, " ").trim();
-	// A pinned message is named by all it says.
-	if (name) namePanel(menu, name.length > 80 ? name.slice(0, 80) + "…" : name);
+	const name = from.getAttribute("aria-label") || from.textContent?.replace(/\s+/g, " ").trim();
+	if (name) {
+		// A pinned message is named by all it says. Whole characters: an emoji can be several units.
+		const letters = Array.from(new Intl.Segmenter().segment(name), ({segment}) => segment);
+		namePanel(menu, letters.length > 80 ? letters.slice(0, 80).join("") + "…" : name);
+	}
 	// Opening the menu closes a panel `from` was in, such as the pins: what opened that is next.
 	let panel = from.parentElement;
 	while (panel && !openers.has(panel)) panel = panel.parentElement;

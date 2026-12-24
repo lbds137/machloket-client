@@ -260,7 +260,11 @@ class LayeredEvent extends CustomEvent<unknown> {
 		super("layered", {bubbles: true});
 		this.side = side;
 		this.menus = menus;
-		const byKey = mouse.type === "click" ? mouse.detail === 0 : fromMenuKey();
+		// Keyboard activation on a native button dispatches a click with detail === 0
+		// (unlike pointer clicks, which set detail >= 1, and mouse contextmenu events,
+		// whose detail may be 0 even at non-zero cursor coordinates).
+		const keyboardClick = mouse.type === "click" && mouse.detail === 0;
+		const byKey = keyboardClick || (mouse.type !== "click" && fromMenuKey());
 		// The menu's own element may only hold what has the focus.
 		const active = document.activeElement as HTMLElement | null;
 		const from = anchor?.contains(active) ? active : anchor;
@@ -270,13 +274,9 @@ class LayeredEvent extends CustomEvent<unknown> {
 			const [menu, addinfo, other] = pop;
 			let x = mouse.clientX;
 			let y = mouse.clientY;
-			// Keyboard activation on a native button dispatches a click with detail === 0
-			// (unlike pointer clicks, which set detail >= 1, and mouse contextmenu events,
-			// whose detail may be 0 even at non-zero cursor coordinates); anchor the menu
-			// to the trigger's box instead of the viewport corner.
-			const keyboardClick = mouse.type === "click" && mouse.detail === 0;
 			// Chromium gives the menu key the middle of the focused element for a place, which will do.
 			const contextMenuWithoutPlace = mouse.type === "contextmenu" && x === 0 && y === 0;
+			// Without a place, the menu goes to the trigger's box instead of the viewport corner.
 			if ((keyboardClick || contextMenuWithoutPlace) && anchor) {
 				const rect = anchor.getBoundingClientRect();
 				x = Math.max(1, Math.round(rect.left));

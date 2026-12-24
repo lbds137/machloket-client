@@ -1,4 +1,5 @@
 import {afterEach, expect, it, onTestFinished, vi} from "vitest";
+import {userEvent} from "vitest/browser";
 import {addInstance, captureRequests, drain} from "./test/setup";
 import {isolate} from "./utils/bidi";
 // @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
@@ -390,4 +391,39 @@ it("when a live account and a logged-out account share the instance, only the li
 	const rows = document.querySelectorAll("dialog.accountSwitcher .userinfo");
 	expect(rows).toHaveLength(1);
 	expect(rows[0].textContent).toContain("liveuser");
+});
+
+it("an account can be picked with the keyboard", async () => {
+	const {pageNav} = await import("./utils/netUtils");
+	// The picker is never opened as a dialog: the stylesheet shows it.
+	// @ts-expect-error Vite's ?inline import; its vite/client types aren't loaded here
+	const {default: css} = await import("./public/style.css?inline");
+	const sheet = document.createElement("style");
+	sheet.textContent = css;
+	document.head.append(sheet);
+	onTestFinished(() => sheet.remove());
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const picker = () => document.querySelector<HTMLElement>("dialog.accountSwitcher");
+	const pick = sessionStorage.getItem("currentuser");
+	onTestFinished(() => {
+		go.mockRestore();
+		picker()?.remove();
+		if (pick === null) sessionStorage.removeItem("currentuser");
+		else sessionStorage.setItem("currentuser", pick);
+	});
+	const {use} = await openSignedIn(() => Response.json({name: "Book club", description: "x"}));
+
+	use.focus();
+	await userEvent.keyboard("{Enter}");
+	expect(document.activeElement).toBe(picker());
+	expect(picker()!.getAttribute("aria-label")).toBe(I18n.oauth2.pickAccount());
+	await userEvent.keyboard("{Escape}");
+	expect(picker()).toBeNull();
+	expect(document.activeElement).toBe(use);
+
+	await userEvent.keyboard("{Enter}");
+	await userEvent.tab();
+	expect(document.activeElement?.getAttribute("role")).toBe("button");
+	await userEvent.keyboard("{Enter}");
+	expect(go).toHaveBeenCalledWith("/channels/@me?templateID=abc");
 });
