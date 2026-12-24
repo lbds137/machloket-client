@@ -1,9 +1,10 @@
 ---
 id: TASK-319
 title: Coloured and selected buttons have labels that are hard to read
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-23T18:19:23Z'
+updated_date: '2026-12-24T00:16:16Z'
 labels: []
 dependencies: []
 priority: medium
@@ -23,3 +24,9 @@ Left from TASK-306, which fixed the plain button. Ratios computed from the CSS i
 
 Extend the button test in darkThemeContrast.test.ts to these, red first.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Merged in #436. Red, green and accent fills are darkened only as far as a white label needs (4.5:1) in every theme, at any accent. The picked search order swaps the button colours and has aria-pressed. The highlighted slash command shows its quiet text in full colour, in the popup and the app panel. An offline member's picture dims and the name goes quiet; the pointer or focus restores both. A role colour is not dimmed and has no contrast floor. Without relative colours, the red and green fills still miss 4.5:1 on some themes. Poll bars and picked forum tags: TASK-327.
+<!-- SECTION:FINAL_SUMMARY:END -->
