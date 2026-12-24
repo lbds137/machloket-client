@@ -1,9 +1,10 @@
 ---
 id: TASK-333
 title: The inbox marks its open tab by background colour only
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24T03:32:52Z'
+updated_date: '2026-12-24T04:56:07Z'
 labels: []
 dependencies: []
 priority: medium
