@@ -201,7 +201,7 @@ it("TASK-221: an animated file attachment in 'always' mode hides its pause butto
 		},
 		null,
 	);
-	const div = file.getHTML(false, false, true);
+	const div = file.getHTML();
 	const btn = await vi.waitFor(() => {
 		const found = div.querySelector<HTMLButtonElement>("button.gifPauseBtn");
 		if (!found) throw new Error("no pause button yet");

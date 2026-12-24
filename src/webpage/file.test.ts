@@ -307,7 +307,7 @@ describe("a spoiler-tagged attachment follows the sensitive-content setting", ()
 
 	it("the upload preview is covered, never blocked", () => {
 		localStorage.setItem("userPreferences", JSON.stringify({spoilerAction: "block"}));
-		const html = spoilerFile().getHTML(true, false, true);
+		const html = spoilerFile().getHTML(true);
 		expect(html.querySelector("img")).not.toBeNull();
 		expect(html.querySelector(".fSpoil")).not.toBeNull();
 		expect(html.querySelector(".fSpoilBlocked")).toBeNull();

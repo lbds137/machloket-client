@@ -4278,10 +4278,14 @@ export function createImg(
 	// Runs after the Promise.all microtask in applySrc: callers (embed.fillImage, file.getHTML)
 	// append img to its wrapper synchronously after createImg, so parentElement.closest sees the
 	// local wrapper, though an ancestor attached only asynchronously later would not be seen here.
+	// A covered panel doesn't count: it can take the focus only until its reveal, and what it
+	// holds is inert until then.
 	const syncFocusability = (animated: boolean, mode: string) => {
 		if (focusableOnHover && animated && mode === "hover") {
 			const hasFocusableAncestor = Boolean(
-				img.parentElement?.closest("a[href], button, [tabindex]:not([tabindex='-1'])"),
+				img.parentElement?.closest(
+					"a[href], button, [tabindex]:not([tabindex='-1'], .componentSpoiler)",
+				),
 			);
 			if (target.tabIndex < 0 && img.tabIndex < 0 && !hasFocusableAncestor) {
 				img.tabIndex = 0;
