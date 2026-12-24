@@ -890,6 +890,14 @@ export interface thumbnail {
 	description?: string;
 	spoiler?: boolean;
 }
+export interface fileComp {
+	type: MessageComponentType.File;
+	id?: number;
+	file: UnfurledMediaItem;
+	name: string;
+	size: number;
+	spoiler?: boolean;
+}
 export type component =
 	| actionRow
 	| button
@@ -899,7 +907,8 @@ export type component =
 	| seperator
 	| mediaGallery
 	| section
-	| thumbnail;
+	| thumbnail
+	| fileComp;
 
 type messagejson = {
 	id: string;

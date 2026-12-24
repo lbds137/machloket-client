@@ -5,6 +5,7 @@ import {
 	button,
 	component,
 	container,
+	fileComp,
 	mediaGallery,
 	MessageComponentType,
 	section,
@@ -23,6 +24,10 @@ import {File} from "../file.js";
 abstract class compObj {
 	abstract owner: Components;
 	abstract getHTML(): HTMLElement;
+	/** Whether this, or anything inside it, shows a picture, a video or a file. */
+	get hasMedia(): boolean {
+		return false;
+	}
 	get info() {
 		return this.owner.owner.info;
 	}
@@ -107,6 +112,14 @@ function hasParseableMediaUrl(media: unknown): media is {
 	const {protocol} = new URL(candidate);
 	return protocol === "http:" || protocol === "https:";
 }
+/** `loading_state` of media the server could not fetch: its proxy_url answers 404. */
+const MEDIA_NOT_FOUND = 3;
+/** Media the server could not fetch comes without a type: a picture, so that it shows as a
+ * broken one and not as a nameless file. */
+function galleryMediaType(media: {content_type?: unknown; loading_state?: unknown}): string {
+	if (typeof media.content_type === "string" && media.content_type) return media.content_type;
+	return media.loading_state === MEDIA_NOT_FOUND ? "image/" : "";
+}
 function validRgbColor(color: unknown): color is number {
 	return typeof color === "number" && Number.isInteger(color) && color >= 0 && color <= 0xffffff;
 }
@@ -137,6 +150,8 @@ export class Components {
 					return new Seperator(comp, this);
 				case MessageComponentType.MediaGallery:
 					return new MediaGallery(comp, this);
+				case MessageComponentType.File:
+					return new FileCard(comp, this);
 				case MessageComponentType.Section:
 					return new Section(comp, this);
 				case MessageComponentType.Thumbnail:
@@ -148,6 +163,10 @@ export class Components {
 			console.error("[Components] failed to construct component", err);
 			return new ErrorElm(comp, this);
 		}
+	}
+	/** Whether any of them shows media, which the message doesn't list as attachments. */
+	get hasMedia() {
+		return this.components.some((comp) => comp.hasMedia);
 	}
 	getHTML() {
 		const div = document.createElement("div");
@@ -176,8 +195,7 @@ class MediaGallery extends compObj {
 					media: new File(
 						{
 							...elm.media,
-							content_type:
-								typeof elm.media.content_type === "string" ? elm.media.content_type : "",
+							content_type: galleryMediaType(elm.media),
 							filename: "",
 							size: NaN,
 						},
@@ -189,6 +207,9 @@ class MediaGallery extends compObj {
 			});
 		const files = this.items.map(({media}) => media);
 		files.forEach((file) => (file.files = files));
+	}
+	get hasMedia() {
+		return this.items.length > 0;
 	}
 	getHTML() {
 		const div = document.createElement("div");
@@ -278,6 +299,40 @@ class Thumbnail extends compObj {
 			this.file.files = [this.file];
 		}
 	}
+	get hasMedia() {
+		return !!this.file;
+	}
+	getHTML() {
+		return this.file
+			? this.file.getHTML(false, false, this.spoiler)
+			: document.createElement("div");
+	}
+}
+/** An uploaded file, always as the file card: the media components are the ones that preview. */
+class FileCard extends compObj {
+	owner: Components;
+	file?: File;
+	spoiler: boolean;
+	constructor(comp: fileComp, owner: Components) {
+		super();
+		this.owner = owner;
+		this.spoiler = Boolean(comp.spoiler);
+		if (hasParseableMediaUrl(comp.file)) {
+			this.file = new File(
+				{
+					...comp.file,
+					filename: typeof comp.name === "string" ? comp.name : "",
+					size: typeof comp.size === "number" ? comp.size : NaN,
+				},
+				this.message ?? null,
+			);
+			// Cleared after the constructor, which would guess a type from the name and preview it.
+			this.file.content_type = "";
+		}
+	}
+	get hasMedia() {
+		return !!this.file;
+	}
 	getHTML() {
 		return this.file
 			? this.file.getHTML(false, false, this.spoiler)
@@ -307,6 +362,9 @@ class Section extends compObj {
 		this.components = Array.isArray(comp.components)
 			? comp.components.map((comp) => owner.toComp(comp))
 			: [];
+	}
+	get hasMedia() {
+		return !!this.button?.hasMedia || this.components.some((comp) => comp.hasMedia);
 	}
 	getHTML() {
 		const div = document.createElement("div");
@@ -340,6 +398,9 @@ class Container extends compObj {
 		this.components = Array.isArray(comp.components)
 			? comp.components.map((comp) => owner.toComp(comp))
 			: [];
+	}
+	get hasMedia() {
+		return this.components.some((comp) => comp.hasMedia);
 	}
 	getHTML() {
 		const div = document.createElement("div");

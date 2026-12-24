@@ -409,10 +409,9 @@ describe("received forwarded messages (message_snapshots)", () => {
 		expect(captured!.index).toBe(0);
 	});
 
-	it("replying to a forward previews the snapshot content", async () => {
-		const {channel} = setupTestChannel();
-		const fwd = new Message(forwardJson(channel, {id: "fw2"}) as never, channel as never);
-		(channel as any).getmessage = async (id: string) => (id === "fw2" ? fwd : null);
+	/** The preview line of a drawn reply to `target`. */
+	function replyPreview(target: InstanceType<typeof Message>, channel: any) {
+		channel.getmessage = async (id: string) => (id === target.id ? target : null);
 		const replyJson = {
 			id: "msg-reply-2",
 			type: 0,
@@ -432,12 +431,51 @@ describe("received forwarded messages (message_snapshots)", () => {
 			channel_id: channel.id,
 			guild_id: "@me",
 			// Read paths omit referenced_message for forwards: the preview resolves via getmessage.
-			message_reference: {message_id: "fw2", channel_id: channel.id, type: 0},
+			message_reference: {message_id: target.id, channel_id: channel.id, type: 0},
 		};
-		const {div} = render(replyJson, channel);
+		return render(replyJson, channel).div.querySelector(".replyflex")!;
+	}
+
+	it("replying to a forward previews the snapshot content", async () => {
+		const {channel} = setupTestChannel();
+		const fwd = new Message(forwardJson(channel, {id: "fw2"}) as never, channel as never);
+		const preview = replyPreview(fwd, channel);
 		// The preview fills from getmessage's promise, a microtask after the render.
 		await vi.waitFor(() => {
-			expect(div.querySelector(".replytext")!.textContent).toContain("forwarded hello");
+			expect(preview.querySelector(".replytext")!.textContent).toContain("forwarded hello");
 		});
 	});
+
+	const media = {url: "https://origin.example/a.png", content_type: "image/png"};
+	const gallery = {type: 12, items: [{media}]};
+	const words = {type: 10, content: "words"};
+	for (const [what, components, attached] of [
+		["a gallery", [gallery], true],
+		["a file", [{type: 13, file: media, name: "a.png", size: 1}], true],
+		["a gallery in a container", [{type: 17, components: [words, gallery]}], true],
+		["a thumbnail", [{type: 9, components: [words], accessory: {type: 11, media}}], true],
+		[
+			"no media",
+			[
+				{type: 17, components: [words]},
+				{type: 12, items: []},
+			],
+			false,
+		],
+	] as const) {
+		it(`replying to a bot's message with ${what} ${attached ? "says" : "doesn't say"} it sent an attachment`, async () => {
+			const {channel} = setupTestChannel();
+			const plain = {message_reference: undefined, message_snapshots: undefined, components};
+			const json = forwardJson(channel, {id: "bot1", ...plain});
+			const preview = replyPreview(new Message(json as never, channel as never), channel);
+
+			// The name goes in after the preview's text.
+			await vi.waitFor(() => {
+				expect(preview.querySelector(".username")!.textContent).toBe("Forwarder");
+			});
+			expect(preview.querySelector(".replytext")!.textContent!.trim()).toBe(
+				attached ? I18n.message.attached() : "",
+			);
+		});
+	}
 });

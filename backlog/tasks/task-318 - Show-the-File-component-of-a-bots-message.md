@@ -1,9 +1,10 @@
 ---
 id: TASK-318
 title: Show the File component of a bot's message
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-23T17:39:06Z'
+updated_date: '2026-12-24T07:21:03Z'
 labels: []
 dependencies: []
 priority: medium

@@ -17,6 +17,8 @@ const OTHER_CHANNEL: channeljson & {name: string} = {
 	name: "elsewhere",
 	topic: "",
 	position: 5,
+	// It has no messages: #general's newest here would open it at a message it doesn't have.
+	last_message_id: "",
 };
 
 test.use({...DESKTOP, mockInstanceOptions: {extraChannels: [OTHER_CHANNEL]}});
