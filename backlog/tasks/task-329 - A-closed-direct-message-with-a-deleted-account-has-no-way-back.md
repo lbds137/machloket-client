@@ -1,10 +1,10 @@
 ---
 id: TASK-329
 title: A closed direct message with a deleted account has no way back
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-24T00:40:46Z'
-updated_date: '2026-12-24T06:27:55Z'
+updated_date: '2026-12-24T06:47:42Z'
 labels:
   - ux
   - server-joint
@@ -27,4 +27,6 @@ Lila, 2026-12-24: a "Closed chats" entry in the Direct Messages header lists eve
 Machloket Server agreed to the endpoint (its TASK-513): GET /users/@me/channels/closed, limit and before, newest message first, one-to-one chats that have messages. Not live yet; can be built against the mock. A server without it answers an error, so the entry hides there.
 
 Built 2026-12-24 (branch feat/task-329-closed-chats). Reopen closes the list first, then opens the chat. The profile popup of a deleted account has no message box any more; its "Message user" menu entry still reopens the chat. The endpoint is live on the two local instances since 2026-12-24, not in production: the entry stays hidden there until it is.
+
+Merged 2026-12-24 as PR #445.
 <!-- SECTION:NOTES:END -->
