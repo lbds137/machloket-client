@@ -3321,7 +3321,8 @@ class Localuser {
 				} else {
 					removeThingy();
 					thing.guilds.push(thingy);
-					elm.append(drag);
+					// Not the folder itself: only this part of it closes.
+					elm.querySelector(".guilds-div-folder")?.append(drag);
 				}
 			}
 			this.guildOrder = this.guildOrder.filter((folder) => {
@@ -3483,6 +3484,8 @@ class Localuser {
 				await new Promise((res) => requestAnimationFrame(res));
 				if (press === presses) divy.style.height = "0px";
 			} else {
+				// Measured now: closed, it may never have been on the page, or have gained a server.
+				height = divy.scrollHeight;
 				divy.style.height = height + "px";
 				await new Promise((res) => setTimeout(res, 200));
 				if (press !== presses) return;
