@@ -56,7 +56,16 @@ async function open(page: Page, size: {width: number; height: number}) {
 	await openMockChannel(page);
 }
 
-const PANES = ["servers", "channels", "channelname", "searchBox", "searchX", "typebox", "sideDiv"];
+const PANES = [
+	"servers",
+	"servertd",
+	"channels",
+	"channelname",
+	"searchBox",
+	"searchX",
+	"typebox",
+	"sideDiv",
+];
 
 /** The panes that 60 presses of Tab stop in. */
 async function stops(page: Page) {
@@ -123,7 +132,7 @@ test("on a phone's layout Tab stays in the pane that shows", async ({page}) => {
 	const row = page.locator("#channels .channelbutton", {hasText: MOCK_CHANNEL.name}).first();
 	await expect(row).toBeFocused();
 	const inList = await stops(page);
-	expect(inList).toContain("channels");
+	expect(inList).toEqual(expect.arrayContaining(["servertd", "channels"]));
 	for (const id of ["channelname", "searchX", "typebox"]) expect(inList).not.toContain(id);
 
 	await row.focus();

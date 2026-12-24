@@ -10,6 +10,7 @@ import {fetchRetryOnce} from "./utils/rateLimit.js";
 import {refusalText} from "./utils/refusalText.js";
 import {createImg} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
+import {setServerHeader} from "./utils/serverHeader.js";
 
 export class Discovery {
 	owner: Direct;
@@ -87,8 +88,7 @@ export class Discovery {
 		const banner = document.getElementById("servertd") as HTMLDivElement;
 		banner.style.removeProperty("background-image");
 		banner.classList.remove("Banner");
-		banner.style.removeProperty("cursor");
-		banner.onclick = () => {};
+		setServerHeader();
 
 		(document.getElementById("serverName") as HTMLElement).textContent = I18n.discovery();
 

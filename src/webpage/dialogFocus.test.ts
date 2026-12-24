@@ -191,6 +191,33 @@ describe("closing a dialog gives focus back to what opened it", () => {
 	});
 });
 
+describe("a settings page", () => {
+	function page() {
+		const settings = new Settings("Settings");
+		settings.addButton("Page");
+		settings.show();
+		return settings;
+	}
+
+	it("gives the focus back to what opened it", () => {
+		const button = opener();
+		page();
+		expect(document.activeElement).not.toBe(button);
+
+		key("keydown", "Escape");
+		key("keyup", "Escape");
+		expect(document.activeElement).toBe(button);
+	});
+
+	it("leaves the focus where it has moved on to", () => {
+		opener();
+		const settings = page();
+		const elsewhere = opener();
+		settings.hide();
+		expect(document.activeElement).toBe(elsewhere);
+	});
+});
+
 describe("the key press that closed a dialog", () => {
 	it("doesn't close the settings page behind it", () => {
 		const settings = new Settings("Settings");
