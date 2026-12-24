@@ -5,7 +5,12 @@ import {beforeEach, expect, it, vi} from "vitest";
 const {Localuser} = await import("./localuser");
 
 type Typebox = HTMLDivElement & {
-	markdown: {owner?: unknown; rawString?: string; onUpdate: (str: string, pre: boolean) => void};
+	markdown: {
+		owner?: unknown;
+		rawString?: string;
+		boxEnabled?: boolean;
+		onUpdate: (str: string, pre: boolean) => void;
+	};
 };
 
 let composer: HTMLElement;
@@ -24,7 +29,7 @@ function mountComposer() {
 	document.body.append(page);
 	composer = page.querySelector(".outerTypeBox")!;
 	typebox = page.querySelector("#typebox") as Typebox;
-	typebox.markdown = {onUpdate: () => {}};
+	typebox.markdown = {boxEnabled: true, onUpdate: () => {}};
 	pending = page.querySelector("#pasteimage")!;
 }
 
@@ -38,6 +43,7 @@ function startComposer() {
 /** The box holds `raw`; `caretText` is what MarkDown passes the hook: only the text before the
  * caret, and left over from another box when the caret isn't in this one. */
 function boxUpdate(raw: string, caretText = raw) {
+	typebox.textContent = raw;
 	typebox.markdown.rawString = raw;
 	typebox.markdown.onUpdate(caretText, false);
 }
@@ -139,4 +145,47 @@ it("replaces its attachment watcher when it starts again (every READY) or unload
 	const unloaded = vi.spyOn(second, "disconnect");
 	session.disconnectComposer();
 	expect(unloaded).toHaveBeenCalled();
+});
+
+/** A letter of a word an input method is composing: the box's text changes, and MarkDown takes no
+ * notice until the word is done. */
+function compose(text: string, target: HTMLElement = typebox) {
+	if (target === typebox) typebox.textContent = text;
+	target.dispatchEvent(new InputEvent("input", {bubbles: true, isComposing: true}));
+}
+
+it("shows the send button from the first letter of a word being composed", () => {
+	startComposer();
+	boxUpdate("");
+
+	compose("o");
+	expect(sendShown()).toBe(true);
+	compose("");
+	expect(sendShown(), "the word was dropped").toBe(false);
+});
+
+it("keeps it for a word being composed when an attachment goes or the session starts again", async () => {
+	startComposer();
+	boxUpdate("");
+	const attachment = document.createElement("div");
+	pending.append(attachment);
+	await settle();
+	compose("ok");
+
+	attachment.remove();
+	await settle();
+	expect(sendShown()).toBe(true);
+	startComposer();
+	expect(sendShown()).toBe(true);
+});
+
+it("leaves the send button alone while a word is composed in a slash command's option", () => {
+	startComposer();
+	boxUpdate("");
+	typebox.markdown.boxEnabled = false;
+	typebox.innerHTML = "<span>/roll</span><input />";
+
+	compose("", typebox.querySelector("input")!);
+
+	expect(sendShown()).toBe(false);
 });
