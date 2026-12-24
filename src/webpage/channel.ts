@@ -73,6 +73,7 @@ import {serverReason} from "./utils/refusalText.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
 import {resolveTypedMentions} from "./utils/typedMentions.js";
 import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
+import {inUpperHalf} from "./utils/dragPosition.js";
 import {isolate} from "./utils/bidi.js";
 import {holdPlace} from "./utils/holdPlace.js";
 import {chatInFront, inPhoneLayout, showChat} from "./utils/phoneLayout.js";
@@ -1673,9 +1674,7 @@ class Channel extends SnowFlake {
 		div.addEventListener("dragover", (event) => {
 			if (!Channel.dragged[0]) return;
 			dragDiv();
-			const height = div.getBoundingClientRect().height;
-
-			if (event.offsetY / height < 0.5) {
+			if (inUpperHalf(event, div)) {
 				div.classList.add("dragTopView");
 				div.classList.remove("dragBottomView");
 			} else {
@@ -1696,8 +1695,7 @@ class Channel extends SnowFlake {
 			const that = Channel.dragged[0];
 			if (!that) return;
 			event.preventDefault();
-			const height = div.getBoundingClientRect().height;
-			const before = event.offsetY / height < 0.5;
+			const before = inUpperHalf(event, div);
 			// thisy (the row the drop is relative to) and the anchors for placing the dragged
 			// row are read before any mutation: bailing out afterwards would leave the model
 			// moved with nothing sent or restored. The snapshot comes after the bail: a drop

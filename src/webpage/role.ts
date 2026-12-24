@@ -12,6 +12,7 @@ import {I18n} from "./i18n.js";
 import {showRefusal} from "./utils/showRefusal.js";
 import {assignableKey} from "./utils/assignableKey.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {inUpperHalf} from "./utils/dragPosition.js";
 import {MissingTarget} from "./overwriteTarget.js";
 import type {OverwriteTarget} from "./overwriteTarget.js";
 
@@ -776,7 +777,6 @@ class RoleList extends Buttons {
 	buttonRoleMap = new WeakMap<HTMLButtonElement, Role>();
 	dragged?: HTMLButtonElement;
 	buttonDragEvents(button: HTMLButtonElement, role: Role) {
-		const height = 35;
 		this.buttonRoleMap.set(button, role);
 		button.addEventListener("dragstart", (e) => {
 			this.dragged = button;
@@ -795,7 +795,7 @@ class RoleList extends Buttons {
 		button.addEventListener("dragover", (event) => {
 			if (!this.dragged) return;
 			event.preventDefault();
-			if (event.offsetY / height < 0.5) {
+			if (inUpperHalf(event, button)) {
 				button.classList.add("dragTopView");
 				button.classList.remove("dragBottomView");
 			} else {
@@ -816,7 +816,7 @@ class RoleList extends Buttons {
 			const index2 = this.guild.roles.indexOf(role2);
 			this.guild.roles.splice(index2, 1);
 			const index = this.guild.roles.indexOf(role);
-			if (event.offsetY / height < 0.5) {
+			if (inUpperHalf(event, button)) {
 				this.guild.roles.splice(index, 0, role2);
 			} else {
 				this.guild.roles.splice(index + 1, 0, role2);
