@@ -308,8 +308,8 @@ test("a session-less retry over a live pillar leaves one pillar, the open guild 
 	await expect(page.locator("#servers #bottomseparator")).toHaveCount(1);
 });
 
-// The send button's box is CSS-reserved, not content-sized: the img carries no
-// width/height attributes, so only the stylesheet holds a 25x25 tap target open - a
+// The send button's box is CSS-reserved, not content-sized: its picture
+// takes its size from the button, so only the stylesheet holds a 25x25 tap target open - a
 // slow first paint must show a blank button, never a missing one (the 10-25 send-probe
 // nit). The icon's route is held pending from before the boot, so the measurement runs
 // while mobileSend.svg has never loaded. Same-origin static never reaches the mock's

@@ -4999,9 +4999,7 @@ class Channel extends SnowFlake {
 		(document.getElementById("gifTB") as HTMLElement).style.display = canMessage ? "" : "none";
 		(document.getElementById("stickerTB") as HTMLElement).style.display = canMessage ? "" : "none";
 		(document.getElementById("emojiTB") as HTMLElement).style.display = canMessage ? "" : "none";
-		(document.getElementById("mobileSend") as HTMLElement).style.display = canMessage
-			? "block"
-			: "none";
+		(document.getElementById("mobileSend") as HTMLElement).style.display = canMessage ? "" : "none";
 	}
 	/** Focuses the message box, or the reason in its place. */
 	focusComposer() {
