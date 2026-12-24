@@ -123,6 +123,13 @@ describe("single-choice polls", () => {
 		div.remove();
 	});
 
+	it("name each answer's checkbox after the answer", () => {
+		const {div} = pollMessage([]);
+		const boxes = [...div.querySelectorAll<HTMLInputElement>(".answerArea input")];
+		expect(boxes.map((box) => box.getAttribute("aria-label"))).toEqual(["yes", "no"]);
+		div.remove();
+	});
+
 	it("show the results on load when the user has already voted", () => {
 		const {div} = pollMessage([{id: 1, count: 1, me_voted: true}]);
 		expect(div.querySelector(".countpollspan")).not.toBeNull();

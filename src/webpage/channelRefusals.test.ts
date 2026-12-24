@@ -1,4 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
+import {userEvent} from "vitest/browser";
 import {captureRequests} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -170,6 +171,44 @@ it("a refused tag toggle in editTags rolls back selected and the sent list", asy
 	// Clicking t1 next sends [] (from rolled-back ["t1"]), not ["t2"] (from ["t1", "t2"]).
 	tagElms[0].click();
 	expect(sent).toEqual([{applied_tags: ["t1", "t2"]}, {applied_tags: []}]);
+});
+
+it("a post's tags are picked by keyboard, say so, and take a refusal back", async () => {
+	const sent = captureRequests(
+		`${API}/channels/th1`,
+		() => new Response(null, {status: sent.length === 1 ? 200 : 403}),
+	);
+	const parent = Object.create(Channel.prototype) as InstanceType<typeof Channel>;
+	parent.availableTags = [
+		new Tag({id: "t1", name: "Bug", moderated: false}, parent),
+		new Tag({id: "t2", name: "Docs", moderated: false}, parent),
+	];
+	const thread = Object.assign(Object.create(Channel.prototype), {
+		id: "th1",
+		headers: {},
+		appliedTags: ["t1"],
+		parent,
+		owner: {info: {api: API}},
+		hasPermission: () => true,
+	}) as InstanceType<typeof Channel>;
+	thread.editTags();
+	const shown = vi.spyOn(Dialog.prototype, "show").mockImplementation(() => undefined as never);
+	const [bug, docs] = document.querySelectorAll<HTMLElement>(".forumTagSelect .forumTag");
+	const pressed = () => [bug, docs].map((tag) => tag.getAttribute("aria-pressed"));
+
+	bug.focus();
+	expect(document.activeElement).toBe(bug);
+	expect(pressed()).toEqual(["true", "false"]);
+	await userEvent.keyboard(" ");
+	expect(pressed()).toEqual(["false", "false"]);
+	await vi.waitFor(() => expect(sent).toEqual([{applied_tags: []}]));
+
+	await userEvent.tab();
+	expect(document.activeElement).toBe(docs);
+	await userEvent.keyboard("{Enter}");
+	await vi.waitFor(() => expect(shown).toHaveBeenCalledOnce());
+	expect(sent[1]).toEqual({applied_tags: ["t2"]});
+	expect(pressed()).toEqual(["false", "false"]);
 });
 
 it("an unmute then a mute, both refused, end on what the server still holds", async () => {
