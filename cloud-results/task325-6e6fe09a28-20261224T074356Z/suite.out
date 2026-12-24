@@ -1,0 +1,86 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=6e6fe09a
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:36:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| interactionStates.test.ts (14 tests | 1 failed) 312ms
+   ❯ interaction-state UX standard enforcement (TASK-220) (14)
+     × composer icon buttons are semantic >=24px buttons, unclipped near every edge, with uniform geometry 250ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| interactionStates.test.ts > interaction-state UX standard enforcement (TASK-220) > composer icon buttons are semantic >=24px buttons, unclipped near every edge, with uniform geometry
+AssertionError: #upload has non-empty aria-label: expected undefined to be truthy
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/interactionStates.test.ts/chromium-interaction-state-UX-standard-enforcement--TASK-220----composer-icon-buttons-are-semantic---24px-buttons--unclipped-near-every-edge--with-uniform-geometry.png
+
+[32m- Expected:[39m
+true
+
+[31m+ Received:[39m
+undefined
+
+ ❯ interactionStates.test.ts:615:6
+    613|     el!.getAttribute("aria-label")?.trim(),
+    614|     `#${id} has non-empty aria-label`,
+    615|    ).toBeTruthy();
+       |      ^
+    616|    expect(el!.classList.contains("composerIconBtn"), `#${id} uses .com…
+    617|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: Failed to run the test /home/cloudtest/cloud/repo/src/webpage/channelMenu.test.ts.
+ ❯ ../../node_modules/vitest/dist/chunks/index.6pLw0FLK.js:4824:17
+ ❯ runNextTicks ../../node:internal/process/task_queues:64:5
+ ❯ process.processImmediate ../../node:internal/timers:452:9
+ ❯ process.callbackTrampoline ../../node:internal/async_hooks:130:17
+
+Caused by: Error: Cannot connect to the server in 60 seconds
+ ❯ BroadcastChannel.onReceived ../../../../../../__vitest_browser__/orchestrator-DN2UN49N.js:383:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  1 failed | 347 passed (349)
+      Tests  1 failed | 4266 passed (4267)
+     Errors  1 error
+   Start at  07:45:16
+   Duration  148.46s (tests 84%, import 8%, worker 7%, setup 1%)
+
