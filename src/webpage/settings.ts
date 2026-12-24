@@ -1504,7 +1504,8 @@ class Float {
 /** Where focus was when a dialog opened, and the page or dialog that was in. */
 type Opener = {element: HTMLElement; page: HTMLElement | null};
 class Dialog {
-	/** By the dialog's background. Kept after it closes: a dialog opened from it may outlive it. */
+	/** By the background of the dialog or settings page. Kept after it closes: a dialog opened from it
+	 * may outlive it. */
 	private static openers = new WeakMap<HTMLElement, Opener>();
 	float: Float;
 	above = false;
@@ -1533,8 +1534,17 @@ class Dialog {
 		}
 		return undefined;
 	}
-	/** Gives focus back to where it was before the dialog, unless it has moved on. */
-	private static returnFocus(background: HTMLElement) {
+	/** Notes what has the focus, before a dialog or settings page takes it. */
+	static noteOpener(background: HTMLElement) {
+		const active = document.activeElement;
+		if (!(active instanceof HTMLElement) || active === document.body) return;
+		Dialog.openers.set(background, {
+			element: active,
+			page: active.closest<HTMLElement>(".background"),
+		});
+	}
+	/** Gives focus back to where it was before the dialog or settings page, unless it has moved on. */
+	static returnFocus(background: HTMLElement) {
 		const active = document.activeElement;
 		const free =
 			!active ||
@@ -1579,13 +1589,7 @@ class Dialog {
 		background.setAttribute("role", this.alert ? "alertdialog" : "dialog");
 		const name = this.options.name || Dialog.nameOf(center);
 		if (name) background.setAttribute("aria-label", name);
-		const active = document.activeElement;
-		if (active instanceof HTMLElement && active !== document.body) {
-			Dialog.openers.set(background, {
-				element: active,
-				page: active.closest<HTMLElement>(".background"),
-			});
-		}
+		Dialog.noteOpener(background);
 		document.body.append(background);
 		this.background = new WeakRef(background);
 		const dismiss = () => {
@@ -3700,6 +3704,7 @@ class Settings extends Buttons {
 				this.hide();
 			}
 		});
+		Dialog.noteOpener(background);
 		document.body.append(background);
 		background.setAttribute("tabindex", "0");
 		background.focus();
@@ -3713,6 +3718,7 @@ class Settings extends Buttons {
 		if (this.html) {
 			const html = this.html;
 			html.classList.add("bgRemove");
+			Dialog.returnFocus(html);
 			html.addEventListener("animationend", (e: AnimationEvent) => {
 				if (e.animationName === "bg-out") html.remove();
 			});
