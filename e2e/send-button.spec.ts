@@ -114,3 +114,31 @@ test("a tap while a word is being composed sends it whole, and the box is empty 
 	await send.tap();
 	await expect.poll(contents).toEqual(["hello world", "next "]);
 });
+
+test("one short word can be sent while the keyboard is still composing it", async ({
+	page,
+	mockInstance,
+}) => {
+	await openMockChannel(page);
+	const typebox = page.locator("#typebox");
+	const cdp = await page.context().newCDPSession(page);
+	const send = page.locator("#mobileSend");
+	await typebox.tap();
+	await cdp.send("Input.imeSetComposition", {text: "o", selectionStart: 1, selectionEnd: 1});
+	await expect(send).toBeVisible();
+	await cdp.send("Input.imeSetComposition", {text: "", selectionStart: 0, selectionEnd: 0});
+	await expect(send, "the word was dropped").toHaveCSS("visibility", "hidden");
+	await cdp.send("Input.imeSetComposition", {text: "ok", selectionStart: 2, selectionEnd: 2});
+	await send.tap();
+
+	await expect
+		.poll(() =>
+			mockInstance.capturedRequests
+				.filter((req) => req.method === "POST" && req.pathname.endsWith("/messages"))
+				.map((req) => (req.body as {content: string}).content),
+		)
+		.toEqual(["ok"]);
+	await expect(typebox).toHaveText("");
+	await expect(typebox).toBeFocused();
+	await expect(send).toHaveCSS("visibility", "hidden");
+});
