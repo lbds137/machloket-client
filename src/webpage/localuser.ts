@@ -116,6 +116,7 @@ import {
 	namePanel,
 } from "./utils/panelFocus.js";
 import {actAsButton, actAsRow, fromKeyboard} from "./utils/viewKeys.js";
+import {setServerHeader} from "./utils/serverHeader.js";
 import {externalUrl, pageNav} from "./utils/netUtils.js";
 import {creditLine} from "./utils/sourceOffer.js";
 import {SnowFlake} from "./snowflake.js";
@@ -3138,27 +3139,24 @@ class Localuser {
 				banner.style.removeProperty("background-image");
 				banner.classList.remove("Banner");
 			}
-			if (guild.id !== "@me") {
-				banner.style.setProperty("cursor", `pointer`);
-				banner.onclick = (e) => {
-					e.preventDefault();
-					e.stopImmediatePropagation();
-					const box = banner.getBoundingClientRect();
-					Guild.contextmenu.makemenu(
-						box.left + box.width / 2,
-						box.bottom + 5,
-						guild,
-						undefined,
-						false,
-						[],
-						"center",
-					);
-				};
-			} else {
-				banner.style.removeProperty("cursor");
-				banner.onclick = () => {};
-			}
 		}
+		const openMenu = (header: HTMLElement, event: MouseEvent) => {
+			const box = header.getBoundingClientRect();
+			Guild.contextmenu.makemenu(
+				box.left + box.width / 2,
+				box.bottom + 5,
+				guild,
+				undefined,
+				false,
+				[],
+				"center",
+			);
+			const menu = Contextmenu.currentmenu;
+			if (!menu) return;
+			namePanel(menu, guild.properties.name);
+			if (fromKeyboard(event)) enterPanel(menu, () => header);
+		};
+		setServerHeader(guild.id === "@me" ? undefined : openMenu);
 		const channels = document.getElementById("channels") as HTMLDivElement;
 		channels.innerHTML = "";
 		const html = guild.getHTML();

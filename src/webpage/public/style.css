@@ -3729,6 +3729,13 @@ span.instanceStatus {
 	background-size: cover;
 }
 
+#servertd:focus-visible {
+	outline-offset: calc(-1 * var(--focus-ring-width));
+
+	/* Inside the ring, to keep it apart from a server's banner. */
+	box-shadow: inset 0 0 0 calc(2 * var(--focus-ring-width)) var(--channels-header-bg);
+}
+
 #serverName {
 	font-size: 1rem;
 }

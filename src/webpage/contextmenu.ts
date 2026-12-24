@@ -1,3 +1,4 @@
+import {leavePanel} from "./utils/panelFocus.js";
 import {getViewportHeight, getViewportWidth, removeAni} from "./utils/utils.js";
 type iconJson =
 	| {
@@ -107,6 +108,8 @@ class ContextButton<x, y> implements menuPart<x, y> {
 		intext.onclick = (e) => {
 			e.preventDefault();
 			e.stopImmediatePropagation();
+			// Before what the item opens, which gives the focus back to where it found it.
+			leavePanel(menu);
 			removeAni(menu);
 			this.onClick.call(obj1, obj2, e);
 		};
