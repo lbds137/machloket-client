@@ -238,14 +238,18 @@ it("an unmute then a mute, both refused, end on what the server still holds", as
 	expect(channel.mute_config).toBe(original);
 });
 
-it("two tag clicks, both refused, end on the tags the server still holds", async () => {
+/** The tag dialog of a post tagged "Bug", each of its requests waiting for the test's answer. */
+function openTagDialog() {
 	const answers: ((res: Response) => void)[] = [];
-	captureRequests(`${API}/channels/th1`, () => new Promise<Response>((r) => answers.push(r)));
-	vi.spyOn(Dialog.prototype, "show");
+	const sent = captureRequests(
+		`${API}/channels/th1`,
+		() => new Promise<Response>((r) => answers.push(r)),
+	);
 	const parent = Object.create(Channel.prototype) as InstanceType<typeof Channel>;
 	parent.availableTags = [
 		new Tag({id: "t1", name: "Bug", moderated: false}, parent),
 		new Tag({id: "t2", name: "Docs", moderated: false}, parent),
+		new Tag({id: "t3", name: "Idea", moderated: false}, parent),
 	];
 	const thread = Object.assign(Object.create(Channel.prototype), {
 		id: "th1",
@@ -255,14 +259,110 @@ it("two tag clicks, both refused, end on the tags the server still holds", async
 		owner: {info: {api: API}},
 		hasPermission: () => true,
 	}) as InstanceType<typeof Channel>;
-	thread.editTags();
-	const tagElms = document.querySelectorAll<HTMLElement>(".forumTagSelect .forumTag");
+	/** Opens the dialog, in place of the one open before. */
+	const open = () => {
+		document.querySelectorAll(".forumTagSelect").forEach((e) => e.remove());
+		thread.editTags();
+		const tagElms = document.querySelectorAll<HTMLElement>(".forumTagSelect .forumTag");
+		const picked = () =>
+			[...tagElms].filter((e) => e.classList.contains("selected")).map((e) => e.textContent);
+		return {tagElms, picked};
+	};
+	const first = open();
+	const reopen = () => {
+		shown.mockRestore();
+		const dialog = open();
+		shown = vi.spyOn(Dialog.prototype, "show").mockImplementation(() => undefined as never);
+		return dialog;
+	};
+	let shown = vi.spyOn(Dialog.prototype, "show").mockImplementation(() => undefined as never);
+	return {answers, sent, shown, reopen, ...first};
+}
+const refusal = () => new Response(null, {status: 403});
+/** Long enough for a request that shouldn't go out to have gone. */
+const settle = () => new Promise((res) => setTimeout(res, 50));
+
+it("two tag clicks, both refused, end on the tags the server still holds", async () => {
+	const {answers, shown, tagElms, picked} = openTagDialog();
 
 	tagElms[1].click();
 	tagElms[0].click();
+	answers[0](refusal());
 	await vi.waitFor(() => expect(answers).toHaveLength(2));
-	for (const answer of answers) answer(new Response(null, {status: 403}));
+	expect(shown).not.toHaveBeenCalled();
+	answers[1](refusal());
 
-	await vi.waitFor(() => expect(tagElms[0].classList.contains("selected")).toBe(true));
-	expect(tagElms[1].classList.contains("selected")).toBe(false);
+	await vi.waitFor(() => expect(picked()).toEqual(["Bug"]));
+	await vi.waitFor(() => expect(shown).toHaveBeenCalledOnce());
+});
+
+it("quick tag clicks are sent one request at a time, the last with the newest tags", async () => {
+	const {answers, sent, tagElms, picked} = openTagDialog();
+
+	tagElms[1].click();
+	tagElms[2].click();
+	tagElms[0].click();
+	await settle();
+	expect(sent).toEqual([{applied_tags: ["t1", "t2"]}]);
+
+	answers[0](Response.json({}));
+	await vi.waitFor(() => expect(sent).toHaveLength(2));
+	expect(sent[1]).toEqual({applied_tags: ["t2", "t3"]});
+	answers[1](Response.json({}));
+	await settle();
+	expect(sent).toHaveLength(2);
+	expect(picked()).toEqual(["Docs", "Idea"]);
+});
+
+it("the tag dialog opened again goes on from the clicks of the one before", async () => {
+	const {answers, sent, tagElms, reopen} = openTagDialog();
+
+	tagElms[1].click();
+	// The request is still out.
+	const second = reopen();
+	expect(second.picked()).toEqual(["Bug", "Docs"]);
+	second.tagElms[2].click();
+	await settle();
+	expect(sent).toEqual([{applied_tags: ["t1", "t2"]}]);
+	answers[0](Response.json({}));
+	await vi.waitFor(() => expect(sent).toHaveLength(2));
+	expect(sent[1]).toEqual({applied_tags: ["t1", "t2", "t3"]});
+
+	// A refusal shows in the dialog that's open.
+	answers[1](refusal());
+	await vi.waitFor(() => expect(second.picked()).toEqual(["Bug", "Docs"]));
+
+	// Nothing is out, and the gateway hasn't told of the new tags yet.
+	expect(reopen().picked()).toEqual(["Bug", "Docs"]);
+});
+
+// A pin, not red-first.
+it("a refusal after an accepted tag click goes back to the accepted tags", async () => {
+	const {answers, shown, sent, tagElms, picked} = openTagDialog();
+
+	tagElms[1].click();
+	tagElms[2].click();
+	answers[0](Response.json({}));
+	await vi.waitFor(() => expect(answers).toHaveLength(2));
+	answers[1](refusal());
+	await vi.waitFor(() => expect(shown).toHaveBeenCalledOnce());
+	expect(picked()).toEqual(["Bug", "Docs"]);
+
+	// The next click is sent, from what the server holds.
+	tagElms[0].click();
+	await vi.waitFor(() => expect(sent).toHaveLength(3));
+	expect(sent[2]).toEqual({applied_tags: ["t2"]});
+	answers[2](Response.json({}));
+});
+
+it("a tag clicked twice while a request is out isn't sent again", async () => {
+	const {answers, sent, tagElms, picked} = openTagDialog();
+
+	tagElms[1].click();
+	tagElms[2].click();
+	tagElms[2].click();
+	answers[0](Response.json({}));
+	await settle();
+	expect(sent).toEqual([{applied_tags: ["t1", "t2"]}]);
+	expect(picked()).toEqual(["Bug", "Docs"]);
 });
