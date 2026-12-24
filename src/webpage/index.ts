@@ -564,9 +564,14 @@ export async function initChannelsPage() {
 			}
 		});
 		searchBox.addEventListener("input", () => {
-			// Still empty by then: what is typed meanwhile stays.
+			// Still empty by then: what is typed meanwhile, or dropped back in, stays.
 			const empty = () => {
-				if (searchBox.textContent === "") searchBox.innerHTML = "";
+				if (searchBox.textContent !== "") return;
+				searchBox.innerHTML = "";
+				// The header has no button left to close the results with. The phone view has its own.
+				const inHeader = !searchBox.closest(".searchViewRow");
+				if (inHeader && (thisUser.searching || sideContainDiv.classList.contains("searchDiv")))
+					thisUser.mSearch("");
 			};
 			setTimeout(empty, 0);
 			showQueryState();
