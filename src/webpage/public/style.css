@@ -4210,6 +4210,34 @@ span.instanceStatus {
 	}
 }
 
+/* The menu button stands in for the row of tabs where that has no room (direct.ts measures it) and in
+   the phone layout. Both keep their place, so changing over never changes what is measured. */
+.friendTabs {
+	& {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: center;
+	}
+
+	> * {
+		grid-area: 1 / 1;
+		justify-self: start;
+	}
+
+	.friendTabRow {
+		white-space: nowrap;
+	}
+
+	.friendListMenuBtn,
+	&.noRoom .friendTabRow {
+		visibility: hidden;
+	}
+
+	&.noRoom .friendListMenuBtn {
+		visibility: visible;
+	}
+}
+
 #channelTopic[hidden] {
 	display: none;
 }
@@ -8623,7 +8651,12 @@ fieldset input[type="radio"] {
 		max-height: min(50dvh, calc(var(--app-height) * 0.5));
 	}
 
-	.friendListMenuBtn {
+	.friendTabs .friendTabRow {
+		visibility: hidden;
+	}
+
+	.friendTabs .friendListMenuBtn {
+		visibility: visible;
 		margin-left: 1vw;
 	}
 
