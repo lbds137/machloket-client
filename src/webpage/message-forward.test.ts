@@ -524,6 +524,7 @@ describe("received forwarded messages (message_snapshots)", () => {
 		{type: 13, file: {url: "attachment://a.png"}, name: "a.png", size: 1},
 	];
 	const covered = {type: 17, spoiler: true, components: [words]};
+	const coveredMedia = {type: 17, spoiler: true, components: [words, gallery]};
 	for (const [what, components, label, text] of [
 		["a gallery", [gallery], sent, ""],
 		["a file", [{type: 13, file: media, name: "a.png", size: 1}], sent, ""],
@@ -531,6 +532,7 @@ describe("received forwarded messages (message_snapshots)", () => {
 		["a thumbnail", [{type: 9, components: [words], accessory: {type: 11, media}}], sent, "words"],
 		["text only", [{type: 17, components: [words, words]}, ...noMedia], undefined, "words words"],
 		["a covered panel", [covered], undefined, I18n.spoiler()],
+		["a covered panel that holds media", [coveredMedia], sent, I18n.spoiler()],
 		["nothing to preview", noMedia, undefined, ""],
 	] as const) {
 		it(`the preview of a reply to a bot's message with ${what}`, async () => {

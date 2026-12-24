@@ -1,4 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
+import {userEvent} from "vitest/browser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -164,6 +165,103 @@ describe("a video attachment", () => {
 		const full = videoOf(1080, 1920, true);
 		expect([full.width, full.height]).toEqual([1080, 1920]);
 	});
+});
+
+describe("what the sender says a picture or video shows", () => {
+	beforeEach(() => localStorage.clear());
+	const file = (filename: string, content_type: string, description: unknown) =>
+		new File(
+			{
+				id: "9",
+				filename,
+				content_type,
+				size: 1,
+				url: `http://cdn.test/${filename}`,
+				description,
+			} as never,
+			null,
+		);
+
+	it("is the picture's alt text, in the chat and in the viewer", () => {
+		const cat = file("cat.png", "image/png", "A cat asleep");
+		expect(cat.getHTML().querySelector("img")!.alt).toBe("A cat asleep");
+		expect(cat.getHTML(false, true).querySelector("img")!.alt).toBe("A cat asleep");
+	});
+
+	it("names a video", () => {
+		const video = file("cat.mp4", "video/mp4", "A cat running").getHTML();
+		expect(video.getAttribute("aria-label")).toBe("A cat running");
+	});
+
+	// A picture that fails to load paints its alt text, which a cover only blurs.
+	it("is held back while a spoiler covers it", () => {
+		const picture = file("SPOILER_cat.png", "image/png", "The butler").getHTML();
+		const video = file("SPOILER_cat.mp4", "video/mp4", "The butler").getHTML();
+		expect(picture.outerHTML + video.outerHTML).not.toContain("The butler");
+
+		for (const html of [picture, video]) html.querySelector<HTMLElement>(".fSpoil")!.click();
+		expect(picture.querySelector("img")!.alt).toBe("The butler");
+		expect(video.querySelector("video")!.getAttribute("aria-label")).toBe("The butler");
+	});
+
+	it("names an animated picture's button in place of its filename", async () => {
+		const {animatePrefs} = await import("./utils/gifPlayback");
+		vi.spyOn(animatePrefs, "getMode").mockResolvedValue("hover");
+		try {
+			const button = async (description?: string) => {
+				const html = file("cat.gif", "image/gif", description).getHTML();
+				const img = html.querySelector("img")!;
+				await vi.waitFor(() => expect(img.getAttribute("role")).toBe("button"));
+				await new Promise((res) => setTimeout(res));
+				return img;
+			};
+			// The label would win over the alt text.
+			const described = await button("A cat asleep");
+			expect(described.hasAttribute("aria-label")).toBe(false);
+			expect(described.alt).toBe("A cat asleep");
+			expect((await button()).getAttribute("aria-label")).toBe("cat.gif");
+		} finally {
+			vi.restoreAllMocks();
+		}
+	});
+
+	for (const none of [undefined, null, "", "  ", 5, {}]) {
+		it(`is left out when it's ${JSON.stringify(none)}`, () => {
+			const img = file("cat.png", "image/png", none).getHTML().querySelector("img")!;
+			expect(img.hasAttribute("alt")).toBe(false);
+		});
+	}
+});
+
+it("Tab passes a covered video by until it's revealed", async () => {
+	localStorage.clear();
+	const html = new File(
+		{
+			id: "9",
+			filename: "SPOILER_clip.mp4",
+			content_type: "video/mp4",
+			size: 1,
+			url: "http://cdn.test/clip.mp4",
+		} as never,
+		null,
+	).getHTML();
+	const before = document.createElement("button");
+	document.body.append(before, html);
+	try {
+		const cover = html.querySelector<HTMLElement>(".fSpoil")!;
+		// Real key presses: a script's focus() reaches a video even where it's inert.
+		before.focus();
+		await userEvent.tab();
+		expect(document.activeElement).toBe(cover);
+
+		cover.click();
+		before.focus();
+		await userEvent.tab();
+		expect(document.activeElement).toBe(html.querySelector("video"));
+	} finally {
+		before.remove();
+		html.remove();
+	}
 });
 
 describe("a spoiler-tagged attachment follows the sensitive-content setting", () => {

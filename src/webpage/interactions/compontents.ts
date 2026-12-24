@@ -102,7 +102,8 @@ function renderChildren(list: compObj[]): HTMLElement[] {
 	return out;
 }
 /** `file` where a notification may show it: a picture the server relays. The browser fetches a
- * notification's picture unasked, so never from an address the bot chose. */
+ * notification's picture unasked, so never from an address the bot chose. This relies on the
+ * server to write every `proxy_url` itself; nothing here checks whose address it is. */
 function notifiable(file: File | undefined): File[] {
 	const relayed = typeof file?.proxy_url === "string" && file.proxy_url;
 	return relayed && file.content_type.startsWith("image/") ? [file] : [];
@@ -129,11 +130,12 @@ function hasParseableMediaUrl(media: unknown): media is {
 }
 /** `loading_state` of media the server could not fetch: its proxy_url answers 404. */
 const MEDIA_NOT_FOUND = 3;
-/** Media the server could not fetch comes without a type: a picture, so that it shows as a
- * broken one and not as a nameless file. */
+/** Media the server could not fetch comes with no type, or one that says nothing: a picture, so
+ * that it shows as a broken one and not as a nameless file. */
 function galleryMediaType(media: {content_type?: unknown; loading_state?: unknown}): string {
-	if (typeof media.content_type === "string" && media.content_type) return media.content_type;
-	return media.loading_state === MEDIA_NOT_FOUND ? "image/" : "";
+	const type = typeof media.content_type === "string" ? media.content_type : "";
+	if (type && type !== "application/octet-stream") return type;
+	return media.loading_state === MEDIA_NOT_FOUND ? "image/" : type;
 }
 function validRgbColor(color: unknown): color is number {
 	return typeof color === "number" && Number.isInteger(color) && color >= 0 && color <= 0xffffff;
@@ -203,7 +205,6 @@ export class Components {
 class MediaGallery extends compObj {
 	items: {
 		media: File;
-		description?: string;
 		spoiler?: boolean;
 	}[];
 	owner: Components;
@@ -221,12 +222,12 @@ class MediaGallery extends compObj {
 						{
 							...elm.media,
 							content_type: galleryMediaType(elm.media),
+							description: elm.description,
 							filename: "",
 							size: NaN,
 						},
 						this.message ?? null,
 					),
-					description: elm.description,
 					spoiler: elm.spoiler,
 				};
 			});
@@ -318,6 +319,7 @@ class Thumbnail extends compObj {
 			this.file = new File(
 				{
 					...comp.media,
+					description: comp.description,
 					filename: "",
 					size: NaN,
 					content_type: "image/",
