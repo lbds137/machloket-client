@@ -1,0 +1,24 @@
+== host
+vm
+4
+Ubuntu 24.04.5 LTS
+node: v22.24.0
+npm: 10.9.9
+git: /usr/bin/git
+curl: /usr/local/bin/curl
+unzip: /usr/local/bin/unzip
+timeout: /usr/bin/timeout
+== installs (best effort)
+user root (uid 0)
+== env file /tmp/cloud-env.sh
+# written by .claude/cloud/setup.sh; source before running repo tools
+export CI=1
+== test user
+test tree: 30f4dd1cb8154a9d596bf69202b5c4d7a2598b6d
+npm ci ok (added 84 packages in 3s)
+playwright system deps ok
+chromium 1259 (160.0.8195.19) installed from Chrome for Testing into /home/cloudtest/cloud/pw-browsers/chromium-1259
+chromium-headless-shell 1259 (160.0.8195.19) installed from Chrome for Testing into /home/cloudtest/cloud/pw-browsers/chromium_headless_shell-1259
+chromium browser ok: chromium-headless-shell 160.0.8195.19 chromium 160.0.8195.19
+suite as cloudtest: runuser -u cloudtest -- bash -c cd\ /home/cloudtest/cloud/repo\ \&\&\ .\ /tmp/cloud-env.sh.user\ \&\&\ npm\ run\ format:check\ \&\&\ npm\ run\ check\ \&\&\ npm\ test\ \&\&\ npm\ run\ build
+e2e as cloudtest: runuser -u cloudtest -- bash -c cd\ /home/cloudtest/cloud/repo\ \&\&\ .\ /tmp/cloud-env.sh.user\ \&\&\ npm\ run\ check:e2e\ \&\&\ npm\ run\ test:e2e
