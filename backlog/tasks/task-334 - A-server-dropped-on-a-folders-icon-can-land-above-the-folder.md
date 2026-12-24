@@ -1,9 +1,10 @@
 ---
 id: TASK-334
 title: A server dropped on a folder's icon can land above the folder
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24T03:32:54Z'
+updated_date: '2026-12-24T05:04:45Z'
 labels: []
 dependencies: []
 priority: medium
