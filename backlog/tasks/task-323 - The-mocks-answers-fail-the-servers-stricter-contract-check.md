@@ -4,6 +4,7 @@ title: The mock's answers fail the server's stricter contract check
 status: To Do
 assignee: []
 created_date: '2026-12-23T21:46:24Z'
+updated_date: '2026-12-24T06:27:56Z'
 labels: []
 dependencies: []
 priority: medium
@@ -23,3 +24,9 @@ The server's list of known mismatches is empty since 2026-12-23, so the opt-in c
 
 Also in src/webpage/jsontypes.ts: RELATIONSHIP_UPDATE and RELATIONSHIP_REMOVE are typed as relationJson but carry no user (id, nickname, type, user_ignored, since, stranger_request). The code copes: localuser.ts falls back to getUser.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Seen with TASK-329, 2026-12-24: the server's CHANNEL_CREATE for a direct message carries origin_channel_id, which its gateway schema leaves out. That one is the schema's gap, not the mock's.
+<!-- SECTION:NOTES:END -->
