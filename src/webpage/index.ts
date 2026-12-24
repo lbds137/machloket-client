@@ -357,14 +357,16 @@ export async function initChannelsPage() {
 	}
 	const mobileSend = document.getElementById("mobileSend");
 	if (mobileSend) {
-		mobileSend.onclick = (event) => {
+		// A tap leaves the focus where it was, so a phone's keyboard stays up for the next message.
+		mobileSend.onmousedown = (event) => event.preventDefault();
+		mobileSend.onclick = () => {
 			const channel = thisUser.channelfocus;
 			if (!channel) return;
+			const hadFocus = document.activeElement === mobileSend;
 			const content = MarkDown.gatherBoxText(typebox);
 			sendMessage(channel, content);
-			// The button hides once the box is empty, which would leave a keyboard press with no focus.
-			const byKeyboard = event.detail === 0;
-			if (byKeyboard && typebox.parentElement?.classList.contains("noConent")) typebox.focus();
+			// The button hides once the box is empty, and a focus reached with Tab would go with it.
+			if (hadFocus && typebox.parentElement?.classList.contains("noConent")) typebox.focus();
 		};
 	}
 	// On a phone Enter starts a new line, and the send button sends.
