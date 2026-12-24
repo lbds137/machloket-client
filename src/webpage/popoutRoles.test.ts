@@ -31,6 +31,7 @@ async function openPopout(
 	extra: Record<string, unknown> = {},
 	x = 20,
 	selfLoaded = true,
+	account: Record<string, unknown> = {},
 ) {
 	const {Localuser} = await import("./localuser");
 	const localuser = Object.assign(Object.create(Localuser.prototype), {
@@ -61,6 +62,7 @@ async function openPopout(
 			premium_type: 0,
 			premium_since: "",
 			theme_colors: null,
+			...account,
 		},
 		localuser,
 		true,
@@ -220,4 +222,10 @@ it("the popout opens without role controls while the viewer's own membership is 
 	await vi.waitFor(() => expect(roleChips(popout).length).toBe(1));
 	expect(popout.querySelector(".removerole")).toBeNull();
 	expect(popout.querySelector(".addrole")).toBeNull();
+});
+
+it("a deleted account's popout has no message box: the server refuses messages to it", async () => {
+	expect((await openPopout([], false)).querySelector("input")).not.toBeNull();
+	const deleted = {username: "Deleted User", discriminator: "0000"};
+	expect((await openPopout([], false, {}, 20, true, deleted)).querySelector("input")).toBeNull();
 });

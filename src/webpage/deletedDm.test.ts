@@ -24,7 +24,10 @@ function openChat(users: object[], type = 1) {
 	realbox.id = "realbox";
 	const box = document.createElement("div");
 	box.className = "outerTypeBox";
-	realbox.append(box);
+	const reasonLine = document.createElement("p");
+	reasonLine.id = "composerClosedReason";
+	reasonLine.tabIndex = -1;
+	realbox.append(reasonLine, box);
 	for (const id of ["typebox", "upload", "gifTB", "stickerTB", "emojiTB", "mobileSend"]) {
 		const el = document.createElement("div");
 		el.id = id;
@@ -48,7 +51,7 @@ function openChat(users: object[], type = 1) {
 	const channel = chat("dm1", users, type);
 	localuser.channelfocus = channel;
 	const typebox = document.getElementById("typebox") as HTMLDivElement;
-	const reason = () => realbox.querySelector(".composerClosedReason")?.textContent;
+	const reason = () => reasonLine.textContent;
 	return {channel, chat, localuser, typebox, reason};
 }
 
@@ -63,7 +66,6 @@ it("a direct message with a deleted account says why there is no message box", (
 	channel.refreshComposerLock();
 	channel.refreshComposerLock();
 	expect(reason()).toBe(I18n.channel.deletedRecipient());
-	expect(document.querySelectorAll(".composerClosedReason")).toHaveLength(1);
 });
 
 it("the reason goes when another chat opens", () => {
@@ -73,7 +75,7 @@ it("the reason goes when another chat opens", () => {
 	const other = chat("dm2", [LIVE], 1);
 	localuser.channelfocus = other;
 	other.refreshComposerLock();
-	expect(reason()).toBeUndefined();
+	expect(reason()).toBe("");
 	expect(document.getElementById("realbox")!.classList.contains("composerClosed")).toBe(false);
 	expect(typebox.contentEditable).not.toBe("false");
 });
@@ -86,7 +88,7 @@ it.each([
 	const {channel, typebox, reason} = openChat(users, type);
 	channel.refreshComposerLock();
 	expect(typebox.contentEditable).not.toBe("false");
-	expect(reason()).toBeUndefined();
+	expect(reason()).toBe("");
 });
 
 it("learning that the account was deleted closes the open chat's message box", () => {
@@ -138,4 +140,31 @@ it("someone else's deleted account leaves the open chat's message box as it is",
 	new User({...DELETED, id: "u3", avatar: null} as never, localuser as never, true);
 
 	expect(typebox.contentEditable).toBe("false");
+});
+
+it.each(["isForum", "nsfwGated"] as const)(
+	"the reason goes when the next channel hides the message box itself (%s)",
+	(hides) => {
+		const {channel, chat, localuser, reason} = openChat([DELETED]);
+		channel.refreshComposerLock();
+		const other = Object.assign(chat("c2", [LIVE], 1), {[hides]: () => true});
+		localuser.channelfocus = other;
+		other.refreshComposerLock();
+		expect(reason()).toBe("");
+		expect(document.querySelector(".composerClosed")).toBeNull();
+	},
+);
+
+it("opening the chat puts the focus on the reason, as there is no message box to take it", async () => {
+	const {channel} = openChat([DELETED]);
+	const typediv = document.createElement("div");
+	typediv.id = "typediv";
+	document.body.append(typediv);
+	Object.assign(channel, {
+		infinite: {delete: async () => {}},
+		rendertyping: () => {},
+	});
+	// Stops at the first check after the focus: a newer open has the genid.
+	await (channel as any).openMessages(-1, false);
+	expect(document.activeElement?.id).toBe("composerClosedReason");
 });

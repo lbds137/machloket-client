@@ -236,6 +236,51 @@ body {
 	padding: 4px 14px;
 }
 
+.closedChatsBtn {
+	margin-block: -7px;
+	margin-inline: auto 8px;
+
+	.svgicon {
+		width: 16px;
+		height: 16px;
+	}
+}
+
+.closedChats {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: min(400px, 80vw);
+
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding-block: 6px;
+	}
+
+	li > div:not(.pfpWrapper) {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	small {
+		color: var(--primary-text-soft);
+	}
+
+	p {
+		margin: 0;
+	}
+}
+
 .commandinput {
 	& {
 		display: inline-flex !important;
@@ -1738,6 +1783,11 @@ textarea:focus,
 .svg-spoiler {
 	mask: url(./icons/spoiler.svg);
 	mask-size: contain !important;
+}
+
+.svg-archive {
+	mask: url(./icons/archive.svg);
+	mask-size: cover;
 }
 
 .svg-pin {
@@ -9751,13 +9801,18 @@ textarea.interactionModalInput {
 	display: none;
 }
 
-.composerClosedReason {
+#composerClosedReason {
 	margin: 0;
 	padding: 9px;
 	border-radius: 4px;
 	background: var(--typebox-bg);
 	color: var(--primary-text-soft);
 	text-align: center;
+}
+
+/* Not hidden: a screen reader announces a text that comes into a line it already knows. */
+#composerClosedReason:empty {
+	padding: 0;
 }
 
 #notifyBanner {

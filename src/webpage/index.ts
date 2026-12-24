@@ -702,7 +702,7 @@ export async function initChannelsPage() {
 			}
 			thisUser.channelfocus?.chatShown();
 			// A channel opened behind the list left the message box alone (channel.ts, openMessages).
-			if (!mobile && inPhoneLayout()) document.getElementById("typebox")?.focus();
+			if (!mobile && inPhoneLayout()) thisUser.channelfocus?.focusComposer();
 		};
 		const setMainOpen = (isOpen: boolean) => {
 			if (!maintoggle || maintoggle.checked === isOpen) return;

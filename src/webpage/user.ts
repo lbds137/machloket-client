@@ -1,4 +1,5 @@
 import {isolate, isolatedName} from "./utils/bidi.js";
+import {isDeletedAccount} from "./utils/deletedAccount.js";
 import {Member} from "./member.js";
 import {MarkDown} from "./markdown.js";
 import {Contextmenu} from "./contextmenu.js";
@@ -2410,7 +2411,8 @@ class User extends SnowFlake {
 		});
 
 		const send = document.createElement("input");
-		if (!this.id.includes("#clone")) div.append(send);
+		// The server refuses a message to a deleted account.
+		if (!this.id.includes("#clone") && !isDeletedAccount(this)) div.append(send);
 		send.placeholder = I18n.user.sendMessage(isolate(this.name));
 		send.onkeyup = (e) => {
 			if (e.key === "Enter") {

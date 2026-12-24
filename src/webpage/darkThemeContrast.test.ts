@@ -986,7 +986,8 @@ for (const {theme, accent} of cases) {
 		document.documentElement.style.setProperty("--accent-color", accent);
 		document.body.className = theme + "-theme";
 		const reason = document.createElement("p");
-		reason.className = "composerClosedReason";
+		reason.id = "composerClosedReason";
+		reason.textContent = "The reason";
 		document.body.append(reason);
 		const {color, backgroundColor} = getComputedStyle(reason);
 		expect(backgroundColor, "the rule applies").not.toBe("rgba(0, 0, 0, 0)");
