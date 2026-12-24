@@ -1,6 +1,7 @@
 // What the page's own rows and the phone layout's views over the chat (membersView.ts, searchView.ts)
 // need for a keyboard.
 
+import {I18n} from "../i18n.js";
 import {ignoreHeldKey} from "./heldKey.js";
 import {layerOpen} from "./layers.js";
 import {closeMenuInFront} from "./panelFocus.js";
@@ -29,6 +30,22 @@ export function actAsButton(element: HTMLElement | null, on = true, label?: stri
 		for (const name of ["role", "tabindex", "aria-label"]) element.removeAttribute(name);
 		element.removeEventListener("keydown", press);
 	}
+}
+
+/** What an icon with a mention count on it is called. */
+export const nameWithMentions = (name: string, mentions: number) =>
+	mentions ? `${name}, ${I18n.inbox.mentionCount(String(mentions))}` : name;
+
+/** The plus at the end of a heading in the channel list. */
+export function plusButton(name: string): HTMLButtonElement {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.classList.add("headerIconBtn", "addchannel");
+	button.setAttribute("aria-label", name);
+	const icon = document.createElement("span");
+	icon.classList.add("svgicon", "svg-plus");
+	button.append(icon);
+	return button;
 }
 
 const openRow = (event: KeyboardEvent) => {

@@ -17,6 +17,7 @@ import {setTheme} from "./utils/utils.js";
 import {consumeMembersPop, installMembersView} from "./utils/membersView.js";
 import {consumeSearchPop, installSearchView, updateMagnifier} from "./utils/searchView.js";
 import {coverHiddenPane} from "./utils/covers.js";
+import {enterPanel} from "./utils/panelFocus.js";
 import {actAsButton, focusOpenChannel, fromKeyboard} from "./utils/viewKeys.js";
 import {MarkDown} from "./markdown.js";
 import {File} from "./file.js";
@@ -77,11 +78,17 @@ export async function initChannelsPage() {
 	installNotifyBanner();
 
 	const userInfoElement = document.getElementById("userinfo") as HTMLDivElement;
+	actAsButton(userInfoElement);
 	userInfoElement.addEventListener("click", (event) => {
 		event.stopImmediatePropagation();
 		if (thisUser) {
 			const rect = userInfoElement.getBoundingClientRect();
-			thisUser.user.buildprofile(Math.max(0, rect.left), Math.max(0, rect.top - 360));
+			thisUser.user
+				.buildprofile(Math.max(0, rect.left), Math.max(0, rect.top - 360))
+				.then((profile) => {
+					if (fromKeyboard(event)) enterPanel(profile, () => userInfoElement);
+				})
+				.catch(console.error);
 		}
 	});
 	userInfoElement.addEventListener("contextmenu", (event) => {
@@ -638,7 +645,7 @@ export async function initChannelsPage() {
 		thisUser.showusersettings();
 	}
 
-	(document.getElementById("settings") as HTMLImageElement).onclick = userSettings;
+	document.getElementById("settings")!.closest("button")!.onclick = userSettings;
 	const memberListToggle = document.getElementById("memberlisttoggle") as HTMLInputElement;
 	const pageEl = document.getElementById("page") as HTMLDivElement | null;
 	// Beside the chat only: the phone layout hides this switch and has its own member view, so a list

@@ -3509,6 +3509,8 @@ span.instanceStatus {
 	padding: 3px;
 	border-radius: 16px;
 	background: color-mix(in srgb, var(--primary-text-soft), 70% transparent);
+	/* The accent is too close to this background in several themes. */
+	--focus: var(--primary-text-prominent);
 }
 
 .guilds-div-folder {
@@ -3540,6 +3542,7 @@ span.instanceStatus {
 	margin-bottom: 8px;
 	border-radius: 50%;
 	transition: border-radius 0.2s;
+	padding: 0;
 	cursor: pointer;
 }
 
@@ -3582,7 +3585,9 @@ span.instanceStatus {
 }
 
 .blankserver,
-.home {
+.home,
+.home:hover,
+.home:focus-visible {
 	background: var(--blank-bg);
 }
 
@@ -3592,6 +3597,10 @@ span.instanceStatus {
 
 .servernoti.muted {
 	opacity: 0.4;
+}
+
+.servernoti.muted:has(:focus-visible) {
+	opacity: 1;
 }
 
 .unread {
@@ -3897,14 +3906,23 @@ span.instanceStatus {
 	}
 }
 
+/* The button is bigger than its icon without moving it or making the line taller. The ring is inside:
+ * the channel list ends where the button does. */
 .addchannel {
-	width: 20px;
-	height: 10px;
-	cursor: pointer;
+	width: 24px;
+	height: 24px;
+	justify-content: flex-end;
+	margin: -7px 0 -7px -4px;
+	outline-offset: -2px;
 }
 
-.addchannel:hover,
-.addchannel:focus-visible {
+.addchannel > .svgicon {
+	width: 20px;
+	height: 10px;
+}
+
+.addchannel:hover > .svgicon,
+.addchannel:focus-visible > .svgicon {
 	background: var(--primary-text-prominent);
 }
 
@@ -4131,6 +4149,7 @@ span.instanceStatus {
 
 #user-actions > * {
 	box-sizing: border-box;
+	padding: 0;
 	border-radius: 50%;
 	color: var(--user-info-text);
 	background: var(--user-info-bg);
@@ -4138,12 +4157,12 @@ span.instanceStatus {
 }
 
 #user-actions > :hover,
-#user-actions > :has(:focus-visible) {
+#user-actions > :focus-visible {
 	background: var(--dock-hover);
 }
 
 #user-actions > :hover .svgicon:not(.svg-micmute),
-#user-actions > :has(:focus-visible) .svgicon:not(.svg-micmute) {
+#user-actions > :focus-visible .svgicon:not(.svg-micmute) {
 	background: var(--primary-text-prominent);
 }
 

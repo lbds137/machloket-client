@@ -513,3 +513,25 @@ describe("the home page's footer", () => {
 		},
 	);
 });
+
+it.each([...THEMES, "Dark-Accent"])(
+	"the focus outline reads at 3:1 in a server folder too, whatever the accent (%s)",
+	(theme) => {
+		const readings: Record<string, number> = {};
+		for (const accent of ACCENTS) {
+			use(theme, accent);
+			const folder = document.createElement("div");
+			folder.className = "folder-div";
+			const icon = document.createElement("button");
+			folder.append(icon);
+			document.body.append(folder);
+			focusByKey(icon);
+			const ring = rgba(getComputedStyle(icon).outlineColor);
+			const fill = rgba(getComputedStyle(folder).backgroundColor);
+			folder.remove();
+			const backdrop = over(fill, themeColor("--servers-bg"));
+			readings[`${theme} at ${accent}`] = contrast(ring, backdrop);
+		}
+		expectFloor(3, readings);
+	},
+);

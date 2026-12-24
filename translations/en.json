@@ -346,7 +346,8 @@
 		"color": "Folder color:",
 		"create": "Create new folder",
 		"edit": "Edit folder",
-		"name": "Folder name:"
+		"name": "Folder name:",
+		"unnamed": "Server folder"
 	},
 	"form": {
 		"captcha": "Wait, are you a human?"
@@ -354,6 +355,7 @@
 	"friends": {
 		"addfriend": "Add friend",
 		"addfriendpromt": "Add friends by username:",
+		"requestCount": "{{PLURAL:$1|$1 friend request|$1 friend requests}}",
 		"requestsent": "Request sent!",
 		"all": "All",
 		"all:": "All friends:",
@@ -378,9 +380,11 @@
 	"group": {
 		"createdm": "Create DM!",
 		"edit": "Edit group chat",
+		"new": "New direct message",
 		"select": "Select friends"
 	},
 	"guild": {
+		"add": "Add a server",
 		"COMMUNITY": "Apply to join",
 		"disableInvites": "Disable invites:",
 		"DISCOVERABLE": "Discovery",
@@ -859,6 +863,7 @@
 		"pendingAt": "Someone asked to remove two-factor authentication from your account. On $1 it will be removed and you'll be signed out everywhere. If this wasn't you, cancel it now."
 	},
 	"muteDuration": "Unmute in:",
+	"muteMic": "Mute microphone",
 	"nevermind": "Nevermind",
 	"no": "No",
 	"noEmojiFont": "Use system emojis",

@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {userEvent} from "vitest/browser";
 
 await import("./localuser");
 const {Hover} = await import("./hover");
@@ -20,4 +21,22 @@ describe("hover tooltips", () => {
 		expect(alertSpy).not.toHaveBeenCalled();
 		elm.remove();
 	});
+});
+
+it("a tooltip stays when the focus leaves its element while the pointer is still there", async () => {
+	const elm = document.createElement("button");
+	elm.textContent = "icon";
+	const other = document.createElement("button");
+	document.body.append(elm, other);
+	new Hover("name").addEvent(elm, true);
+	const shown = () => document.querySelector(".hoverthing");
+	await userEvent.hover(elm);
+	await vi.waitFor(() => expect(shown()).not.toBeNull());
+	elm.focus();
+	other.focus();
+	expect(shown()).not.toBeNull();
+	await userEvent.unhover(elm);
+	await vi.waitFor(() => expect(shown()).toBeNull());
+	elm.remove();
+	other.remove();
 });

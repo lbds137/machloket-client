@@ -36,13 +36,13 @@ class Hover {
 	set elm2(elm: HTMLElement) {
 		Hover.elm = elm;
 	}
-	addEvent(elm: HTMLElement) {
+	/** `onFocus`: it also shows while the keyboard is on the element, until Escape. */
+	addEvent(elm: HTMLElement, onFocus = false) {
 		let timeOut = setTimeout(() => {}, 0);
 		const RM = () => {
 			this.elm2.remove();
 		};
-
-		elm.addEventListener("mouseover", () => {
+		const show = () => {
 			clearTimeout(timeOut);
 			timeOut = setTimeout(async () => {
 				RM();
@@ -50,11 +50,25 @@ class Hover {
 				Hover.bound = elm;
 				Hover.watchForGone();
 			}, 300);
-		});
-		elm.addEventListener("mouseout", () => {
+		};
+		const hide = () => {
 			clearTimeout(timeOut);
 			RM();
-		});
+		};
+
+		elm.addEventListener("mouseover", show);
+		elm.addEventListener("mouseout", hide);
+		if (onFocus) {
+			elm.addEventListener("focus", () => {
+				if (elm.matches(":focus-visible")) show();
+			});
+			elm.addEventListener("blur", () => {
+				if (!elm.matches(":hover")) hide();
+			});
+			elm.addEventListener("keydown", (event) => {
+				if (event.key === "Escape") hide();
+			});
+		}
 		new MutationObserver((e) => {
 			if (e[0].removedNodes.length) {
 				clearTimeout(timeOut);

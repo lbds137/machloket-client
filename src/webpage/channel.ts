@@ -77,7 +77,7 @@ import {isolate} from "./utils/bidi.js";
 import {holdPlace} from "./utils/holdPlace.js";
 import {chatInFront, inPhoneLayout, showChat} from "./utils/phoneLayout.js";
 import {enterPanel, focusMessageBox, namePanel} from "./utils/panelFocus.js";
-import {actAsButton, actAsRow, fromKeyboard} from "./utils/viewKeys.js";
+import {actAsButton, actAsRow, fromKeyboard, plusButton} from "./utils/viewKeys.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
 
@@ -1433,8 +1433,7 @@ class Channel extends SnowFlake {
 			caps.appendChild(decdiv);
 
 			if (this.guild.member?.hasPermission("MANAGE_CHANNELS")) {
-				const addchannel = document.createElement("span");
-				addchannel.classList.add("addchannel", "svgicon", "svg-plus");
+				const addchannel = plusButton(I18n.channel.createChannel());
 				caps.appendChild(addchannel);
 				addchannel.onclick = (_) => {
 					this.guild.createchannels(this.createChannel.bind(this));
