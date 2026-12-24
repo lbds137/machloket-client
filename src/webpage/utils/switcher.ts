@@ -2,16 +2,14 @@ import {Contextmenu} from "../contextmenu";
 import {pageNav} from "./netUtils.js";
 import {I18n} from "../i18n.js";
 import {Localuser} from "../localuser.js";
+import {fromMenuKey} from "./menuKey.js";
+import {enterMenu, leavePanel, namePanel} from "./panelFocus.js";
 import {createImg, getBulkInfo, Specialuser} from "./utils.js";
+import {actAsButton} from "./viewKeys.js";
 await I18n.done;
-const menu = new Contextmenu<Specialuser, void>("");
-menu.addButton(
-	I18n.logout.logoutOfAccount(),
-	async function () {
-		await this.logout();
-	},
-	{color: "red"},
-);
+/** An account's menu. What it is opened with logs the account out and takes its row away. */
+const menu = new Contextmenu<Specialuser, () => Promise<void>>("");
+menu.addButton(I18n.logout.logoutOfAccount(), (logOut) => logOut(), {color: "red"});
 export class AccountSwitcher {
 	filter: (spec: Specialuser) => boolean;
 	canCreate: boolean;
@@ -42,7 +40,9 @@ export class AccountSwitcher {
 		this.loginurl = loginurl;
 		this.registerurl = registerurl;
 	}
-	async show(): Promise<Specialuser> {
+	/** Resolves with the account that is picked. `from`: where the key was pressed that opened the
+	 * switcher, if one did: the focus goes in, and back there when the switcher closes. */
+	async show(from?: HTMLElement): Promise<Specialuser> {
 		const table = document.createElement("div");
 		table.classList.add("flexttb", "accountSwitcher");
 		return new Promise<Specialuser>((res) => {
@@ -52,12 +52,18 @@ export class AccountSwitcher {
 				const userInfo = document.createElement("div");
 
 				userInfo.classList.add("flexltr", "switchtable");
+				// Tells one log-out button from the next.
+				userInfo.setAttribute("role", "group");
+				userInfo.setAttribute("aria-label", specialUser.username ?? specialUser.email);
 
 				const pfp = createImg(specialUser.pfpsrc);
 				pfp.classList.add("pfp");
+				pfp.alt = "";
 				userInfo.append(pfp);
 
+				// The button for the keyboard, as the row holds another: its click reaches the row's handler.
 				const userDiv = document.createElement("div");
+				actAsButton(userDiv);
 				userDiv.classList.add("userinfo");
 				userDiv.textContent = specialUser.username;
 				userDiv.append(document.createElement("br"));
@@ -69,71 +75,73 @@ export class AccountSwitcher {
 				span.classList.add("serverURL");
 				userDiv.append(span);
 
+				const logOut = async () => {
+					if (!(await specialUser.logout())) return;
+					if (userInfo.contains(document.activeElement)) table.focus();
+					userInfo.remove();
+					if (specialUser.uid === Localuser.users.currentuser) {
+						const info = getBulkInfo();
+						if (Object.keys(info.users).length > 0) {
+							pageNav.go("/channels/@me");
+						} else {
+							pageNav.go("/login");
+						}
+					}
+				};
 				const logoutButton = document.createElement("button");
 				logoutButton.type = "button";
 				logoutButton.classList.add("logoutButton");
 				logoutButton.textContent = I18n.logout.logout();
-				logoutButton.addEventListener("click", async (e) => {
+				logoutButton.addEventListener("click", (e) => {
 					e.stopPropagation();
 					e.preventDefault();
-					if (await specialUser.logout()) {
-						userInfo.remove();
-						if (specialUser.uid === Localuser.users.currentuser) {
-							const info = getBulkInfo();
-							if (Object.keys(info.users).length > 0) {
-								pageNav.go("/channels/@me");
-							} else {
-								pageNav.go("/login");
-							}
-						}
-					}
+					logOut();
 				});
 
 				userInfo.append(userDiv, logoutButton);
 				table.append(userInfo);
-				userInfo.addEventListener("contextmenu", (e) => {
-					if (this.canLogOut) {
-						e.stopImmediatePropagation();
-						e.preventDefault();
-						menu.makemenu(e.clientX, e.clientY, specialUser, undefined, table);
+				const openMenu = (e: MouseEvent) => {
+					if (!this.canLogOut) return;
+					e.stopImmediatePropagation();
+					e.preventDefault();
+					const active = document.activeElement as HTMLElement | null;
+					const div = menu.makemenu(e.clientX, e.clientY, specialUser, logOut, table);
+					if (div && fromMenuKey()) {
+						enterMenu(div, active && userInfo.contains(active) ? active : userDiv, () => table);
 					}
-					return;
-				});
+				};
+				userInfo.addEventListener("contextmenu", openMenu);
 				userInfo.addEventListener("click", (e) => {
 					if (e.button === 2) {
-						if (this.canLogOut) {
-							e.stopImmediatePropagation();
-							e.preventDefault();
-							menu.makemenu(e.clientX, e.clientY, specialUser, undefined, table);
-						}
+						openMenu(e);
 						return;
 					}
+					leavePanel(table);
 					res(specialUser);
+					// Gone from the switcher, the row counts as a click outside it, which closes it.
 					userInfo.remove();
 				});
 			}
-			if (this.canCreate) {
-				const switchAccountDiv = document.createElement("div");
-				switchAccountDiv.classList.add("switchtable");
-				switchAccountDiv.textContent = this.loginText();
-				switchAccountDiv.addEventListener("click", () => {
-					pageNav.go(this.loginurl);
+			const addLink = (text: string, url: string) => {
+				const link = document.createElement("div");
+				link.classList.add("switchtable");
+				link.textContent = text;
+				actAsButton(link);
+				link.addEventListener("click", () => {
+					pageNav.go(url);
 				});
-				table.append(switchAccountDiv);
-			}
-			if (this.createOpt) {
-				const switchAccountDiv = document.createElement("div");
-				switchAccountDiv.classList.add("switchtable");
-				switchAccountDiv.textContent = I18n.createAccount();
-				switchAccountDiv.addEventListener("click", () => {
-					pageNav.go(this.registerurl);
-				});
-				table.append(switchAccountDiv);
-			}
+				table.append(link);
+			};
+			if (this.canCreate) addLink(this.loginText(), this.loginurl);
+			if (this.createOpt) addLink(I18n.createAccount(), this.registerurl);
 			if (this.canHide) {
 				Contextmenu.declareMenu(table);
 			}
 			document.body.append(table);
+			table.tabIndex = -1;
+			// What the key was pressed on may close with the switcher's opening, as a profile does.
+			if (from) enterMenu(table, from, undefined, () => document.getElementById("userinfo"));
+			namePanel(table, I18n.oauth2.pickAccount());
 		});
 	}
 }

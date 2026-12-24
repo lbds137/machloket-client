@@ -53,21 +53,26 @@ export function enterPanel(
 }
 
 /** Moves the focus into a context menu a key press opened on `from`, and names the menu after it.
- * `rebuilt` finds the element that has taken the place of `from` by the time the menu closes. */
+ * `rebuilt` finds the element that has taken the place of `from` by the time the menu closes;
+ * `otherwise`, what gets the focus if neither that nor what opened the panel `from` was in is there. */
 export function enterMenu(
 	menu: HTMLElement,
 	from: HTMLElement,
 	rebuilt?: () => HTMLElement | null | undefined,
+	otherwise?: () => HTMLElement | null | undefined,
 ) {
-	const name = from.getAttribute("aria-label") ?? from.textContent?.replace(/\s+/g, " ").trim();
-	// A pinned message is named by all it says.
-	if (name) namePanel(menu, name.length > 80 ? name.slice(0, 80) + "…" : name);
+	const name = from.getAttribute("aria-label") || from.textContent?.replace(/\s+/g, " ").trim();
+	if (name) {
+		// A pinned message is named by all it says. Whole characters: an emoji can be several units.
+		const letters = Array.from(new Intl.Segmenter().segment(name), ({segment}) => segment);
+		namePanel(menu, letters.length > 80 ? letters.slice(0, 80).join("") + "…" : name);
+	}
 	// Opening the menu closes a panel `from` was in, such as the pins: what opened that is next.
 	let panel = from.parentElement;
 	while (panel && !openers.has(panel)) panel = panel.parentElement;
 	const outer = panel && openers.get(panel);
 	const gone = () => !from.isConnected || from.closest(CLOSING);
-	enterPanel(menu, () => (gone() ? (rebuilt?.() ?? outer?.()) : from), from);
+	enterPanel(menu, () => (gone() ? (rebuilt?.() ?? outer?.() ?? otherwise?.()) : from), from);
 }
 
 /** Call before closing a panel: hands the focus back if it is in there and a key press opened it. */

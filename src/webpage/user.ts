@@ -1462,19 +1462,22 @@ class User extends SnowFlake {
 		if (this.localuser.user.id !== this.id) return;
 		const actionRow = document.createElement("div");
 		actionRow.classList.add("profileActions");
-		const addAction = (label: string, callback: () => void) => {
+		/** `from`: the button, if a key pressed it. */
+		const addAction = (label: string, callback: (from?: HTMLElement) => void) => {
 			const button = document.createElement("button");
 			button.type = "button";
 			button.classList.add("profileActionButton");
 			button.textContent = label;
 			button.onclick = (event) => {
 				event.stopImmediatePropagation();
-				callback();
+				callback(fromKeyboard(event) ? button : undefined);
 			};
 			actionRow.append(button);
 		};
 		if (showSwitchAccount) {
-			addAction(I18n.switchAccounts(), () => Localuser.showAccountSwitcher(this.localuser));
+			addAction(I18n.switchAccounts(), (from) =>
+				Localuser.showAccountSwitcher(this.localuser, from),
+			);
 		}
 		addAction(I18n.user.editProfile(), () => this.localuser.showusersettings());
 		addAction(I18n.localuser.status(), () => Localuser.openStatusDialog(this.localuser));

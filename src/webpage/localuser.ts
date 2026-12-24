@@ -520,8 +520,9 @@ class Localuser {
 		this.userinfo.localuserStore = e;
 	}
 	static users = getBulkUsers();
-	static async showAccountSwitcher(thisUser?: Localuser) {
-		const specialUser = await new AccountSwitcher().show();
+	/** `from`: where the key was pressed that opened it, if one did. */
+	static async showAccountSwitcher(thisUser?: Localuser, from?: HTMLElement) {
+		const specialUser = await new AccountSwitcher().show(from);
 		// D8 item 4: an account another tab logged out since this tab read it is refused before
 		// the current session is torn down. The notice names it, and it leaves this tab's
 		// account list (the switcher's rows) for the rest of the page.
@@ -676,8 +677,10 @@ class Localuser {
 		);
 		menu.addButton(
 			() => I18n.switchAccounts(),
-			function () {
-				Localuser.showAccountSwitcher(this);
+			function (_, event) {
+				// The menu has handed the focus back by now.
+				const from = fromKeyboard(event) ? document.activeElement : null;
+				Localuser.showAccountSwitcher(this, (from as HTMLElement | null) ?? undefined);
 			},
 		);
 		return menu;

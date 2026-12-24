@@ -16,6 +16,7 @@ import {instanceUnreachableText} from "./utils/instanceUnreachable.js";
 import {pageNav} from "./utils/netUtils.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {buildAccountHeaders} from "./utils/accountHeaders.js";
+import {fromKeyboard} from "./utils/viewKeys.js";
 // Re-exported: the accept lives in utils (no page side effects), and this page's tests import it here.
 export {acceptInvite, pageNav};
 /** How long an accept waits for the invite's details before it lands on the home page. */
@@ -172,7 +173,8 @@ if (window.location.pathname.startsWith("/invite"))
 			);
 		}
 
-		async function showAccounts() {
+		/** `from`: the button, if a key pressed it. */
+		async function showAccounts(from?: HTMLElement) {
 			const user = await new AccountSwitcher(matchesInvite, {
 				loginText: () => I18n.login.login(),
 				createOpt: true,
@@ -190,7 +192,7 @@ if (window.location.pathname.startsWith("/invite"))
 						["instance", well],
 						["invite", code],
 					]),
-			}).show();
+			}).show(from);
 			// D8 item 4: an account another tab logged out since this page loaded joins nothing.
 			const endedNotice = () => alert(I18n.accountEndedElsewhere(user.username ?? user.email));
 			if (accountEndedElsewhere(user)) return endedNotice();
@@ -234,8 +236,8 @@ if (window.location.pathname.startsWith("/invite"))
 				});
 		}
 
-		document.getElementById("AcceptInvite")!.addEventListener("click", (e) => {
+		acceptButton.addEventListener("click", (e) => {
 			e.stopImmediatePropagation();
-			showAccounts();
+			showAccounts(fromKeyboard(e) ? acceptButton : undefined);
 		});
 	})();
