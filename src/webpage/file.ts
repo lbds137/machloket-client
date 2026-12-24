@@ -21,10 +21,10 @@ class File {
 	constructor(fileJSON: filejson, owner: Message | null) {
 		this.owner = owner;
 		this.id = fileJSON.id;
-		this.filename = fileJSON.filename;
-		this.content_type = fileJSON.content_type ?? "";
+		this.filename = typeof fileJSON.filename === "string" ? fileJSON.filename : "";
+		this.content_type = typeof fileJSON.content_type === "string" ? fileJSON.content_type : "";
 		if (!this.content_type || this.content_type === "application/octet-stream") {
-			this.content_type = this.guessContentType(fileJSON.filename);
+			this.content_type = this.guessContentType(this.filename);
 		}
 		this.width = fileJSON.width;
 		this.height = fileJSON.height;
@@ -40,6 +40,10 @@ class File {
 		if (["mp4", "webm", "mov", "avi", "mkv", "wmv"].includes(ext)) return "video/";
 		if (["mp3", "wav", "ogg", "flac", "aac", "wma"].includes(ext)) return "audio/";
 		return "";
+	}
+	/** Whether its sender marked it as a spoiler, which an upload's name carries. */
+	get spoiler(): boolean {
+		return this.filename.startsWith("SPOILER_");
 	}
 	getHTML(temp: boolean = false, fullScreen = false, OSpoiler = false): HTMLElement {
 		function makeSpoilerHTML(onReveal?: () => void): HTMLElement {
@@ -64,7 +68,7 @@ class File {
 			};
 			return spoil;
 		}
-		OSpoiler ||= this.filename.startsWith("SPOILER_");
+		OSpoiler ||= this.spoiler;
 		const rawAction = OSpoiler ? getSensitiveContentSync().spoilers : "show";
 		const spoilerAction = temp && rawAction === "block" ? "blur" : rawAction;
 		if (spoilerAction === "block") {

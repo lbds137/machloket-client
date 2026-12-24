@@ -518,22 +518,22 @@ describe("received forwarded messages (message_snapshots)", () => {
 		expect(preview.querySelector(".replytext")!.textContent!.trim()).toBe(I18n.message.attached());
 	});
 
-	for (const [what, components, attached] of [
-		["a gallery", [gallery], true],
-		["a file", [{type: 13, file: media, name: "a.png", size: 1}], true],
-		["a gallery in a container", [{type: 17, components: [words, gallery]}], true],
-		["a thumbnail", [{type: 9, components: [words], accessory: {type: 11, media}}], true],
-		[
-			"no media",
-			[
-				{type: 17, components: [words]},
-				{type: 12, items: []},
-				{type: 13, file: {url: "attachment://a.png"}, name: "a.png", size: 1},
-			],
-			false,
-		],
+	const sent = I18n.message.attached();
+	const noMedia = [
+		{type: 12, items: []},
+		{type: 13, file: {url: "attachment://a.png"}, name: "a.png", size: 1},
+	];
+	const covered = {type: 17, spoiler: true, components: [words]};
+	for (const [what, components, label, text] of [
+		["a gallery", [gallery], sent, ""],
+		["a file", [{type: 13, file: media, name: "a.png", size: 1}], sent, ""],
+		["a gallery in a container", [{type: 17, components: [words, gallery]}], sent, "words"],
+		["a thumbnail", [{type: 9, components: [words], accessory: {type: 11, media}}], sent, "words"],
+		["text only", [{type: 17, components: [words, words]}, ...noMedia], undefined, "words words"],
+		["a covered panel", [covered], undefined, I18n.spoiler()],
+		["nothing to preview", noMedia, undefined, ""],
 	] as const) {
-		it(`replying to a bot's message with ${what} ${attached ? "says" : "doesn't say"} it sent an attachment`, async () => {
+		it(`the preview of a reply to a bot's message with ${what}`, async () => {
 			const {channel} = setupTestChannel();
 			const plain = {message_reference: undefined, message_snapshots: undefined, components};
 			const json = forwardJson(channel, {id: "bot1", ...plain});
@@ -543,9 +543,71 @@ describe("received forwarded messages (message_snapshots)", () => {
 			await vi.waitFor(() => {
 				expect(preview.querySelector(".username")!.textContent).toBe("Forwarder");
 			});
-			expect(preview.querySelector(".replytext")!.textContent!.trim()).toBe(
-				attached ? I18n.message.attached() : "",
-			);
+			const line = preview.querySelector(".replytext")!;
+			const bold = line.querySelector("b");
+			expect(bold?.textContent).toBe(label);
+			bold?.remove();
+			expect(line.textContent).toBe(text);
 		});
 	}
+
+	it("a reply to a forwarded bot panel previews the panel's text", async () => {
+		const {channel} = setupTestChannel();
+		const fwd = new Message(botForward(channel, [words]) as never, channel as never);
+		const preview = replyPreview(fwd, channel);
+		await vi.waitFor(() => {
+			expect(preview.querySelector(".username")!.textContent).toBe("Forwarder");
+		});
+		expect(preview.querySelector(".replytext")!.textContent).toBe("words");
+	});
+
+	it("a forward whose components aren't a list draws no block for them", () => {
+		const {channel} = setupTestChannel();
+		const {div} = render(botForward(channel, "words" as never), channel);
+		expect(div.querySelector(".forwardBody")).not.toBeNull();
+		expect(div.querySelector(".forwardBody .messageComps")).toBeNull();
+	});
+
+	it("a forwarded menu of several choices shows each choice made", () => {
+		const {channel} = setupTestChannel();
+		const options = ["One", "Two", "Three"].map((label) => ({
+			label,
+			value: label,
+			default: label !== "Two",
+		}));
+		const menu = {type: 3, custom_id: "a", placeholder: "Pick", max_values: 3, options};
+		const {div} = render(botForward(channel, [{type: 1, components: [menu]}]), channel);
+		const drawn = div.querySelector(".fancySelect")!;
+		const chips = [...drawn.querySelectorAll(".selected")];
+		expect(chips.map((chip) => chip.textContent)).toEqual(["One", "Three"]);
+		// Nothing to clear a choice with.
+		expect(drawn.querySelector(".svg-x")).toBeNull();
+		expect(drawn.querySelector("input")!.placeholder).toBe("Pick");
+	});
+
+	it("a stray spoiler bar in one of a bot's blocks doesn't uncover the next in a reply's preview", async () => {
+		const {channel} = setupTestChannel();
+		const blocks = ["Hide with ||", "||the butler||"].map((content) => ({type: 10, content}));
+		const fwd = new Message(botForward(channel, blocks) as never, channel as never);
+		const preview = replyPreview(fwd, channel);
+		await vi.waitFor(() => {
+			expect(preview.querySelector(".username")!.textContent).toBe("Forwarder");
+		});
+		expect(preview.querySelector(".replytext .spoiler")?.textContent).toBe("the butler");
+	});
+
+	it("a forwarded section's button is off", () => {
+		const {channel} = setupTestChannel();
+		const vote = {type: 2, style: 1, label: "Vote", custom_id: "vote"};
+		const section = {type: 9, components: [words], accessory: vote};
+		const {div} = render(botForward(channel, [section]), channel);
+		expect(div.querySelector<HTMLButtonElement>("button.interButton")!.disabled).toBe(true);
+	});
+
+	it("a forwarded link button the bot switched off stays off", () => {
+		const {channel} = setupTestChannel();
+		const site = {type: 2, style: 5, label: "Site", url: "https://origin.example/", disabled: true};
+		const {div} = render(botForward(channel, [{type: 1, components: [site]}]), channel);
+		expect(div.querySelector<HTMLButtonElement>("button.interButton")!.disabled).toBe(true);
+	});
 });
