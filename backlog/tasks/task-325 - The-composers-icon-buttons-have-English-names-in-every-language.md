@@ -1,9 +1,10 @@
 ---
 id: TASK-325
 title: The composer's icon buttons have English names in every language
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-23T21:46:31Z'
+updated_date: '2026-12-24T08:05:20Z'
 labels: []
 dependencies: []
 priority: low
