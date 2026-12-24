@@ -1,0 +1,84 @@
+
+> machloket@0.2.0 test
+> vitest run
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=a66bfc62
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.js:36:37). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+ ❯ |chromium| utils/accountSave.test.ts (11 tests | 2 failed) 410ms
+   × warns when the fallback account-fields save is also refused 254ms
+   × leaves the account absent when another tab removed it from stored users and the full save is refused 144ms
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| utils/accountSave.test.ts > warns when the fallback account-fields save is also refused
+AssertionError: expected "Mock" to be called 1 times, but got 2 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/accountSave.test.ts/chromium-warns-when-the-fallback-account-fields-save-is-also-refused.png
+
+ ❯ utils/accountSave.test.ts:85:15
+     83|  user.json.token = "new-token";
+     84|  expect(user.tryUpdateLocal()).toBe(false);
+     85|  expect(warn).toHaveBeenCalledTimes(1);
+       |               ^
+     86| });
+     87|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |chromium| utils/accountSave.test.ts > leaves the account absent when another tab removed it from stored users and the full save is refused
+AssertionError: expected "Mock" to not be called at all, but actually been called 1 times[90m
+
+Received:
+
+[1m  1st Mock call:
+
+[22m    Array [
+      "machloket: account key without a usable record while another stored record holds its credential; re-adding at",
+      "account-save@example.testhttps://account-save.test",
+      "credential also held by",
+      "me@old.testhttps://old.test",
+    ]
+[39m[90m
+
+Number of calls: [1m1[22m
+[39m
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/accountSave.test.ts/chromium-leaves-the-account-absent-when-another-tab-removed-it-from-stored-users-and-the-full-save-is-refused.png
+
+ ❯ utils/accountSave.test.ts:106:19
+    104|  expect(user.tryUpdateLocal()).toBe(false);
+    105|  expect(storedUser(user.uid)).toBeUndefined();
+    106|  expect(warn).not.toHaveBeenCalled();
+       |                   ^
+    107| });
+    108|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 345 passed (346)
+      Tests  2 failed | 4225 passed (4227)
+   Start at  04:42:58
+   Duration  83.26s (tests 87%, import 6%, worker 6%, setup 1%)
+
+rc=1
