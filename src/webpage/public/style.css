@@ -6785,7 +6785,8 @@ fieldset input[type="radio"] {
 }
 
 .switchtable:hover,
-.switchtable:focus-visible {
+.switchtable:focus-visible,
+.switchtable:has(> .userinfo:focus-visible) {
 	background: var(--primary-hover);
 }
 

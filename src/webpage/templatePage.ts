@@ -11,6 +11,8 @@ import {isValidTemplateCode} from "./utils/templateCode.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {fetchInstanceConfig, isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {buildAccountHeaders} from "./utils/accountHeaders.js";
+import {enterPanel, namePanel} from "./utils/panelFocus.js";
+import {actAsButton, fromKeyboard} from "./utils/viewKeys.js";
 if (window.location.pathname.startsWith("/template"))
 	(async () => {
 		const users = getBulkUsers();
@@ -117,14 +119,16 @@ if (window.location.pathname.startsWith("/template"))
 				description.textContent = await refusalText(response);
 			});
 
-		function showAccounts(): void {
+		function showAccounts(event: MouseEvent): void {
 			const table = document.createElement("dialog");
 			for (const user of joinable) {
 				const userinfo = document.createElement("div");
 				userinfo.classList.add("flexltr", "switchtable");
+				actAsButton(userinfo);
 
 				const pfp = document.createElement("img");
 				pfp.src = user.pfpsrc;
+				pfp.alt = "";
 				pfp.classList.add("pfp");
 				userinfo.append(pfp);
 
@@ -161,7 +165,11 @@ if (window.location.pathname.startsWith("/template"))
 			}
 
 			table.classList.add("flexttb", "accountSwitcher");
+			// Pressed again, the button opens it anew.
+			document.querySelector("dialog.accountSwitcher")?.remove();
 			document.body.append(table);
+			namePanel(table, I18n.oauth2.pickAccount());
+			if (fromKeyboard(event)) enterPanel(table, () => useButton);
 		}
 
 		useButton.addEventListener("click", showAccounts);
