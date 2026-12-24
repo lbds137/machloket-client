@@ -1,4 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
+import {dragAt} from "./test/dragEvents";
 import {captureRequests} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -45,8 +46,7 @@ function serverList({closed = false} = {}) {
 
 function dropInMiddle(dragged: HTMLElement, target: HTMLElement) {
 	dragged.dispatchEvent(new Event("dragstart"));
-	const offsetY = target.getBoundingClientRect().height / 2;
-	target.dispatchEvent(Object.assign(new Event("drop"), {offsetY}));
+	dragAt("drop", target, target.getBoundingClientRect().height / 2);
 	dragged.dispatchEvent(new Event("dragend"));
 }
 
@@ -84,4 +84,45 @@ it("a folder that starts closed opens to the height of all its servers", async (
 	await vi.waitFor(() => expect(saves).toHaveLength(1));
 	button.click();
 	expect(part.style.height, "with the one dropped while it was closed").toBe("96px");
+});
+
+// 20px down is clear of the row's top edge, but close to the top of the picture, 10px down.
+it.each([
+	["the folder's picture", true],
+	["the folder's own row", false],
+])("a server dropped on %s goes into the folder, as the highlight says", async (_, onPicture) => {
+	await I18n.done;
+	const saves = captureRequests(API + "/users/@me/settings", () => new Response("{}"));
+	const {user, folder, loose, inside, icon, folderDiv, button} = serverList();
+	button.style.cssText = "box-sizing: border-box; height: 48px; padding-top: 10px";
+	const picture = button.querySelector<HTMLElement>(".svg-folder")!;
+	picture.style.cssText = "display: block; height: 30px";
+	const target = onPicture ? picture : folderDiv;
+
+	icon.dispatchEvent(new Event("dragstart"));
+	dragAt("dragover", folderDiv, 20, target);
+	expect([...folderDiv.classList]).toEqual(["folder-div", "dragFolderView"]);
+
+	dragAt("drop", folderDiv, 20, target);
+	await vi.waitFor(() => expect(saves).toHaveLength(1));
+	expect(folder.guilds).toEqual([inside, loose]);
+	expect(user.guildOrder).toEqual([folder]);
+});
+
+it("a server dropped near a closed folder's bottom edge goes below it", async () => {
+	await I18n.done;
+	const saves = captureRequests(API + "/users/@me/settings", () => new Response("{}"));
+	const {user, folder, loose, icon, folderDiv, button} = serverList({closed: true});
+	await vi.waitFor(() => expect(folderDiv.getBoundingClientRect().height).toBe(48));
+	button.style.cssText = "box-sizing: border-box; height: 48px; padding-top: 10px";
+	const picture = button.querySelector<HTMLElement>(".svg-folder")!;
+	picture.style.cssText = "display: block; height: 38px";
+
+	icon.dispatchEvent(new Event("dragstart"));
+	dragAt("dragover", folderDiv, 40, picture);
+	expect([...folderDiv.classList]).toEqual(["folder-div", "dragBottomView"]);
+
+	dragAt("drop", folderDiv, 40, picture);
+	await vi.waitFor(() => expect(saves).toHaveLength(1));
+	expect(user.guildOrder).toEqual([folder, loose]);
 });

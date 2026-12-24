@@ -109,19 +109,11 @@ function memberGuild(perms: string[], ownerId = "u2") {
 	return {g, member};
 }
 
-/** A drop event over the bottom half of the row (the container branch). */
-function dropBottomHalf() {
-	const drop = new Event("drop");
-	Object.defineProperty(drop, "offsetY", {value: 5});
-	return drop;
-}
+/** A drop event over the bottom half of a row that isn't on the page (the container branch). */
+const dropBottomHalf = () => new DragEvent("drop", {clientY: 5});
 
-/** A drop event over the top half of the row (before=true even at height 0). */
-function dropTopHalf() {
-	const drop = new Event("drop");
-	Object.defineProperty(drop, "offsetY", {value: -5});
-	return drop;
-}
+/** A drop event over the top half of the row (above every row here, so also one of height 0). */
+const dropTopHalf = () => new DragEvent("drop", {clientY: -5});
 
 type ReorderRow = {id: string; position?: number; parent_id?: string | null};
 

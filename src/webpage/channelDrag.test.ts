@@ -1,4 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
+import {dragAt} from "./test/dragEvents";
 import {captureRequests} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -72,12 +73,8 @@ function chan(
 	return c;
 }
 
-/** A drop event over the top half of the row (before=true even at height 0). */
-function dropTopHalf() {
-	const drop = new Event("drop");
-	Object.defineProperty(drop, "offsetY", {value: -5});
-	return drop;
-}
+/** A drop event over the top half of the row (above every row here, so also one of height 0). */
+const dropTopHalf = () => new DragEvent("drop", {clientY: -5});
 
 it("a refused drag's layout restore rebuilds the channels and keeps the search panel", () => {
 	const g = guild();
@@ -192,6 +189,34 @@ it("a channel dropped onto a sibling lands before it and PATCHes", async () => {
 	expect([...wrap.children].indexOf(ghost)).toBeLessThan([...wrap.children].indexOf(div));
 });
 
+it.each([
+	["last", "upper", 15, "dragTopView", ["a", "c", "b"]],
+	["first", "lower", 25, "dragBottomView", ["b", "a", "c"]],
+])(
+	"the %s channel dropped on the %s half of a row's name lands on that side",
+	(from, _, below, line, order) => {
+		captureRequests(CHANNELS, () => new Response(null, {status: 204}));
+		const g = guild();
+		const [a, b, c] = ["a", "b", "c"].map((id, position) => chan(g, id, {position}));
+		g.headchannels = [a, b, c];
+		g.channels = [a, b, c];
+		const row = document.createElement("div");
+		row.style.cssText = "box-sizing: border-box; height: 40px; padding: 10px";
+		const name = document.createElement("div");
+		name.style.height = "20px";
+		row.append(name);
+		document.body.append(row);
+		b.coatDropDiv(row);
+
+		Channel.dragged = [from === "first" ? a : c, document.createElement("div")];
+		dragAt("dragover", row, below, name);
+		expect(row.classList.contains(line), "the line shows where it will go").toBe(true);
+
+		dragAt("drop", row, below, name);
+		expect(g.headchannels.map(({id}) => id)).toEqual(order);
+	},
+);
+
 it("a channel dropped onto a category header lands inside it, wrappers or not", async () => {
 	const sent = captureRequests(CHANNELS, () => new Response(null, {status: 204}));
 	const g = guild();
@@ -206,10 +231,8 @@ it("a channel dropped onto a category header lands inside it, wrappers or not", 
 	const div = document.createElement("div");
 	const containerDiv = document.createElement("div");
 	cat.coatDropDiv(div, containerDiv);
-	const drop = new Event("drop");
-	Object.defineProperty(drop, "offsetY", {value: 5}); // bottom half: after, not before
 	Channel.dragged = [c, document.createElement("div")];
-	div.dispatchEvent(drop);
+	div.dispatchEvent(new DragEvent("drop", {clientY: 5})); // bottom half: after, not before
 	Channel.dragged = [];
 
 	expect(cat.children.map((ch) => ch.id)).toEqual(["c", "kid"]);

@@ -105,6 +105,7 @@ import {getDeveloperSettings, setDeveloperSettings} from "./utils/storage/devSet
 import {getLocalSettings, ServiceWorkerModeValues} from "./utils/storage/localSettings.js";
 import {PromiseLock} from "./utils/promiseLock.js";
 import {CDNParams} from "./utils/cdnParams.js";
+import {belowTop} from "./utils/dragPosition.js";
 import {showChat, showChatOnOpen} from "./utils/phoneLayout.js";
 import {SEARCH_RESULT_CLASS} from "./utils/searchView.js";
 import {CLOSING} from "./utils/layers.js";
@@ -3184,6 +3185,8 @@ class Localuser {
 					name: string;
 					id: number;
 			  },
+		/** Where a folder's servers go: not `elm` itself, only this part of it closes. */
+		folderList?: HTMLElement,
 	) {
 		this.dragMap.set(elm, thing);
 		elm.addEventListener("dragstart", (e) => {
@@ -3204,6 +3207,14 @@ class Localuser {
 		const guildWithin = (guild?: Guild) => {
 			return !this.guildOrder.find((_) => _ === guild);
 		};
+		/** The edge of the row to drop beside; none in the middle, which drops onto it. */
+		const nearEdge = (event: DragEvent) => {
+			const reach = 0.3 * 48;
+			const y = belowTop(event, elm);
+			if (y < reach) return "top";
+			if (elm.getBoundingClientRect().height - y < reach) return "bottom";
+			return undefined;
+		};
 		elm.addEventListener("dragover", (event) => {
 			if (!this.dragged) return;
 			event.stopImmediatePropagation();
@@ -3211,12 +3222,12 @@ class Localuser {
 			if (!thingy) return;
 			if (this.dragged === elm) return;
 			if (!(thingy instanceof Guild) && guildWithin(thing as Guild)) return;
-			const height = elm.getBoundingClientRect().height;
-			if (event.offsetY < 0.3 * 48) {
+			const edge = nearEdge(event);
+			if (edge === "top") {
 				elm.classList.add("dragTopView");
 				elm.classList.remove("dragFolderView");
 				elm.classList.remove("dragBottomView");
-			} else if (height - event.offsetY < 0.3 * 48) {
+			} else if (edge === "bottom") {
 				elm.classList.remove("dragTopView");
 				elm.classList.remove("dragFolderView");
 				elm.classList.add("dragBottomView");
@@ -3247,7 +3258,7 @@ class Localuser {
 			if (!(thingy instanceof Guild) && guildWithin(thing as Guild)) return;
 			if (this.dragged === elm) return;
 
-			const height = elm.getBoundingClientRect().height;
+			const edge = nearEdge(event);
 			let arr = this.guildOrder;
 			let found = arr.find((elm) => {
 				if (elm === thing) {
@@ -3269,12 +3280,12 @@ class Localuser {
 					}
 				});
 			};
-			if (event.offsetY < 0.3 * 48) {
+			if (edge === "top") {
 				removeThingy();
 				elm.before(this.dragged);
 				const index = arr.indexOf(thing);
 				arr.splice(index, 0, thingy);
-			} else if (height - event.offsetY < 0.3 * 48) {
+			} else if (edge === "bottom") {
 				removeThingy();
 				elm.after(this.dragged);
 				arr.splice(arr.indexOf(thing) + 1, 0, thingy);
@@ -3321,8 +3332,7 @@ class Localuser {
 				} else {
 					removeThingy();
 					thing.guilds.push(thingy);
-					// Not the folder itself: only this part of it closes.
-					elm.querySelector(".guilds-div-folder")?.append(drag);
+					folderList?.append(drag);
 				}
 			}
 			this.guildOrder = this.guildOrder.filter((folder) => {
@@ -3500,7 +3510,7 @@ class Localuser {
 				toggle();
 			}
 		}
-		this.makeGuildDragable(folderDiv, folder);
+		this.makeGuildDragable(folderDiv, folder, divy);
 		return folderDiv;
 	}
 	guildOrder: (
