@@ -2309,7 +2309,7 @@ textarea:focus,
 	background: var(--channel-hover);
 }
 
-.inboxTab.active {
+.inboxTab[aria-current="true"] {
 	color: var(--primary-text-prominent);
 	background: var(--channel-selected);
 }
@@ -4246,7 +4246,8 @@ span.instanceStatus {
 }
 
 /* The bar is a border in the label's colour, as forced colours drop backgrounds. */
-.friendTab[aria-current="true"] {
+.friendTab[aria-current="true"],
+.inboxTab[aria-current="true"] {
 	& {
 		position: relative;
 	}
