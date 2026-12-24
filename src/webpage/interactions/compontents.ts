@@ -28,6 +28,15 @@ abstract class compObj {
 	get hasMedia(): boolean {
 		return false;
 	}
+	/** The markdown texts a preview or a notification shows of this. Each is drawn on its own, as in
+	 * chat: joined, a stray "||" in one would uncover a spoiler in the next. */
+	get previewTexts(): string[] {
+		return [];
+	}
+	/** The pictures of this that a notification may show: none that a spoiler covers. */
+	get previewImages(): File[] {
+		return [];
+	}
 	get info() {
 		return this.owner.owner.info;
 	}
@@ -91,6 +100,12 @@ function renderChildren(list: compObj[]): HTMLElement[] {
 		}
 	}
 	return out;
+}
+/** `file` where a notification may show it: a picture the server relays. The browser fetches a
+ * notification's picture unasked, so never from an address the bot chose. */
+function notifiable(file: File | undefined): File[] {
+	const relayed = typeof file?.proxy_url === "string" && file.proxy_url;
+	return relayed && file.content_type.startsWith("image/") ? [file] : [];
 }
 function hasParseableMediaUrl(media: unknown): media is {
 	id: string;
@@ -172,6 +187,12 @@ export class Components {
 	get hasMedia() {
 		return this.components.some((comp) => comp.hasMedia);
 	}
+	get previewTexts(): string[] {
+		return this.components.flatMap((comp) => comp.previewTexts);
+	}
+	get previewImages() {
+		return this.components.flatMap((comp) => comp.previewImages);
+	}
 	getHTML() {
 		const div = document.createElement("div");
 		div.classList.add("flexttb");
@@ -214,6 +235,9 @@ class MediaGallery extends compObj {
 	}
 	get hasMedia() {
 		return this.items.length > 0;
+	}
+	get previewImages() {
+		return this.items.flatMap(({media, spoiler}) => (spoiler ? [] : notifiable(media)));
 	}
 	getHTML() {
 		const div = document.createElement("div");
@@ -306,6 +330,9 @@ class Thumbnail extends compObj {
 	get hasMedia() {
 		return !!this.file;
 	}
+	get previewImages() {
+		return this.spoiler ? [] : notifiable(this.file);
+	}
 	getHTML() {
 		return this.file
 			? this.file.getHTML(false, false, this.spoiler)
@@ -351,6 +378,9 @@ class TextDisplay extends compObj {
 		this.owner = owner;
 		this.content = typeof comp.content === "string" ? comp.content : "";
 	}
+	get previewTexts(): string[] {
+		return [this.content];
+	}
 	getHTML() {
 		return new MarkDown(this.content, this.channel).makeHTML();
 	}
@@ -369,6 +399,12 @@ class Section extends compObj {
 	}
 	get hasMedia() {
 		return !!this.button?.hasMedia || this.components.some((comp) => comp.hasMedia);
+	}
+	get previewTexts(): string[] {
+		return this.components.flatMap((comp) => comp.previewTexts);
+	}
+	get previewImages() {
+		return this.button?.previewImages ?? [];
 	}
 	getHTML() {
 		const div = document.createElement("div");
@@ -405,6 +441,13 @@ class Container extends compObj {
 	}
 	get hasMedia() {
 		return this.components.some((comp) => comp.hasMedia);
+	}
+	/** A covered panel says only that it is one: a preview has no cover to lift. */
+	get previewTexts(): string[] {
+		return this.spoiler ? [I18n.spoiler()] : this.components.flatMap((comp) => comp.previewTexts);
+	}
+	get previewImages() {
+		return this.spoiler ? [] : this.components.flatMap((comp) => comp.previewImages);
 	}
 	getHTML() {
 		const div = document.createElement("div");
@@ -599,7 +642,18 @@ class Select extends compObj {
 		input.type = "text";
 		input.disabled = true;
 		const chosen = this.options.filter((option) => option.default).map(({label}) => label);
-		input.placeholder = chosen.join(", ") || this.placeholder || "";
+		// As FancySelect draws them: one choice is the box's hint, several are chips.
+		if (this.maxValues === 1) {
+			input.placeholder = chosen[0] ?? this.placeholder ?? "";
+		} else {
+			input.placeholder = this.placeholder ?? "";
+			for (const label of chosen) {
+				const chip = document.createElement("span");
+				chip.classList.add("selected");
+				chip.textContent = label;
+				div.append(chip);
+			}
+		}
 		div.append(input);
 		return div;
 	}

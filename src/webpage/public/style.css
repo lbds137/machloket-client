@@ -532,11 +532,6 @@ body {
 	}
 }
 
-/* The menu of a forwarded bot message: it answers only on the bot's own message. */
-.fancySelect:has(> input:disabled) {
-	opacity: var(--disabled-opacity);
-}
-
 .reactionList {
 	div {
 		& {
@@ -1256,6 +1251,11 @@ textarea {
 		/* As for the text fields: painted only by forced colours. */
 		outline: 2px solid transparent;
 		outline-offset: -2px;
+	}
+
+	/* The menu of a forwarded bot message: it answers only on the bot's own message. */
+	&:has(> input:disabled) {
+		opacity: var(--disabled-opacity);
 	}
 
 	> input {

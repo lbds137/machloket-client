@@ -86,7 +86,7 @@ import {VoiceFactory, voiceStatusStr} from "./voice.js";
 import {I18n, langmap} from "./i18n.js";
 import {Emoji} from "./emoji.js";
 import {BUILTIN_NOTIFICATION_SOUNDS, NotificationSoundManager} from "./utils/notificationSound.js";
-import {Message, previewContent} from "./message.js";
+import {hasAttached, hideSpoilers, Message, previewBlocks, previewLine} from "./message.js";
 import {badgeArr} from "./Dbadges.js";
 import {Rights} from "./rights.js";
 import {Contextmenu} from "./contextmenu.js";
@@ -3869,30 +3869,21 @@ class Localuser {
 		if (!message) {
 			return undefined;
 		}
-		const source = previewContent(message);
-		const raw = source.rawString.trim().replace(/\s+/g, " ");
-		if (!raw) {
-			return undefined;
-		}
-		const previewRaw = raw.length <= 120 ? raw : raw.slice(0, 117) + "...";
-		return new MarkDown(previewRaw, message.channel, {
-			keep: true,
-			stdsize: true,
-			everyoneChips: source.everyoneChips,
-		}).makeHTML({
-			keep: true,
-			stdsize: true,
-		});
-	}
-	private inboxPreviewText(message?: Message) {
-		if (!message) {
-			return "";
-		}
-		const raw = previewContent(message).rawString.trim().replace(/\s+/g, " ");
-		if (raw.length <= 120) {
-			return raw;
-		}
-		return raw.slice(0, 117) + "...";
+		const blocks = previewBlocks(message)
+			.map(({rawString, everyoneChips}) => ({
+				raw: rawString.trim().replace(/\s+/g, " "),
+				everyoneChips,
+			}))
+			.filter(({raw}) => raw);
+		if (!blocks.length) return undefined;
+		// Whole: the row's ellipsis does the cutting. Cut text could lose a spoiler's closing bars.
+		const line = previewLine(
+			blocks.map(({raw, everyoneChips}) =>
+				new MarkDown(raw, message.channel, {keep: true, stdsize: true, everyoneChips}).makeHTML(),
+			),
+		);
+		hideSpoilers(line);
+		return line;
 	}
 	private inboxTitle(channel: Channel) {
 		if (channel.guild.id !== "@me") {
@@ -4217,11 +4208,15 @@ class Localuser {
 			if (previewHtml) {
 				preview.append(previewHtml);
 			} else {
-				preview.textContent = this.inboxPreviewText(entry.message) || I18n.inbox.openChannel();
+				// No text to show.
+				const attached = entry.message && hasAttached(entry.message);
+				preview.textContent = attached ? I18n.message.attached() : I18n.inbox.openChannel();
 			}
 
 			row.append(top, subtitle, preview);
-			const spoken = [title, subtitle, preview].map((part) => part.textContent);
+			const words = preview.textContent;
+			const said = words.length <= 120 ? words : words.slice(0, 117) + "...";
+			const spoken = [title.textContent, subtitle.textContent, said];
 			actAsRow(row, "group", spoken.join(", "));
 			row.onclick = async (event) => {
 				await this.showChannel(entry.channel.id, entry.messageId);

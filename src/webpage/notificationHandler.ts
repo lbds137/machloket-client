@@ -1,7 +1,8 @@
 import {isolate} from "./utils/bidi.js";
 import {Channel} from "./channel.js";
 import {I18n} from "./i18n.js";
-import {Message, previewContent} from "./message.js";
+import {MarkDown} from "./markdown.js";
+import {hasAttached, hideSpoilers, Message, previewBlocks} from "./message.js";
 import {showChatOnOpen} from "./utils/phoneLayout.js";
 import {SW} from "./utils/utils.js";
 
@@ -9,6 +10,18 @@ declare global {
 	interface NotificationOptions {
 		image?: string | null | undefined;
 	}
+}
+/** The plain text of drawn markdown, for a notification: its lines stay apart, and words behind
+ * a spoiler stay hidden, since a lock screen has no cover to lift. */
+function notificationText(html: HTMLElement): string {
+	hideSpoilers(html);
+	for (const lineBreak of html.querySelectorAll("br")) lineBreak.replaceWith("\n");
+	// These start and end their own line, with no break drawn.
+	for (const block of html.querySelectorAll("li, pre")) {
+		block.before("\n");
+		block.after("\n");
+	}
+	return html.textContent.trim().replace(/\n{2,}/g, "\n");
 }
 export class NotificationHandler {
 	static makeIcon(message: Message) {
@@ -84,16 +97,18 @@ export class NotificationHandler {
 	}
 	static channelMap = new Map<Channel, Set<{close(): void}>>();
 	static async sendMessageNotification(message: Message) {
-		const html = previewContent(message).makeHTML();
+		const blocks = previewBlocks(message).map((block) => block.makeHTML());
 		await new Promise<void>((res) => res());
-		let noticontent: string | undefined | null = html.textContent;
+		let noticontent = blocks.map(notificationText).filter(Boolean).join("\n");
 		// A forward keeps its embeds in the snapshot.
 		const embed = message.embeds[0] ?? message.forwardSnapshot?.embeds[0];
-		if (embed) {
-			noticontent ||= embed.json.title;
-			noticontent ||= message.content.textContent;
+		const title = typeof embed?.json.title === "string" ? embed.json.title : "";
+		// Only a rich embed's title is markdown (embed.ts): another's shows as it was written.
+		if (title && embed?.type === "rich") {
+			noticontent ||= notificationText(new MarkDown(title, message.channel).makeHTML());
 		}
-		noticontent ||= I18n.blankMessage();
+		noticontent ||= title;
+		noticontent ||= hasAttached(message) ? I18n.message.attached() : I18n.blankMessage();
 
 		const image = message.getimages()[0];
 		const imgurl = image?.proxy_url || image?.url || undefined;

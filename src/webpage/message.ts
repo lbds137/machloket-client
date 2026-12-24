@@ -94,10 +94,42 @@ function appendEmbeds(
 }
 
 /** What a preview of `message` shows: its own text, or for a forward (whose own body is
- * empty) the forwarded text. */
-export function previewContent(message: {content: MarkDown; forwardSnapshot?: ForwardSnapshot}) {
-	if (message.content.rawString.trim()) return message.content;
-	return message.forwardSnapshot?.content ?? message.content;
+ * empty) the forwarded text; a bot's message may hold its text in components only, one block
+ * each. */
+export function previewBlocks(message: Message): MarkDown[] {
+	if (message.content.rawString.trim()) return [message.content];
+	const fwd = message.forwardSnapshot;
+	if (fwd?.content?.rawString.trim()) return [fwd.content];
+	const texts = (fwd ?? message).components?.previewTexts ?? [];
+	return texts.filter((text) => text.trim()).map((text) => new MarkDown(text, message.channel));
+}
+
+/** Drawn `blocks` as one line, a space between them. */
+export function previewLine(blocks: HTMLElement[]): HTMLElement {
+	const line = document.createElement("span");
+	line.append(...blocks.flatMap((block, i) => (i ? [" ", block] : [block])));
+	return line;
+}
+
+/** Puts the word "Spoiler" in place of the words behind each spoiler of drawn markdown, where the
+ * reader can't lift the cover. */
+export function hideSpoilers(html: HTMLElement) {
+	// The kept form (a composer's, the inbox's) marks them "unspoiled".
+	for (const cover of html.querySelectorAll(".spoiler, .unspoiled")) {
+		cover.textContent = I18n.spoiler();
+	}
+}
+
+/** Whether `message`, or what it forwards, carries something its text doesn't show. */
+export function hasAttached(message: Message): boolean {
+	// A forward's own fields are empty: what it carries is in its snapshot.
+	const {attachments, embeds, components} = message.forwardSnapshot ?? message;
+	return !!(
+		attachments?.length ||
+		embeds?.length ||
+		message.stickers?.length ||
+		components?.hasMedia
+	);
 }
 
 /** Discord's "used /command" pill on an interaction reply line: a slash glyph and the
@@ -902,9 +934,10 @@ class Message extends SnowFlake {
 						content,
 						attachments,
 						embeds,
-						components: snap.components?.length
-							? new Components(snap.components, this, {forwarded: true})
-							: undefined,
+						components:
+							Array.isArray(snap.components) && snap.components.length
+								? new Components(snap.components, this, {forwarded: true})
+								: undefined,
 						timestamp: snap.timestamp,
 						edited_timestamp: snap.edited_timestamp,
 					};
@@ -1106,14 +1139,13 @@ class Message extends SnowFlake {
 		}
 		return false;
 	}
-	getimages() {
-		const build: File[] = [];
-		for (const thing of this.attachments) {
-			if (thing.content_type.startsWith("image/")) {
-				build.push(thing);
-			}
-		}
-		return build;
+	/** The pictures a notification may show, forwarded ones included: none that a spoiler covers. */
+	getimages(): File[] {
+		const {attachments, components} = this.forwardSnapshot ?? this;
+		return [
+			...attachments.filter((file) => file.content_type.startsWith("image/") && !file.spoiler),
+			...(components?.previewImages ?? []),
+		];
 	}
 	getUnixTime(): number {
 		return new Date(this.timestamp).getTime();
@@ -1666,23 +1698,15 @@ class Message extends SnowFlake {
 						username.textContent = I18n.friends.bu();
 						return;
 					}
-					// A forward previews from its snapshot: the message's own content fields are empty.
-					const fwd = message.forwardSnapshot;
-					if (
-						fwd
-							? fwd.attachments.length || fwd.embeds.length || fwd.components?.hasMedia
-							: message.attachments?.length ||
-								message.embeds?.length ||
-								message.stickers.length ||
-								message.components?.hasMedia
-					) {
+					if (hasAttached(message)) {
 						const b = document.createElement("b");
 						b.innerText = I18n.message.attached();
 						b.style.paddingRight = "4px";
 						reply.append(b);
 					}
 					const author = message.author;
-					reply.appendChild((fwd?.content || message.content).makeHTML({stdsize: true}));
+					const blocks = previewBlocks(message).map((block) => block.makeHTML({stdsize: true}));
+					reply.append(previewLine(blocks));
 					minipfp.src = author.getpfpsrc();
 
 					author.bind(minipfp, this.guild);

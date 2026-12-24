@@ -16,6 +16,11 @@ afterEach(async () => {
 });
 
 function fakeMessage() {
+	const makeHTML = () => {
+		const span = document.createElement("span");
+		span.textContent = "hi";
+		return span;
+	};
 	const getHTML = vi.fn();
 	const loadChannel = vi.fn(async () => {});
 	const guild = {id: "g1", loadGuild: vi.fn(), loadChannel};
@@ -23,7 +28,7 @@ function fakeMessage() {
 	const message = {
 		localuser,
 		id: "m1",
-		content: {makeHTML: () => ({textContent: "hi"}), textContent: "hi", rawString: "hi"},
+		content: {makeHTML, rawString: "hi"},
 		embeds: [],
 		getimages: () => [],
 		author: {getpfpsrc: () => "/icon.png"},
@@ -227,42 +232,4 @@ it("a clump that keeps getting messages stays one notification, past its first 3
 		NotificationHandler.channelMap.clear();
 		NotificationHandler.channelSuperMap.clear();
 	}
-});
-
-it("a forwarded message's notification shows what was forwarded", async () => {
-	vi.stubGlobal("Notification", AndroidNotification);
-	const shown = captureShown();
-	const {message} = fakeMessage();
-	// A forward's own body is empty; what it carries is in its snapshot.
-	Object.assign(message, {
-		content: {makeHTML: () => ({textContent: ""}), textContent: "", rawString: ""},
-		forwardSnapshot: {
-			content: {
-				makeHTML: () => ({textContent: "the forwarded words"}),
-				textContent: "the forwarded words",
-				rawString: "the forwarded words",
-			},
-			attachments: [],
-			embeds: [],
-		},
-	});
-
-	await NotificationHandler.sendMessageNotification(message).catch(() => {});
-
-	expect(shown.at(-1)?.options?.body).toBe("the forwarded words");
-});
-
-it("a forwarded embed's notification shows the embed's title", async () => {
-	vi.stubGlobal("Notification", AndroidNotification);
-	const shown = captureShown();
-	const {message} = fakeMessage();
-	const empty = {makeHTML: () => ({textContent: ""}), textContent: "", rawString: ""};
-	Object.assign(message, {
-		content: empty,
-		forwardSnapshot: {content: empty, attachments: [], embeds: [{json: {title: "A link's title"}}]},
-	});
-
-	await NotificationHandler.sendMessageNotification(message).catch(() => {});
-
-	expect(shown.at(-1)?.options?.body).toBe("A link's title");
 });

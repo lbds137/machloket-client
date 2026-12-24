@@ -75,6 +75,47 @@ describe("the open inbox's preview", () => {
 		await vi.waitFor(() => expect(menu.textContent).toContain("edited"));
 	});
 
+	it("shows a bot panel's text, or says an attachment was sent", async () => {
+		const {internals, message} = session();
+		const menu = document.createElement("div");
+		document.body.append(menu);
+		internals.inboxMenu = menu;
+		const preview = async (components: {previewTexts: string[]; hasMedia: boolean}) => {
+			Object.assign(message, {content: {rawString: ""}, components});
+			await internals.renderInboxMenu("unread", menu);
+			return menu.querySelector(".inboxPreview")!.textContent;
+		};
+
+		expect(await preview({previewTexts: ["panel", "words"], hasMedia: true})).toBe("panel words");
+		expect(await preview({previewTexts: [], hasMedia: true})).toBe(I18n.message.attached());
+		expect(await preview({previewTexts: [], hasMedia: false})).toBe(I18n.inbox.openChannel());
+	});
+
+	it("keeps the words behind a spoiler hidden, long ones and the row's name included", async () => {
+		const {internals, message} = session();
+		const menu = document.createElement("div");
+		document.body.append(menu);
+		internals.inboxMenu = menu;
+		for (const words of ["the butler", "the butler ".repeat(20)]) {
+			message.content = {rawString: `it was ||${words}|| **again**`};
+			await internals.renderInboxMenu("unread", menu);
+			const preview = menu.querySelector(".inboxPreview")!;
+			expect(preview.textContent).toBe(`it was ${I18n.spoiler()} **again**`);
+			expect(menu.innerHTML).not.toContain("butler");
+		}
+	});
+
+	it("a long message doesn't make a long name for its row", async () => {
+		const {internals, message} = session();
+		const menu = document.createElement("div");
+		document.body.append(menu);
+		internals.inboxMenu = menu;
+		message.content = {rawString: "word ".repeat(400)};
+		await internals.renderInboxMenu("unread", menu);
+		const row = menu.querySelector(".inboxPreview")!.closest("[aria-label]")!;
+		expect(row.getAttribute("aria-label")!.length).toBeLessThan(300);
+	});
+
 	it("refreshes when the preview message is deleted", async () => {
 		const {lu, internals} = session();
 		const menu = document.createElement("div");
