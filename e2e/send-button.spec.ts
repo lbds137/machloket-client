@@ -35,8 +35,6 @@ test("a press slow mode refuses leaves the focus on the button", async ({page, m
 	await page.keyboard.type("the first one goes out");
 	await send.tap();
 	await expect(page.locator("#channelw").getByText("the first one goes out")).toBeVisible();
-	// A tap must not bring the phone keyboard back up.
-	await expect(typebox).not.toBeFocused();
 
 	mockInstance.sendGatewayEvent({
 		op: 0,
@@ -52,4 +50,67 @@ test("a press slow mode refuses leaves the focus on the button", async ({page, m
 
 	await expect(typebox).toHaveText("too soon");
 	await expect(send).toBeFocused();
+});
+
+test("a tap on it leaves the phone's keyboard as it was: up while the box has focus, down if not", async ({
+	page,
+	mockInstance,
+}) => {
+	// mount the mock's routes; the handle stays unread
+	void mockInstance;
+	await openMockChannel(page);
+	const typebox = page.locator("#typebox");
+	const send = page.locator("#mobileSend");
+	await typebox.tap();
+	await page.keyboard.type("first");
+	await send.tap();
+	await expect(page.locator("#channelw").getByText("first", {exact: true})).toBeVisible();
+	await expect(typebox).toBeFocused();
+
+	// Straight on to the next one, with no tap on the box.
+	await page.keyboard.type("second");
+	await expect(typebox).toHaveText("second");
+	await typebox.blur();
+	await send.tap();
+	await expect(page.locator("#channelw").getByText("second", {exact: true})).toBeVisible();
+	await expect(typebox).toHaveText("");
+	await expect(typebox).not.toBeFocused();
+});
+
+// Phone keyboards compose every word, so a tap on send usually lands inside one.
+test("a tap while a word is being composed sends it whole, and the box is empty for the next", async ({
+	page,
+	mockInstance,
+}) => {
+	await openMockChannel(page);
+	const contents = () =>
+		mockInstance.capturedRequests
+			.filter((req) => req.method === "POST" && req.pathname.endsWith("/messages"))
+			.map((req) => (req.body as {content: string}).content);
+	const typebox = page.locator("#typebox");
+	const send = page.locator("#mobileSend");
+	const cdp = await page.context().newCDPSession(page);
+	const compose = (text: string) =>
+		cdp.send("Input.imeSetComposition", {
+			text,
+			selectionStart: text.length,
+			selectionEnd: text.length,
+		});
+
+	await typebox.tap();
+	await page.keyboard.type("hello ");
+	await compose("wor");
+	await compose("world");
+	await send.tap();
+	await expect.poll(contents).toEqual(["hello world"]);
+	await expect(typebox).toHaveText("");
+	await expect(typebox).toBeFocused();
+	await expect(send, "nothing left to send").toHaveCSS("visibility", "hidden");
+
+	await compose("nex");
+	await compose("next");
+	await cdp.send("Input.insertText", {text: "next "});
+	await expect(typebox).toHaveText("next ");
+	await send.tap();
+	await expect.poll(contents).toEqual(["hello world", "next "]);
 });

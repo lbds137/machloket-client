@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it} from "vitest";
+import {mountComposer} from "./test/composerFrame";
 
 await import("./localuser");
 const {I18n} = await import("./i18n");
@@ -687,24 +688,12 @@ describe("interaction-state UX standard enforcement (TASK-220)", () => {
 	});
 
 	it("collapsed mobile #buttonCol hides #gifTB and #stickerTB from Tab order via visibility: hidden (PR #324(4))", () => {
-		const iframe = document.createElement("iframe");
-		iframe.style.width = "360px";
-		iframe.style.height = "640px";
-		iframe.style.border = "0";
-		document.body.append(iframe);
+		const {frame, doc, composer: outer} = mountComposer(360);
 		try {
-			const idoc = iframe.contentDocument!;
-			const iwin = iframe.contentWindow!;
-			idoc.head.insertAdjacentHTML("beforeend", `<style>${style}</style><style>${themes}</style>`);
-			idoc.body.className = "Dark-theme";
-			const parsed = new DOMParser().parseFromString(appHtml, "text/html");
-			const outer = idoc.importNode(parsed.querySelector(".outerTypeBox")!, true) as HTMLElement;
-			idoc.body.append(outer);
-			const col = idoc.getElementById("buttonCol")!;
-			const gifBtn = idoc.getElementById("gifTB")!;
-			const stickerBtn = idoc.getElementById("stickerTB")!;
-			// Disable transitions to read settled computed visibility in both states.
-			col.style.transition = "none";
+			const iwin = frame.contentWindow!;
+			const col = doc.getElementById("buttonCol")!;
+			const gifBtn = doc.getElementById("gifTB")!;
+			const stickerBtn = doc.getElementById("stickerTB")!;
 
 			// Empty composer (.noConent): buttons stay visible and tabbable.
 			expect(outer.classList.contains("noConent")).toBe(true);
@@ -722,7 +711,7 @@ describe("interaction-state UX standard enforcement (TASK-220)", () => {
 			expect(iwin.getComputedStyle(gifBtn).visibility).toBe("visible");
 			expect(iwin.getComputedStyle(stickerBtn).visibility).toBe("visible");
 		} finally {
-			iframe.remove();
+			frame.remove();
 		}
 	});
 
