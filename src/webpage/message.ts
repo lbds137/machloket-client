@@ -320,9 +320,9 @@ class Message extends SnowFlake {
 			// server refuses the edit.
 			!this.poll &&
 			// The server refuses an edit in an archived thread, and asks what a send asks otherwise
-			// (the send right; MANAGE_THREADS in a locked thread).
+			// (the send right; MANAGE_THREADS in a locked thread). A deleted recipient stops only sends.
 			!this.channel.threadData?.archived &&
-			this.channel.canMessage
+			(this.channel.canMessage || this.channel.recipientDeleted)
 		);
 	}
 	canReply() {
@@ -2736,7 +2736,7 @@ function isDmChannel(channel: Channel): boolean {
 const sendableChannelTypes = new Set([0, 1, 3, 5, 10, 11, 12]);
 
 function canSendToChannel(channel: Channel): boolean {
-	if (isDmChannel(channel)) return true;
+	if (isDmChannel(channel)) return !channel.recipientDeleted;
 	if (!sendableChannelTypes.has(channel.type)) return false;
 
 	try {
