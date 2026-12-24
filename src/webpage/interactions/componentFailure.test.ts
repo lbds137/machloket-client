@@ -104,7 +104,7 @@ describe("malformed and unimplemented components", () => {
 		const comps = new Components(
 			[
 				{type: 5} as never,
-				{type: 13} as never,
+				{type: 6} as never,
 				{type: 1.5} as never,
 				{type: 0} as never,
 				{type: 99} as never,
@@ -115,7 +115,7 @@ describe("malformed and unimplemented components", () => {
 
 		expect(spans).toEqual([
 			I18n.interactions.notImpl("5"),
-			I18n.interactions.notImpl("13"),
+			I18n.interactions.notImpl("6"),
 			I18n.interactions.nonsence("1.5"),
 			I18n.interactions.nonsence("0"),
 			I18n.interactions.nonsence("99"),

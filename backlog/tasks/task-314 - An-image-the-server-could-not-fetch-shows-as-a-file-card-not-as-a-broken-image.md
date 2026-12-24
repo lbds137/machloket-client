@@ -3,9 +3,10 @@ id: TASK-314
 title: >-
   An image the server could not fetch shows as a file card, not as a broken
   image
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-23T16:34:52Z'
+updated_date: '2026-12-24T07:21:03Z'
 labels: []
 dependencies: []
 priority: medium

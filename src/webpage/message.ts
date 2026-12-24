@@ -1667,7 +1667,10 @@ class Message extends SnowFlake {
 					if (
 						fwd
 							? fwd.attachments.length || fwd.embeds.length
-							: message.attachments?.length || message.embeds?.length || message.stickers.length
+							: message.attachments?.length ||
+								message.embeds?.length ||
+								message.stickers.length ||
+								message.components?.hasMedia
 					) {
 						const b = document.createElement("b");
 						b.innerText = I18n.message.attached();
