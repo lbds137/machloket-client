@@ -4,6 +4,7 @@ title: A closed direct message with a deleted account has no way back
 status: To Do
 assignee: []
 created_date: '2026-12-24T00:40:46Z'
+updated_date: '2026-12-24T05:27:24Z'
 labels:
   - ux
   - server-joint
@@ -17,3 +18,9 @@ ordinal: 253960
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Source: Machloket Server, 2026-12-23; Lila ruled the same day that reopening must work. A closed direct message leaves the list. POST /users/@me/channels with the deleted account's id opens it again (200, same channel id), or answers 404 with code 10013 if the two never had one. Give people a place to reopen it from.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Lila, 2026-12-24: a "Closed chats" entry in the Direct Messages header lists every chat you closed, with Reopen beside each. Not a list kept on the device, and not only an undo notice. Waits for an endpoint that lists the caller's closed direct messages, asked of Machloket Server the same day. Also decide here what the profile popup's quick message box does for a deleted account: today it opens the chat and its text is refused.
+<!-- SECTION:NOTES:END -->
