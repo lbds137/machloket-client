@@ -432,7 +432,7 @@ class Localuser {
 	 * entry points (`/channels/@me/discover`, `?templateID=`) so disabled features don't flash. */
 	instanceConfigPromise?: Promise<void>;
 	private instanceConfigGen = 0;
-	private exploreButton?: HTMLDivElement;
+	private exploreButton?: HTMLButtonElement;
 	isFeatureEnabled(flag: InstanceFeatureKey): boolean {
 		return isInstanceFeatureEnabled(this.instanceConfig, flag);
 	}
@@ -754,6 +754,7 @@ class Localuser {
 		} else {
 			mic.classList.add("svg-mic");
 		}
+		mic.closest("button")?.setAttribute("aria-pressed", String(this.mute));
 	}
 	channelByID(id: string): Channel | void {
 		let channel: Channel | void = undefined;
@@ -853,7 +854,7 @@ class Localuser {
 		}
 		this.updateMic();
 		const mic = document.getElementById("mic") as HTMLElement;
-		mic.onclick = () => {
+		(mic.closest("button") ?? mic).onclick = () => {
 			if (!this.isFeatureEnabled("voice_enabled")) return;
 			this.mute = !this.mute;
 			this.updateMic();
@@ -3413,6 +3414,11 @@ class Localuser {
 		iconDiv.classList.add("folder-icon-div");
 		const icon = document.createElement("span");
 		icon.classList.add("svg-folder");
+		// Not a real button: Firefox won't start a drag on one, and dragging it moves the folder.
+		actAsButton(iconDiv);
+		const nameFolder = () =>
+			iconDiv.setAttribute("aria-label", folder.name.trim() || I18n.folder.unnamed());
+		nameFolder();
 
 		const menu = new Contextmenu<void, void>("");
 		menu.addButton(I18n.folder.edit(), () => {
@@ -3429,6 +3435,7 @@ class Localuser {
 				folder.color = +("0x" + (color.value || "#0").split("#")[1]);
 				icon.style.setProperty("--folder-color", "#" + folder.color.toString(16).padStart(6, "0"));
 				if (!folder.color) icon.style.removeProperty("--folder-color");
+				nameFolder();
 				await this.saveGuildOrder();
 				dio.hide();
 			});
@@ -3454,29 +3461,42 @@ class Localuser {
 		this.perminfo.folderStates ??= {};
 		const folderKey = String(folder.id);
 		const persistState = assignableKey(this.perminfo.folderStates, folderKey);
-		let height = -1;
-		const toggle = async (fast = false) => {
-			if (height === -1) {
-				divy.style.overflow = "clip";
-				height = divy.getBoundingClientRect().height;
+		let open = true;
+		let height = 0;
+		const updateReach = () => {
+			divy.inert = !open;
+			iconDiv.setAttribute("aria-expanded", String(open));
+		};
+		updateReach();
+		// Each press outdates what the one before it still waits to do.
+		let presses = 0;
+		const toggle = async () => {
+			const press = ++presses;
+			open = !open;
+			updateReach();
+			if (persistState) this.perminfo.folderStates[folderKey].state = !open;
+			if (!open) {
+				// Part-way through opening, the full height is the one already known.
+				if (divy.style.overflow !== "clip") {
+					divy.style.overflow = "clip";
+					height = divy.getBoundingClientRect().height;
+				}
 				divy.style.height = height + "px";
 				await new Promise((res) => requestAnimationFrame(res));
-				divy.style.height = "0px";
-				if (persistState) this.perminfo.folderStates[folderKey].state = true;
+				if (press === presses) divy.style.height = "0px";
 			} else {
 				divy.style.height = height + "px";
-				if (!fast) await new Promise((res) => setTimeout(res, 200));
+				await new Promise((res) => setTimeout(res, 200));
+				if (press !== presses) return;
 				divy.style.height = "unset";
-				height = -1;
 				divy.style.overflow = "unset";
-				if (persistState) this.perminfo.folderStates[folderKey].state = false;
 			}
 		};
 		iconDiv.onclick = () => toggle();
 		if (persistState) {
 			this.perminfo.folderStates[folderKey] ??= {};
 			if (this.perminfo.folderStates[folderKey].state === true) {
-				toggle(true);
+				toggle();
 			}
 		}
 		this.makeGuildDragable(folderDiv, folder);
@@ -3496,26 +3516,20 @@ class Localuser {
 		// A rollback or a session-less re-identify builds over a pillar that's still up.
 		serverlist.replaceChildren();
 		const outdiv = document.createElement("div");
-		const home: any = document.createElement("span");
-		const div = document.createElement("div");
-		div.classList.add("home", "servericon");
-
-		home.classList.add("svgicon", "svg-home");
+		const div = this.makeRailButton("svg-home", I18n.DMs.name(), () => {
+			const guild = this.guildids.get("@me");
+			if (!guild) return;
+			guild.loadGuild();
+			guild.loadChannel();
+		});
 		(this.guildids.get("@me") as Guild).html = outdiv;
 		const unread = document.createElement("div");
 		unread.classList.add("unread");
 		outdiv.append(unread);
 		outdiv.append(div);
-		div.appendChild(home);
 
 		outdiv.classList.add("servernoti");
 		serverlist.append(outdiv);
-		home.onclick = () => {
-			const guild = this.guildids.get("@me");
-			if (!guild) return;
-			guild.loadGuild();
-			guild.loadChannel();
-		};
 		const sentdms = document.createElement("div");
 		sentdms.classList.add("sentdms");
 		serverlist.append(sentdms);
@@ -3581,15 +3595,9 @@ class Localuser {
 			serverlist.appendChild(br);
 			br.id = "bottomseparator";
 
-			const div = document.createElement("div");
-			const plus = document.createElement("span");
-			plus.classList.add("svgicon", "svg-plus");
-			div.classList.add("home", "servericon");
-			div.appendChild(plus);
-			serverlist.appendChild(div);
-			div.onclick = (_) => {
-				this.createGuild();
-			};
+			serverlist.appendChild(
+				this.makeRailButton("svg-plus", I18n.guild.add(), () => this.createGuild()),
+			);
 			if (this.isFeatureEnabled("guild_discovery_enabled")) {
 				this.exploreButton = this.makeExploreButton();
 				serverlist.appendChild(this.exploreButton);
@@ -3602,16 +3610,20 @@ class Localuser {
 		this.unreads();
 		dirrect.unreaddms();
 	}
-	private makeExploreButton(): HTMLDivElement {
-		const guilddsdiv = document.createElement("div");
-		const guildDiscoveryContainer = document.createElement("span");
-		guildDiscoveryContainer.classList.add("svgicon", "svg-explore");
-		guilddsdiv.classList.add("home", "servericon");
-		guilddsdiv.appendChild(guildDiscoveryContainer);
-		guildDiscoveryContainer.addEventListener("click", () => {
-			this.guildDiscovery();
-		});
-		return guilddsdiv;
+	private makeExploreButton(): HTMLButtonElement {
+		return this.makeRailButton("svg-explore", I18n.discovery(), () => this.guildDiscovery());
+	}
+	/** One of the server list's own buttons, beside the servers. */
+	private makeRailButton(icon: string, name: string, onclick: () => void): HTMLButtonElement {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.classList.add("home", "servericon");
+		button.setAttribute("aria-label", name);
+		const span = document.createElement("span");
+		span.classList.add("svgicon", icon);
+		button.append(span);
+		button.onclick = onclick;
+		return button;
 	}
 	async passTemplateID(id: string) {
 		if (this.instanceConfigPromise) {

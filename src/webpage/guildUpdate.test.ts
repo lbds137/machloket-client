@@ -3,7 +3,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first) — same bootstrap as guildCommands.test.ts.
 await import("./localuser");
-const {MEMBER_LOOKUP_TIMEOUT_MS} = await import("./localuser");
+const {Localuser, MEMBER_LOOKUP_TIMEOUT_MS} = await import("./localuser");
 const {Guild} = await import("./guild");
 
 const GUILD_ID = "1553128655016763450";
@@ -16,11 +16,12 @@ function guildFixture(lookingguild: boolean) {
 		info: object;
 		guildhtml: Map<string, HTMLElement>;
 		lookingguild?: unknown;
-	} = {
+	} = Object.assign(Object.create(Localuser.prototype), {
 		headers: {Authorization: "token"},
 		info: {cdn: "http://cdn.test"},
 		guildhtml: new Map(),
-	};
+		dragMap: new WeakMap(),
+	});
 	const guild = Object.assign(Object.create(Guild.prototype), {
 		id: GUILD_ID,
 		owner,
@@ -31,6 +32,7 @@ function guildFixture(lookingguild: boolean) {
 			features: [],
 			system_channel_id: "1",
 		},
+		channels: [],
 		roleids: new Map([[ROLE_ID, {id: ROLE_ID}]]),
 	}) as InstanceType<typeof Guild>;
 	if (lookingguild) owner.lookingguild = guild;

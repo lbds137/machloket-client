@@ -14,7 +14,8 @@ import {Discovery} from "./discovery.js";
 import {createImg, mobile} from "./utils/utils.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {showChat} from "./utils/phoneLayout.js";
-import {actAsButton} from "./utils/viewKeys.js";
+import {focusMessageBox} from "./utils/panelFocus.js";
+import {actAsButton, fromKeyboard, nameWithMentions, plusButton} from "./utils/viewKeys.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {isInstanceFeatureEnabled} from "./utils/instanceConfig.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
@@ -95,10 +96,8 @@ class Direct extends Guild {
 		newDm.classList.add("flexltr", "dmline");
 		newDm.onclick = () => this.makeGroup();
 
-		const span = document.createElement("span");
-		span.classList.add("svg-plus", "svgicon", "addchannel");
-
-		newDm.append(I18n.dms(), span);
+		// Its click reaches the row, which a mouse can use all of.
+		newDm.append(I18n.dms(), plusButton(I18n.group.new()));
 
 		ddiv.append(freindDiv, newDm, build);
 		return ddiv;
@@ -400,6 +399,11 @@ class Direct extends Guild {
 		}
 		return mentions;
 	}
+	/** The number on this one is of friend requests (`mentions`). */
+	protected iconLabel(requests: number) {
+		const {name} = this.properties;
+		return requests ? `${name}, ${I18n.friends.requestCount(String(requests))}` : name;
+	}
 	giveMember(_member: memberjson) {
 		throw new Error("not a real guild, can't give member object");
 	}
@@ -583,6 +587,7 @@ class Group extends Channel {
 		this.name = this.defaultName();
 		const span = this.nameSpan.deref();
 		if (span) span.textContent = this.name;
+		this.labelBadge();
 	}
 	addRec(user: User) {
 		if (!this.users.includes(user)) {
@@ -618,6 +623,7 @@ class Group extends Channel {
 		this.name = json.name || this.defaultName();
 		const span = this.nameSpan.deref();
 		if (span) span.textContent = this.name;
+		this.labelBadge();
 		// Same guard as Channel.updateChannel: an omitted owner_id is no ownership change.
 		if (json.owner_id !== undefined) {
 			this.owner_id = json.owner_id ?? undefined;
@@ -797,6 +803,13 @@ class Group extends Channel {
 			this.populateGroupIcon(badgeIcon);
 		}
 	}
+	/** The icon in the server list is the button, so its name follows the chat's and the count. */
+	private labelBadge() {
+		const name = this.type === 1 && this.users[0] ? this.users[0].name : this.name;
+		this.all
+			.deref()
+			?.firstElementChild?.setAttribute("aria-label", nameWithMentions(name, this.mentions));
+	}
 	unreads() {
 		const sentdms = document.getElementById("sentdms") as HTMLDivElement; //Need to change sometime
 		let current = this.all.deref();
@@ -807,6 +820,7 @@ class Group extends Channel {
 				// A badge removed when mentions hit 0 may still be alive (not yet collected).
 				if (noti?.isConnected) {
 					noti.textContent = this.mentions + "";
+					this.labelBadge();
 					return;
 				}
 			}
@@ -822,12 +836,17 @@ class Group extends Channel {
 			}
 			this.all = new WeakRef(div);
 			buildpfp.classList.add("mentioned");
+			actAsButton(buildpfp);
 			div.append(buildpfp, noti);
+			this.labelBadge();
 			sentdms.append(div);
-			div.onclick = (_) => {
+			div.onclick = async (event) => {
 				this.guild.loadGuild();
-				this.getHTML();
+				const opened = this.getHTML();
 				showChat();
+				await opened;
+				// Reading the chat takes the badge away, and the focus with it.
+				if (fromKeyboard(event)) focusMessageBox(sentdms);
 			};
 		} else {
 			current?.remove();

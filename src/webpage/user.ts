@@ -2559,11 +2559,13 @@ class User extends SnowFlake {
 				return;
 			}
 			const {left, top} = obj.getBoundingClientRect();
-			void this.buildprofile(Math.max(0, left), Math.max(0, top), guild, index).then((profile) => {
-				// The list may be rebuilt while the profile is open.
-				const row = () => (obj.isConnected ? obj : this.localuser.memberRow(this.id));
-				enterPanel(profile, row);
-			});
+			this.buildprofile(Math.max(0, left), Math.max(0, top), guild, index)
+				.then((profile) => {
+					// The list may be rebuilt while the profile is open.
+					const row = () => (obj.isConnected ? obj : this.localuser.memberRow(this.id));
+					enterPanel(profile, row);
+				})
+				.catch(console.error);
 		};
 	}
 }

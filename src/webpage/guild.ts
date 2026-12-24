@@ -52,6 +52,7 @@ import {serverReason} from "./utils/refusalText.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
 import {deriveHeaders} from "./utils/accountHeaders.js";
 import {holdsInviteLink, inviteUrl, showNewInvite} from "./utils/inviteLink.js";
+import {actAsButton, nameWithMentions} from "./utils/viewKeys.js";
 /** Streams an API list endpoint's JSON array of objects, handing each over as it arrives.
  * Resolves null once the whole list arrived, else the line saying why it stopped: the server's
  * refusal, listUnreadable for a 200 that isn't an array of objects, or "offline" for a load that
@@ -2190,10 +2191,14 @@ class Guild extends SnowFlake {
 		]) {
 			if (!(key in json)) (this.properties as Record<string, unknown>)[key] = null;
 		}
-		if (iconChanged && this.HTMLicon) {
-			const divy = this.generateGuildIcon();
-			this.HTMLicon.replaceWith(divy);
-			this.HTMLicon = divy;
+		const oldIcon = this.HTMLicon;
+		if (iconChanged && oldIcon) {
+			const focused = oldIcon.contains(document.activeElement);
+			const divy = this.owner.makeGuildIcon(this);
+			oldIcon.replaceWith(divy);
+			if (this.owner.lookingguild === this) divy.classList.add("serveropen");
+			this.unreads(divy);
+			if (focused) divy.querySelector<HTMLElement>(".servericon")?.focus({preventScroll: true});
 		}
 		if (this.owner.lookingguild === this) {
 			(document.getElementById("serverName") as HTMLElement).textContent = this.properties.name;
@@ -2648,10 +2653,13 @@ class Guild extends SnowFlake {
 			div.classList.add("blankserver", "servericon");
 			return div;
 		};
-		const bind = (el: HTMLElement, g: Guild) => {
+		const bind = (el: HTMLElement, g: Guild, name = g.properties.name) => {
 			el.onclick = onclick;
 			Guild.contextmenu.bindContextmenu(el, g, undefined);
-			hover.addEvent(el);
+			hover.addEvent(el, true);
+			// Only in the server list: elsewhere what holds the icon opens the server. Not a real
+			// button: Firefox won't start a drag on one, and dragging the icon moves the server.
+			if (autoLink) actAsButton(el, true, name);
 		};
 		if (icon !== null) {
 			const img = createImg(
@@ -2668,14 +2676,12 @@ class Guild extends SnowFlake {
 			// A failed icon's fallback follows the icon's own binding rule.
 			onImgBroken(img, () => {
 				const fallback = blank();
-				if (guild instanceof Guild && autoLink) bind(fallback, guild);
+				// The icon's name by now may count mentions.
+				const name = img.getAttribute("aria-label") ?? undefined;
+				if (guild instanceof Guild && autoLink) bind(fallback, guild, name);
 				return fallback;
 			});
-			if (guild instanceof Guild && autoLink) {
-				img.onclick = onclick;
-				Guild.contextmenu.bindContextmenu(img, guild, undefined);
-				hover.addEvent(img);
-			}
+			if (guild instanceof Guild && autoLink) bind(img, guild);
 		} else {
 			const div = blank();
 			if (guild instanceof Guild) bind(div, guild);
@@ -2761,11 +2767,16 @@ class Guild extends SnowFlake {
 			noti.textContent = "";
 			noti.classList.remove("pinged");
 		}
+		html.querySelector(".servericon")?.setAttribute("aria-label", this.iconLabel(mentions));
 		if (read) {
 			noti.classList.remove("notiunread");
 		} else {
 			noti.classList.add("notiunread");
 		}
+	}
+	/** What the server list calls its icon, with the number on it. */
+	protected iconLabel(mentions: number) {
+		return nameWithMentions(this.properties.name, mentions);
 	}
 	/** The thread, asked for if this session hasn't loaded it: the gateway lists only active ones.
 	 * Undefined when it's gone, not visible or didn't answer. */
