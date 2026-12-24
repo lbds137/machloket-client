@@ -165,6 +165,8 @@ onPhoneLayoutChange((phone) => {
 		const unfolded = typing || !!searchBox.textContent;
 		searchBox.parentElement?.classList.toggle("searching", unfolded);
 		if (typing) searchBox.focus();
+		// Results kept with their text deleted: the header has no button to close them with.
+		if (!searchBox.textContent) deps?.mSearch("");
 	}
 });
 
