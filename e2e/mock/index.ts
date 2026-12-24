@@ -889,7 +889,7 @@ export const MOCK_BLOCKED_MESSAGES: messagejson[] = [
 ];
 
 // A spoiler-tagged attachment for the sensitive-content settings (S4): the SPOILER_
-// filename prefix is what File.getHTML keys the cover on (file.ts OSpoiler). It rides
+// filename prefix is what File.getHTML keys the cover on (file.ts `spoiler`). It rides
 // the per-test `messages` option (MockInstanceOptions), NOT the shared MOCK_MESSAGES:
 // any height added to the shared #general list shifts the embed messages' viewport
 // position, and the icons.spec right-click on a drawer channelbutton loses its

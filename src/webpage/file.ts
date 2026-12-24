@@ -7,6 +7,9 @@ import {createImg} from "./utils/utils.js";
 import {createGifPauseButton} from "./utils/gifPlayback.js";
 import {attachmentUrl, CDN_LINK_MARGIN_MS} from "./utils/netUtils.js";
 import {getSensitiveContentSync} from "./utils/sensitiveContent.js";
+/** The picture in each drawn box that has no cover, or one that was lifted. Kept by box and not by
+ * file: the pins and a report's preview draw the chat's own files again, with covers of their own. */
+const uncovered = new WeakMap<Element, File>();
 class File {
 	readonly owner: Message | null;
 	id: string;
@@ -20,10 +23,13 @@ class File {
 	url: string;
 	size: number;
 	files?: File[];
+	/** Whether its sender marked it as a spoiler. An upload's name carries that. */
+	spoiler: boolean;
 	constructor(fileJSON: filejson, owner: Message | null) {
 		this.owner = owner;
 		this.id = fileJSON.id;
 		this.filename = typeof fileJSON.filename === "string" ? fileJSON.filename : "";
+		this.spoiler = this.filename.startsWith("SPOILER_");
 		const {description} = fileJSON;
 		this.description =
 			typeof description === "string" && description.trim() ? description : undefined;
@@ -46,11 +52,22 @@ class File {
 		if (["mp3", "wav", "ogg", "flac", "aac", "wma"].includes(ext)) return "audio/";
 		return "";
 	}
-	/** Whether its sender marked it as a spoiler, which an upload's name carries. */
-	get spoiler(): boolean {
-		return this.filename.startsWith("SPOILER_");
+	/** The pictures the viewer steps through when this one is opened from `box`: not the videos and
+	 * files beside them, and no spoiler that is blocked or still covered in the same row. */
+	private viewerImages(box: Element): File[] {
+		if (!this.owner) return [this];
+		const row = box.closest(".attachments, .mediaDisp");
+		const boxes = [...(row?.querySelectorAll(".messageimgdiv") ?? [])];
+		const inView = new Set(boxes.map((other) => uncovered.get(other)));
+		const blocked = getSensitiveContentSync().spoilers === "block";
+		return (this.files || this.owner.attachments).filter(
+			(file) =>
+				file === this ||
+				(file.content_type.startsWith("image/") &&
+					(!file.spoiler || (!blocked && inView.has(file)))),
+		);
 	}
-	getHTML(temp: boolean = false, fullScreen = false, OSpoiler = false): HTMLElement {
+	getHTML(temp: boolean = false, fullScreen = false): HTMLElement {
 		function makeSpoilerHTML(onReveal?: () => void): HTMLElement {
 			const spoil = document.createElement("div");
 			spoil.classList.add("fSpoil");
@@ -73,8 +90,7 @@ class File {
 			};
 			return spoil;
 		}
-		OSpoiler ||= this.spoiler;
-		const rawAction = OSpoiler ? getSensitiveContentSync().spoilers : "show";
+		const rawAction = this.spoiler ? getSensitiveContentSync().spoilers : "show";
 		const spoilerAction = temp && rawAction === "block" ? "blur" : rawAction;
 		if (spoilerAction === "block") {
 			const div = document.createElement("div");
@@ -117,19 +133,11 @@ class File {
 			if (!fullScreen) {
 				img.classList.add("messageimg");
 				div.classList.add("messageimgdiv");
+				if (spoilerRevealed) uncovered.set(div, this);
 				const openLightbox = () => {
 					if (!spoilerRevealed) return;
-					if (this.owner) {
-						// The viewer steps through the images only, not the videos and files beside them.
-						const images = (this.files || this.owner.attachments).filter((f) =>
-							f.content_type.startsWith("image/"),
-						);
-						const full = new ImagesDisplay(images, images.indexOf(this));
-						full.show();
-					} else {
-						const full = new ImagesDisplay([this]);
-						full.show();
-					}
+					const images = this.viewerImages(div);
+					new ImagesDisplay(images, images.indexOf(this)).show();
 				};
 				img.onclick = openLightbox;
 				img.onkeydown = (e) => {
@@ -209,6 +217,7 @@ class File {
 					div.append(
 						makeSpoilerHTML(() => {
 							spoilerRevealed = true;
+							uncovered.set(div, this);
 							img.inert = false;
 							describe();
 							if (pauseButton) pauseButton.hidden = false;
@@ -296,7 +305,8 @@ class File {
 	}
 	upHTML(files: Blob[], map: WeakMap<Blob, HTMLElement>, file: globalThis.File): HTMLElement {
 		const div = document.createElement("div");
-		let contained = this.getHTML(true, false, file.name.startsWith("SPOILER_"));
+		this.spoiler = file.name.startsWith("SPOILER_");
+		let contained = this.getHTML(true);
 		div.classList.add("containedFile");
 		div.append(contained);
 		const controls = document.createElement("div");
@@ -336,7 +346,8 @@ class File {
 			}
 			map.set(file, div);
 			contained.remove();
-			contained = this.getHTML(true, false, file.name.startsWith("SPOILER_"));
+			this.spoiler = file.name.startsWith("SPOILER_");
+			contained = this.getHTML(true);
 			div.append(contained);
 		};
 

@@ -17,7 +17,9 @@ class ImagesDisplay {
 	}
 	makeHTML(): HTMLElement {
 		const imageWrapper = document.createElement("div");
-		const image = this.files[this.index].getHTML(false, true);
+		const file = this.files[this.index];
+		// With no message around it, it's the reader's own upload: never blocked.
+		const image = file.getHTML(!file.owner, true);
 		imageWrapper.classList.add("imgfit", "centeritem");
 		imageWrapper.appendChild(image);
 

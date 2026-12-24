@@ -106,7 +106,7 @@ function renderChildren(list: compObj[]): HTMLElement[] {
  * server to write every `proxy_url` itself; nothing here checks whose address it is. */
 function notifiable(file: File | undefined): File[] {
 	const relayed = typeof file?.proxy_url === "string" && file.proxy_url;
-	return relayed && file.content_type.startsWith("image/") ? [file] : [];
+	return relayed && !file.spoiler && file.content_type.startsWith("image/") ? [file] : [];
 }
 function hasParseableMediaUrl(media: unknown): media is {
 	id: string;
@@ -203,10 +203,7 @@ export class Components {
 	}
 }
 class MediaGallery extends compObj {
-	items: {
-		media: File;
-		spoiler?: boolean;
-	}[];
+	items: File[];
 	owner: Components;
 	accentColor?: number;
 	constructor(comp: mediaGallery, owner: Components) {
@@ -217,36 +214,34 @@ class MediaGallery extends compObj {
 		this.items = rawItems
 			.filter((elm) => elm && typeof elm === "object" && hasParseableMediaUrl(elm.media))
 			.map((elm) => {
-				return {
-					media: new File(
-						{
-							...elm.media,
-							content_type: galleryMediaType(elm.media),
-							description: elm.description,
-							filename: "",
-							size: NaN,
-						},
-						this.message ?? null,
-					),
-					spoiler: elm.spoiler,
-				};
+				const file = new File(
+					{
+						...elm.media,
+						content_type: galleryMediaType(elm.media),
+						description: elm.description,
+						filename: "",
+						size: NaN,
+					},
+					this.message ?? null,
+				);
+				file.spoiler = Boolean(elm.spoiler);
+				return file;
 			});
-		const files = this.items.map(({media}) => media);
-		files.forEach((file) => (file.files = files));
+		for (const file of this.items) file.files = this.items;
 	}
 	get hasMedia() {
 		return this.items.length > 0;
 	}
 	get previewImages() {
-		return this.items.flatMap(({media, spoiler}) => (spoiler ? [] : notifiable(media)));
+		return this.items.flatMap(notifiable);
 	}
 	getHTML() {
 		const div = document.createElement("div");
 		div.classList.add("flexttb", "mediaDisp");
 		const items: HTMLElement[] = [];
-		for (const elm of this.items) {
+		for (const file of this.items) {
 			try {
-				const img = elm.media.getHTML(false, false, Boolean(elm.spoiler));
+				const img = file.getHTML();
 				img.classList.add("mediaDispImg");
 				items.push(img);
 			} catch (err) {
@@ -306,14 +301,24 @@ class Seperator extends compObj {
 		}
 	}
 }
-class Thumbnail extends compObj {
+/** A component that is one file, and nothing where its address is no web one. */
+abstract class SingleFile extends compObj {
 	owner: Components;
 	file?: File;
-	spoiler: boolean;
-	constructor(comp: thumbnail, owner: Components) {
+	constructor(owner: Components) {
 		super();
 		this.owner = owner;
-		this.spoiler = Boolean(comp.spoiler);
+	}
+	get hasMedia() {
+		return !!this.file;
+	}
+	getHTML() {
+		return this.file ? this.file.getHTML() : document.createElement("div");
+	}
+}
+class Thumbnail extends SingleFile {
+	constructor(comp: thumbnail, owner: Components) {
+		super(owner);
 		//TODO deal with more
 		if (hasParseableMediaUrl(comp.media)) {
 			this.file = new File(
@@ -326,30 +331,18 @@ class Thumbnail extends compObj {
 				},
 				this.message ?? null,
 			);
+			this.file.spoiler = Boolean(comp.spoiler);
 			this.file.files = [this.file];
 		}
 	}
-	get hasMedia() {
-		return !!this.file;
-	}
 	get previewImages() {
-		return this.spoiler ? [] : notifiable(this.file);
-	}
-	getHTML() {
-		return this.file
-			? this.file.getHTML(false, false, this.spoiler)
-			: document.createElement("div");
+		return notifiable(this.file);
 	}
 }
 /** An uploaded file, always as the file card: the media components are the ones that preview. */
-class FileCard extends compObj {
-	owner: Components;
-	file?: File;
-	spoiler: boolean;
+class FileCard extends SingleFile {
 	constructor(comp: fileComp, owner: Components) {
-		super();
-		this.owner = owner;
-		this.spoiler = Boolean(comp.spoiler);
+		super(owner);
 		if (hasParseableMediaUrl(comp.file)) {
 			this.file = new File(
 				{
@@ -359,17 +352,10 @@ class FileCard extends compObj {
 				},
 				this.message ?? null,
 			);
+			this.file.spoiler ||= Boolean(comp.spoiler);
 			// Cleared after the constructor, which would guess a type from the name and preview it.
 			this.file.content_type = "";
 		}
-	}
-	get hasMedia() {
-		return !!this.file;
-	}
-	getHTML() {
-		return this.file
-			? this.file.getHTML(false, false, this.spoiler)
-			: document.createElement("div");
 	}
 }
 class TextDisplay extends compObj {
