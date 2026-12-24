@@ -77,7 +77,14 @@ import {inUpperHalf} from "./utils/dragPosition.js";
 import {isolate} from "./utils/bidi.js";
 import {holdPlace} from "./utils/holdPlace.js";
 import {chatInFront, inPhoneLayout, showChat} from "./utils/phoneLayout.js";
-import {enterMenu, enterPanel, focusMessageBox, namePanel} from "./utils/panelFocus.js";
+import {ignoreHeldKey} from "./utils/heldKey.js";
+import {
+	enterMenu,
+	enterPanel,
+	focusMessageBox,
+	focusStillIn,
+	namePanel,
+} from "./utils/panelFocus.js";
 import {actAsButton, actAsRow, fromKeyboard, plusButton} from "./utils/viewKeys.js";
 
 const FORUM_MESSAGE_PREVIEW_MAX_LENGTH = 200;
@@ -2761,15 +2768,16 @@ class Channel extends SnowFlake {
 		if (failed !== -1) return showRefusal(answers[failed]);
 		new Dialog(I18n.channel.syncPermsSuccess()).show();
 	}
-	editTags() {
-		const d = new Dialog(I18n.threads.editTags());
-		if (!this.appliedTags || !this.parent) return;
-		let tagList = [...this.appliedTags];
-		let patchSeq = 0;
-		// What the server holds: a refusal goes back to it, not to an earlier unanswered click.
-		let accepted = tagList;
-		const patchList = async (sent: string[]) => {
-			const seq = ++patchSeq;
+	/** This post's tags being saved: the ones picked, the ones the server holds, and what marks the
+	 * picked ones in the dialog opened last. */
+	private tagSave?: {picked: string[]; accepted: string[]; mark: () => void};
+	/** Sends the picked tags, one request at a time, as the server may apply two in either order:
+	 * clicks made while one is out go together in the next. */
+	private async saveTags(edit: NonNullable<Channel["tagSave"]>) {
+		if (this.tagSave) return;
+		this.tagSave = edit;
+		while (edit.picked.join() !== edit.accepted.join()) {
+			const sent = edit.picked;
 			const res = await apiFetch(this.info.api + "/channels/" + this.id, {
 				method: "PATCH",
 				headers: this.headers,
@@ -2778,15 +2786,26 @@ class Channel extends SnowFlake {
 				}),
 			}).catch(() => undefined);
 			if (res?.ok) {
-				accepted = sent;
-			} else if (seq === patchSeq) {
-				tagList = accepted;
-				for (const [id, elm] of tagElms) {
-					Tag.markPicked(elm, tagList.includes(id));
-				}
-				await showRefusal(res);
+				// Without waiting for the gateway: the dialog may be opened again before it tells.
+				this.appliedTags = edit.accepted = sent;
+			} else if (edit.picked.join() === sent.join()) {
+				// Back to what the server holds, not to an earlier unanswered click.
+				edit.picked = edit.accepted;
+				edit.mark();
+				void showRefusal(res);
 			}
+		}
+		this.tagSave = undefined;
+	}
+	editTags() {
+		const d = new Dialog(I18n.threads.editTags());
+		if (!this.appliedTags || !this.parent) return;
+		const mark = () => {
+			for (const [id, elm] of tagElms) Tag.markPicked(elm, edit.picked.includes(id));
 		};
+		// Closed and opened again with a request still out: goes on from its clicks.
+		const edit = this.tagSave ?? {picked: this.appliedTags, accepted: this.appliedTags, mark};
+		edit.mark = mark;
 
 		const tags = document.createElement("div");
 		tags.classList.add("forumTagSelect");
@@ -2795,18 +2814,16 @@ class Channel extends SnowFlake {
 			(tag) => !tag.moderated || this.hasPermission("MANAGE_THREADS"),
 		)) {
 			const html = tag.makeButton(() => {
-				if (tagList.includes(tag.id)) {
-					tagList = tagList.filter((id) => id !== tag.id);
-				} else {
-					tagList = [...tagList, tag.id].sort();
-				}
-				Tag.markPicked(html, tagList.includes(tag.id));
-				void patchList(tagList);
+				edit.picked = edit.picked.includes(tag.id)
+					? edit.picked.filter((id) => id !== tag.id)
+					: [...edit.picked, tag.id].sort();
+				mark();
+				void this.saveTags(edit);
 			});
 			tagElms.set(tag.id, html);
-			Tag.markPicked(html, tagList.includes(tag.id));
 			tags.append(html);
 		}
+		mark();
 		const opt = d.options;
 		opt.addHTMLArea(tags);
 		d.show();
@@ -3137,6 +3154,9 @@ class Channel extends SnowFlake {
 			return flipPage(0);
 		};
 
+		// The Next or Back button in use, until the page it asked for is drawn.
+		let pressed: {button: HTMLButtonElement; by: number} | undefined;
+
 		const renderDiv = async (
 			threads: Channel[],
 			more: boolean,
@@ -3145,11 +3165,11 @@ class Channel extends SnowFlake {
 		) => {
 			const sortRow = document.createElement("div");
 			sortRow.classList.add("flexltr", "forumSortRow");
-			// The reader's own pick draws the tags again: the picked one keeps the focus.
+			// The reader's own pick draws this row again: the button they used keeps the focus.
 			const focused = document.activeElement;
-			const focusedTag =
+			const focusedFilter =
 				!redraw && focused instanceof HTMLElement && div.contains(focused)
-					? focused.dataset.tag
+					? focused.dataset.filter
 					: undefined;
 			// A redraw the reader didn't ask for leaves the old list up until the new one is ready.
 			if (!redraw) div.replaceChildren(sortRow);
@@ -3238,6 +3258,7 @@ class Channel extends SnowFlake {
 
 			const sortOptionButton = document.createElement("button");
 			sortOptionButton.textContent = opts.name();
+			sortOptionButton.dataset.filter = "sort";
 
 			sortOptionButton.onclick = (e) => {
 				if (e.button !== 0) return;
@@ -3265,7 +3286,7 @@ class Channel extends SnowFlake {
 					refilter();
 				};
 				const html = tag.makeButton(pick);
-				html.dataset.tag = tag.id;
+				html.dataset.filter = tag.id;
 				Tag.markPicked(html, this.forumFilters.tags.includes(tag.id));
 				tags.append(html);
 				allMenu.addButton(tag.name, pick, {
@@ -3276,6 +3297,7 @@ class Channel extends SnowFlake {
 			const allTags = document.createElement("button");
 			allTags.classList.add("allTagButton");
 			allTags.textContent = I18n.forum.allTags();
+			allTags.dataset.filter = "allTags";
 
 			allTags.onclick = (e) => {
 				if (e.button !== 0) return;
@@ -3287,9 +3309,9 @@ class Channel extends SnowFlake {
 			};
 
 			sortRow.append(sortOptionButton, tags, allTags);
-			if (focusedTag) {
-				[...tags.querySelectorAll("button")]
-					.find((button) => button.dataset.tag === focusedTag)
+			if (focusedFilter) {
+				[...sortRow.querySelectorAll("button")]
+					.find((button) => button.dataset.filter === focusedFilter)
 					?.focus({preventScroll: true});
 			}
 
@@ -3306,22 +3328,34 @@ class Channel extends SnowFlake {
 			back.textContent = I18n.forum.back();
 			back.disabled = !offset;
 			// One page per tap: these stay on show until the server has answered for the next page.
-			const flip = (by: number) => {
+			const flip = (e: MouseEvent, button: HTMLButtonElement, by: number) => {
+				// Held down, Enter would press the new page's button too.
+				if (fromKeyboard(e)) ignoreHeldKey();
+				// Noted now: a button that's off doesn't keep the focus.
+				pressed = document.activeElement === button ? {button, by} : undefined;
 				next.disabled = back.disabled = true;
 				flipPage(by);
 			};
-			next.onclick = () => flip(25);
-			back.onclick = () => flip(-25);
+			next.onclick = (e) => flip(e, next, 25);
+			back.onclick = (e) => flip(e, back, -25);
 
 			buttonRow.append(back, next);
-			if (!redraw) {
+			// Not if the reader has moved on from the button since.
+			const flipped = pressed && focusStillIn(pressed.button) ? pressed : undefined;
+			pressed = undefined;
+			if (redraw) {
+				const restore = holdPlace(div);
+				div.replaceChildren(sortRow, ...posts, buttonRow);
+				restore();
+			} else {
 				// The sort row is up already; taking it out and back would drop the focus.
 				div.append(...posts, buttonRow);
-				return;
 			}
-			const restore = holdPlace(div);
-			div.replaceChildren(sortRow, ...posts, buttonRow);
-			restore();
+			if (flipped) {
+				const pair = flipped.by > 0 ? [next, back] : [back, next];
+				// Both are off where the other pages' posts have gone meanwhile.
+				[...pair, sortOptionButton].find((b) => !b.disabled)?.focus({preventScroll: true});
+			}
 		};
 		await flipPage(0);
 	}

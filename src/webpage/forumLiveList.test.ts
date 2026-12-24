@@ -502,6 +502,116 @@ it("a tag filter picked by keyboard keeps the focus on that tag, and says it's p
 	expect(document.activeElement).toBe(idea());
 });
 
+it("Next and Back keep the keyboard, or pass it to the other one at the list's ends", async () => {
+	const {titles, buttons, view} = await openForum(Array.from({length: 60}, (_, i) => post(i)));
+	const [back, next] = [0, 1];
+	const press = async (first: string) => {
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() => expect(titles()[0]).toBe(first));
+		expect(view.scrollTop).toBe(0);
+	};
+
+	buttons()[next].focus();
+	await press("post 34");
+	expect(document.activeElement).toBe(buttons()[next]);
+	await press("post 9"); // The last page: Next is off.
+	expect(document.activeElement).toBe(buttons()[back]);
+	await press("post 34");
+	expect(document.activeElement).toBe(buttons()[back]);
+	await press("post 59"); // The first page: Back is off.
+	expect(document.activeElement).toBe(buttons()[next]);
+});
+
+it("Enter held down on Next turns one page", async () => {
+	const {titles, buttons} = await openForum(Array.from({length: 80}, (_, i) => post(i)));
+	buttons()[1].focus();
+	await userEvent.keyboard("{Enter>20}"); // One press and its repeats.
+	await settle();
+	expect(titles()[0]).toBe("post 54");
+	expect(document.activeElement).toBe(buttons()[1]);
+
+	await userEvent.keyboard("{/Enter}{Enter}");
+	await vi.waitFor(() => expect(titles()[0]).toBe("post 29"));
+});
+
+it("Next pressed as the other pages' posts go leaves the keyboard on the sort button", async () => {
+	const {forum, titles, buttons, view} = await openForum(
+		Array.from({length: 26}, (_, i) => post(i)),
+	);
+	buttons()[1].focus();
+	forum.children = forum.children.filter(({id: child}) => child !== id(0));
+	await userEvent.keyboard("{Enter}");
+	await vi.waitFor(() => expect(buttons().map((b) => b.disabled)).toEqual([true, true]));
+	await vi.waitFor(() => expect(titles()).toHaveLength(25));
+	expect(document.activeElement).toBe(view.querySelector(".forumSortRow button"));
+});
+
+// A pin, not red-first.
+it("turning the page doesn't take the focus back from where the reader went meanwhile", async () => {
+	const {forum, titles, buttons, view} = await openForum(
+		Array.from({length: 60}, (_, i) => post(i)),
+	);
+	const elsewhere = document.createElement("button");
+	document.body.append(elsewhere);
+	const find = forum.findMatches.bind(forum);
+	let answer!: () => void;
+	const answered = new Promise<void>((res) => (answer = res));
+	vi.spyOn(forum, "findMatches").mockImplementation(async (...args) => {
+		await answered;
+		return find(...args);
+	});
+
+	buttons()[1].focus();
+	await userEvent.keyboard("{Enter}");
+	elsewhere.focus();
+	answer();
+	await vi.waitFor(() => expect(titles()[0]).toBe("post 34"));
+	expect(view.querySelector(".forumButtonRow")).not.toBeNull();
+	expect(document.activeElement).toBe(elsewhere);
+});
+
+it("a new post arriving while the page turns leaves the keyboard on Next", async () => {
+	const {forum, send, titles, buttons} = await openForum(
+		Array.from({length: 60}, (_, i) => post(i)),
+	);
+	const find = forum.findMatches.bind(forum);
+	const answers: (() => void)[] = [];
+	vi.spyOn(forum, "findMatches").mockImplementation(async (...args) => {
+		await new Promise<void>((res) => answers.push(res));
+		return find(...args);
+	});
+
+	buttons()[1].focus();
+	await userEvent.keyboard("{Enter}");
+	await send("THREAD_CREATE", post(100, "new"));
+	// The redraw for the new post takes over from the turn of the page.
+	await vi.waitFor(() => expect(answers).toHaveLength(2));
+	for (const answer of answers) answer();
+	await vi.waitFor(() => expect(titles()[0]).toBe("post 35"));
+	expect(document.activeElement).toBe(buttons()[1]);
+});
+
+it("a pick in the sort menu or the menu of all tags leaves the keyboard on its button", async () => {
+	const {titles, view} = await openForum([post(1, "one", ["t1"]), post(2, "two")]);
+	const allTags = () => view.querySelector<HTMLElement>(".allTagButton")!;
+	const sort = () => view.querySelector<HTMLElement>(".forumSortRow button")!;
+	const pick = async (button: () => HTMLElement, name: string, shown: string[]) => {
+		const was = button();
+		was.focus();
+		await userEvent.keyboard("{Enter}");
+		const entry = [
+			...document.querySelectorAll<HTMLElement>(".contextmenu:not(.removeElm) button"),
+		].find((e) => e.textContent === name)!;
+		entry.focus();
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() => expect(titles()).toEqual(shown));
+		expect(button()).not.toBe(was);
+		expect(document.activeElement).toBe(button());
+	};
+	await pick(sort, I18n.forum.sortOptions.sortOrder.old(), ["one", "two"]);
+	await pick(allTags, "Bug", ["one"]);
+});
+
 it("the New post form's tags are picked by keyboard and say so", async () => {
 	const {picked} = await openNewPost();
 	const [bug, idea] = document.querySelectorAll<HTMLElement>(".forumHead .forumTag");
