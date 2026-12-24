@@ -357,11 +357,14 @@ export async function initChannelsPage() {
 	}
 	const mobileSend = document.getElementById("mobileSend");
 	if (mobileSend) {
-		mobileSend.onclick = () => {
+		mobileSend.onclick = (event) => {
 			const channel = thisUser.channelfocus;
 			if (!channel) return;
 			const content = MarkDown.gatherBoxText(typebox);
 			sendMessage(channel, content);
+			// The button hides once the box is empty, which would leave a keyboard press with no focus.
+			const byKeyboard = event.detail === 0;
+			if (byKeyboard && typebox.parentElement?.classList.contains("noConent")) typebox.focus();
 		};
 	}
 	// On a phone Enter starts a new line, and the send button sends.

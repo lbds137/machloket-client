@@ -814,6 +814,7 @@
 		"delete": "Delete message",
 		"endPoll": "End poll",
 		"report": "Report message",
+		"send": "Send message",
 		"thinking": "$1 is thinking…",
 		"deleted": "Deleted message",
 		"edit": "Edit message",
