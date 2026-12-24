@@ -3143,7 +3143,7 @@ class Localuser {
 		}
 		const openMenu = (header: HTMLElement, event: MouseEvent) => {
 			const box = header.getBoundingClientRect();
-			Guild.contextmenu.makemenu(
+			const menu = Guild.contextmenu.makemenu(
 				box.left + box.width / 2,
 				box.bottom + 5,
 				guild,
@@ -3152,7 +3152,6 @@ class Localuser {
 				[],
 				"center",
 			);
-			const menu = Contextmenu.currentmenu;
 			if (!menu) return;
 			namePanel(menu, guild.properties.name);
 			if (fromKeyboard(event)) enterPanel(menu, () => header);

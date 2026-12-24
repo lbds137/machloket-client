@@ -402,6 +402,8 @@ class User extends SnowFlake {
 		await relChange;
 	}
 	static setUpContextMenu(): void {
+		this.contextmenu.findRebuilt = (from, user) =>
+			from.matches(".memberListStyle") ? user.localuser.memberRow(user.id) : undefined;
 		this.contextmenu.addGroup("dm");
 		this.contextmenu.addSeperator();
 
