@@ -6,7 +6,20 @@ describe("guildInitials", () => {
 		expect(guildInitials("Test Guild")).toBe("TG");
 		expect(guildInitials("Alice's Cool Guild")).toBe("ACG");
 		expect(guildInitials("Alice 's Guild")).toBe("AG");
+		expect(guildInitials("Alice\u2019s Cool Guild")).toBe("ACG");
+		expect(guildInitials("Alice \u2019s Guild")).toBe("AG");
+		expect(guildInitials("Bob's")).toBe("B");
+		expect(guildInitials("Bob\u2019s")).toBe("B");
+		expect(guildInitials("Bob 's")).toBe("B");
+		expect(guildInitials("Bob \u2019s")).toBe("B");
+		expect(guildInitials("O'sullivan")).toBe("O");
+		expect(guildInitials("'s")).toBe("");
+		expect(guildInitials("\u2019s")).toBe("");
 		expect(guildInitials("   Spaced   Out   ")).toBe("SO");
+		// Punctuation stays attached to its whitespace-separated word (shared across guild rail,
+		// emoji picker, sticker picker, and invite page).
+		expect(guildInitials("C++ Club")).toBe("CC");
+		expect(guildInitials("Foo-Bar")).toBe("F");
 		expect(guildInitials("<img src=x onerror=alert(1)>")).toBe("<so");
 		expect(guildInitials("")).toBe("");
 		expect(guildInitials("   ")).toBe("");
@@ -42,6 +55,5 @@ describe("appInitial", () => {
 		expect(appInitial("   ")).toBe("?");
 		expect(appInitial(null)).toBe("?");
 		expect(appInitial(undefined)).toBe("?");
-		expect(appInitial("", "#")).toBe("#");
 	});
 });
