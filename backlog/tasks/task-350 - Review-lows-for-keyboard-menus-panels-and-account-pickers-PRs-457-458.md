@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-24T21:49:38Z'
+updated_date: '2026-12-25T02:54:02Z'
 labels:
   - review-lows
   - accessibility
@@ -17,7 +17,7 @@ ordinal: 274960
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-All low, from the reviews of TASK-326 (PR #457). The keyboard click worked out twice, the empty aria-label and the cut emoji were done in PR #458.
+All low, from the reviews of TASK-326 (PR #457). The keyboard click worked out twice, the empty aria-label and the cut emoji were done in PR #458; the switcher logOut() rejection catch was done in PR #460.
 - enterPanel's key listener stays until the next key press after the menu has closed.
 - A server's row drawn anew while its menu is open doesn't get the focus back (no findRebuilt there). Channel's findRebuilt always gives the row's first button.
 - Pins opened with the mouse, then the menu key on a pinned message: Escape leaves the focus on nothing.
@@ -30,7 +30,6 @@ From the review of TASK-349 (PR #458):
 - The Switch accounts item (localuser.ts) casts document.activeElement; check instanceof HTMLElement.
 - The account rows are built in three places: templatePage.ts, oauth2/auth.ts and utils/switcher.ts. Share one builder.
 - AccountSwitcher.show never settles when it is closed without a pick. No caller needs it yet.
-- The switcher's logOut() calls have no catch: a throw is an unhandled rejection. Fits with TASK-352.
 - The bot's server picker repeats its heading as an aria-label; aria-labelledby would follow the heading.
 - No keyboard test for the log-in-or-create row of the bot's account picker, nor for the switcher's Create account row.
 <!-- SECTION:DESCRIPTION:END -->
@@ -48,4 +47,9 @@ From the review of PR #459 (channel.ts, forum list and tag dialog; all low):
 - pressed stays set when a page turn never draws (findMatches rejects); a much later redraw could then move the focus to Next or Back.
 - openTagDialog relies on open() running before Dialog.show is spied, with no comment; open() leaves the dialog shells in the page.
 - The no-request checks wait a fixed 50 or 300 ms (can pass falsely on a slow runner; same pattern as the rest of the repo).
+
+From the review of PR #460 (TASK-352, utils/utils.ts and utils/switcher.test.ts; all low):
+- The stopPropagation guard for closeIfOutside is inline in Specialuser.logout; if a second dialog opened from a menu needs it, consider a Dialog option (e.g. keepMenus: true).
+- The failed log-out dialog background stops every bubbling click; narrow it to what closeIfOutside needs if a future document click listener ever needs to see clicks inside it.
+- switcher.test.ts teardown dispatches a synthetic window Escape keydown to clear ignoreHeldKey state; if heldKey exposes a reset, call that directly, and align the ?inline @ts-expect-error comment wording.
 <!-- SECTION:NOTES:END -->
