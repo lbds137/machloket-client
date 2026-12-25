@@ -247,7 +247,7 @@ class User extends SnowFlake {
 			});
 
 			makeList("");
-			buttons.container.deref()?.classList.add("expandButtons");
+			buttons.addContainerClass("expandButtons");
 		});
 	}
 	compare(str: string) {
