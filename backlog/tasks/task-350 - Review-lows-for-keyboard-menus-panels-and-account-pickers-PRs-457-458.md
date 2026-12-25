@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T11:56:13Z'
+updated_date: '2026-12-25T12:40:48Z'
 labels:
   - review-lows
   - accessibility
@@ -200,4 +200,11 @@ PR #490 (TASK-230, 79e67e83) review lows:
 - (Low) Update CLAUDE.md:26, README.md:9, and vite.config.js:51 comment so the dev-server command uses npm run dev -- ... or passes --configLoader native.
 - (Low) Add a short comment near top of vite.config.js noting the --configLoader native constraint (import.meta.dirname, explicit-.ts type-strippable imports).
 - (Low, optional) Declare engines.node (>=24) in package.json.
+
+PR #491 (TASK-298, bc305298) review lows:
+- (Low) Handle a file paste while focused on a command file-option <input type="file"> (let it fall through or feed option.pick instead of showing filesNotInCommand) and add a test.
+- (Low) Scope clearSendError() on leaving command mode to the refusal alert, or document that clearing every send alert is intended.
+- (Low) Use filesNotInCommand instead of pickedFilesNotTaken when the upload picker refuses files only because a command started while it was open.
+- (Low, optional) Derive the paste/picker refusal message from one Channel helper instead of repeating part of takesFiles().
+- (Low, optional) Share the common command-teardown steps between the !out branch in startCommand and restoreComposer.
 <!-- SECTION:NOTES:END -->
