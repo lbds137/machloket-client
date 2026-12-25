@@ -1015,7 +1015,9 @@ export class Specialuser {
 				if (ended) break;
 			} catch {}
 			if (i == 2) {
-				const d = new Dialog("");
+				// goAbove: the account switcher sits at z-index 111; at .background's default 102
+				// this dialog opens underneath it.
+				const d = new Dialog("", {goAbove: true});
 				if (
 					await new Promise<boolean>((res) => {
 						const buttons = d.options.addOptions(I18n.logout.error.title(), {
@@ -1030,7 +1032,15 @@ export class Specialuser {
 							res(true);
 							d.hide();
 						});
+						// Closed with Escape or a click beside it: the same as Cancel.
+						d.onhide = () => res(true);
 						d.show();
+						// Stop at the dialog's background so Contextmenu's closeIfOutside
+						// doesn't take clicks or scrolling here for outside the switcher.
+						const bg = d.background.deref();
+						bg?.addEventListener("click", (e) => e.stopPropagation());
+						bg?.addEventListener("wheel", (e) => e.stopPropagation(), {passive: true});
+						bg?.addEventListener("touchmove", (e) => e.stopPropagation(), {passive: true});
 					})
 				)
 					return false;

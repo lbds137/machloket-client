@@ -9,7 +9,9 @@ import {actAsButton} from "./viewKeys.js";
 await I18n.done;
 /** An account's menu. What it is opened with logs the account out and takes its row away. */
 const menu = new Contextmenu<Specialuser, () => Promise<void>>("");
-menu.addButton(I18n.logout.logoutOfAccount(), (logOut) => logOut(), {color: "red"});
+menu.addButton(I18n.logout.logoutOfAccount(), (logOut) => void logOut().catch(console.error), {
+	color: "red",
+});
 export class AccountSwitcher {
 	filter: (spec: Specialuser) => boolean;
 	canCreate: boolean;
@@ -95,7 +97,7 @@ export class AccountSwitcher {
 				logoutButton.addEventListener("click", (e) => {
 					e.stopPropagation();
 					e.preventDefault();
-					logOut();
+					void logOut().catch(console.error);
 				});
 
 				userInfo.append(userDiv, logoutButton);
