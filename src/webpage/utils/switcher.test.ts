@@ -2,14 +2,17 @@ import {expect, it, onTestFinished, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's order.
 await import("../localuser.js");
+const {Contextmenu} = await import("../contextmenu.js");
 const {I18n} = await import("../i18n.js");
 const {adduser} = await import("./utils.js");
 const {AccountSwitcher} = await import("./switcher.js");
 const {pageNav} = await import("./netUtils.js");
 const {Localuser} = await import("../localuser.js");
+// @ts-expect-error Vite's inline import of the style sheet
+const {default: css} = await import("../public/style.css?inline");
 await I18n.done;
 
-function open(...names: string[]) {
+function openFrom(from: HTMLElement | undefined, ...names: string[]) {
 	const base = "http://switcher.test";
 	const users = names.map((name) => {
 		const user = adduser({
@@ -30,11 +33,21 @@ function open(...names: string[]) {
 	onTestFinished(() => {
 		Localuser.users.currentuser = before;
 		for (const user of users) delete Localuser.users.users[user.uid];
-		document.querySelectorAll(".accountSwitcher, .contextmenu").forEach((el) => el.remove());
+		for (const el of document.querySelectorAll(".accountSwitcher, .contextmenu")) {
+			for (const a of el.getAnimations()) a.finish();
+			el.remove();
+		}
+		while (Contextmenu.currentmenu) Contextmenu.declareMenu();
+		// Ends whatever a closed dialog or menu still ignores of its key press.
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
+		);
 	});
-	void new AccountSwitcher((user) => users.includes(user)).show();
+	void new AccountSwitcher((user) => users.includes(user)).show(from);
 	return users;
 }
+
+const open = (...names: string[]) => openFrom(undefined, ...names);
 
 const row = (name: string) =>
 	[...document.querySelectorAll<HTMLElement>(".accountSwitcher .switchtable")].find(
@@ -102,4 +115,143 @@ it("logging out of the last account goes to the login page", async () => {
 	});
 	logOutInMenu("ann");
 	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/login"));
+});
+
+/** The server can't be reached: each try at logging out fails, and the dialog asks what to do. */
+function failedLogout() {
+	const fetch = vi.spyOn(window, "fetch").mockRejectedValue(new TypeError("offline"));
+	// What lies over what is the style sheet's to say.
+	const style = document.createElement("style");
+	style.textContent = css;
+	document.head.append(style);
+	onTestFinished(() => {
+		for (const el of document.querySelectorAll(".background")) {
+			for (const a of el.getAnimations()) a.finish();
+			el.remove();
+		}
+		style.remove();
+		fetch.mockRestore();
+	});
+}
+
+const dialog = () => document.querySelector<HTMLElement>(".background:not(.removeElm, .bgRemove)");
+
+const dialogButton = (label: string) =>
+	[...dialog()!.querySelectorAll<HTMLInputElement | HTMLButtonElement>("button, input")].find(
+		(el) => (el.value || el.textContent) === label,
+	);
+
+const switcher = () => document.querySelector(".accountSwitcher:not(.removeElm, .bgRemove)");
+
+it.each([
+	[
+		"its row's button",
+		(name: string) => row(name)!.querySelector<HTMLElement>(".logoutButton")!.click(),
+	],
+	["its menu", logOutInMenu],
+])("cancelling a failed log-out started from %s leaves the switcher open", async (_, start) => {
+	failedLogout();
+	// Enough rows that the switcher spans the middle of the page, where the dialog opens.
+	open("ann", "ben", "cam", "dan");
+	start("ann");
+	await vi.waitFor(() => expect(dialog()).not.toBeNull());
+	const cancel = dialogButton(I18n.logout.error.cancel());
+	// Nothing of the switcher lies over the button.
+	const box = cancel!.getBoundingClientRect();
+	expect(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)).toBe(cancel);
+	dialog()!.dispatchEvent(new WheelEvent("wheel", {bubbles: true}));
+	expect(switcher()).not.toBeNull();
+	dialog()!.dispatchEvent(new Event("touchmove", {bubbles: true}));
+	expect(switcher()).not.toBeNull();
+	cancel!.click();
+	await vi.waitFor(() => expect(dialog()).toBeNull());
+	expect(switcher()).not.toBeNull();
+	expect(row("ann")).toBeDefined();
+});
+
+it.each([
+	[
+		"Escape",
+		(el: HTMLElement) =>
+			(document.activeElement ?? el).dispatchEvent(
+				new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
+			),
+	],
+	["a click beside it", (el: HTMLElement) => el.click()],
+])("the dialog of a failed log-out closed with %s cancels the log-out", async (_, close) => {
+	failedLogout();
+	const [a] = open("ann");
+	let result: boolean | undefined;
+	void a.logout().then((ended) => (result = ended));
+	await vi.waitFor(() => expect(dialog()).not.toBeNull());
+	close(dialog()!);
+	await vi.waitFor(() => expect(result).toBe(false));
+	expect(switcher()).not.toBeNull();
+});
+
+it("Escape closes the failed log-out dialog before a keyboard-opened switcher and returns focus", async () => {
+	failedLogout();
+	const opener = document.createElement("button");
+	document.body.append(opener);
+	onTestFinished(() => opener.remove());
+	opener.focus();
+	openFrom(opener, "ann", "ben");
+	const button = row("ann")!.querySelector<HTMLElement>(".logoutButton")!;
+	button.focus();
+	button.click();
+	await vi.waitFor(() => expect(dialog()).not.toBeNull());
+	document.activeElement!.dispatchEvent(
+		new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
+	);
+	await vi.waitFor(() => expect(dialog()).toBeNull());
+	expect(switcher()).not.toBeNull();
+	expect(row("ann")).toBeDefined();
+	expect(document.activeElement).toBe(button);
+	// A second Escape now closes the switcher and hands focus back to its opener.
+	document.activeElement!.dispatchEvent(
+		new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
+	);
+	expect(switcher()).toBeNull();
+	expect(document.activeElement).toBe(opener);
+});
+
+it("continuing a failed log-out removes the row, keeps the switcher open, and moves focus", async () => {
+	failedLogout();
+	open("ann", "ben");
+	const button = row("ann")!.querySelector<HTMLElement>(".logoutButton")!;
+	button.focus();
+	button.click();
+	await vi.waitFor(() => expect(dialog()).not.toBeNull());
+	dialogButton(I18n.logout.error.cont())!.click();
+	await vi.waitFor(() => expect(dialog()).toBeNull());
+	await vi.waitFor(() => expect(row("ann")).toBeUndefined());
+	expect(row("ben")).toBeDefined();
+	expect(switcher()).not.toBeNull();
+	expect(document.activeElement).toBe(switcher());
+});
+
+it.each([
+	[
+		"its row's button",
+		(name: string) => row(name)!.querySelector<HTMLElement>(".logoutButton")!.click(),
+	],
+	["its menu", logOutInMenu],
+])("a rejection from logging out via %s is caught instead of unhandled", async (_, start) => {
+	const boom = new Error("logout failed");
+	const err = vi.spyOn(console, "error").mockImplementation(() => {});
+	const unhandled: unknown[] = [];
+	const onUnhandled = (e: PromiseRejectionEvent) => {
+		e.preventDefault();
+		unhandled.push(e.reason);
+	};
+	window.addEventListener("unhandledrejection", onUnhandled);
+	onTestFinished(() => {
+		window.removeEventListener("unhandledrejection", onUnhandled);
+		err.mockRestore();
+	});
+	const [a] = open("ann");
+	vi.spyOn(a, "logout").mockRejectedValue(boom);
+	start("ann");
+	await vi.waitFor(() => expect(err).toHaveBeenCalledWith(boom));
+	expect(unhandled).toEqual([]);
 });
