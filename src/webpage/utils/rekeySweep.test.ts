@@ -1041,7 +1041,11 @@ it("the keep-existing arrival-drop records a dropped cookie arrival's orphaned c
 	// The dropped arrival's cookie is recorded for the next start to end, at its own API
 	// base — riding the sweep's single write.
 	const pending = JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts ?? {};
-	expect(pending["a.drop-record.test"]).toBe("https://a.drop-record.test/v9");
+	expect(pending["a.drop-record.test"]).toEqual({
+		api: "https://a.drop-record.test/v9",
+		attempts: 0,
+		since: expect.any(Number),
+	});
 	expect(warn).not.toHaveBeenCalled();
 });
 
@@ -1185,7 +1189,11 @@ it("the self-race exemption needs a proven email: two undefined emails still rec
 	// recording changes.
 	expect(warn).not.toHaveBeenCalled();
 	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toEqual({
-		"api.drop-self2.test": "https://api.drop-self2.test/v9",
+		"api.drop-self2.test": {
+			api: "https://api.drop-self2.test/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		},
 	});
 });
 
@@ -1356,7 +1364,11 @@ it("the self-race exemption rejects mixed email shapes: null vs undefined still 
 		mover.adoptMovedInstanceUrls({...sharedApi, wellknown: "https://new.drop-mix1.test"}),
 	).toBe(true);
 	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toEqual({
-		"api.drop-mix1.test": "https://api.drop-mix1.test/v9",
+		"api.drop-mix1.test": {
+			api: "https://api.drop-mix1.test/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		},
 	});
 });
 
@@ -1400,7 +1412,11 @@ it("the self-race exemption rejects mixed email shapes: null vs string still rec
 		mover.adoptMovedInstanceUrls({...sharedApi, wellknown: "https://new.drop-mix2.test"}),
 	).toBe(true);
 	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toEqual({
-		"api.drop-mix2.test": "https://api.drop-mix2.test/v9",
+		"api.drop-mix2.test": {
+			api: "https://api.drop-mix2.test/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		},
 	});
 });
 

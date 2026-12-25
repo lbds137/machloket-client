@@ -1112,7 +1112,11 @@ it("adoption's duplicate-replace records the replaced cookie account's orphaned 
 	// The replaced record's cookie is recorded for the next start to end, at its own API
 	// base — in the same write that replaced it (D1's one-write invariant).
 	const pending = JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts ?? {};
-	expect(pending["api2.orphan.test"]).toBe("https://api2.orphan.test/v9");
+	expect(pending["api2.orphan.test"]).toEqual({
+		api: "https://api2.orphan.test/v9",
+		attempts: 0,
+		since: expect.any(Number),
+	});
 });
 
 it("adoption onto an incumbent holding the same cookie slot records no pending logout (takeover)", () => {
@@ -1235,7 +1239,11 @@ it("the adoption self-race exemption needs a proven email: two undefined emails 
 	expect(user.adoptMovedInstanceUrls({...sharedUrls})).toBe(true);
 
 	expect(JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts).toEqual({
-		"api.selfexempt2.test": "https://api.selfexempt2.test/v9",
+		"api.selfexempt2.test": {
+			api: "https://api.selfexempt2.test/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		},
 	});
 });
 
@@ -1325,7 +1333,11 @@ it("the self-race exemption fails closed: a same-host incumbent with a different
 	expect(user.adoptMovedInstanceUrls({...sharedUrls})).toBe(true);
 
 	const pending = JSON.parse(localStorage.getItem("userinfos")!).pendingLogouts ?? {};
-	expect(pending["api.selfrace2.test"]).toBe("https://api.selfrace2.test/v9");
+	expect(pending["api.selfrace2.test"]).toEqual({
+		api: "https://api.selfrace2.test/v9",
+		attempts: 0,
+		since: expect.any(Number),
+	});
 });
 
 it("a same-wellknown adoption onto a new api host marks that host (r6)", () => {

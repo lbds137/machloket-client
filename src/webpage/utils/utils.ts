@@ -113,9 +113,26 @@ export async function setTheme(theme?: string) {
  * they were. On the raw path a host may be included whose record construction would reject
  * (an api that parses beside an unparseable cdn or gateway): include-direction only — the
  * next getBulkUsers rebuild drops it with the record. */
+export interface PendingLogoutEntry {
+	api: string;
+	attempts: number;
+	since: number;
+}
+export const PENDING_LOGOUT_MAX_ATTEMPTS = 10;
+export const PENDING_LOGOUT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+/** Pending logout entries upgraded in-memory from pre-TASK-162 legacy string entries: tracks
+ * that their `since` was synthesized on read (so a re-read during the same request recognizes
+ * the same legacy entry despite millisecond drift, while a newly persisted object does not). */
+const legacyPendingEntries = new WeakSet<PendingLogoutEntry>();
+/** Hostnames where live discovery (`/policies/instance/domains`) answered `authCookie: true`
+ * during this page session, so pruning a finished/dropped pending logout does not strip them
+ * from `cookieModeHosts` while discovery knows the host offers cookie sessions. Add-only like
+ * `cookieModeHosts` (tests use distinct per-test hostnames). */
+const discoveredCookieHosts = new Set<string>();
+
 function syncApiHostCaches(info: {
 	users: Record<string, unknown>;
-	pendingLogouts?: Record<string, string>;
+	pendingLogouts?: Record<string, PendingLogoutEntry>;
 }): void {
 	apiDoms.clear();
 	for (const record of Object.values(info.users)) {
@@ -204,8 +221,9 @@ function parseStoredAccounts(raw: string | null): {
 	instances?: Record<string, any>;
 	preferences?: {notifications: boolean; notisound: string};
 	accent_color?: string;
-	/** API host -> its API base: a removed cookie account whose logout failed (TASK-149). */
-	pendingLogouts?: Record<string, string>;
+	/** API host -> pending logout record: a removed cookie account whose logout failed
+	 * (TASK-149, TASK-162). */
+	pendingLogouts?: Record<string, PendingLogoutEntry>;
 	/** The re-key ledger (TASK-195 design D1); tolerated like any unknown top-level field and
 	 * validated lazily by `readRekeys`. */
 	rekeys?: unknown;
@@ -226,20 +244,49 @@ function parseStoredAccounts(raw: string | null): {
 	if (!users || typeof users !== "object" || Array.isArray(users)) return null;
 	const pending = (info as {pendingLogouts?: unknown}).pendingLogouts;
 	if (pending !== undefined) {
-		// Another build or an extension may have written it: keep only API bases whose host is
-		// their key, so no reader throws on one and the next save writes the store clean.
-		(info as {pendingLogouts?: Record<string, string>}).pendingLogouts =
+		// Another build or an extension may have written it: keep only valid entries whose API
+		// host matches their key, so no reader throws on one and the next save writes clean.
+		(info as {pendingLogouts?: Record<string, PendingLogoutEntry>}).pendingLogouts =
 			validPendingLogouts(pending);
 	}
 	return info as {users: Record<string, any>};
 }
-function validPendingLogouts(pending: unknown): Record<string, string> {
-	const valid: Record<string, string> = {};
+function validPendingLogouts(pending: unknown): Record<string, PendingLogoutEntry> {
+	const valid: Record<string, PendingLogoutEntry> = {};
 	if (!pending || typeof pending !== "object" || Array.isArray(pending)) return valid;
-	for (const [host, api] of Object.entries(pending)) {
-		if (typeof api !== "string") continue;
+	let now: number | undefined;
+	for (const [host, raw] of Object.entries(pending)) {
+		if (host === "__proto__" || host === "constructor" || host === "prototype") continue;
+		if (typeof raw === "string") {
+			try {
+				if (new URL(raw).host === host) {
+					now ??= Date.now();
+					const entry: PendingLogoutEntry = {api: raw, attempts: 0, since: now};
+					legacyPendingEntries.add(entry);
+					valid[host] = entry;
+				}
+			} catch {
+				// Not a URL: dropped.
+			}
+			continue;
+		}
+		if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+		const {api, attempts, since} = raw as {api?: unknown; attempts?: unknown; since?: unknown};
+		if (
+			typeof api !== "string" ||
+			typeof attempts !== "number" ||
+			!Number.isSafeInteger(attempts) ||
+			attempts < 0 ||
+			typeof since !== "number" ||
+			!Number.isFinite(since) ||
+			since <= 0
+		) {
+			continue;
+		}
 		try {
-			if (new URL(api).host === host) valid[host] = api;
+			if (new URL(api).host === host) {
+				valid[host] = {api, attempts, since};
+			}
 		} catch {
 			// Not a URL: dropped.
 		}
@@ -376,7 +423,7 @@ function foldRekeyedRecords(info: {
 	users: Record<string, any>;
 	rekeys?: unknown;
 	removals?: unknown;
-	pendingLogouts?: Record<string, string>;
+	pendingLogouts?: Record<string, PendingLogoutEntry>;
 }): void {
 	let entries = readRekeys(info);
 	let changed = false;
@@ -1231,7 +1278,10 @@ export class Specialuser {
 	 * logout of its own, or the server session it names outlives the removal. The
 	 * request is fire-and-forget: `remove()` is synchronous, and a failure leaves only the
 	 * token's natural expiry, the same as a failed logout today. */
-	private endForwardRecordSession(info: {pendingLogouts?: Record<string, string>}, record: any) {
+	private endForwardRecordSession(
+		info: {pendingLogouts?: Record<string, PendingLogoutEntry>},
+		record: any,
+	) {
 		const api = record?.serverurls?.api;
 		if (typeof api !== "string" || !URL.canParse(api)) return;
 		if (record.auth_mode === "cookie") {
@@ -2438,7 +2488,7 @@ export function rekeyStoredUsers(info: {
 	rekeys?: unknown;
 	/** Written when a collision drops a logged-in cookie record (the D6 recording, TASK-206);
 	 * rides `info` into the caller's save. */
-	pendingLogouts?: Record<string, string>;
+	pendingLogouts?: Record<string, PendingLogoutEntry>;
 	removals?: unknown;
 }): Map<string, string> {
 	const users: Record<string, any> = {};
@@ -2961,12 +3011,18 @@ export function addCookieOptIn(
 
 /** Records in `info` (the caller saves it) that the cookie on `api`'s host outlived its
  * account, for the next start to end. */
-function addPendingLogout(info: {pendingLogouts?: Record<string, string>}, api: string): void {
+function addPendingLogout(
+	info: {pendingLogouts?: Record<string, PendingLogoutEntry>},
+	api: string,
+): void {
 	const url = new URL(api);
 	// Add-only before the caller's save: even if storage refuses the write, the cookie is still
 	// in the browser, so withholding credentials on this hostname stays fail-safe.
 	cookieModeHosts.add(url.hostname);
-	info.pendingLogouts = {...info.pendingLogouts, [url.host]: api};
+	info.pendingLogouts = {
+		...info.pendingLogouts,
+		[url.host]: {api, attempts: 0, since: Date.now()},
+	};
 }
 /** The self-race exemption's account-proof half, fail-closed: the two records are PROVABLY
  * the same account — same string id and (same string email on both sides, or both records
@@ -2996,7 +3052,7 @@ function sameAccountProof(
  * constructor rejected may still parse as a cookie account, and an api that isn't a URL
  * holds no cookie this client could end. */
 function recordDroppedCookieRecord(
-	info: {pendingLogouts?: Record<string, string>},
+	info: {pendingLogouts?: Record<string, PendingLogoutEntry>},
 	dropped: unknown,
 	survivor?: unknown,
 ): void {
@@ -3030,17 +3086,119 @@ function recordDroppedCookieRecord(
 		// An api that isn't a URL, or otherwise unreadable: nothing to record.
 	}
 }
-/** Clears the host's pending logout if it is still the one for `api`: one written meanwhile is
- * a newer orphaned cookie, still to end. */
-function clearPendingLogout(host: string, api: string): void {
+/** Whether `current` still represents the same pending logout as `expected` (not replaced by
+ * a newer orphan for the same or another API base while a retry was in flight). */
+function samePendingEntry(
+	current: PendingLogoutEntry | undefined,
+	expected: PendingLogoutEntry,
+): boolean {
+	if (!current || current.api !== expected.api) return false;
+	const currentLegacy = legacyPendingEntries.has(current);
+	const expectedLegacy = legacyPendingEntries.has(expected);
+	if (currentLegacy && expectedLegacy) return true;
+	if (currentLegacy !== expectedLegacy) return false;
+	return current.since === expected.since && current.attempts >= expected.attempts;
+}
+/** Whether a pending logout has reached its retry or age cap (TASK-162). */
+function pendingLogoutExpired(entry: PendingLogoutEntry, now: number): boolean {
+	return (
+		entry.attempts >= PENDING_LOGOUT_MAX_ATTEMPTS || now - entry.since >= PENDING_LOGOUT_MAX_AGE_MS
+	);
+}
+/** Removes `slot` from `cookieModeHosts` when no pending logout, stored cookie-mode account,
+ * or live discovery on this page still needs that hostname in the set (TASK-162). */
+function pruneCookieModeHost(
+	info: {users: Record<string, unknown>; pendingLogouts?: Record<string, PendingLogoutEntry>},
+	slot: string,
+): void {
+	if (discoveredCookieHosts.has(slot)) return;
+	const hasPending = Object.keys(info.pendingLogouts ?? {}).some((h) => {
+		try {
+			return hostnameOf(h) === slot;
+		} catch {
+			return false;
+		}
+	});
+	if (hasPending) return;
+	const hasCookieUser = Object.values(info.users).some((record) => {
+		const urls = (record as {serverurls?: {api?: unknown; authCookie?: unknown} | null})
+			?.serverurls;
+		if (typeof urls?.api !== "string") return false;
+		try {
+			if (cookieSlot(urls.api) !== slot) return false;
+		} catch {
+			return false;
+		}
+		return (
+			urls.authCookie === true ||
+			(record as {authMode?: unknown}).authMode === "cookie" ||
+			(record as {auth_mode?: unknown}).auth_mode === "cookie"
+		);
+	});
+	if (hasCookieUser) return;
+	cookieModeHosts.delete(slot);
+}
+/** Own-property lookup for `info.pendingLogouts[host]`, guarding against `Object.prototype`
+ * property names such as `constructor`. */
+function pendingLogoutEntry(
+	info: {pendingLogouts?: Record<string, PendingLogoutEntry>} | null | undefined,
+	host: string,
+): PendingLogoutEntry | undefined {
+	const pending = info?.pendingLogouts;
+	if (!pending || !Object.hasOwn(pending, host)) return undefined;
+	return pending[host];
+}
+/** Clears the host's pending logout if it is still `expected`: one written meanwhile is a
+ * newer orphaned cookie, still to end. */
+function clearPendingLogout(host: string, expected: PendingLogoutEntry): void {
 	const info = readStoredAccounts();
-	if (info?.pendingLogouts?.[host] !== api) return;
-	delete info.pendingLogouts[host];
+	if (!info || !samePendingEntry(pendingLogoutEntry(info, host), expected)) return;
+	delete info.pendingLogouts![host];
+	pruneCookieModeHost(info, hostnameOf(host));
 	saveAccounts(serialiseForStore(info));
+}
+/** Drops an already-capped or aged-out pending logout unsent if it is still `expected`,
+ * pruning `cookieModeHosts` and logging a warning. */
+function dropExpiredPendingLogout(host: string, expected: PendingLogoutEntry): void {
+	const info = readStoredAccounts();
+	if (!info || !samePendingEntry(pendingLogoutEntry(info, host), expected)) return;
+	delete info.pendingLogouts![host];
+	pruneCookieModeHost(info, hostnameOf(host));
+	saveAccounts(serialiseForStore(info));
+	console.warn(
+		"Dropping pending logout for",
+		host,
+		`after ${expected.attempts} attempts (cap ${PENDING_LOGOUT_MAX_ATTEMPTS}, max age 30d)`,
+	);
+}
+/** Records one failed retry attempt for `host` if `expected` is still the stored entry. Drops
+ * the entry (with a warning and `cookieModeHosts` prune) once it reaches the attempt or age
+ * cap; returns whether it was dropped. */
+function recordPendingLogoutFailure(host: string, expected: PendingLogoutEntry): boolean {
+	const info = readStoredAccounts();
+	const current = pendingLogoutEntry(info, host);
+	if (!info || !samePendingEntry(current, expected)) return false;
+	const attempts = current!.attempts + 1;
+	const since = legacyPendingEntries.has(current!) ? expected.since : current!.since;
+	const updated: PendingLogoutEntry = {api: current!.api, attempts, since};
+	if (pendingLogoutExpired(updated, Date.now())) {
+		delete info.pendingLogouts![host];
+		pruneCookieModeHost(info, hostnameOf(host));
+		saveAccounts(serialiseForStore(info));
+		console.warn(
+			"Dropping pending logout for",
+			host,
+			`after ${attempts} failed attempts (cap ${PENDING_LOGOUT_MAX_ATTEMPTS}, max age 30d)`,
+		);
+		return true;
+	}
+	info.pendingLogouts![host] = updated;
+	saveAccounts(serialiseForStore(info));
+	return false;
 }
 /** Whether a logout answer ends the pending logout: done (2xx) or already dead (401). Anything
  * else (a CSRF or Origin refusal, a 5xx, a rate limit) leaves the cookie possibly live, so the
- * next start tries again. */
+ * next start tries again up to `PENDING_LOGOUT_MAX_ATTEMPTS` / `PENDING_LOGOUT_MAX_AGE_MS`. */
 function endsPendingLogout(status: number): boolean {
 	return (status >= 200 && status < 300) || status === 401;
 }
@@ -3062,7 +3220,7 @@ function postCookieLogout(api: string): Promise<Response> {
 /** `host`'s pending logout, sent by cookie. The caller holds the slot's lock (withCookieLock). */
 async function sendPendingLogout(host: string): Promise<void> {
 	// A cookie login is out on the hostname: the cookie may be its session already. Kept for
-	// a later start; a cookie login that lands drops it (adduser).
+	// a later start without burning an attempt; a cookie login that lands drops it (adduser).
 	// ORDER MATTERS: this probe must come BEFORE readStoredAccounts below. No login can take
 	// its hold while the caller holds the slot's lock, so a free answer here means any earlier
 	// login has already stored its account and released, and the read sees it. Read first,
@@ -3072,20 +3230,30 @@ async function sendPendingLogout(host: string): Promise<void> {
 	// Read under the lock: a cookie login stored since owns the cookie now, and the entry may
 	// have been replaced while the caller waited.
 	const info = readStoredAccounts();
-	const api = info?.pendingLogouts?.[host];
-	if (!info || !api) return;
+	const entry = pendingLogoutEntry(info, host);
+	if (!info || !entry) return;
 	if (slotHasCookieAccount(info.users, hostnameOf(host))) {
-		clearPendingLogout(host, api);
+		clearPendingLogout(host, entry);
+		return;
+	}
+	if (pendingLogoutExpired(entry, Date.now())) {
+		dropExpiredPendingLogout(host, entry);
 		return;
 	}
 	let res: Response;
 	try {
-		res = await postCookieLogout(api);
+		res = await postCookieLogout(entry.api);
 	} catch (e) {
-		console.warn("Pending logout for", host, "got no answer; retrying at the next start", e);
+		if (!recordPendingLogoutFailure(host, entry)) {
+			console.warn("Pending logout for", host, "got no answer; retrying at the next start", e);
+		}
 		return;
 	}
-	if (endsPendingLogout(res.status)) clearPendingLogout(host, api);
+	if (endsPendingLogout(res.status)) {
+		clearPendingLogout(host, entry);
+		return;
+	}
+	recordPendingLogoutFailure(host, entry);
 }
 /**
  * Retries every pending logout by cookie. The app's start runs it (never module load: a test
@@ -3375,6 +3543,7 @@ async function refreshAuthCookieFlag(user: Specialuser): Promise<void> {
 		if (typeof token !== "string") return;
 		const api = user.serverurls.api;
 		const offered = await discoverAuthCookie(api);
+		if (offered) discoveredCookieHosts.add(cookieSlot(api));
 		if (offered ?? user.serverurls.authCookie) cookieModeHosts.add(cookieSlot(api));
 		if (offered === undefined || offered === user.serverurls.authCookie) return;
 		if (!stillHeaderLoggedIn(user, token)) return;
@@ -3815,7 +3984,11 @@ export async function getapiurls(
 	if (opts?.discoverAuthCookie) {
 		const authCookie = await discoverAuthCookie(urls.api);
 		if (authCookie !== undefined) urls.authCookie = authCookie;
-		if (authCookie) cookieModeHosts.add(cookieSlot(urls.api));
+		if (authCookie) {
+			const slot = cookieSlot(urls.api);
+			discoveredCookieHosts.add(slot);
+			cookieModeHosts.add(slot);
+		}
 	}
 	return urls;
 }
