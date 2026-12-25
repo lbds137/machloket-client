@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T07:00:06Z'
+updated_date: '2026-12-25T07:10:05Z'
 labels:
   - review-lows
   - accessibility
@@ -115,4 +115,9 @@ PR #471 (TASK-106, settings.ts/role.ts/user.ts):
 
 PR #474 (TASK-144, vite.config.js/e2e/csp.spec.ts):
 - (Low, optional) Preview origin/port (localhost:4173) is still hardcoded across other e2e files (e2e/fixtures.ts, e2e/mock/index.ts, e2e/embeds.spec.ts, e2e/login-layer.spec.ts, e2e/full-storage-login.spec.ts, e2e/two-tab-rekey.spec.ts); consider one shared source of truth (e.g. MOCK_INSTANCE_ORIGIN) if moving off 4173 later.
+
+PR #475 (TASK-166, accountHeaders.test.ts):
+- (Low) Add positive `string | undefined` assignment pins beside the two `@ts-expect-error` pins for `maybeMixedJson["Content-Type"]` and `conditionalReplacedCt["Content-Type"]` so a removed property does not falsely satisfy `@ts-expect-error`.
+- (Low) Replace `expect(asInit).toBe(maybeReason)` with a real runtime check (e.g. `expect("x-audit-log-reason" in maybeReason).toBe(false)`).
+- (Low, optional) Split the `deriveHeaders` type-level pins out of the "account uid tagging" `it` block into their own `it`.
 <!-- SECTION:NOTES:END -->
