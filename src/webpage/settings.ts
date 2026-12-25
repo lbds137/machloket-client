@@ -1834,7 +1834,7 @@ class Options implements OptionsElement<void> {
 	private liveContainer(): HTMLDivElement {
 		return this.container.deref() ?? this.detached;
 	}
-	vsmaller = false;
+	readonly vsmaller: boolean;
 	private readonly renderListeners: Array<() => void> = [];
 	private readonly containerClasses: Set<string> = new Set();
 	/** Applies `classes` to this Options' container now and on every subsequent `generateHTML()`. */
@@ -1867,8 +1867,8 @@ class Options implements OptionsElement<void> {
 		this.liveContainer().innerHTML = "";
 	}
 	watchForChange() {}
-	addOptions(name: string, {ltr = false, noSubmit = false} = {}) {
-		const options = new Options(name, this, {ltr, noSubmit});
+	addOptions(name: string, {ltr = false, noSubmit = false, vsmaller = false} = {}) {
+		const options = new Options(name, this, {ltr, noSubmit, vsmaller});
 		this.options.push(options);
 		this.generate(options);
 		return options;
@@ -1889,8 +1889,8 @@ class Options implements OptionsElement<void> {
 			(this.owner as Form).owner.genTop();
 		}
 	}
-	addSubOptions(name: string, {ltr = false, noSubmit = false} = {}) {
-		const options = new Options(name, this, {ltr, noSubmit});
+	addSubOptions(name: string, {ltr = false, noSubmit = false, vsmaller = false} = {}) {
+		const options = new Options(name, this, {ltr, noSubmit, vsmaller});
 		this.subOptions = options;
 		this.genTop();
 		return options;
@@ -1906,6 +1906,7 @@ class Options implements OptionsElement<void> {
 			headers = {},
 			method = "POST",
 			traditionalSubmit = false,
+			vsmaller = false,
 			tfaCheck = true,
 			mfaRetry = undefined as MfaRetry | undefined,
 			onlyChanged = false,
@@ -1919,6 +1920,7 @@ class Options implements OptionsElement<void> {
 			headers,
 			method,
 			traditionalSubmit,
+			vsmaller,
 			tfaCheck,
 			mfaRetry,
 			onlyChanged,
@@ -2967,11 +2969,11 @@ class Form implements OptionsElement<object> {
 		//the value can't really be anything, but I don't care enough to fix this
 		this.values[key] = value;
 	}
-	addSubOptions(name: string, {ltr = false, noSubmit = false} = {}) {
+	addSubOptions(name: string, {ltr = false, noSubmit = false, vsmaller = false} = {}) {
 		if (this.button && this.button.deref()) {
 			(this.button.deref() as HTMLElement).hidden = true;
 		}
-		return this.options.addSubOptions(name, {ltr, noSubmit});
+		return this.options.addSubOptions(name, {ltr, noSubmit, vsmaller});
 	}
 	addHTMLArea(html: (() => HTMLElement) | HTMLElement, onSubmit = () => {}) {
 		return this.options.addHTMLArea(html, onSubmit);
@@ -2996,6 +2998,7 @@ class Form implements OptionsElement<object> {
 			headers = {},
 			method = "POST",
 			traditionalSubmit = false,
+			vsmaller = false,
 			mfaRetry = undefined as MfaRetry | undefined,
 			onlyChanged = false,
 		} = {},
@@ -3011,6 +3014,7 @@ class Form implements OptionsElement<object> {
 			headers,
 			method,
 			traditionalSubmit,
+			vsmaller,
 			mfaRetry,
 			onlyChanged,
 		});
@@ -3158,8 +3162,8 @@ class Form implements OptionsElement<object> {
 	 * This function does not integrate with the form, so be aware of that
 	 *
 	 */
-	addOptions(name: string, {ltr = false, noSubmit = false} = {}) {
-		return this.options.addOptions(name, {ltr, noSubmit});
+	addOptions(name: string, {ltr = false, noSubmit = false, vsmaller = false} = {}) {
+		return this.options.addOptions(name, {ltr, noSubmit, vsmaller});
 	}
 	addCheckboxInput(
 		label: string,

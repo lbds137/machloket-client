@@ -366,8 +366,7 @@ class RoleList extends Buttons {
 				: permNames;
 			if (!shown.length) continue;
 			const catLabel = (I18n.permissions.categories as any)?.[catKey]?.() ?? catKey;
-			const catOptions = options.addOptions(catLabel);
-			catOptions.vsmaller = true;
+			const catOptions = options.addOptions(catLabel, {vsmaller: true});
 			catOptions.addContainerClass("permGrid");
 			for (const permName of shown) {
 				const info = Array.from(Permissions.info()).find((_) => _.name === permName);
