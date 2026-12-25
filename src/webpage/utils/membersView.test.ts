@@ -358,25 +358,71 @@ describe("the marker entry between channel entries", () => {
 		).not.toBe(true);
 	});
 
+	it("reopening over a stale marker reuses it via replaceState — no adjacent second marker", async () => {
+		install();
+		history.pushState({nav: "reuse-base"}, "", location.href);
+		history.pushState({machloketMembersView: true}, "", location.href);
+
+		const pushSpy = vi.spyOn(history, "pushState");
+		const replaceSpy = vi.spyOn(history, "replaceState");
+		try {
+			const depthBefore = history.length;
+			channelTitle.click();
+
+			expect(membersShown()).toBe(true);
+			expect(pushSpy).not.toHaveBeenCalled();
+			expect(replaceSpy).toHaveBeenCalledWith({machloketMembersView: true}, "", location.href);
+			expect(history.length).toBe(depthBefore);
+		} finally {
+			pushSpy.mockRestore();
+			replaceSpy.mockRestore();
+		}
+
+		const pop = popArmed();
+		maintoggleIcon.click();
+		await pop;
+		expect(membersShown()).toBe(false);
+		expect((history.state as {nav?: string} | null)?.nav).toBe("reuse-base");
+	});
+
 	it("two adjacent markers anyway (the backstop's worst case) are skipped in one back press", async () => {
 		install();
 		// Seat a non-marker base for this standalone double-back test, then hand-stack the
-		// adjacency the view can reach — the open path pushes a marker unconditionally, so
-		// reopening over a stale marker stacks two adjacent markers — and the navigation
-		// entry sitting above them.
+		// adjacency the open path now prevents — the backstop still owes correct behavior if
+		// one ever slips through — and the navigation entry sitting above them.
 		history.pushState({nav: "chain-base"}, "", location.href);
 		history.pushState({machloketMembersView: true}, "", location.href);
 		history.pushState({machloketMembersView: true}, "", location.href);
 		history.pushState({nav: "channel-b"}, "", location.href);
 
-		const before = navStates.length;
 		history.back();
-		await landed(before + 1);
+		await landed(1);
 
-		// Both markers skipped within one press; navigation never saw a marker state.
-		expect(
-			(navStates[before] as {machloketMembersView?: boolean} | null)?.machloketMembersView,
-		).not.toBe(true);
+		// Both markers skipped within one press; navigation landed on the base below them.
+		expect(navStates).toHaveLength(1);
+		expect((navStates[0] as {nav?: string} | null)?.nav).toBe("chain-base");
+	});
+
+	it("a reuse-open over the just-closed view's pending back() leaves a clean stack", async () => {
+		install();
+		history.pushState({nav: "reopen-base"}, "", location.href);
+
+		channelTitle.click(); // push the marker
+		maintoggleIcon.click(); // close: back() queued
+		channelTitle.click(); // reopen in the same tick: traversal pending, marker still current
+
+		expect(membersShown()).toBe(true);
+		// The queued traversal lands on the base entry; the close's suppressPop eats it.
+		await vi.waitFor(
+			() => expect((history.state as {nav?: string} | null)?.nav).toBe("reopen-base"),
+			{timeout: 5000},
+		);
+
+		// The view is open with NO marker anywhere: Android back closes it (the guard's
+		// open-but-not-ours branch) and navigation stands down.
+		history.back();
+		await vi.waitFor(() => expect(membersShown()).toBe(false), {timeout: 5000});
+		expect(navStates).toHaveLength(0);
 	});
 });
 
@@ -412,8 +458,7 @@ describe("what a tap on the title is not", () => {
 		expect(membersShown()).toBe(true);
 
 		// Close before ending: history outlives the per-test DOM, so an open view's marker
-		// would sit under the later landing tests — and a marker stacked under another
-		// marker falls through the single-shot skip (TASK-187).
+		// would sit under the later landing tests.
 		maintoggleIcon.click();
 		await pop;
 	});
