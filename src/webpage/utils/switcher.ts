@@ -77,23 +77,36 @@ export class AccountSwitcher {
 				span.classList.add("serverURL");
 				userDiv.append(span);
 
-				const logOut = async () => {
-					if (!(await specialUser.logout())) return;
-					if (userInfo.contains(document.activeElement)) table.focus();
-					userInfo.remove();
-					if (specialUser.uid === Localuser.users.currentuser) {
-						const info = getBulkInfo();
-						if (Object.keys(info.users).length > 0) {
-							pageNav.go("/channels/@me");
-						} else {
-							pageNav.go("/login");
-						}
-					}
-				};
 				const logoutButton = document.createElement("button");
 				logoutButton.type = "button";
 				logoutButton.classList.add("logoutButton");
 				logoutButton.textContent = I18n.logout.logout();
+
+				let loggingOut = false;
+				let loggedOut = false;
+				const logOut = async () => {
+					if (loggingOut || loggedOut) return;
+					loggingOut = true;
+					// Keep the button focusable (not disabled) so a cancelled failed-logout dialog returns focus to it.
+					logoutButton.setAttribute("aria-busy", "true");
+					try {
+						if (!(await specialUser.logout())) return;
+						loggedOut = true;
+						if (userInfo.contains(document.activeElement)) table.focus();
+						userInfo.remove();
+						if (specialUser.uid === Localuser.users.currentuser) {
+							const info = getBulkInfo();
+							if (Object.keys(info.users).length > 0) {
+								pageNav.go("/channels/@me");
+							} else {
+								pageNav.go("/login");
+							}
+						}
+					} finally {
+						loggingOut = false;
+						logoutButton.removeAttribute("aria-busy");
+					}
+				};
 				logoutButton.addEventListener("click", (e) => {
 					e.stopPropagation();
 					e.preventDefault();
@@ -118,6 +131,7 @@ export class AccountSwitcher {
 						openMenu(e);
 						return;
 					}
+					if (loggingOut || loggedOut) return;
 					leavePanel(table);
 					res(specialUser);
 					// Gone from the switcher, the row counts as a click outside it, which closes it.

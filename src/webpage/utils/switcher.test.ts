@@ -1,4 +1,5 @@
 import {expect, it, onTestFinished, vi} from "vitest";
+import {page} from "vitest/browser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's order.
 await import("../localuser.js");
@@ -11,6 +12,10 @@ const {Localuser} = await import("../localuser.js");
 // @ts-expect-error Vite's inline import of the style sheet
 const {default: css} = await import("../public/style.css?inline");
 await I18n.done;
+
+let lastShow: Promise<
+	InstanceType<typeof AccountSwitcher> extends {show(): Promise<infer U>} ? U : never
+>;
 
 function openFrom(from: HTMLElement | undefined, ...names: string[]) {
 	const base = "http://switcher.test";
@@ -43,7 +48,7 @@ function openFrom(from: HTMLElement | undefined, ...names: string[]) {
 			new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
 		);
 	});
-	void new AccountSwitcher((user) => users.includes(user)).show(from);
+	lastShow = new AccountSwitcher((user) => users.includes(user)).show(from);
 	return users;
 }
 
@@ -132,6 +137,7 @@ function failedLogout() {
 		style.remove();
 		fetch.mockRestore();
 	});
+	return fetch;
 }
 
 const dialog = () => document.querySelector<HTMLElement>(".background:not(.removeElm, .bgRemove)");
@@ -254,4 +260,157 @@ it.each([
 	start("ann");
 	await vi.waitFor(() => expect(err).toHaveBeenCalledWith(boom));
 	expect(unhandled).toEqual([]);
+});
+
+it("right-clicking an account row opens its context menu above the switcher", async () => {
+	const prevWidth = window.innerWidth;
+	const prevHeight = window.innerHeight;
+	onTestFinished(() => page.viewport(prevWidth, prevHeight));
+	await page.viewport(1280, 800);
+	const style = document.createElement("style");
+	style.textContent = css;
+	document.head.append(style);
+	onTestFinished(() => style.remove());
+
+	open("ann", "ben", "cam", "dan");
+	const targetRow = row("ann")!;
+	const rowBox = targetRow.getBoundingClientRect();
+	targetRow.dispatchEvent(
+		new MouseEvent("contextmenu", {
+			bubbles: true,
+			cancelable: true,
+			clientX: rowBox.x + rowBox.width / 2,
+			clientY: rowBox.y + rowBox.height / 2,
+		}),
+	);
+
+	const menuEl = document.querySelector<HTMLElement>(".contextmenu")!;
+	const item = [...menuEl.querySelectorAll<HTMLElement>("button")].find(
+		(el) => el.textContent === I18n.logout.logoutOfAccount(),
+	)!;
+	const itemBox = item.getBoundingClientRect();
+	const switcherBox = switcher()!.getBoundingClientRect();
+	const cx = itemBox.x + itemBox.width / 2;
+	const cy = itemBox.y + itemBox.height / 2;
+	// Confirm the menu actually overlaps the switcher before hit-testing.
+	expect(cx).toBeGreaterThan(switcherBox.left);
+	expect(cx).toBeLessThan(switcherBox.right);
+	expect(cy).toBeGreaterThan(switcherBox.top);
+	expect(cy).toBeLessThan(switcherBox.bottom);
+	expect(document.elementFromPoint(cx, cy)).toBe(item);
+	const menuZ = Number(getComputedStyle(menuEl).zIndex);
+	const switcherZ = Number(getComputedStyle(switcher()!).zIndex);
+	expect(menuZ).toBeGreaterThan(switcherZ);
+	expect(menuZ).toBeLessThan(200);
+});
+
+it("ignores repeated log-out clicks and menu triggers while a log-out is in flight, then allows retry", async () => {
+	const [a] = open("ann", "ben");
+	let resolveFirst!: (ended: boolean) => void;
+	let resolveSecond!: (ended: boolean) => void;
+	const logout = vi
+		.spyOn(a, "logout")
+		.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveFirst = r)))
+		.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveSecond = r)));
+
+	const button = row("ann")!.querySelector<HTMLButtonElement>(".logoutButton")!;
+	button.click();
+	button.click();
+	logOutInMenu("ann");
+	expect(logout).toHaveBeenCalledOnce();
+	expect(button.getAttribute("aria-busy")).toBe("true");
+	expect(button.disabled).toBe(false);
+
+	resolveFirst(false);
+	await vi.waitFor(() => expect(button.getAttribute("aria-busy")).toBeNull());
+	expect(row("ann")).toBeDefined();
+
+	button.click();
+	expect(logout).toHaveBeenCalledTimes(2);
+	resolveSecond(true);
+	await vi.waitFor(() => expect(row("ann")).toBeUndefined());
+});
+
+it("double-clicking log-out during an offline failure opens only one failed log-out dialog", async () => {
+	const fetchSpy = failedLogout();
+	open("ann", "ben");
+	const button = row("ann")!.querySelector<HTMLButtonElement>(".logoutButton")!;
+	button.click();
+	button.click();
+	await vi.waitFor(() => expect(dialog()).not.toBeNull());
+	// Let any duplicate concurrent retry loop settle before asserting dialog and fetch counts.
+	await new Promise((r) => setTimeout(r, 0));
+	expect(document.querySelectorAll(".background:not(.removeElm, .bgRemove)")).toHaveLength(1);
+	expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+	dialogButton(I18n.logout.error.cancel())!.click();
+	await vi.waitFor(() => expect(dialog()).toBeNull());
+	await vi.waitFor(() => expect(button.getAttribute("aria-busy")).toBeNull());
+
+	button.click();
+	await vi.waitFor(() => expect(dialog()).not.toBeNull());
+	expect(document.querySelectorAll(".background:not(.removeElm, .bgRemove)")).toHaveLength(1);
+	expect(fetchSpy).toHaveBeenCalledTimes(6);
+
+	dialogButton(I18n.logout.error.cancel())!.click();
+	await vi.waitFor(() => expect(dialog()).toBeNull());
+});
+
+it("clears the in-flight guard after a rejected log-out so a retry succeeds", async () => {
+	const err = vi.spyOn(console, "error").mockImplementation(() => {});
+	onTestFinished(() => err.mockRestore());
+	const [a] = open("ann", "ben");
+	const boom = new Error("logout failed");
+	const logout = vi.spyOn(a, "logout").mockRejectedValueOnce(boom).mockResolvedValueOnce(true);
+
+	const button = row("ann")!.querySelector<HTMLButtonElement>(".logoutButton")!;
+	button.click();
+	await vi.waitFor(() => expect(err).toHaveBeenCalledWith(boom));
+	await vi.waitFor(() => expect(button.getAttribute("aria-busy")).toBeNull());
+
+	button.click();
+	await vi.waitFor(() => expect(row("ann")).toBeUndefined());
+	expect(logout).toHaveBeenCalledTimes(2);
+});
+
+it("ignores a stale context menu log-out after the row was already logged out", async () => {
+	const [a] = open("ann", "ben");
+	const logout = vi.spyOn(a, "logout").mockResolvedValue(true);
+
+	row("ann")!.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
+	const item = [...document.querySelectorAll<HTMLElement>(".contextmenu button")].find(
+		(el) => el.textContent === I18n.logout.logoutOfAccount(),
+	)!;
+	row("ann")!.querySelector<HTMLButtonElement>(".logoutButton")!.click();
+	await vi.waitFor(() => expect(row("ann")).toBeUndefined());
+
+	item.click();
+	await Promise.resolve();
+	expect(logout).toHaveBeenCalledOnce();
+});
+
+it("ignores clicking a row to select it while its log-out is in flight, then allows selecting after cancel", async () => {
+	const [a] = open("ann", "ben");
+	let picked: unknown;
+	void lastShow.then((u) => (picked = u));
+	let resolveLogout!: (ended: boolean) => void;
+	vi.spyOn(a, "logout").mockImplementationOnce(
+		() => new Promise<boolean>((r) => (resolveLogout = r)),
+	);
+
+	const targetRow = row("ann")!;
+	targetRow.querySelector<HTMLButtonElement>(".logoutButton")!.click();
+	targetRow.click();
+	await new Promise((r) => setTimeout(r, 0));
+	expect(picked).toBeUndefined();
+	expect(row("ann")).toBe(targetRow);
+	expect(switcher()).not.toBeNull();
+
+	resolveLogout(false);
+	await vi.waitFor(() =>
+		expect(targetRow.querySelector(".logoutButton")!.getAttribute("aria-busy")).toBeNull(),
+	);
+
+	targetRow.click();
+	await vi.waitFor(() => expect(picked).toBe(a));
 });
