@@ -16,6 +16,15 @@ it("takes a paste on a chip inside the message box", () => {
 	expect(pasteIsForComposer(byId("chip"), composer)).toBe(true);
 });
 
+it("takes a paste on a nested input inside the message box, not one outside it", () => {
+	const nested = document.createElement("input");
+	composer.append(nested);
+	const outside = document.createElement("input");
+	document.body.append(outside);
+	expect(pasteIsForComposer(nested, composer)).toBe(true);
+	expect(pasteIsForComposer(outside, composer)).toBe(false);
+});
+
 it("reads a text node by the element it is in", () => {
 	expect(pasteIsForComposer(composer.firstChild, composer)).toBe(true);
 	expect(pasteIsForComposer(byId("other").firstChild, composer)).toBe(false);

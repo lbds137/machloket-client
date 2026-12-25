@@ -12,12 +12,13 @@ export function fieldAt(target: EventTarget | null): Element | null | undefined 
 	return elementOf(target)?.closest(FIELDS);
 }
 
-/** Whether a paste at `target` is meant for the message box: its caret is in there, or in no
- * field at all. Never with something open over the chat: the caret can stay behind it. */
+/** Whether a paste at `target` is meant for the message box: its caret is in there (including a
+ * command option input nested inside it), or in no field at all. Never with something open over
+ * the chat: the caret can stay behind it. */
 export function pasteIsForComposer(target: EventTarget | null, composer: HTMLElement): boolean {
 	if (layerOpen()) return false;
 	const field = fieldAt(target);
-	return !field || field === composer;
+	return !field || composer.contains(field);
 }
 
 /** Whether a drag carries files. */

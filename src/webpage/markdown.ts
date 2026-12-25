@@ -6,6 +6,7 @@ import {I18n} from "./i18n.js";
 import {Dialog} from "./settings.js";
 import {Contextmenu} from "./contextmenu.js";
 import {externalUrl} from "./utils/netUtils.js";
+import {fieldAt} from "./utils/inputTarget.js";
 import {showChatOnOpen} from "./utils/phoneLayout.js";
 import {readItem, saveSetting} from "./utils/storage/settingOverlay.js";
 import {TLDS} from "./utils/tlds.js";
@@ -1370,6 +1371,8 @@ class MarkDown {
 		});
 		box.onpaste = (_) => {
 			if (!_.clipboardData) return;
+			// A nested field (such as a command option <input>) handles its own paste natively.
+			if (fieldAt(_.target) !== box) return;
 			const types = Array.from(_.clipboardData.types);
 			if (types.includes("Files") && this.takesFiles(Array.from(_.clipboardData.files))) {
 				_.preventDefault();

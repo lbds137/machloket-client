@@ -179,6 +179,103 @@ test("a command's file option takes the file dropped on it", async ({page}) => {
 	await expect(thumbnails(page)).toHaveCount(0);
 });
 
+test("while a command is being filled in, pasting a file says why it was refused and upload hides it", async ({
+	page,
+}) => {
+	const [command] = MOCK_COMMAND_INDEX.application_commands;
+	const option = {type: 3, name: "note", description: "A note", required: true};
+	await page.route(/application-command-index/, (route) =>
+		route.fulfill({
+			json: {...MOCK_COMMAND_INDEX, application_commands: [{...command, options: [option]}]},
+		}),
+	);
+	await typebox(page).click();
+	await typebox(page).pressSequentially("/e2e");
+	await page.locator("#searchOptions").getByText("e2evisible").first().click();
+
+	const optInput = typebox(page).locator("input").first();
+	await expect(optInput).toBeVisible();
+	await optInput.focus();
+
+	// File-only paste while focused in a command option input surfaces the command refusal.
+	await optInput.evaluate((input) => {
+		const data = new DataTransfer();
+		data.items.add(new File(["x"], "shot.png", {type: "image/png"}));
+		input.dispatchEvent(
+			new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}),
+		);
+	});
+	await expect(page.getByRole("alert")).toHaveText(
+		"You can't attach files while filling in a command.",
+	);
+	await expect(thumbnails(page)).toHaveCount(0);
+	await expect(page.locator("#upload")).toBeHidden();
+
+	// Text+file paste into the command option input is left to the input (not hijacked by box.onpaste).
+	const prevented = await optInput.evaluate((input) => {
+		const data = new DataTransfer();
+		data.items.add(new File(["x"], "shot.png", {type: "image/png"}));
+		data.setData("text/plain", "a note");
+		const ev = new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true});
+		input.dispatchEvent(ev);
+		return ev.defaultPrevented;
+	});
+	expect(prevented).toBe(false);
+	await expect(thumbnails(page)).toHaveCount(0);
+
+	// Leaving command mode restores #upload and clears the lingering refusal alert.
+	await typebox(page).click();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("alert")).toHaveCount(0);
+	await expect(page.locator("#upload")).toBeVisible();
+	await page.locator("#upload").click();
+	await expect(page.getByText("Upload files")).toBeVisible();
+});
+
+test("while a command is active in a channel without ATTACH_FILES, pasting a file says files aren't allowed here", async ({
+	page,
+}) => {
+	await openChannel(page, TEXT_ONLY_CHANNEL.name);
+	await expect(page.locator("#channelname")).toContainText(TEXT_ONLY_CHANNEL.name);
+	await typebox(page).click();
+	await typebox(page).pressSequentially("/e2e");
+	await page.locator("#searchOptions").getByText("e2evisible").first().click();
+
+	await pasteFile(page);
+	await expect(page.getByRole("alert")).toHaveText("You can't attach files in this channel.");
+	await expect(thumbnails(page)).toHaveCount(0);
+});
+
+test("an open channel that turns NSFW locks its composer and refuses files until it turns back", async ({
+	page,
+	mockInstance,
+}) => {
+	await expect(typebox(page)).toHaveAttribute("contenteditable", "plaintext-only");
+	await expect(page.locator("#upload")).toBeVisible();
+
+	mockInstance.sendGatewayEvent({
+		op: 0,
+		t: "CHANNEL_UPDATE",
+		d: {...MOCK_CHANNEL, nsfw: true},
+	});
+	await expect(typebox(page)).toHaveAttribute("contenteditable", "false");
+	await expect(page.locator("#upload")).toBeHidden();
+
+	await pasteFile(page);
+	const drop = await dragFileOver(page, page.locator("#channelw"));
+	expect(await overlay(page).isHidden()).toBe(true);
+	await drop();
+	await expect(thumbnails(page)).toHaveCount(0);
+
+	mockInstance.sendGatewayEvent({
+		op: 0,
+		t: "CHANNEL_UPDATE",
+		d: {...MOCK_CHANNEL, nsfw: false},
+	});
+	await expect(typebox(page)).toHaveAttribute("contenteditable", "plaintext-only");
+	await expect(page.locator("#upload")).toBeVisible();
+});
+
 const LOCKED = [
 	{
 		what: "a channel you can't send in",
