@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T10:40:32Z'
+updated_date: '2026-12-25T10:58:18Z'
 labels:
   - review-lows
   - accessibility
@@ -170,4 +170,11 @@ PR #485 (TASK-82, 3364218c) review lows:
 - (Low) Add a direct unit test in createImg.test.ts pinning safeImgUrl("") === null.
 - (Low) Split the two-case test in brokenImageFallback.test.ts into two it blocks.
 - (Low) Use exported safeImg type instead of repeating the inline setSrcs cast in brokenImageFallback.test.ts.
+
+PR #486 (376749d4) resolved PR #459 (saveTags/editTags sorting + try/finally, drawPage pressed cleanup, openTagDialog .background cleanup + comment), TASK-346/347 (sort/allTags enterMenu rebuilt callbacks, live redraw step-back/refilter Next/Back focus preservation), and PR #458 (localuser/contextmenu/switcher activeElement instanceof HTMLElement, bot server picker aria-labelledby) lows above. New optional lows from PR #486:
+- (Low, optional) Extract the repeated Next/Back focus check in channel.ts renderDiv into a small local helper (e.g. pageButtonFocus).
+- (Low, optional) Decide whether a rejected forum page turn should roll back offset and re-enable Next/Back (or show a refusal), and comment the "post 35" expectation in forumLiveList.test.ts.
+- (Low, optional) Strengthen the rejected-turn focus assertion in forumLiveList.test.ts to expect document.body and use vi.waitFor instead of await Promise.resolve().
+- (Low, optional) Add a one-line comment on the off-screen Sort fallback when both paging buttons are disabled in channel.ts.
+- (Low, optional) Consider extending namePanel (panelFocus.ts) with an aria-labelledby variant rather than inlining role/aria-labelledby in oauth2/auth.ts.
 <!-- SECTION:NOTES:END -->
