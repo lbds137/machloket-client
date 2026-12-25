@@ -4,13 +4,13 @@
 	"description": "Machloket: a Discord-like Spacebar web client (a fork of Fermo), in TypeScript, HTML and CSS.",
 	"type": "module",
 	"scripts": {
-		"build": "vite build",
-		"dev": "vite",
+		"build": "vite build --configLoader native",
+		"dev": "vite --configLoader native",
 		"check": "npx tsc -p tsconfig.json --noEmit",
 		"check:e2e": "npx tsc -p tsconfig.e2e.json --noEmit",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
-		"test": "vitest run",
+		"test": "vitest run --configLoader native",
 		"test:e2e": "playwright test",
 		"test:e2e:real": "playwright test --config playwright.real.config.ts"
 	},

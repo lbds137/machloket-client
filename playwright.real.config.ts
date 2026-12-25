@@ -31,7 +31,7 @@ export default defineConfig({
 	},
 	projects: [{name: "chromium-phone", use: {...devices["Pixel 7"]}}],
 	webServer: {
-		command: `npm run build && npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
+		command: `npm run build && npx vite preview --configLoader native --host 127.0.0.1 --port ${PORT} --strictPort`,
 		port: PORT,
 		timeout: 180_000,
 		reuseExistingServer: process.env.PW_REUSE_SERVER === "1",
