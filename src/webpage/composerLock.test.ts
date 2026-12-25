@@ -211,3 +211,29 @@ it("keeps #upload visible during a command when the user may still send polls", 
 	expect(channel.takesFiles()).toBe(false);
 	expect(upload.style.visibility).toBe("visible");
 });
+
+it("fileRefusalMessage explains command mode only when the user could otherwise attach files", async () => {
+	const {I18n} = await import("./i18n");
+	const {channel, member, typebox} = reading({locked: false});
+	member.roleIds = new Set(["talk"]);
+	Object.assign(typebox, {markdown: {boxEnabled: true, boxupdate: vi.fn()}});
+
+	// Outside command mode, returns the caller's fallback.
+	expect(channel.fileRefusalMessage("fallback")).toBe("fallback");
+
+	channel.startCommand({
+		render: vi.fn(),
+		collect: vi.fn(() => true),
+		forgetChannel: vi.fn(),
+	} as never);
+	expect(channel.fileRefusalMessage("fallback")).toBe(I18n.channel.filesNotInCommand());
+
+	// Without ATTACH_FILES (even while still able to send) or when NSFW-gated, falls back.
+	channel.nsfw = true;
+	expect(channel.fileRefusalMessage("fallback")).toBe("fallback");
+	channel.nsfw = false;
+	channel.guild.roles.push(role("sendOnly", 2, "SEND_MESSAGES") as never);
+	member.roleIds = new Set(["sendOnly"]);
+	expect(channel.takesDraft()).toBe(true);
+	expect(channel.fileRefusalMessage("fallback")).toBe("fallback");
+});

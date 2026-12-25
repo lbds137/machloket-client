@@ -177,6 +177,16 @@ test("a command's file option takes the file dropped on it", async ({page}) => {
 	expect(await overlay(page).isHidden()).toBe(true);
 	await dropBeside();
 	await expect(thumbnails(page)).toHaveCount(0);
+	// Pasting a file while focused on the file option input is not refused as a draft paste.
+	await field.focus();
+	await field.evaluate((input) => {
+		const data = new DataTransfer();
+		data.items.add(new File(["x"], "shot.png", {type: "image/png"}));
+		input.dispatchEvent(
+			new ClipboardEvent("paste", {bubbles: true, cancelable: true, clipboardData: data}),
+		);
+	});
+	await expect(page.locator("#realbox .sendError")).toHaveCount(0);
 });
 
 test("while a command is being filled in, pasting a file says why it was refused and upload hides it", async ({

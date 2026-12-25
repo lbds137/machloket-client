@@ -650,9 +650,8 @@ export async function initChannelsPage() {
 			e.preventDefault();
 			const channel = thisUser.channelfocus;
 			Channel.showSendError(
-				channel?.curCommand && channel.hasPermission("ATTACH_FILES")
-					? I18n.channel.filesNotInCommand()
-					: I18n.channel.filesNotAllowed(),
+				channel?.fileRefusalMessage(I18n.channel.filesNotAllowed()) ??
+					I18n.channel.filesNotAllowed(),
 			);
 			return;
 		}
@@ -907,7 +906,13 @@ export async function initChannelsPage() {
 				const sameAccount = thisUser.user?.id === from.localuser.user.id;
 				const channel = sameAccount ? thisUser.channelids.get(from.id) : undefined;
 				if (channel?.takesFiles()) attachFiles(files, channel);
-				else Channel.showSendError(I18n.channel.pickedFilesNotTaken());
+				else {
+					const focused = channel === thisUser.channelfocus ? channel : undefined;
+					Channel.showSendError(
+						focused?.fileRefusalMessage(I18n.channel.pickedFilesNotTaken()) ??
+							I18n.channel.pickedFilesNotTaken(),
+					);
+				}
 			});
 		},
 		{

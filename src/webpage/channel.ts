@@ -2548,19 +2548,27 @@ class Channel extends SnowFlake {
 			typebox.removeEventListener(type, this.curWatch);
 		}
 	}
+	/** Re-enables the shared composer after command mode ends (on exit, submit, or backspacing out
+	 * of the command). Only for the focused channel — the typebox belongs to it. */
+	private finishCommandUi(typebox: CustomHTMLDivElement, clearBox: boolean) {
+		typebox.markdown.boxEnabled = true;
+		if (clearBox) typebox.innerHTML = "";
+		typebox.markdown.boxupdate();
+		if (clearBox) {
+			// The branch picker's popup is offered on insert, so the default bail gesture is
+			// Backspace with it open: clear it or its ghost rows eat the next Enter.
+			document.getElementById("searchOptions")?.replaceChildren();
+		}
+		// Leaving command mode returns to a normal draft, so any send/attachment notice from the
+		// command (or earlier attempt) is intentionally cleared alongside restoring `#upload`.
+		Channel.clearSendError();
+		this.refreshUploadButton();
+		if (clearBox) typebox.focus();
+	}
 	/** Restores the shared composer after command mode: chips and the command front go, the
 	 * composer types again. Only for the focused channel — the typebox belongs to it. */
 	private restoreComposer() {
-		const typebox = document.getElementById("typebox") as CustomHTMLDivElement;
-		typebox.markdown.boxEnabled = true;
-		typebox.innerHTML = "";
-		typebox.markdown.boxupdate();
-		// The branch picker's popup is offered on insert, so the default bail gesture is
-		// Backspace with it open: clear it or its ghost rows eat the next Enter.
-		document.getElementById("searchOptions")?.replaceChildren();
-		Channel.clearSendError();
-		this.refreshUploadButton();
-		typebox.focus();
+		this.finishCommandUi(document.getElementById("typebox") as CustomHTMLDivElement, true);
 	}
 	/** Tears command mode down: drops this channel's command state and restores the composer. */
 	exitCommand() {
@@ -2615,13 +2623,10 @@ class Channel extends SnowFlake {
 				const out = command.collect(typebox, this, node || undefined);
 				if (!out) {
 					if (this.curCommand === command) this.curCommand = undefined;
-					typebox.markdown.boxEnabled = true;
-					typebox.markdown.boxupdate();
 					for (const type of Channel.COMMAND_WATCH_EVENTS) {
 						typebox.removeEventListener(type, func);
 					}
-					Channel.clearSendError();
-					this.refreshUploadButton();
+					this.finishCommandUi(typebox, false);
 				}
 			}
 		};
@@ -4515,13 +4520,34 @@ class Channel extends SnowFlake {
 			this.overwritesUpdate?.();
 		}
 		if (json.topic !== undefined) this.topic = json.topic ?? "";
+		const open = this.localuser.channelfocus;
+		const wasGated = this === open && this.nsfwGated();
 		if (json.nsfw !== undefined) this.nsfw = json.nsfw;
+		const nowGated = this === open && this.nsfwGated();
 		// Last: whether you may send here depends on the overwrites and on the NSFW gate, and in a
 		// thread on its parent's overwrites.
-		const open = this.localuser.channelfocus;
-		for (const channel of open?.parent === this && open.isThread() ? [this, open] : [this]) {
-			channel.slowmode();
-			channel.refreshComposerLock();
+		if (wasGated !== nowGated) {
+			if (nowGated) {
+				// Abandon any in-flight message build, tear down the live scroller, and replace
+				// the loaded view with the NSFW gate panel.
+				++Channel.genid;
+				this.collectBox();
+				void this.infinite.delete().catch(console.error);
+				document.getElementById("loadingdiv")?.classList.remove("loading");
+				document.getElementById("searchOptions")?.replaceChildren();
+				this.nsfwPannel();
+				this.refreshComposerLock();
+			} else {
+				// Reopen without pushing a duplicate history entry so getHTML removes the panel
+				// and restores the channel view, side panel, and #typediv visibility.
+				this.localuser.channelfocus = undefined;
+				void this.getHTML(false).catch(console.error);
+			}
+		} else {
+			for (const channel of open?.parent === this && open.isThread() ? [this, open] : [this]) {
+				channel.slowmode();
+				channel.refreshComposerLock();
+			}
 		}
 		this.fireEvents();
 	}
@@ -5075,6 +5101,13 @@ class Channel extends SnowFlake {
 	 * sent without the draft's files, and any file for it belongs in its own file option. */
 	takesFiles() {
 		return this.takesDraft() && !this.curCommand && this.hasPermission("ATTACH_FILES");
+	}
+	/** Explains why `takesFiles()` is false for this channel: command mode gets its own copy when
+	 * the user could otherwise attach files here, else `fallback`. */
+	fileRefusalMessage(fallback: string): string {
+		return this.curCommand && this.takesDraft() && this.hasPermission("ATTACH_FILES")
+			? I18n.channel.filesNotInCommand()
+			: fallback;
 	}
 	/** Keeps `#upload` in sync with `takesFiles()` and poll rights for the open channel. */
 	private refreshUploadButton() {
