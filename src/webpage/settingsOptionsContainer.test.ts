@@ -3,6 +3,7 @@ import {expect, it} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("./localuser");
+const {RoleList} = await import("./role");
 const {Dialog, Settings} = await import("./settings");
 const {User} = await import("./user");
 const {I18n} = await import("./i18n");
@@ -123,5 +124,52 @@ it("User.makeSelector keeps expandButtons on its buttons container across a pare
 	} finally {
 		await dialog.hide();
 		document.querySelectorAll(".background").forEach((e) => e.remove());
+	}
+});
+
+it("Options and Form option/sub-form factories apply vsmaller on first render only when requested", () => {
+	const parent = new Dialog("").options;
+	const html = parent.generateHTML();
+	document.body.append(html);
+	try {
+		const defaultOpt = parent.addOptions("Default");
+		expect(defaultOpt.container.deref()?.parentElement?.classList.contains("vsmaller")).toBe(false);
+
+		const compactOpt = parent.addOptions("Category", {vsmaller: true});
+		expect(compactOpt.container.deref()?.parentElement?.classList.contains("vsmaller")).toBe(true);
+
+		const form = parent.addForm("Form", () => {});
+		expect(form.options.container.deref()?.parentElement?.classList.contains("vsmaller")).toBe(
+			false,
+		);
+		const nestedOpt = form.addOptions("Nested", {vsmaller: true});
+		expect(nestedOpt.container.deref()?.parentElement?.classList.contains("vsmaller")).toBe(true);
+
+		const subOpt = parent.addSubOptions("Sub", {vsmaller: true});
+		expect(subOpt.container.deref()?.parentElement?.classList.contains("vsmaller")).toBe(true);
+		parent.returnFromSub();
+
+		const subForm = parent.addSubForm("SubForm", () => {}, {vsmaller: true});
+		expect(subForm.options.container.deref()?.parentElement?.classList.contains("vsmaller")).toBe(
+			true,
+		);
+		const formSubOpt = subForm.addSubOptions("FormSubOpt", {vsmaller: true});
+		expect(formSubOpt.container.deref()?.parentElement?.classList.contains("vsmaller")).toBe(true);
+		subForm.options.returnFromSub();
+		const formSubForm = subForm.addSubForm("FormSubForm", () => {}, {vsmaller: true});
+		expect(
+			formSubForm.options.container.deref()?.parentElement?.classList.contains("vsmaller"),
+		).toBe(true);
+	} finally {
+		html.remove();
+	}
+});
+
+it("RoleList gives permission category titledivs vsmaller on first render", () => {
+	const list = new RoleList([], {} as never, () => {}, {} as never);
+	const categoryDivs = [...(list.options.container.deref()?.querySelectorAll(".titlediv") ?? [])];
+	expect(categoryDivs.length).toBeGreaterThan(0);
+	for (const div of categoryDivs) {
+		expect(div.classList.contains("vsmaller")).toBe(true);
 	}
 });
