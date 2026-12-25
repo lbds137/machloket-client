@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T03:42:25Z'
+updated_date: '2026-12-25T04:47:59Z'
 labels:
   - review-lows
   - accessibility
@@ -58,4 +58,11 @@ From the review of PR #462 (TASK-335, src/webpage/channelDrag.test.ts; all low):
 - Optional voice-channel case (type: 2 with voice_enabled) covering the voice-users div below .channelbutton.
 - Move the inline manager Member/permission stub (~15 lines) into a reusable manager(g) helper next to guild()/chan().
 - Await and assert the drop PATCH in the new parameterised test (vi.waitFor(() => expect(sent).toHaveLength(1))).
+
+From the review of PR #463 (TASK-38, src/webpage/test/setup.ts, setup.test.ts, swRefreshAccount.test.ts; all low):
+- Document in setup.ts that clearStorageOnce relies on Vitest isolate: true (or key the mark per-file).
+- Export STORAGE_CLEARED from setup.ts and import it in setup.test.ts instead of re-declaring Symbol.for.
+- Reword the last setup.test.ts test name/comment since it does not distinguish a globalThis guard from a module-local flag.
+- Optional: extract the repeated userinfos snapshot/restore (swRefreshAccount, accountSwitchEnded, apiFetch, accountRemove) into a shared helper in test/setup.ts.
+- Optional: note that IndexedDB, Cache Storage, and cookies still persist across sequential test files in the same BrowserContext.
 <!-- SECTION:NOTES:END -->
