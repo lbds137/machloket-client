@@ -384,6 +384,8 @@ export const DESKTOP = {
 	hasTouch: false,
 } as const;
 
+export const OTHER_CHANNEL_ID = "1200000000000000206";
+
 /** A server joined mid-session (GUILD_CREATE for OTHER_GUILD_ID, one channel "elsewhere"),
  * with the REST member lookup it triggers. Returns the new guild's pillar icon. */
 export async function joinOtherServer(page: Page, mockInstance: MockInstanceHandle) {
@@ -403,7 +405,7 @@ export async function joinOtherServer(page: Page, mockInstance: MockInstanceHand
 			channels: [
 				{
 					...MOCK_CHANNEL,
-					id: "1200000000000000206",
+					id: OTHER_CHANNEL_ID,
 					guild_id: OTHER_GUILD_ID,
 					name: "elsewhere",
 					topic: "",

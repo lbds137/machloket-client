@@ -6,6 +6,7 @@ import {
 	MOCK_GUILD,
 	MOCK_GUILD_ID,
 	type MockInstanceHandle,
+	OTHER_CHANNEL_ID,
 	openMockChannel,
 	authedTest as test,
 } from "./fixtures";
@@ -144,6 +145,68 @@ test("Tab goes through the server list, and Enter and Space open what it is on",
 	await expect(page.getByRole("dialog")).toBeFocused();
 	await page.keyboard.press("Escape");
 	await expect(rail(page, "Add a server")).toBeFocused();
+});
+
+test("leaving a channel while its message focus fetch is in flight does not hijack Discovery", async ({
+	page,
+	mockInstance,
+}) => {
+	await openMockChannel(page);
+	await joinOtherServer(page, mockInstance);
+	await page.route("**/api/v9/discoverable-guilds?*", (route) =>
+		route.fulfill({json: {guilds: [], total: 0}}),
+	);
+	// Hold Other Place's follow-up grabAfter fetch (triggered inside Channel.focus during
+	// tryfocusinfinate) until after Discovery has opened, reproducing the rail-keys race.
+	let afterInFlight!: () => void;
+	const sawAfter = new Promise<void>((res) => (afterInFlight = res));
+	let releaseAfter!: () => void;
+	const holdAfter = new Promise<void>((res) => (releaseAfter = res));
+	let heldOnce = false;
+	await page.route(`**/api/v9/channels/${OTHER_CHANNEL_ID}/messages?*after=*`, async (route) => {
+		if (!heldOnce) {
+			heldOnce = true;
+			afterInFlight();
+			await holdAfter;
+		}
+		await route.fallback();
+	});
+
+	try {
+		await rail(page, "Other Place").focus();
+		await page.keyboard.press("Space");
+		await expect(page.locator("#serverName")).toHaveText("Other Place");
+		await expect(page.locator("#typebox")).toBeFocused();
+		await sawAfter;
+
+		await rail(page, "Other Place").focus();
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Tab");
+		await expect(rail(page, "Discovery")).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(page).toHaveURL(/\/channels\/@me\/discover$/);
+
+		// Release the stale fetch now that Discovery is on screen and wait for its response to land;
+		// it must not pull the page back to Other Place or steal focus from the rail/dialog.
+		const afterResponse = page.waitForResponse(
+			(res) =>
+				res.url().includes(`/api/v9/channels/${OTHER_CHANNEL_ID}/messages`) &&
+				res.url().includes("after="),
+		);
+		releaseAfter();
+		await afterResponse;
+	} finally {
+		releaseAfter();
+	}
+	await expect(page.locator("#loadingdiv")).not.toHaveClass(/\bloading\b/);
+	await page.keyboard.press("Shift+Tab");
+	await expect(rail(page, "Add a server")).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(page.getByRole("button", {name: "Join a server using an invite"})).toBeVisible();
+	await expect(page.getByRole("dialog")).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(rail(page, "Add a server")).toBeFocused();
+	await expect(page).toHaveURL(/\/channels\/@me\/discover$/);
 });
 
 test("a server's name shows beside its icon while the keyboard is on it", async ({

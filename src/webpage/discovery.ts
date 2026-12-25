@@ -54,7 +54,7 @@ export class Discovery {
 			this.owner.freindDiv?.classList.remove("viewChannel");
 		}
 		if (this.localuser.channelfocus) {
-			this.localuser.channelfocus.collectBox();
+			this.localuser.clearChannelFocus();
 		}
 		history.pushState(["@me", "discover"], "", "/channels/@me/discover");
 		this.localuser.pageTitle(I18n.discovery());
@@ -68,10 +68,6 @@ export class Discovery {
 		}
 
 		this.localuser.lookingguild = undefined;
-		if (this.localuser.channelfocus) {
-			void this.localuser.channelfocus.infinite.delete();
-		}
-		this.localuser.channelfocus = undefined;
 
 		const loading = document.getElementById("loadingdiv") as HTMLDivElement;
 		loading.classList.remove("loading");

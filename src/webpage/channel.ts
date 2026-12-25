@@ -1930,19 +1930,41 @@ class Channel extends SnowFlake {
 		}
 		await Promise.all(waits);
 	}
-	async focus(id: string, flash = true) {
+	async focus(id: string, flash = true, opts?: {openIfClosed?: boolean; genid?: number}) {
+		const openIfClosed = opts?.openIfClosed ?? true;
+		const startGen = opts?.genid ?? Channel.genid;
+		const stillCurrent = () => this.localuser.channelfocus === this && startGen === Channel.genid;
+		if (!openIfClosed && !stillCurrent()) return;
 		const prom = this.getMessages(id);
 
-		if (await Promise.race([prom, new Promise((res) => setTimeout(() => res(true), 300))])) {
+		let slow: unknown;
+		try {
+			slow = await Promise.race([prom, new Promise((res) => setTimeout(() => res(true), 300))]);
+		} catch (e) {
+			if (!openIfClosed && !stillCurrent()) return;
+			throw e;
+		}
+		if (slow) {
+			if (!openIfClosed && !stillCurrent()) {
+				prom.catch(() => {});
+				return;
+			}
 			const loading = document.getElementById("loadingdiv") as HTMLDivElement;
 			Channel.regenLoadingMessages();
 			loading.classList.add("loading");
 			try {
 				await prom;
+			} catch (e) {
+				if (!openIfClosed && !stillCurrent()) return;
+				throw e;
 			} finally {
-				loading.classList.remove("loading");
+				if (openIfClosed || stillCurrent()) {
+					loading.classList.remove("loading");
+				}
 			}
 		}
+
+		if (!openIfClosed && !stillCurrent()) return;
 
 		if (this.localuser.channelfocus !== this) {
 			await this.getHTML(true);
@@ -3823,7 +3845,7 @@ class Channel extends SnowFlake {
 		}
 
 		await prom;
-		if (id !== Channel.genid) {
+		if (id !== Channel.genid || this.localuser.channelfocus !== this) {
 			return;
 		}
 		this.makereplybox();
@@ -4323,7 +4345,7 @@ class Channel extends SnowFlake {
 		const loading = document.getElementById("loadingdiv") as HTMLDivElement;
 		try {
 			if (typeof id === "string" && !this.messages.has(id)) await this.getmessage(id);
-			if (gid !== Channel.genid) return abandon();
+			if (gid !== Channel.genid || this.localuser.channelfocus !== this) return abandon();
 			const messages = document.getElementById("scrollWrap") as HTMLDivElement;
 			const messageContainers = Array.from(messages.getElementsByClassName("messagecontainer"));
 			for (const thing of messageContainers) {
@@ -4397,13 +4419,9 @@ class Channel extends SnowFlake {
 			} else if (removetitle) {
 				removetitle.remove();
 			}
-			if (this.localuser.channelfocus !== this) {
-				this.infinitefocus = false;
-				return;
-			}
 			Channel.clearScrollWrapLeaks();
 			const div = await this.infinite.getDiv(id, flash);
-			if (gid !== Channel.genid) return abandon();
+			if (gid !== Channel.genid || this.localuser.channelfocus !== this) return abandon();
 			messages.append(div);
 			/*
 			await this.infinite.watchForChange().then(async (_) => {
@@ -4415,13 +4433,16 @@ class Channel extends SnowFlake {
 				this.infinite.focus(id, falsh, true);
 			});
 			*/
-			await this.focus(id, flash);
+			await this.focus(id, flash, {openIfClosed: false, genid: gid});
+			if (gid !== Channel.genid || this.localuser.channelfocus !== this) return abandon();
 			loading.classList.remove("loading");
 			//this.infinite.focus(id.id,false);
 		} catch (e) {
 			abandon();
 			// The skeleton belongs to whichever build is newest.
-			if (gid === Channel.genid) loading?.classList.remove("loading");
+			if (gid === Channel.genid && this.localuser.channelfocus === this) {
+				loading?.classList.remove("loading");
+			}
 			throw e;
 		}
 	}
@@ -5000,7 +5021,9 @@ class Channel extends SnowFlake {
 				if (this !== this.localuser.channelfocus || !this.infinitefocus) return;
 				await this.infinite.addedBottom();
 				// Not while the user reads history, and not if they changed channel meanwhile.
-				if (inView && this === this.localuser.channelfocus) this.focus(m.id, false);
+				if (inView && this === this.localuser.channelfocus) {
+					this.focus(m.id, false, {openIfClosed: false});
+				}
 			},
 			void: () => {
 				m.deleteEvent();
@@ -5035,7 +5058,7 @@ class Channel extends SnowFlake {
 				await this.tryfocusinfinate();
 			}
 			await this.infinite.addedBottom();
-			this.focus(m.id, false);
+			this.focus(m.id, false, {openIfClosed: false});
 		}
 
 		return handle;
@@ -5728,8 +5751,8 @@ class Channel extends SnowFlake {
 			}
 		}
 	}
-	async goToBottom() {
-		if (this.lastmessageid) await this.focus(this.lastmessageid, false);
+	async goToBottom(opts?: {openIfClosed?: boolean}) {
+		if (this.lastmessageid) await this.focus(this.lastmessageid, false, opts);
 	}
 	async messageCreate(messagep: messageCreateJson): Promise<void> {
 		if (this.totalMessageSent !== undefined) this.totalMessageSent++;
@@ -5797,7 +5820,7 @@ class Channel extends SnowFlake {
 			this.unreads();
 			this.guild.unreads();
 			if (this == this.localuser.channelfocus) {
-				setTimeout(() => this.goToBottom());
+				setTimeout(() => this.goToBottom({openIfClosed: false}));
 			}
 		}
 		this.fireEvents();
