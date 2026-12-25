@@ -12,7 +12,9 @@ const {pageNav} = await import("./netUtils.js");
 const {
 	ACCOUNT_HANDOFF_KEY,
 	APP_RELOAD_KEY,
+	APP_RELOAD_TTL_MS,
 	isAccountStored,
+	loadAccountHandoff,
 	readItem,
 	resetSettingOverlayForTests,
 } = await import("./storage/settingOverlay.js");
@@ -53,6 +55,7 @@ function reset() {
 	if (initialUserinfos !== null) localStorage.setItem("userinfos", initialUserinfos);
 	else localStorage.removeItem("userinfos");
 	sessionStorage.removeItem(ACCOUNT_HANDOFF_KEY);
+	sessionStorage.removeItem(APP_RELOAD_KEY);
 	sessionStorage.removeItem("currentuser");
 	resetSettingOverlayForTests();
 	document.querySelectorAll(".accountSwitcher, .background").forEach((el) => el.remove());
@@ -104,15 +107,100 @@ it("an unreadable store holds no account", () => {
 
 // The app's own reloads (the 404 page's recovery) keep session-only accounts: a navigation to a
 // URL with a #fragment only scrolls, so recovery has to be a real reload.
-it("an app reload hands the accounts to the reloaded page, marked for its URL", () => {
+it("an app reload hands the accounts to the reloaded page, marked for its URL with a timestamp", () => {
 	stubFullLocalStorage();
 	const u = adduser(account("reload@session-nav.test"));
 	const reloadPage = vi.spyOn(pageNav, "reloadPage").mockImplementation(() => {});
+	const now = 1_700_000_000_000;
+	vi.spyOn(Date, "now").mockReturnValue(now);
 
 	pageNav.reload();
 
 	expect(reloadPage).toHaveBeenCalledOnce();
 	expect(JSON.parse(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)!).users[u.uid]).toBeDefined();
-	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBe(window.location.href);
-	sessionStorage.removeItem(APP_RELOAD_KEY);
+	expect(JSON.parse(sessionStorage.getItem(APP_RELOAD_KEY)!)).toEqual({
+		href: window.location.href,
+		at: now,
+	});
+});
+
+it("a fresh app-reload marker keeps the hand-off on reload, and an expired one drops it", () => {
+	stubFullLocalStorage();
+	const u = adduser(account("ttl@session-nav.test"));
+	vi.spyOn(pageNav, "reloadPage").mockImplementation(() => {});
+	vi.spyOn(performance, "getEntriesByType").mockImplementation((type: string) =>
+		type === "navigation"
+			? ([{type: "reload"} as PerformanceNavigationTiming] as PerformanceEntryList)
+			: [],
+	);
+	let now = 1_700_000_000_000;
+	vi.spyOn(Date, "now").mockImplementation(() => now);
+
+	// Fresh reload (5 s later): hand-off survives and the marker is cleared.
+	pageNav.reload();
+	resetSettingOverlayForTests();
+	now += 5_000;
+	loadAccountHandoff();
+	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
+	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
+
+	// Exact TTL boundary keeps the hand-off; 1 ms past the TTL drops it.
+	pageNav.reload();
+	resetSettingOverlayForTests();
+	now += APP_RELOAD_TTL_MS;
+	loadAccountHandoff();
+	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
+	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
+
+	// Expired marker (1 ms past TTL, e.g. reload landed on a page that never imported
+	// settingOverlay.ts, then the user reloaded the same URL later): hand-off is dropped.
+	pageNav.reload();
+	resetSettingOverlayForTests();
+	now += APP_RELOAD_TTL_MS + 1;
+	loadAccountHandoff();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+});
+
+it("a plain-string or future-dated app-reload marker drops the hand-off on reload", () => {
+	stubFullLocalStorage();
+	adduser(account("malformed@session-nav.test"));
+	vi.spyOn(pageNav, "reloadPage").mockImplementation(() => {});
+	vi.spyOn(performance, "getEntriesByType").mockImplementation((type: string) =>
+		type === "navigation"
+			? ([{type: "reload"} as PerformanceNavigationTiming] as PerformanceEntryList)
+			: [],
+	);
+	const now = 1_700_000_000_000;
+	vi.spyOn(Date, "now").mockReturnValue(now);
+
+	// Legacy plain URL string (un-timestamped) must not bypass the TTL.
+	pageNav.reload();
+	sessionStorage.setItem(APP_RELOAD_KEY, window.location.href);
+	resetSettingOverlayForTests();
+	loadAccountHandoff();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
+
+	// Future timestamp must not keep the hand-off.
+	adduser(account("future@session-nav.test"));
+	pageNav.reload();
+	sessionStorage.setItem(
+		APP_RELOAD_KEY,
+		JSON.stringify({href: window.location.href, at: now + 5_000}),
+	);
+	resetSettingOverlayForTests();
+	loadAccountHandoff();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
+
+	// Non-number timestamp must not keep the hand-off.
+	adduser(account("nonnum@session-nav.test"));
+	pageNav.reload();
+	sessionStorage.setItem(APP_RELOAD_KEY, JSON.stringify({href: window.location.href, at: null}));
+	resetSettingOverlayForTests();
+	loadAccountHandoff();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
 });
