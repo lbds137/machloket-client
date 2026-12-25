@@ -2,7 +2,7 @@ import {afterEach, expect, it, vi} from "vitest";
 
 // Load in app entry order so cyclic module imports evaluate cleanly.
 await import("./localuser");
-const {createImg} = await import("./utils/utils");
+const {createImg, safeImgUrl} = await import("./utils/utils");
 const {animatePrefs} = await import("./utils/gifPlayback");
 const {Embed} = await import("./embed");
 const {File} = await import("./file");
@@ -452,4 +452,8 @@ it("TASK-80: createImg refuses unsafe URL schemes", async () => {
 	const img = createImg("javascript:alert(1)");
 	await new Promise((r) => setTimeout(r, 20));
 	expect(img.getAttribute("src")).toBeNull();
+});
+
+it("safeImgUrl returns null for an empty string", () => {
+	expect(safeImgUrl("")).toBeNull();
 });
