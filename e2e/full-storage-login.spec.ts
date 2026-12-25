@@ -231,11 +231,16 @@ test("a reload of the login page drops a session-only account the hand-off carri
 });
 
 const APP_RELOAD_KEY = "machloket.appReload";
-const markAppReload = (page: Page, href?: string) =>
-	page.evaluate(({key, h}) => sessionStorage.setItem(key, h ?? location.href), {
-		key: APP_RELOAD_KEY,
-		h: href,
-	});
+const markAppReload = (page: Page, href?: string, ageMs = 0) =>
+	page.evaluate(
+		({key, h, age}) =>
+			sessionStorage.setItem(key, JSON.stringify({href: h ?? location.href, at: Date.now() - age})),
+		{
+			key: APP_RELOAD_KEY,
+			h: href,
+			age: ageMs,
+		},
+	);
 
 test("the app's own reload keeps the hand-off once; the user's next reload drops it", async ({
 	page,
@@ -265,6 +270,18 @@ test("a reload marked for another page still drops the hand-off", async ({page, 
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await readHandoff(page)).toBeNull();
+});
+
+test("an expired app-reload marker drops the hand-off", async ({page, mockInstance}) => {
+	void mockInstance;
+	await landOnLoginWithHandoff(page);
+
+	await markAppReload(page, undefined, 15_000);
+	await page.reload();
+	await expect(loginForm(page)).toBeVisible();
+	expect(await navigationType(page)).toBe("reload");
+	expect(await readHandoff(page)).toBeNull();
+	expect(await page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY)).toBeNull();
 });
 
 test("an in-app navigation to the page already open keeps the hand-off: it is not a reload", async ({

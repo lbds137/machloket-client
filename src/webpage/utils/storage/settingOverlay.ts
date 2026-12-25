@@ -77,21 +77,47 @@ function pageWasReloaded(): boolean {
 	return entry?.type === "reload";
 }
 
-/** Set by pageNav.reload to the URL it reloads: that one reload is the app's, not the user's,
- * and keeps the hand-off. Read and cleared by the next page load, whatever it is. */
+/** Set by pageNav.reload to `{href, at}` for the URL it reloads: that one reload is the app's,
+ * not the user's, and keeps the hand-off when it lands within APP_RELOAD_TTL_MS. Read and
+ * cleared by the next page load that evaluates this module. */
 export const APP_RELOAD_KEY = "machloket.appReload";
+
+/** Maximum age of an app-reload marker: if the reload lands on a page that never imports this
+ * module, a later user reload of the same URL cannot inherit the leftover marker. */
+export const APP_RELOAD_TTL_MS = 10_000;
+
+/** Marks the current URL as an app-initiated reload with a timestamp bounded by APP_RELOAD_TTL_MS. */
+export function writeAppReloadMarker(href: string = window.location.href): void {
+	sessionStorage.setItem(APP_RELOAD_KEY, JSON.stringify({href, at: Date.now()}));
+}
+
+function isFreshAppReload(raw: string | null, href: string, now = Date.now()): boolean {
+	if (!raw) return false;
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (!parsed || typeof parsed !== "object") return false;
+		const {href: markedHref, at} = parsed as {href?: unknown; at?: unknown};
+		if (markedHref !== href) return false;
+		if (typeof at !== "number" || !Number.isFinite(at)) return false;
+		const age = now - at;
+		return age >= 0 && age <= APP_RELOAD_TTL_MS;
+	} catch {
+		return false;
+	}
+}
 
 /** Reads the accounts the previous page handed off. A reload drops them instead, on every page
  * (not only the app's, which also uses them up at boot): session-only accounts end at a reload,
- * as their Dialog says. The app's own reload of this URL (APP_RELOAD_KEY) is the exception. */
+ * as their Dialog says. The app's own reload of this URL within APP_RELOAD_TTL_MS
+ * (APP_RELOAD_KEY) is the exception. */
 export function loadAccountHandoff(): void {
 	try {
-		const appReloadOf = sessionStorage.getItem(APP_RELOAD_KEY);
+		const appReloadRaw = sessionStorage.getItem(APP_RELOAD_KEY);
 		sessionStorage.removeItem(APP_RELOAD_KEY);
 		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
 		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
 		if (handoff === null) return;
-		if (pageWasReloaded() && appReloadOf !== window.location.href) {
+		if (pageWasReloaded() && !isFreshAppReload(appReloadRaw, window.location.href)) {
 			sessionStorage.removeItem(ACCOUNT_HANDOFF_KEY);
 			sessionStorage.removeItem(ACCOUNT_HANDOFF_BASE_KEY);
 		} else {

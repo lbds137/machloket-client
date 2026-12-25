@@ -1,4 +1,4 @@
-import {APP_RELOAD_KEY, carryAccountsAcrossNavigation} from "./storage/settingOverlay.js";
+import {carryAccountsAcrossNavigation, writeAppReloadMarker} from "./storage/settingOverlay.js";
 
 /**
  * A signed CDN link (its `ex` is the expiry in ms, hex) is re-signed once it has less than this
@@ -77,7 +77,7 @@ export const pageNav = {
 	reload() {
 		carryAccountsAcrossNavigation();
 		try {
-			sessionStorage.setItem(APP_RELOAD_KEY, window.location.href);
+			writeAppReloadMarker(window.location.href);
 		} catch {
 			// Storage blocked: there is no hand-off to keep either.
 		}
