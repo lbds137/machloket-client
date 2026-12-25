@@ -1124,7 +1124,7 @@ input::file-selector-button {
 	margin-right: 6px;
 }
 
-button:hover,
+button:where(:enabled:not([aria-busy="true"])):hover,
 button:focus-visible,
 input::file-selector-button:hover,
 input:focus-visible::file-selector-button {
@@ -1139,7 +1139,7 @@ input:focus-visible::file-selector-button {
 			.oauthAccountOption,
 			.logoutButton,
 			.inboxTab
-		):active:enabled
+		):active:enabled:not([aria-busy="true"])
 ),
 :where(input)::file-selector-button:active {
 	transform: scale(var(--interactive-press-scale));
@@ -1150,6 +1150,15 @@ button:disabled {
 	color: var(--button-disabled-text);
 	cursor: not-allowed;
 	pointer-events: none;
+}
+
+button[aria-busy="true"] {
+	opacity: var(--disabled-opacity);
+	cursor: progress;
+}
+
+button:disabled[aria-busy="true"] {
+	pointer-events: auto;
 }
 
 .selectspan {
