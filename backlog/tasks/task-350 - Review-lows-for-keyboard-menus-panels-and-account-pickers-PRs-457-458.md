@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T09:21:50Z'
+updated_date: '2026-12-25T10:23:30Z'
 labels:
   - review-lows
   - accessibility
@@ -145,4 +145,17 @@ PR #479 (63d3bc4d) resolved PR #463 (setup.ts/setup.test.ts) lows above (except 
 PR #480 (72536f58) resolved all PR #475 (accountHeaders.test.ts) lows above. New lows from PR #480:
 - (Low) Move the runtime deriveHeaders assertions (withExtra toEqual, "Content-type" in withoutJson, withoutJson.Authorization) into the describe("deriveHeaders") block so account uid tagging checks only accountUidOf.
 - (Low) Rename the deriveHeaders test so the name covers its runtime checks as well as typing.
+
+PR #481 (bf9d6e94, 0531c478) resolved PR #471 (vsmaller) and PR #462 (channelDrag.test.ts) lows above. New optional lows from PR #481:
+- (Low, optional) Add a channel = false RoleList test or comment noting vsmaller on the non-channel path.
+- (Low, optional) Guard unknown permission names or share bits() in channelDrag.test.ts manager(g).
+- (Low, optional) Consider returnFromSub() cleanup in settings.ts if needed later.
+
+PR #482 (4a5b841a) resolved PR #464 (removeAni.test.ts), PR #468 (bot.test.ts), PR #470 (streamedLists.test.ts), PR #479 (setup.test.ts), and PR #480 (accountHeaders.test.ts) lows above. New optional lows from PR #482:
+- (Low, optional) Restore Symbol.for(Symbol.keyFor(...)) round-trip in setup.test.ts test 3 if registry identity needs pinning.
+- (Low, optional) Drop the unused instance parameter from expectedInviteUrl in bot.test.ts.
+
+PR #483 (00851f95) resolved PR #476 (rateLimitWindows/rateLimit) and PR #477 (settingOverlay/netUtils/sessionOnlyNavigation/full-storage-login) lows above. New optional lows from PR #483:
+- (Low, optional) Spell out in pageNav JSDoc that accounts added post-load are not carried by plain links.
+- (Low, optional) Extract an optional mockClock() helper in sessionOnlyNavigation.test.ts.
 <!-- SECTION:NOTES:END -->
