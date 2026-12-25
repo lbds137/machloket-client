@@ -1034,3 +1034,289 @@ describe("WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanu
 		}
 	});
 });
+
+describe("submitHeaders busy state and errors", () => {
+	it("marks the submit button aria-busy (staying focusable) across submitHeaders and fetch, then clears it", async () => {
+		let releaseHeaders!: () => void;
+		const headersGate = new Promise<void>((res) => (releaseHeaders = res));
+		let fetchStarted!: () => void;
+		const fetchInFlight = new Promise<void>((res) => (fetchStarted = res));
+		let releaseFetch!: () => void;
+		const fetchGate = new Promise<void>((res) => (releaseFetch = res));
+		captureRequests(URL_, async () => {
+			fetchStarted();
+			await fetchGate;
+			return new Response(null, {status: 204});
+		});
+		const dialog = new Dialog("");
+		const form = dialog.options.addForm("", () => {}, {
+			fetchURL: URL_,
+			api: "http://form.test/api",
+			method: "POST",
+			submitText: "Log in",
+		});
+		form.submitHeaders = async () => {
+			await headersGate;
+			return undefined;
+		};
+		const el = form.generateHTML();
+		document.body.append(el);
+		const button = el.querySelector("button")!;
+		button.focus();
+
+		let run: Promise<void> | undefined;
+		try {
+			expect(button.disabled).toBe(false);
+			expect(button.getAttribute("aria-busy")).toBeNull();
+
+			run = form.submit();
+			await vi.waitFor(() => {
+				expect(button.getAttribute("aria-busy")).toBe("true");
+			});
+			// Keep the button focusable (not disabled) so InstancePicker keeps disabled ownership
+			// and error/2FA dialogs return focus to the button when dismissed.
+			expect(button.disabled).toBe(false);
+			expect(document.activeElement).toBe(button);
+
+			releaseHeaders();
+			await fetchInFlight;
+			expect(button.getAttribute("aria-busy")).toBe("true");
+			expect(button.disabled).toBe(false);
+
+			releaseFetch();
+			await run;
+			expect(button.disabled).toBe(false);
+			expect(button.getAttribute("aria-busy")).toBeNull();
+		} finally {
+			releaseHeaders();
+			releaseFetch();
+			await Promise.allSettled([run]);
+			el.remove();
+		}
+	});
+
+	it("does not re-enable a button disabled externally (e.g. InstancePicker) when submit settles", async () => {
+		let releaseHeaders!: () => void;
+		const headersGate = new Promise<void>((res) => (releaseHeaders = res));
+		captureRequests(URL_, () => new Response(null, {status: 204}));
+		const dialog = new Dialog("");
+		const form = dialog.options.addForm("", () => {}, {
+			fetchURL: URL_,
+			api: "http://form.test/api",
+			method: "POST",
+			submitText: "Log in",
+		});
+		form.submitHeaders = async () => {
+			await headersGate;
+			return undefined;
+		};
+		const el = form.generateHTML();
+		document.body.append(el);
+		const button = el.querySelector("button")!;
+
+		let run: Promise<void> | undefined;
+		try {
+			run = form.submit();
+			await vi.waitFor(() => expect(button.getAttribute("aria-busy")).toBe("true"));
+			button.disabled = true;
+			releaseHeaders();
+			await run;
+			expect(button.getAttribute("aria-busy")).toBeNull();
+			expect(button.disabled).toBe(true);
+		} finally {
+			releaseHeaders();
+			await Promise.allSettled([run]);
+			el.remove();
+		}
+	});
+
+	it("updates aria-busy immediately when fetchURL is re-pointed mid-fetch", async () => {
+		const urlA = "http://form.test/api/a";
+		const urlB = "http://form.test/api/b";
+		let fetchStarted!: () => void;
+		const fetchInFlight = new Promise<void>((res) => (fetchStarted = res));
+		let releaseFetch!: () => void;
+		const fetchGate = new Promise<void>((res) => (releaseFetch = res));
+		captureRequests(urlA, async () => {
+			fetchStarted();
+			await fetchGate;
+			return new Response(null, {status: 204});
+		});
+		const dialog = new Dialog("");
+		const form = dialog.options.addForm("", () => {}, {
+			fetchURL: urlA,
+			api: "http://form.test/api",
+			method: "POST",
+			submitText: "Log in",
+		});
+		const el = form.generateHTML();
+		document.body.append(el);
+		const button = el.querySelector("button")!;
+
+		let run: Promise<void> | undefined;
+		try {
+			run = form.submit();
+			await fetchInFlight;
+			expect(button.getAttribute("aria-busy")).toBe("true");
+
+			form.fetchURL = urlB;
+			expect(button.getAttribute("aria-busy")).toBeNull();
+
+			form.fetchURL = urlA;
+			expect(button.getAttribute("aria-busy")).toBe("true");
+
+			releaseFetch();
+			await run;
+			expect(button.getAttribute("aria-busy")).toBeNull();
+		} finally {
+			releaseFetch();
+			await Promise.allSettled([run]);
+			el.remove();
+		}
+	});
+
+	it("keeps busy and re-entry guard when a re-submit during 2FA aborts the first submit while awaiting submitHeaders", async () => {
+		const loginURL = "http://form.test/api/login-overlap";
+		let call = 0;
+		const sent = captureRequests(loginURL, () =>
+			++call === 1 ? json({ticket: "t", totp: true}) : new Response(null, {status: 204}),
+		);
+		let headerCalls = 0;
+		let releaseSecondHeaders!: () => void;
+		const secondHeadersGate = new Promise<void>((res) => (releaseSecondHeaders = res));
+		const dialog = new Dialog("");
+		const form = dialog.options.addForm("", () => {}, {
+			fetchURL: loginURL,
+			api: "http://form.test/api",
+			method: "POST",
+			submitText: "Log in",
+		});
+		form.submitHeaders = async () => {
+			if (++headerCalls === 2) await secondHeadersGate;
+			return undefined;
+		};
+		const el = form.generateHTML();
+		document.body.append(el);
+		const button = el.querySelector("button")!;
+
+		let first: Promise<void> | undefined;
+		let second: Promise<void> | undefined;
+		try {
+			first = form.submit();
+			await vi.waitFor(() => expect(sent).toHaveLength(1));
+			await vi.waitFor(() => expect(button.getAttribute("aria-busy")).toBeNull());
+
+			// Second submit aborts the 2FA prompt and pauses in submitHeaders.
+			second = form.submit();
+			await first;
+			// First submit's finally must NOT clear second submit's busy state or guard.
+			expect(button.getAttribute("aria-busy")).toBe("true");
+			await form.submit();
+			expect(headerCalls).toBe(2);
+
+			releaseSecondHeaders();
+			await second;
+			expect(sent).toHaveLength(2);
+			expect(button.getAttribute("aria-busy")).toBeNull();
+		} finally {
+			releaseSecondHeaders();
+			form.close();
+			await Promise.allSettled([first, second]);
+			el.remove();
+		}
+	});
+
+	it("clears busy state once a 2FA prompt opens so the form stays re-submittable", async () => {
+		const loginURL = "http://form.test/api/login";
+		const sent = captureRequests(loginURL, () => json({ticket: "t", totp: true}));
+		const dialog = new Dialog("");
+		const form = dialog.options.addForm("", () => {}, {
+			fetchURL: loginURL,
+			api: "http://form.test/api",
+			method: "POST",
+			submitText: "Log in",
+		});
+		const el = form.generateHTML();
+		document.body.append(el);
+		const button = el.querySelector("button")!;
+
+		let run: Promise<void> | undefined;
+		try {
+			run = form.submit();
+			await vi.waitFor(() => expect(sent).toHaveLength(1));
+			await vi.waitFor(() => {
+				expect(button.disabled).toBe(false);
+				expect(button.getAttribute("aria-busy")).toBeNull();
+			});
+		} finally {
+			form.close();
+			await run;
+			el.remove();
+		}
+	});
+
+	it("shows a visible error and clears busy state when submitHeaders throws a non-FormError", async () => {
+		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+		const boom = new Error("lock unavailable");
+		const dialog = new Dialog("");
+		const form = dialog.options.addForm("", () => {}, {
+			fetchURL: URL_,
+			api: "http://form.test/api",
+			method: "POST",
+			submitText: "Log in",
+		});
+		form.submitHeaders = async () => {
+			throw boom;
+		};
+		const el = form.generateHTML();
+		document.body.append(el);
+		const button = el.querySelector("button")!;
+
+		try {
+			await form.submit();
+
+			expect(unhandled).toEqual([]);
+			expect(consoleError).toHaveBeenCalledWith(boom);
+			expect(document.body.textContent).toContain(I18n.requestFailed("lock unavailable"));
+			expect(button.disabled).toBe(false);
+			expect(button.getAttribute("aria-busy")).toBeNull();
+		} finally {
+			consoleError.mockRestore();
+			el.remove();
+		}
+	});
+
+	it("does not pop a stale error when the form closes while submitHeaders is pending", async () => {
+		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+		let enteredHeaders!: () => void;
+		const headersEntered = new Promise<void>((res) => (enteredHeaders = res));
+		let rejectHeaders!: (e: Error) => void;
+		const headersGate = new Promise<undefined>((_, rej) => (rejectHeaders = rej));
+		const dialog = new Dialog("");
+		const form = dialog.options.addForm("", () => {}, {
+			fetchURL: URL_,
+			api: "http://form.test/api",
+			method: "POST",
+			submitText: "Log in",
+		});
+		form.submitHeaders = () => {
+			enteredHeaders();
+			return headersGate;
+		};
+		const el = form.generateHTML();
+		document.body.append(el);
+
+		try {
+			const run = form.submit();
+			await headersEntered;
+			form.close();
+			rejectHeaders(new Error("late failure"));
+			await run;
+			expect(unhandled).toEqual([]);
+			expect(document.body.textContent).not.toContain("late failure");
+		} finally {
+			consoleError.mockRestore();
+			el.remove();
+		}
+	});
+});

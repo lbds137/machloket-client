@@ -2898,7 +2898,14 @@ class Form implements OptionsElement<object> {
 	readonly required: WeakSet<OptionsElement<any>> = new WeakSet();
 	readonly hiddenInputs: WeakSet<OptionsElement<any>> = new WeakSet();
 	readonly submitText: string;
-	fetchURL: string;
+	private _fetchURL: string;
+	get fetchURL(): string {
+		return this._fetchURL;
+	}
+	set fetchURL(url: string) {
+		this._fetchURL = url;
+		this.syncBusy();
+	}
 	/** The instance api base the MFA/2FA endpoints ride; mutable, the login/register pages
 	 * re-point it alongside fetchURL on instance change. */
 	api: string;
@@ -2943,7 +2950,7 @@ class Form implements OptionsElement<object> {
 		this.submitText = submitText;
 		this.options = new Options(name, this, {ltr, vsmaller});
 		this.owner = owner;
-		this.fetchURL = fetchURL;
+		this._fetchURL = fetchURL;
 		this.api = api;
 		this.headers = headers;
 		this.ltr = ltr;
@@ -3215,6 +3222,7 @@ class Form implements OptionsElement<object> {
 				button.hidden = true;
 			}
 			this.button = new WeakRef(button);
+			this.syncBusy();
 		}
 		return div;
 	}
@@ -3277,13 +3285,25 @@ class Form implements OptionsElement<object> {
 	async idle(): Promise<void> {
 		while (this.running.size) await Promise.allSettled([...this.running]);
 	}
+	/** Keeps the submit button's `aria-busy` state aligned with `subbmitting` and `inFlight`
+	 * (covering pending `submitHeaders` waits and the HTTP request itself, while keeping the
+	 * button focusable so dialogs return focus to it and `InstancePicker` keeps `disabled`). */
+	private syncBusy() {
+		const button = this.button?.deref();
+		if (!button) return;
+		const busy = this.subbmitting || this.inFlight.has(this.fetchURL);
+		if (busy) button.setAttribute("aria-busy", "true");
+		else button.removeAttribute("aria-busy");
+	}
 	private async submitOnce() {
 		if (this.options.subOptions) {
 			this.options.subOptions.submit();
 			return;
 		}
 		if (this.closed || this.subbmitting || this.inFlight.has(this.fetchURL)) return;
+		let ownsSubmitting = true;
 		this.subbmitting = true;
+		this.syncBusy();
 		let sent: object | undefined;
 		const prompts = new AbortController();
 		try {
@@ -3377,10 +3397,12 @@ class Form implements OptionsElement<object> {
 				this.prompts = prompts;
 				submitHeaders = await this.submitHeaders?.(build);
 			} catch (e) {
+				if (this.closed || prompts.signal.aborted) return;
 				if (e instanceof FormError) {
 					this.handleError(e);
 				} else {
 					console.error(e);
+					this.showPrimError(I18n.requestFailed(e instanceof Error ? e.message : String(e)));
 				}
 				return;
 			}
@@ -3433,6 +3455,7 @@ class Form implements OptionsElement<object> {
 					// A second tap waits for the answer; the captcha and 2FA prompts after it don't
 					// hold the guard, so closing one leaves the form sendable.
 					this.inFlight.add(fetchURL);
+					this.syncBusy();
 					// A payload carrying a file/image data URL (avatar, banner, icon) is an upload:
 					// untimed like the attachment PUTs — the 30 s budget would refuse a large
 					// image on a slow uplink as "offline". The check sees top-level string fields
@@ -3467,6 +3490,7 @@ class Form implements OptionsElement<object> {
 						return;
 					} finally {
 						this.inFlight.delete(fetchURL);
+						this.syncBusy();
 					}
 					const captcha = await handleCaptcha(json, build, this.captcha, prompts.signal);
 					if (captcha === "dismissed") return;
@@ -3525,6 +3549,7 @@ class Form implements OptionsElement<object> {
 					await onSubmit(json);
 				};
 				// From here the per-URL guard in doFetch takes over.
+				ownsSubmitting = false;
 				this.subbmitting = false;
 				await doFetch();
 			} else {
@@ -3543,7 +3568,8 @@ class Form implements OptionsElement<object> {
 				}
 			}
 		} finally {
-			this.subbmitting = false;
+			if (ownsSubmitting) this.subbmitting = false;
+			this.syncBusy();
 			if (this.prompts === prompts) this.prompts = undefined;
 			if (sent) this.submitSettled?.(sent);
 		}
