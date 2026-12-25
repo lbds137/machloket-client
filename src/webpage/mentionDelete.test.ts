@@ -20,6 +20,7 @@ async function mount(text: string) {
 		user: {},
 		info: {},
 		channelids: new Map(),
+		userMap: new Map(),
 		getUser: async () => ({name: "alice", bind: () => {}}),
 	};
 	md = new MarkDown("", session as never, {keep: true});
