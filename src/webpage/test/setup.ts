@@ -4,11 +4,21 @@ import {resetRateLimitsForTests} from "../utils/rateLimitWindows.js";
 // Every test starts with no 429 window armed (the registry is module-global).
 beforeEach(() => resetRateLimitsForTests());
 
-// Browser workers reuse one Playwright Page across sequential test files, so sessionStorage
-// (which is Page-scoped) would otherwise leak from one file into the next. Clear at file load
-// (before top-level test seeding) rather than in beforeEach, so files that seed sessionStorage
-// at module scope (e.g. inviteAcceptSessionOnly.test.ts) keep their seed.
-sessionStorage.clear();
+// Browser workers reuse one Playwright BrowserContext and Page across sequential test files,
+// so localStorage (origin-scoped) and sessionStorage (Page-scoped) would otherwise leak from
+// one file into the next. Clear both once per test-file iframe (at setupFile load, before
+// top-level test seeding) rather than in beforeEach, so files that seed storage at module scope
+// (e.g. inviteAccept*.test.ts) keep their seed. Guarded on `scope` because a test file's own
+// dynamic `import("./test/setup")` can evaluate this module a second time under a different
+// Vite URL after the file has already seeded storage or imported localuser/setDefaults.
+const STORAGE_CLEARED = Symbol.for("machloket.test.storageCleared");
+export function clearStorageOnce(scope: Record<PropertyKey, unknown> = globalThis) {
+	if (STORAGE_CLEARED in scope) return;
+	localStorage.clear();
+	sessionStorage.clear();
+	scope[STORAGE_CLEARED] = true;
+}
+clearStorageOnce();
 
 // The app fetches its instance list and runs instance discovery at module load, so tests
 // answer those requests in memory. Everything else (translations, assets) goes to the
