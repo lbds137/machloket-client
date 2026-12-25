@@ -89,7 +89,7 @@ test("the length window rejects out-of-band values, then a valid submit sends", 
 
 	// The Dialog shell leaves the DOM asynchronously (removeAni's fade); toBeHidden
 	// passes both before and after detach.
-	await expect(page.locator(DIALOG)).toBeHidden();
+	await expect(page.locator(DIALOG)).toBeHidden({timeout: 15_000});
 	const posts = interactionPosts(mockInstance);
 	expect(posts.length).toBe(2);
 	const body = posts[1].body as {

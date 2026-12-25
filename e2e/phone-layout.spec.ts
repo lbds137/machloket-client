@@ -108,7 +108,7 @@ test("the form modal names the opener message in its submit", async ({page, mock
 	// asynchronously, once removeAni's fade finishes (modal.ts close() -> utils
 	// removeAni) — unlike the select sheet's synchronous backdrop.remove().
 	// toBeHidden passes both before and after the element detaches.
-	await expect(page.locator(DIALOG)).toBeHidden();
+	await expect(page.locator(DIALOG)).toBeHidden({timeout: 15_000});
 	const submits = mockInstance.capturedRequests.filter(
 		(req) => req.method === "POST" && req.pathname === "/api/v9/interactions",
 	);

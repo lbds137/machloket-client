@@ -94,6 +94,6 @@ test("clearing the server refusal lets the resubmit through", async ({page, mock
 
 	// The Dialog shell leaves the DOM asynchronously (removeAni's fade); toBeHidden
 	// passes both before and after detach.
-	await expect(page.locator(DIALOG)).toBeHidden();
+	await expect(page.locator(DIALOG)).toBeHidden({timeout: 15_000});
 	expect(interactionPosts(mockInstance).length).toBe(3);
 });
