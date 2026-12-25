@@ -5,6 +5,7 @@ await import("../localuser");
 const {I18n} = await import("../i18n");
 const {actAsButton, actAsRow, focusOpenChannel} = await import("./viewKeys");
 const {enterPanel, leavePanel} = await import("./panelFocus");
+const {resetHeldKeyForTests} = await import("./heldKey");
 
 function mount(html: string) {
 	const host = document.createElement("div");
@@ -20,7 +21,7 @@ const press = (element: Element, key: string, init: KeyboardEventInit = {}) =>
 	);
 
 afterEach(() => {
-	document.dispatchEvent(new KeyboardEvent("keyup", {key: "Enter", bubbles: true}));
+	resetHeldKeyForTests();
 });
 
 it("a row leaves the keys of the links and buttons in it alone", () => {

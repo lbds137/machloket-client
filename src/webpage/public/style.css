@@ -5753,7 +5753,8 @@ img.bigembedimg {
 
 .contextmenu {
 	& {
-		/* Above .accountSwitcher (111); below goAbove dialogs and .hoverthing (200). */
+		/* Above normal dialogs (.background 102), .emojiPicker/.fixedsearch (104), #loading (110),
+		 * .accountSwitcher (111), and .inboxMenu (130); below goAbove dialogs and .hoverthing (200). */
 		z-index: 150;
 		position: absolute;
 		padding: 8px;
@@ -6810,6 +6811,15 @@ fieldset input[type="radio"] {
 .accountSwitcher .logoutButton:hover,
 .accountSwitcher .logoutButton:focus-visible {
 	background: var(--primary-hover);
+}
+
+.accountSwitcher .logoutButton[aria-busy="true"] {
+	opacity: var(--disabled-opacity);
+	cursor: progress;
+}
+
+.accountSwitcher .logoutButton[aria-busy="true"]:hover:not(:focus-visible) {
+	background: transparent;
 }
 
 .serverURL {

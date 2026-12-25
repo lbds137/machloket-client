@@ -5,12 +5,12 @@ import {afterEach, beforeAll, describe, expect, it, vi} from "vitest";
 await import("./localuser");
 const {Dialog, Settings} = await import("./settings");
 const {I18n} = await import("./i18n");
+const {resetHeldKeyForTests} = await import("./utils/heldKey");
 
 beforeAll(() => I18n.done);
 afterEach(() => {
 	document.querySelectorAll(".background, .opener").forEach((e) => e.remove());
-	// Ends whatever a closed dialog still ignores of its key press.
-	key("keydown", "Escape");
+	resetHeldKeyForTests();
 });
 
 /** A key event where the browser would send it: at the focused element. */
