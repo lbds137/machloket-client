@@ -1,4 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
+import type {safeImg} from "./utils/utils";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -227,12 +228,10 @@ describe("avatar whose image is gone", () => {
 			owner: {info: {cdn: CDN}},
 		}) as InstanceType<typeof User>;
 		const wrapper = user.buildpfp(undefined, undefined);
-		const pfp = wrapper.querySelector<HTMLImageElement>("img.pfp");
+		const pfp = wrapper.querySelector<safeImg>("img.pfp");
 		expect(pfp).not.toBeNull();
 		// Mocked so no network request runs; the test drives pfp.src itself.
-		const setSrcs = vi
-			.spyOn(pfp as HTMLImageElement & {setSrcs: (s: string) => void}, "setSrcs")
-			.mockImplementation(() => {});
+		const setSrcs = vi.spyOn(pfp!, "setSrcs").mockImplementation(() => {});
 		try {
 			// Own avatar is gone: point at the default.
 			pfp?.dispatchEvent(new Event("error"));
@@ -289,10 +288,10 @@ describe("avatar whose image is gone", () => {
 		expect(userSrc).not.toBe(defaultSrc);
 
 		const wrapper = user.buildpfp(member, undefined);
-		const pfp = wrapper.querySelector<HTMLImageElement>("img.pfp")!;
+		const pfp = wrapper.querySelector<safeImg>("img.pfp")!;
 		await vi.waitFor(() => expect(pfp.src).toBe(memberSrc));
 
-		const setSrcs = vi.spyOn(pfp as HTMLImageElement & {setSrcs: (s: string) => void}, "setSrcs");
+		const setSrcs = vi.spyOn(pfp, "setSrcs");
 		try {
 			// 1. Member avatar fails -> tries user's global avatar first.
 			pfp.dispatchEvent(new Event("error"));
@@ -332,43 +331,119 @@ describe("avatar whose image is gone", () => {
 		}
 	});
 
-	it("skips straight to default when member has no guild avatar or user has no custom avatar", async () => {
+	it("skips straight to default when member has no guild avatar", async () => {
 		// Member without a guild-specific avatar: member.getpfpsrc() === user.getpfpsrc().
 		const {user: userWithGlobal, member: plainMember} = memberAvatarFixture({
 			memberAvatar: undefined,
 		});
-		const wrapper1 = userWithGlobal.buildpfp(plainMember, undefined);
-		const pfp1 = wrapper1.querySelector<HTMLImageElement>("img.pfp")!;
-		await vi.waitFor(() => expect(pfp1.src).toBe(userWithGlobal.getpfpsrc()));
-		const setSrcs1 = vi.spyOn(pfp1 as HTMLImageElement & {setSrcs: (s: string) => void}, "setSrcs");
+		const wrapper = userWithGlobal.buildpfp(plainMember, undefined);
+		const pfp = wrapper.querySelector<safeImg>("img.pfp")!;
+		await vi.waitFor(() => expect(pfp.src).toBe(userWithGlobal.getpfpsrc()));
+		const setSrcs = vi.spyOn(pfp, "setSrcs");
 		try {
-			pfp1.dispatchEvent(new Event("error"));
-			await vi.waitFor(() => expect(pfp1.src).toBe(userWithGlobal.defaultAvatarSrc()));
-			expect(setSrcs1).toHaveBeenCalledTimes(1);
-			pfp1.dispatchEvent(new Event("error"));
-			expect(setSrcs1).toHaveBeenCalledTimes(1);
+			pfp.dispatchEvent(new Event("error"));
+			await vi.waitFor(() => expect(pfp.src).toBe(userWithGlobal.defaultAvatarSrc()));
+			expect(setSrcs).toHaveBeenCalledTimes(1);
+			pfp.dispatchEvent(new Event("error"));
+			expect(setSrcs).toHaveBeenCalledTimes(1);
 		} finally {
-			setSrcs1.mockRestore();
+			setSrcs.mockRestore();
 		}
+	});
 
+	it("skips straight to default when user has no custom global avatar", async () => {
 		// Member with a guild avatar, user with no custom global avatar (getpfpsrc() === default).
 		const {user: userNoGlobal, member: memberOnly} = memberAvatarFixture({
 			id: "222",
 			userAvatar: null,
 			memberAvatar: "memberonly",
 		});
-		const wrapper2 = userNoGlobal.buildpfp(memberOnly, undefined);
-		const pfp2 = wrapper2.querySelector<HTMLImageElement>("img.pfp")!;
-		await vi.waitFor(() => expect(pfp2.src).toBe(memberOnly.getpfpsrc()));
-		const setSrcs2 = vi.spyOn(pfp2 as HTMLImageElement & {setSrcs: (s: string) => void}, "setSrcs");
+		const wrapper = userNoGlobal.buildpfp(memberOnly, undefined);
+		const pfp = wrapper.querySelector<safeImg>("img.pfp")!;
+		await vi.waitFor(() => expect(pfp.src).toBe(memberOnly.getpfpsrc()));
+		const setSrcs = vi.spyOn(pfp, "setSrcs");
 		try {
-			pfp2.dispatchEvent(new Event("error"));
-			await vi.waitFor(() => expect(pfp2.src).toBe(userNoGlobal.defaultAvatarSrc()));
-			expect(setSrcs2).toHaveBeenCalledTimes(1);
-			pfp2.dispatchEvent(new Event("error"));
-			expect(setSrcs2).toHaveBeenCalledTimes(1);
+			pfp.dispatchEvent(new Event("error"));
+			await vi.waitFor(() => expect(pfp.src).toBe(userNoGlobal.defaultAvatarSrc()));
+			expect(setSrcs).toHaveBeenCalledTimes(1);
+			pfp.dispatchEvent(new Event("error"));
+			expect(setSrcs).toHaveBeenCalledTimes(1);
 		} finally {
-			setSrcs2.mockRestore();
+			setSrcs.mockRestore();
+		}
+	});
+
+	it("does not retry a global avatar that already failed before Member.resolveMember returned", async () => {
+		const {user, guild, member} = memberAvatarFixture();
+		const userSrc = user.getpfpsrc();
+		const memberSrc = member.getpfpsrc();
+		const defaultSrc = user.defaultAvatarSrc();
+		let resolveMember!: (m: typeof member | undefined) => void;
+		const resolveSpy = vi.spyOn(Member, "resolveMember").mockImplementationOnce(
+			() =>
+				new Promise((r) => {
+					resolveMember = r;
+				}),
+		);
+		try {
+			const wrapper = user.buildpfp(guild, undefined);
+			const pfp = wrapper.querySelector<safeImg>("img.pfp")!;
+			await vi.waitFor(() => expect(pfp.src).toBe(userSrc));
+
+			// Global avatar fails while Member.resolveMember is still in flight.
+			pfp.dispatchEvent(new Event("error"));
+			await vi.waitFor(() => expect(pfp.src).toBe(defaultSrc));
+
+			// Member resolves with a guild avatar: it gets its chance.
+			const setSrcs = vi.spyOn(pfp, "setSrcs");
+			try {
+				resolveMember(member);
+				await vi.waitFor(() => expect(pfp.src).toBe(memberSrc));
+
+				// Guild avatar fails too: must skip the already-failed global avatar and go straight to default.
+				pfp.dispatchEvent(new Event("error"));
+				await vi.waitFor(() => expect(pfp.src).toBe(defaultSrc));
+				expect(setSrcs).not.toHaveBeenCalledWith(userSrc);
+				expect(setSrcs).toHaveBeenLastCalledWith(defaultSrc);
+			} finally {
+				setSrcs.mockRestore();
+			}
+		} finally {
+			resolveSpy.mockRestore();
+		}
+	});
+
+	it("does not switch back to an already-failed global avatar when Member.resolveMember returns a plain member", async () => {
+		const {user, guild, member: plainMember} = memberAvatarFixture({memberAvatar: undefined});
+		const userSrc = user.getpfpsrc();
+		const defaultSrc = user.defaultAvatarSrc();
+		let resolveMember!: (m: typeof plainMember | undefined) => void;
+		const resolveSpy = vi.spyOn(Member, "resolveMember").mockImplementationOnce(
+			() =>
+				new Promise((r) => {
+					resolveMember = r;
+				}),
+		);
+		try {
+			const wrapper = user.buildpfp(guild, undefined);
+			const pfp = wrapper.querySelector<safeImg>("img.pfp")!;
+			await vi.waitFor(() => expect(pfp.src).toBe(userSrc));
+
+			pfp.dispatchEvent(new Event("error"));
+			await vi.waitFor(() => expect(pfp.src).toBe(defaultSrc));
+
+			const setSrcs = vi.spyOn(pfp, "setSrcs");
+			try {
+				resolveMember(plainMember);
+				await Promise.resolve();
+				await Promise.resolve();
+				expect(setSrcs).not.toHaveBeenCalled();
+				expect(pfp.src).toBe(defaultSrc);
+			} finally {
+				setSrcs.mockRestore();
+			}
+		} finally {
+			resolveSpy.mockRestore();
 		}
 	});
 });
