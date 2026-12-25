@@ -13,10 +13,11 @@ export function fieldAt(target: EventTarget | null): Element | null | undefined 
 }
 
 /** Whether a paste at `target` is meant for the message box: its caret is in there (including a
- * command option input nested inside it), or in no field at all. Never with something open over
- * the chat: the caret can stay behind it. */
+ * command option text input nested inside it, but not a command's file input), or in no field at
+ * all. Never with something open over the chat: the caret can stay behind it. */
 export function pasteIsForComposer(target: EventTarget | null, composer: HTMLElement): boolean {
 	if (layerOpen()) return false;
+	if (isFileField(target)) return false;
 	const field = fieldAt(target);
 	return !field || composer.contains(field);
 }
