@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T10:23:30Z'
+updated_date: '2026-12-25T10:40:32Z'
 labels:
   - review-lows
   - accessibility
@@ -158,4 +158,16 @@ PR #482 (4a5b841a) resolved PR #464 (removeAni.test.ts), PR #468 (bot.test.ts), 
 PR #483 (00851f95) resolved PR #476 (rateLimitWindows/rateLimit) and PR #477 (settingOverlay/netUtils/sessionOnlyNavigation/full-storage-login) lows above. New optional lows from PR #483:
 - (Low, optional) Spell out in pageNav JSDoc that accounts added post-load are not carried by plain links.
 - (Low, optional) Extract an optional mockClock() helper in sessionOnlyNavigation.test.ts.
+
+PR #484 (9ac6ab99) resolved PR #460 (heldKey/switcher), PR #465 (contextmenu z-index/logout busy CSS/switcher.test.ts), PR #466 (dialogDismiss helper/dropGuildOntoGuild JSDoc), PR #472 (register.ts/bootLoginDismiss.test.ts), and PR #473 (rawFetch.test.ts) lows above. New optional lows from PR #484:
+- (Low, optional) Add a short JSDoc on settledWithin in src/webpage/test/dialogDismiss.ts noting it is the shared settle-race helper; consider adopting across other test files later.
+- (Low, optional) Optional source scan ensuring ...ForTests exports are only imported by *.test.ts files.
+- (Low, optional) Document or switch DIALOG_DISMISSERS Escape dispatch from backdrop to document.activeElement ?? bg.
+- (Low, optional) Replace lastShow! non-null assertion in switcher.test.ts with expect(lastShow).toBeDefined().
+
+PR #485 (TASK-82, 3364218c) review lows:
+- (Low) In User.prototype.buildpfp (src/webpage/user.ts), remember URLs that already fired error for this pfp (e.g. local Set) so a global avatar that failed before Member.resolveMember returned is not retried; add a test.
+- (Low) Add a direct unit test in createImg.test.ts pinning safeImgUrl("") === null.
+- (Low) Split the two-case test in brokenImageFallback.test.ts into two it blocks.
+- (Low) Use exported safeImg type instead of repeating the inline setSrcs cast in brokenImageFallback.test.ts.
 <!-- SECTION:NOTES:END -->
