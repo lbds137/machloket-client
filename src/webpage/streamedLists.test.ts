@@ -74,7 +74,9 @@ async function inviteList() {
 	return root;
 }
 
-function banList(g: unknown = guild) {
+type BanGuild = typeof guild & {unban?: (id: string) => Promise<boolean>};
+
+function banList(g: BanGuild = guild) {
 	const menu = new Settings("").addButton("bans");
 	const areas = vi.spyOn(menu, "addHTMLArea");
 	const root = makeBanList(menu, g as never);
@@ -117,7 +119,7 @@ async function framesAdvancing(until: () => boolean, max = 300) {
 	expect(until()).toBe(true);
 }
 
-type PagerOpts = {count?: number; guild?: unknown};
+type PagerOpts = {count?: number; guild?: BanGuild};
 function openBanPager(opts: PagerOpts = {}) {
 	const {count = 51, guild: g = guild} = opts;
 	const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -155,12 +157,12 @@ async function loadAll(pager: ReturnType<typeof openBanPager>, count: number) {
 }
 
 /** A guild whose unban succeeds and records the user id it was asked for. */
-const unbanningGuild = () => ({...guild, unban: vi.fn(async (_id: string) => true)});
+const unbanningGuild = () =>
+	({...guild, unban: vi.fn(async (_id: string) => true)}) satisfies BanGuild;
 
-type Menu = ReturnType<typeof banList>["menu"];
 type SubMenu = {options: {textContent?: string; onClick?: () => unknown}[]};
-async function unban(root: HTMLElement, menu: Menu, username: string) {
-	const spy = vi.spyOn(menu, "addSubOptions");
+async function unban(root: ReturnType<typeof banList>, username: string) {
+	const spy = vi.spyOn(root.menu, "addSubOptions");
 	const rows = Array.from(root.querySelectorAll<HTMLElement>(".bandiv"));
 	const row = rows.find((r) => r.textContent === username);
 	expect(row).toBeDefined();
@@ -251,7 +253,6 @@ it("Next pressed while a row batch is still pending shows only page 2's rows", a
 		const pager = openBanPager();
 		const {root, next} = pager;
 		await frames(() => !next.disabled);
-		expect(next.disabled).toBe(false);
 		expect(root.querySelectorAll(".bandiv")).toHaveLength(0);
 
 		next.click();
@@ -276,7 +277,6 @@ it("Back pressed while page 2 is shown redraws page 1 once", async () => {
 		const pager = openBanPager();
 		const {root, back, next} = pager;
 		await frames(() => !next.disabled);
-		expect(next.disabled).toBe(false);
 
 		next.click();
 		vi.advanceTimersByTime(1);
@@ -308,7 +308,6 @@ it("a ban that arrives after Next fills in under page 2's rows", async () => {
 		const pager = openBanPager();
 		const {root, next, send} = pager;
 		await frames(() => !next.disabled);
-		expect(next.disabled).toBe(false);
 
 		next.click();
 		vi.advanceTimersByTime(1);
@@ -317,7 +316,6 @@ it("a ban that arrives after Next fills in under page 2's rows", async () => {
 		send("," + JSON.stringify(ban("52", "u52")));
 		await framesAdvancing(() => root.querySelectorAll(".bandiv").length === 2);
 		const rows = Array.from(root.querySelectorAll(".bandiv"));
-		expect(rows).toHaveLength(2);
 		expect(rows.map((r) => r.textContent)).toEqual(["u51", "u52"]);
 
 		await finishStream(pager);
@@ -341,7 +339,7 @@ it("unbanning the only ban on the last page steps back to the page before", asyn
 	expect(page2Rows).toHaveLength(1);
 	expect(page2Rows[0]?.textContent).toContain("u51");
 
-	await unban(root, root.menu, "u51");
+	await unban(root, "u51");
 	expect(g.unban).toHaveBeenCalledExactlyOnceWith("51");
 
 	const rows = root.querySelectorAll(".bandiv");
@@ -357,7 +355,7 @@ it("unbanning the only ban leaves an empty first page with both pager buttons di
 	const {root, back, next} = pager;
 	await loadAll(pager, 1);
 
-	await unban(root, root.menu, "u1");
+	await unban(root, "u1");
 	expect(g.unban).toHaveBeenCalledExactlyOnceWith("1");
 
 	expect(root.querySelectorAll(".bandiv")).toHaveLength(0);
@@ -372,7 +370,8 @@ it("unbanning a ban on page 2 of 100 stays on page 2", async () => {
 	await loadAll(pager, 100);
 
 	next.click();
-	await unban(root, root.menu, "u100");
+	expect(root.querySelectorAll(".bandiv")).toHaveLength(50);
+	await unban(root, "u100");
 	expect(g.unban).toHaveBeenCalledExactlyOnceWith("100");
 
 	const rows = Array.from(root.querySelectorAll(".bandiv"));
