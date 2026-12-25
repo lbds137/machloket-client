@@ -265,9 +265,10 @@ const MAX_RATE_LIMIT_BODY_BYTES = 16_384;
 const bodyCache = new WeakMap<Response, Promise<string | null>>();
 
 /** The text of a response's body, read from a clone (the response keeps its body), capped at
- * `ms` and `maxBytes`, and cached per `Response`. Cancels the clone stream on timeout or
- * byte-cap overflow and clears the timer as soon as the read settles. Returns `null` when the
- * body is unreadable, slower than `ms`, or larger than `maxBytes`. Never throws. */
+ * `ms` and `maxBytes`, and cached per `Response` (cache hits return the first call's promise and
+ * ignore later `ms`/`maxBytes` arguments; production callers use the defaults). Cancels the clone
+ * stream on timeout or byte-cap overflow and clears the timer as soon as the read settles. Returns
+ * `null` when the body is unreadable, slower than `ms`, or larger than `maxBytes`. Never throws. */
 export function readBodyBounded(
 	res: Response,
 	ms = 1000,

@@ -82,12 +82,13 @@ function pageWasReloaded(): boolean {
  * cleared by the next page load that evaluates this module. */
 export const APP_RELOAD_KEY = "machloket.appReload";
 
-/** Maximum age of an app-reload marker: if the reload lands on a page that never imports this
- * module, a later user reload of the same URL cannot inherit the leftover marker. */
+/** Maximum age of an app-reload marker (10 s covers a normal same-origin reload while expiring
+ * quickly if the reload lands on a page that never imports this module, so a later user reload of
+ * the same URL cannot inherit the leftover marker). */
 export const APP_RELOAD_TTL_MS = 10_000;
 
-/** Marks the current URL as an app-initiated reload with a timestamp bounded by APP_RELOAD_TTL_MS. */
-export function writeAppReloadMarker(href: string = window.location.href): void {
+/** Marks `href` as an app-initiated reload with a timestamp bounded by APP_RELOAD_TTL_MS. */
+export function writeAppReloadMarker(href: string): void {
 	sessionStorage.setItem(APP_RELOAD_KEY, JSON.stringify({href, at: Date.now()}));
 }
 

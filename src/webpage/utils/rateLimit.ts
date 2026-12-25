@@ -12,12 +12,14 @@ export {retryAfterMs, retryAfterMsFromBody} from "./rateLimitWindows.js";
 
 /** `fetch`, and on a 429 one more try after the window the server named. The second answer is
  * returned whatever it is. The 429's body is read from a clone, so the returned response still
- * carries its body. A call made inside a window another request armed, or behind calls still
- * queued on its bucket, waits its turn first (the registry in rateLimitWindows); calls of one
- * bucket go out in the order they were made, a retry after a 429 included. `shouldRetry` lets a
- * caller cancel its own send when the request became stale: asked when the window ends and again
- * when the 429 arrives, a false returns the 429 as it is (a synthesized 429 when the stale check
- * fails before the send).
+ * carries its body. The read is bounded and cached per `Response` (`readBodyBounded`), so a slow
+ * (>1 s) or oversized (>16 KiB) 429 body reuses the cached `null` from `apiFetch`'s
+ * `armRateLimitFrom429` rather than getting a second clone/read window. A call made inside a
+ * window another request armed, or behind calls still queued on its bucket, waits its turn first
+ * (the registry in rateLimitWindows); calls of one bucket go out in the order they were made, a
+ * retry after a 429 included. `shouldRetry` lets a caller cancel its own send when the request
+ * became stale: asked when the window ends and again when the 429 arrives, a false returns the
+ * 429 as it is (a synthesized 429 when the stale check fails before the send).
  * A slowmode 429 (code 20016) is returned at once: its countdown is the caller's. */
 export async function fetchRetryOnce(
 	input: string,
