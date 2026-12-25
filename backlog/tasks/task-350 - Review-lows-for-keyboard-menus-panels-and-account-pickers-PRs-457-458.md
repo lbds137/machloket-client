@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T07:36:37Z'
+updated_date: '2026-12-25T07:38:29Z'
 labels:
   - review-lows
   - accessibility
@@ -133,4 +133,7 @@ PR #477 (TASK-133, settingOverlay.ts/netUtils.ts/sessionOnlyNavigation.test.ts/f
 - (Low) Drop the unused default parameter on writeAppReloadMarker (settingOverlay.ts) or the explicit window.location.href argument in netUtils.ts.
 - (Low) Split the order-dependent TTL unit test in sessionOnlyNavigation.test.ts into separate it blocks and align the boundary comment.
 - (Low) Mirror the <a href> / window.open navigation caveat from navigationGuard.test.ts in pageNav.go JSDoc (netUtils.ts).
+
+PR #478 (8f59c750) resolved all PR #469 (initials.ts) lows above. New optional low from PR #478:
+- (Low, optional) Decide whether a guild whose initials come out empty (e.g. a guild named 's) should fall back to the raw name's first grapheme instead of rendering a blank icon.
 <!-- SECTION:NOTES:END -->
