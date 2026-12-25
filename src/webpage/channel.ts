@@ -1683,11 +1683,16 @@ class Channel extends SnowFlake {
 			}
 			Channel.lastDragDiv = div;
 		};
+		// A channel row wraps its own label button plus any threads (or voice users) below it:
+		// measure against the label so the button's midpoint decides before/after and hovering
+		// anywhere over the threads underneath always means after the channel.
+		const upperHalf = (event: MouseEvent) =>
+			inUpperHalf(event, div.querySelector<HTMLElement>(":scope > .channelbutton") ?? div);
 
 		div.addEventListener("dragover", (event) => {
 			if (!Channel.dragged[0]) return;
 			dragDiv();
-			if (inUpperHalf(event, div)) {
+			if (upperHalf(event)) {
 				div.classList.add("dragTopView");
 				div.classList.remove("dragBottomView");
 			} else {
@@ -1708,7 +1713,7 @@ class Channel extends SnowFlake {
 			const that = Channel.dragged[0];
 			if (!that) return;
 			event.preventDefault();
-			const before = inUpperHalf(event, div);
+			const before = upperHalf(event);
 			// thisy (the row the drop is relative to) and the anchors for placing the dragged
 			// row are read before any mutation: bailing out afterwards would leave the model
 			// moved with nothing sent or restored. The snapshot comes after the bail: a drop
