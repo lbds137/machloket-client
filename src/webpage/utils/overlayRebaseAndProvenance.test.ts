@@ -13,6 +13,7 @@ const {
 	saveAccounts,
 	writeAccounts,
 } = await import("./storage/settingOverlay.js");
+const {rebaseAccountsOverlay} = await import("./storage/accountsRebase.js");
 
 const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
 
@@ -93,11 +94,12 @@ it("TASK-223: a quota-refused tab sees foreign removals, tombstones and logins a
 	expect(readStoredAccounts()?.users[u1.uid].username).toBe("TabAEdited");
 
 	// Meanwhile Tab B logs out u2 (deleting u2 + recording a tombstone) and logs in u3.
+	const foreignPending = {api: "https://old.cookie.test/api/v9", attempts: 0, since: 1000};
 	const foreignWrite = {
 		currentuser: u3.uid,
 		users: {[u1.uid]: u1Base, [u3.uid]: u3.toJSON()},
 		removals: {[u2.uid]: {at: 1000}},
-		pendingLogouts: {"old.cookie.test": "https://old.cookie.test/api/v9"},
+		pendingLogouts: {"old.cookie.test": foreignPending},
 	};
 	full = false;
 	localStorage.setItem("userinfos", JSON.stringify(foreignWrite));
@@ -108,7 +110,7 @@ it("TASK-223: a quota-refused tab sees foreign removals, tombstones and logins a
 	expect(rebased.users[u2.uid]).toBeUndefined();
 	expect((rebased.removals as Record<string, unknown>)?.[u2.uid]).toEqual({at: 1000});
 	expect(rebased.users[u3.uid]?.token).toBe("tok-3");
-	expect(rebased.pendingLogouts?.["old.cookie.test"]).toBe("https://old.cookie.test/api/v9");
+	expect(rebased.pendingLogouts?.["old.cookie.test"]).toEqual(foreignPending);
 	expect(rebased.users[u1.uid]?.username).toBe("TabAEdited");
 
 	// Quota frees up and Tab A lands a save: none of Tab B's writes are reverted.
@@ -117,7 +119,7 @@ it("TASK-223: a quota-refused tab sees foreign removals, tombstones and logins a
 	expect(landed.users[u2.uid]).toBeUndefined();
 	expect(landed.removals?.[u2.uid]).toEqual({at: 1000});
 	expect(landed.users[u3.uid]?.token).toBe("tok-3");
-	expect(landed.pendingLogouts?.["old.cookie.test"]).toBe("https://old.cookie.test/api/v9");
+	expect(landed.pendingLogouts?.["old.cookie.test"]).toEqual(foreignPending);
 	expect(landed.users[u1.uid]?.username).toBe("TabAEdited");
 	expect(landed.users[u1.uid]?.status).toBe("dnd");
 });
@@ -954,4 +956,123 @@ it("PR #316(1): updateLocal, adoptMovedInstanceUrls, and healInterleavedMove tre
 			restore();
 		}
 	}
+});
+
+it("TASK-162: rebaseAccountsOverlay merges pendingLogouts conflicts by attempts/since without Date.now()", () => {
+	const host = "merge.cookie.test";
+	const api = `https://${host}/api/v9`;
+	const rebase = (base: unknown, local: unknown, remote: unknown) => {
+		const res = rebaseAccountsOverlay(
+			JSON.stringify(base),
+			JSON.stringify(local),
+			JSON.stringify(remote),
+		);
+		expect(res.kind).toBe("rebased");
+		return JSON.parse(res.value!) as {pendingLogouts?: Record<string, unknown>};
+	};
+
+	// 1. Concurrent attempt increments on the same entry merge attempts=max, since=min.
+	const sameEntry = rebase(
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 1, since: 1000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 4, since: 1000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 2, since: 1000}}},
+	);
+	expect(sameEntry.pendingLogouts?.[host]).toEqual({api, attempts: 4, since: 1000});
+
+	// 2. Legacy string upgraded on both sides at slightly different timestamps keeps max attempts + min since.
+	const legacyUpgrade = rebase(
+		{users: {}, pendingLogouts: {[host]: api}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 3, since: 2005}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 1, since: 2000}}},
+	);
+	expect(legacyUpgrade.pendingLogouts?.[host]).toEqual({api, attempts: 3, since: 2000});
+
+	// 3. One side legacy string, other side upgraded object: keeps object's persisted since and max attempts.
+	const mixedLegacy = rebase(
+		{users: {}, pendingLogouts: {}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 2, since: 3000}}},
+		{users: {}, pendingLogouts: {[host]: api}},
+	);
+	expect(mixedLegacy.pendingLogouts?.[host]).toEqual({api, attempts: 2, since: 3000});
+
+	// 4. Foreign delete wins over local attempt increment.
+	const foreignDelete = rebase(
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 1, since: 1000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 2, since: 1000}}},
+		{users: {}, pendingLogouts: {}},
+	);
+	expect(foreignDelete.pendingLogouts?.[host]).toBeUndefined();
+
+	// 5. Newer orphan on the same api wins over an older orphan's attempt increment.
+	const localNewerOrphan = rebase(
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 5, since: 1000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 0, since: 5000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 6, since: 1000}}},
+	);
+	expect(localNewerOrphan.pendingLogouts?.[host]).toEqual({api, attempts: 0, since: 5000});
+
+	const remoteNewerOrphan = rebase(
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 5, since: 1000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 6, since: 1000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 0, since: 5000}}},
+	);
+	expect(remoteNewerOrphan.pendingLogouts?.[host]).toEqual({api, attempts: 0, since: 5000});
+
+	// 6. Different api conflict keeps remote.
+	const diffApi = rebase(
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 1, since: 1000}}},
+		{
+			users: {},
+			pendingLogouts: {[host]: {api: `https://${host}/v1/api/v9`, attempts: 3, since: 2000}},
+		},
+		{
+			users: {},
+			pendingLogouts: {[host]: {api: `https://${host}/v2/api/v9`, attempts: 1, since: 1500}},
+		},
+	);
+	expect(diffApi.pendingLogouts?.[host]).toEqual({
+		api: `https://${host}/v2/api/v9`,
+		attempts: 1,
+		since: 1500,
+	});
+
+	// 7. Absent in base: two differing-since orphans on the same api keep the newer orphan's
+	//    own attempts/since in both directions (never poisoning a fresh orphan with stale counts).
+	const noBaseRemoteNewer = rebase(
+		{users: {}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 9, since: 1000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 0, since: 5000}}},
+	);
+	expect(noBaseRemoteNewer.pendingLogouts?.[host]).toEqual({api, attempts: 0, since: 5000});
+
+	const noBaseLocalNewer = rebase(
+		{users: {}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 0, since: 5000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 9, since: 1000}}},
+	);
+	expect(noBaseLocalNewer.pendingLogouts?.[host]).toEqual({api, attempts: 0, since: 5000});
+
+	// 8. Both sides recorded newer orphans than base with different timestamps: newer since wins.
+	const bothNewerLocalWins = rebase(
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 5, since: 1000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 0, since: 7000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 1, since: 5000}}},
+	);
+	expect(bothNewerLocalWins.pendingLogouts?.[host]).toEqual({api, attempts: 0, since: 7000});
+
+	const bothNewerRemoteWins = rebase(
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 5, since: 1000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 1, since: 5000}}},
+		{users: {}, pendingLogouts: {[host]: {api, attempts: 0, since: 7000}}},
+	);
+	expect(bothNewerRemoteWins.pendingLogouts?.[host]).toEqual({api, attempts: 0, since: 7000});
+
+	// 9. Prototype-pollution keys in pendingLogouts are ignored safely.
+	const protoBase = JSON.stringify({users: {}, pendingLogouts: {}});
+	const protoRemote = JSON.stringify({users: {other: {token: "t"}}, pendingLogouts: {}});
+	const protoLocal = `{"users":{},"pendingLogouts":{"__proto__":{"api":"${api}","attempts":0,"since":1000},"constructor":{"api":"${api}","attempts":0,"since":1000},"prototype":{"api":"${api}","attempts":0,"since":1000}}}`;
+	const protoRes = rebaseAccountsOverlay(protoBase, protoLocal, protoRemote);
+	expect(protoRes.kind).toBe("rebased");
+	const protoParsed = JSON.parse(protoRes.value!) as {pendingLogouts?: Record<string, unknown>};
+	expect(Object.keys(protoParsed.pendingLogouts ?? {})).toEqual([]);
 });

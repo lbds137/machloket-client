@@ -1,4 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
+import type {PendingLogoutEntry} from "./utils/utils.js";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -1332,7 +1333,7 @@ it("the re-key collision drop records a dropped cookie account's orphaned cookie
 		currentuser: string | null;
 		users: Record<string, any>;
 		rekeys?: Record<string, {to: string; token: string}>;
-		pendingLogouts?: Record<string, string>;
+		pendingLogouts?: Record<string, PendingLogoutEntry>;
 	} = {
 		currentuser: null,
 		users: {
@@ -1367,7 +1368,13 @@ it("the re-key collision drop records a dropped cookie account's orphaned cookie
 	// The recorded api is the dropped record's at drop time — already folded to /v9 by its
 	// own construction pass (the constructor normalizes serverurls in place). The host,
 	// which the next start's cookie ender keys on, is what the recording is for.
-	expect(info.pendingLogouts).toEqual({"cookiehost.test": "https://cookiehost.test/api/v9"});
+	expect(info.pendingLogouts).toEqual({
+		"cookiehost.test": {
+			api: "https://cookiehost.test/api/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		},
+	});
 });
 
 it("a collision drop onto a cookie survivor holding the slot records nothing", () => {
@@ -1379,7 +1386,7 @@ it("a collision drop onto a cookie survivor holding the slot records nothing", (
 	const info: {
 		currentuser: string | null;
 		users: Record<string, any>;
-		pendingLogouts?: Record<string, string>;
+		pendingLogouts?: Record<string, PendingLogoutEntry>;
 	} = {
 		currentuser: null,
 		users: {
@@ -1412,7 +1419,7 @@ it("a collision drop onto a same-account same-host token survivor records nothin
 	const info: {
 		currentuser: string | null;
 		users: Record<string, any>;
-		pendingLogouts?: Record<string, string>;
+		pendingLogouts?: Record<string, PendingLogoutEntry>;
 	} = {
 		currentuser: null,
 		users: {
@@ -1446,7 +1453,7 @@ it("the self-race proof stays fail-closed on a missing email", () => {
 	const info: {
 		currentuser: string | null;
 		users: Record<string, any>;
-		pendingLogouts?: Record<string, string>;
+		pendingLogouts?: Record<string, PendingLogoutEntry>;
 	} = {
 		currentuser: null,
 		users: {
@@ -1466,7 +1473,13 @@ it("the self-race proof stays fail-closed on a missing email", () => {
 
 	rekeyStoredUsers(info);
 
-	expect(info.pendingLogouts).toEqual({"cookiehost.test": "https://cookiehost.test/api/v9"});
+	expect(info.pendingLogouts).toEqual({
+		"cookiehost.test": {
+			api: "https://cookiehost.test/api/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		},
+	});
 	expect(warn).toHaveBeenCalledTimes(1);
 });
 
@@ -1482,7 +1495,7 @@ it("the self-race proof passes on two null emails: a null-null proof records not
 	const info: {
 		currentuser: string | null;
 		users: Record<string, any>;
-		pendingLogouts?: Record<string, string>;
+		pendingLogouts?: Record<string, PendingLogoutEntry>;
 	} = {
 		currentuser: null,
 		users: {
@@ -1516,7 +1529,7 @@ it("the catch-branch junk drop records the junk's cookie, not the survivor's", (
 	const info: {
 		currentuser: string | null;
 		users: Record<string, any>;
-		pendingLogouts?: Record<string, string>;
+		pendingLogouts?: Record<string, PendingLogoutEntry>;
 	} = {
 		currentuser: null,
 		users: {
@@ -1542,7 +1555,13 @@ it("the catch-branch junk drop records the junk's cookie, not the survivor's", (
 
 	rekeyStoredUsers(info);
 
-	expect(info.pendingLogouts).toEqual({"cookiejunk.test": "https://cookiejunk.test/api"});
+	expect(info.pendingLogouts).toEqual({
+		"cookiejunk.test": {
+			api: "https://cookiejunk.test/api",
+			attempts: 0,
+			since: expect.any(Number),
+		},
+	});
 	expect(warn).toHaveBeenCalledTimes(1);
 });
 
@@ -1554,7 +1573,7 @@ it("a collision drop whose api is not a URL records nothing and does not throw",
 	const info: {
 		currentuser: string | null;
 		users: Record<string, any>;
-		pendingLogouts?: Record<string, string>;
+		pendingLogouts?: Record<string, PendingLogoutEntry>;
 	} = {
 		currentuser: null,
 		users: {
@@ -1968,5 +1987,9 @@ it("refreshWellKnownsAndRekey persists pendingLogouts when a re-key collision dr
 	const persisted = JSON.parse(localStorage.getItem("userinfos")!);
 	expect(persisted.users[srcUid]).toBeUndefined();
 	expect(persisted.users[dstUid]?.token).toBe("dst-token");
-	expect(persisted.pendingLogouts?.["collide-dst.test"]).toBe("http://collide-dst.test/api/v9");
+	expect(persisted.pendingLogouts?.["collide-dst.test"]).toEqual({
+		api: "http://collide-dst.test/api/v9",
+		attempts: 0,
+		since: expect.any(Number),
+	});
 });

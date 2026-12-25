@@ -36,7 +36,7 @@ afterEach(() => {
 function stored() {
 	return JSON.parse(localStorage.getItem("userinfos")!) as {
 		users: Record<string, any>;
-		pendingLogouts?: Record<string, string>;
+		pendingLogouts?: Record<string, {api: string; attempts: number; since: number} | string>;
 		rekeys?: Record<string, any>;
 	};
 }
@@ -370,7 +370,13 @@ describe("the migration at start", () => {
 		await migrateToCookieSession(user);
 
 		await vi.waitFor(() => expect(logouts).toHaveLength(1));
-		expect(stored().pendingLogouts).toEqual({"mig-204-orphan-down.test": origin + "/api/v9"});
+		expect(stored().pendingLogouts).toEqual({
+			"mig-204-orphan-down.test": {
+				api: origin + "/api/v9",
+				attempts: 1,
+				since: expect.any(Number),
+			},
+		});
 		expect(stored().users[user.uid]).toBeUndefined();
 	});
 
@@ -880,7 +886,13 @@ describe("a header account's 401 on a cookie-mode host", () => {
 
 		await vi.waitFor(() => expect(nav).toHaveBeenCalledWith("/login"));
 		expect(user.authMode).toBeUndefined();
-		expect(stored().pendingLogouts).toEqual({"probe-pending.test": origin + "/api/v9"});
+		expect(stored().pendingLogouts).toEqual({
+			"probe-pending.test": {
+				api: origin + "/api/v9",
+				attempts: 0,
+				since: expect.any(Number),
+			},
+		});
 	});
 
 	it("doesn't convert a copy whose stored record holds a newer login", async () => {

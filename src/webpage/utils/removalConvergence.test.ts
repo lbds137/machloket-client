@@ -140,7 +140,11 @@ it("forward: the moved-to cookie record's session is handed to pendingLogouts", 
 	expect(storedUsers()[newUid]).toBeUndefined();
 	// The header remover's own logout never reached the cookie on the moved-to host.
 	expect(stored().pendingLogouts).toMatchObject({
-		[`new.${label}.test`]: urls(`new.${label}.test`).api,
+		[`new.${label}.test`]: {
+			api: urls(`new.${label}.test`).api,
+			attempts: 0,
+			since: expect.any(Number),
+		},
 	});
 });
 

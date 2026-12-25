@@ -43,7 +43,7 @@ function stored() {
 	return JSON.parse(localStorage.getItem("userinfos")!) as {
 		currentuser: string | null;
 		users: Record<string, any>;
-		pendingLogouts?: Record<string, string>;
+		pendingLogouts?: Record<string, {api: string; attempts: number; since: number} | string>;
 	};
 }
 
@@ -979,9 +979,11 @@ describe("login's cookie opt-in", () => {
 			expect(saved.token).toBe("fast-header-tok");
 			expect(saved.auth_mode).toBeUndefined();
 			expect(saved.login_gen).toBe(liveGen);
-			expect(stored().pendingLogouts?.["late-cookie-wins.test"]).toBe(
-				"http://late-cookie-wins.test/api/v9",
-			);
+			expect(stored().pendingLogouts?.["late-cookie-wins.test"]).toEqual({
+				api: "http://late-cookie-wins.test/api/v9",
+				attempts: 0,
+				since: expect.any(Number),
+			});
 			expect(await loginHeld("late-cookie-wins.test")).toBe(false);
 
 			await runPendingLogouts();
@@ -1230,7 +1232,11 @@ describe("register's cookie opt-in", () => {
 			await form.idle();
 
 			expect(users).toHaveLength(1);
-			expect(stored().pendingLogouts?.["reg-first.test"]).toBe("http://reg-first.test/api/v9");
+			expect(stored().pendingLogouts?.["reg-first.test"]).toEqual({
+				api: "http://reg-first.test/api/v9",
+				attempts: 0,
+				since: expect.any(Number),
+			});
 			const {held = []} = await navigator.locks.query();
 			expect(held.some((lock) => lock.name === "machloket-cookie-login:reg-first.test")).toBe(
 				false,
@@ -1273,7 +1279,11 @@ describe("logout", () => {
 
 		expect(await failThenContinue(u)).toBe(true);
 		expect(stored().users[u.uid]).toBeUndefined();
-		expect(stored().pendingLogouts?.["flaky.test"]).toBe("http://flaky.test/api/v9");
+		expect(stored().pendingLogouts?.["flaky.test"]).toEqual({
+			api: "http://flaky.test/api/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		});
 		expect(cookieModeHosts.has("flaky.test")).toBe(true);
 	});
 
@@ -1314,7 +1324,11 @@ describe("logout", () => {
 		expect(writes).toHaveLength(1);
 		const after = JSON.parse(writes[0]);
 		expect(after.users[u.uid]).toBeUndefined();
-		expect(after.pendingLogouts?.["order.test"]).toBe("http://order.test/api/v9");
+		expect(after.pendingLogouts?.["order.test"]).toEqual({
+			api: "http://order.test/api/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		});
 	});
 
 	it("removing a cookie account over an unreadable store warns that its pending logout is lost", () => {
@@ -1376,7 +1390,11 @@ describe("the pending logout at start", () => {
 		pending("down.test");
 		recordRequests("http://down.test/api/v9/auth/logout", () => new Response(null, {status: 503}));
 		await runPendingLogouts();
-		expect(stored().pendingLogouts?.["down.test"]).toBe("http://down.test/api/v9");
+		expect(stored().pendingLogouts?.["down.test"]).toEqual({
+			api: "http://down.test/api/v9",
+			attempts: 1,
+			since: expect.any(Number),
+		});
 	});
 
 	it("is dropped unsent when a logged-in cookie account holds that host's cookie", async () => {
@@ -1404,7 +1422,11 @@ describe("the pending logout at start", () => {
 			() => new Response(null, {status: 403}),
 		);
 		await runPendingLogouts();
-		expect(stored().pendingLogouts?.["forbid.test"]).toBe("http://forbid.test/api/v9");
+		expect(stored().pendingLogouts?.["forbid.test"]).toEqual({
+			api: "http://forbid.test/api/v9",
+			attempts: 1,
+			since: expect.any(Number),
+		});
 	});
 
 	it("the retry sends to the entry's API base as stored when it runs, and clears only that entry", async () => {
@@ -1460,7 +1482,11 @@ describe("a login over a stored cookie record", () => {
 		const old = storeAccount("http://swap.test", "s@x", "cookie");
 		const fresh = adduser({serverurls: urlsFor("http://swap.test"), email: "s@x", token: "t2"});
 		expect(fresh.uid).toBe(old.uid);
-		expect(stored().pendingLogouts?.["swap.test"]).toBe("http://swap.test/api/v9");
+		expect(stored().pendingLogouts?.["swap.test"]).toEqual({
+			api: "http://swap.test/api/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		});
 	});
 
 	it("a cookie login demotes another logged-in cookie account on the same hostname, any port", () => {
@@ -1487,7 +1513,11 @@ describe("a login over a stored cookie record", () => {
 		info.users[old.uid] = old.toJSON();
 		localStorage.setItem("userinfos", JSON.stringify(info));
 		adduser({serverurls: urlsFor("http://moved.test"), email: "m@x", token: "t"});
-		expect(stored().pendingLogouts?.["moved.test"]).toBe("http://moved.test/old/api/v9");
+		expect(stored().pendingLogouts?.["moved.test"]).toEqual({
+			api: "http://moved.test/old/api/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		});
 	});
 
 	it("a cookie login for the same account on a new API hostname orphans the old hostname's cookie", () => {
@@ -1502,7 +1532,11 @@ describe("a login over a stored cookie record", () => {
 			email: "h@x",
 			auth_mode: "cookie",
 		});
-		expect(stored().pendingLogouts?.["old-api.test"]).toBe("http://old-api.test/api/v9");
+		expect(stored().pendingLogouts?.["old-api.test"]).toEqual({
+			api: "http://old-api.test/api/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		});
 	});
 
 	it("adduser doesn't throw over a same-uid stored record whose API isn't a URL", () => {
@@ -1514,6 +1548,314 @@ describe("a login over a stored cookie record", () => {
 		expect(() =>
 			adduser({serverurls: {...good, authCookie: true}, email: "m@x", auth_mode: "cookie"}),
 		).not.toThrow();
+	});
+});
+
+describe("pending logout retry and age caps (TASK-162)", () => {
+	function seedEntry(host: string, entry: unknown) {
+		const info = stored() as {pendingLogouts?: Record<string, unknown>};
+		info.pendingLogouts = {...info.pendingLogouts, [host]: entry};
+		localStorage.setItem("userinfos", JSON.stringify(info));
+	}
+
+	it("records new pending logouts with {api, attempts: 0, since}", () => {
+		const before = Date.now();
+		storeAccount("http://shape.test", "s@x", "cookie");
+		adduser({serverurls: urlsFor("http://shape.test"), email: "s@x", token: "t2"});
+		const after = Date.now();
+
+		const entry = stored().pendingLogouts?.["shape.test"] as unknown as {
+			api: string;
+			attempts: number;
+			since: number;
+		};
+		expect(entry).toEqual({
+			api: "http://shape.test/api/v9",
+			attempts: 0,
+			since: expect.any(Number),
+		});
+		expect(entry.since).toBeGreaterThanOrEqual(before);
+		expect(entry.since).toBeLessThanOrEqual(after);
+	});
+
+	it("increments attempts on non-2xx/401 failures and drops with a warning on the 10th failed attempt", async () => {
+		const host = "always503.test";
+		cookieModeHosts.add(host);
+		seedEntry(host, {api: `http://${host}/api/v9`, attempts: 0, since: Date.now()});
+		const sent = recordRequests(
+			`http://${host}/api/v9/auth/logout`,
+			() => new Response(null, {status: 503}),
+		);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			for (let i = 1; i <= 9; i++) {
+				await runPendingLogouts();
+				const entry = stored().pendingLogouts?.[host] as unknown as {
+					api: string;
+					attempts: number;
+					since: number;
+				};
+				expect(entry).toMatchObject({api: `http://${host}/api/v9`, attempts: i});
+				expect(cookieModeHosts.has(host)).toBe(true);
+			}
+			expect(sent).toHaveLength(9);
+
+			// 10th failed attempt hits the cap: dropped with a warning and pruned from cookieModeHosts.
+			await runPendingLogouts();
+			expect(sent).toHaveLength(10);
+			expect(stored().pendingLogouts?.[host]).toBeUndefined();
+			expect(cookieModeHosts.has(host)).toBe(false);
+			expect(
+				warn.mock.calls.some(
+					(c) => String(c[0]).toLowerCase().includes("dropping") && String(c[1]) === host,
+				),
+			).toBe(true);
+
+			// Subsequent start sends nothing.
+			await runPendingLogouts();
+			expect(sent).toHaveLength(10);
+		} finally {
+			warn.mockRestore();
+			cookieModeHosts.delete(host);
+		}
+	});
+
+	it("counts network throws toward the attempt cap and drops after 10 failures", async () => {
+		const host = "neterr.test";
+		cookieModeHosts.add(host);
+		seedEntry(host, {api: `http://${host}/api/v9`, attempts: 9, since: Date.now()});
+		const sent = recordRequests(`http://${host}/api/v9/auth/logout`, () =>
+			Promise.reject(new TypeError("Failed to fetch")),
+		);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			await runPendingLogouts();
+			expect(sent).toHaveLength(1);
+			expect(stored().pendingLogouts?.[host]).toBeUndefined();
+			expect(cookieModeHosts.has(host)).toBe(false);
+			expect(
+				warn.mock.calls.some(
+					(c) => String(c[0]).toLowerCase().includes("dropping") && String(c[1]) === host,
+				),
+			).toBe(true);
+		} finally {
+			warn.mockRestore();
+			cookieModeHosts.delete(host);
+		}
+	});
+
+	it("drops entries aged >= 30 days unsent with a warning and prunes cookieModeHosts", async () => {
+		const host = "expired.test";
+		const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+		cookieModeHosts.add(host);
+		seedEntry(host, {
+			api: `http://${host}/api/v9`,
+			attempts: 2,
+			since: Date.now() - thirtyDaysMs,
+		});
+		const sent = recordRequests(`http://${host}/api/v9/auth/logout`);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			await runPendingLogouts();
+			expect(sent).toHaveLength(0);
+			expect(stored().pendingLogouts?.[host]).toBeUndefined();
+			expect(cookieModeHosts.has(host)).toBe(false);
+			expect(
+				warn.mock.calls.some(
+					(c) => String(c[0]).toLowerCase().includes("dropping") && String(c[1]) === host,
+				),
+			).toBe(true);
+		} finally {
+			warn.mockRestore();
+			cookieModeHosts.delete(host);
+		}
+	});
+
+	it("drops entries pre-seeded at attempts >= 10 unsent with a warning", async () => {
+		const host = "already-capped.test";
+		cookieModeHosts.add(host);
+		seedEntry(host, {api: `http://${host}/api/v9`, attempts: 10, since: Date.now()});
+		const sent = recordRequests(`http://${host}/api/v9/auth/logout`);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			await runPendingLogouts();
+			expect(sent).toHaveLength(0);
+			expect(stored().pendingLogouts?.[host]).toBeUndefined();
+			expect(cookieModeHosts.has(host)).toBe(false);
+			expect(
+				warn.mock.calls.some(
+					(c) => String(c[0]).toLowerCase().includes("dropping") && String(c[1]) === host,
+				),
+			).toBe(true);
+		} finally {
+			warn.mockRestore();
+			cookieModeHosts.delete(host);
+		}
+	});
+
+	it("keeps cookieModeHosts when another port's pending logout or a cookie-mode account still shares the hostname", async () => {
+		const slot = "shared-prune.test";
+		cookieModeHosts.add(slot);
+		seedEntry(`${slot}:3001`, {api: `http://${slot}:3001/api/v9`, attempts: 10, since: Date.now()});
+		seedEntry(`${slot}:3002`, {api: `http://${slot}:3002/api/v9`, attempts: 0, since: Date.now()});
+		recordRequests(
+			`http://${slot}:3002/api/v9/auth/logout`,
+			() => new Response(null, {status: 503}),
+		);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			await runPendingLogouts();
+			expect(stored().pendingLogouts?.[`${slot}:3001`]).toBeUndefined();
+			expect(stored().pendingLogouts?.[`${slot}:3002`]).toBeDefined();
+			expect(cookieModeHosts.has(slot)).toBe(true);
+
+			// Now drop the second port too, while a cookie-mode account remains on the hostname.
+			storeAccount(`http://${slot}:3003`, "c@x", "cookie");
+			await runPendingLogouts();
+			expect(stored().pendingLogouts?.[`${slot}:3002`]).toBeUndefined();
+			expect(cookieModeHosts.has(slot)).toBe(true);
+		} finally {
+			warn.mockRestore();
+			cookieModeHosts.delete(slot);
+		}
+	});
+
+	it("does not burn an attempt when a cookie login is in flight on the same hostname", async () => {
+		const host = "inflight-budget.test";
+		const since = Date.now();
+		seedEntry(host, {api: `http://${host}/api/v9`, attempts: 3, since});
+		let releaseLock!: () => void;
+		let acquiredLock!: () => void;
+		const held = new Promise<void>((res) => (releaseLock = res));
+		const acquired = new Promise<void>((res) => (acquiredLock = res));
+		const sent = recordRequests(`http://${host}/api/v9/auth/logout`);
+		const lockDone = navigator.locks.request(`machloket-cookie-login:${host}`, async () => {
+			acquiredLock();
+			await held;
+		});
+		try {
+			await acquired;
+			await runPendingLogouts();
+			expect(sent).toHaveLength(0);
+			expect(stored().pendingLogouts?.[host]).toEqual({
+				api: `http://${host}/api/v9`,
+				attempts: 3,
+				since,
+			});
+		} finally {
+			releaseLock();
+			await lockDone;
+		}
+	});
+
+	it("does not clobber a newer entry for the same api written while a retry is in flight", async () => {
+		const host = "same-api-newer.test";
+		const oldSince = Date.now() - 10_000;
+		const newSince = Date.now();
+		seedEntry(host, {api: `http://${host}/api/v9`, attempts: 9, since: oldSince});
+		recordRequests(`http://${host}/api/v9/auth/logout`, () => {
+			seedEntry(host, {api: `http://${host}/api/v9`, attempts: 0, since: newSince});
+			return new Response(null, {status: 503});
+		});
+		await runPendingLogouts();
+		expect(stored().pendingLogouts?.[host]).toEqual({
+			api: `http://${host}/api/v9`,
+			attempts: 0,
+			since: newSince,
+		});
+	});
+
+	it("drops malformed object entries on read (bad attempts, non-positive since, mismatched host)", async () => {
+		const now = Date.now();
+		const info = stored() as {pendingLogouts?: Record<string, unknown>};
+		info.pendingLogouts = {
+			"neg.test": {api: "http://neg.test/api/v9", attempts: -1, since: now},
+			"float.test": {api: "http://float.test/api/v9", attempts: 1.5, since: now},
+			"zero-since.test": {api: "http://zero-since.test/api/v9", attempts: 0, since: 0},
+			"wrong-host.test": {api: "http://other.test/api/v9", attempts: 0, since: now},
+			"good.test": {api: "http://good.test/api/v9", attempts: 2, since: now},
+		};
+		localStorage.setItem("userinfos", JSON.stringify(info));
+		const sentGood = recordRequests("http://good.test/api/v9/auth/logout");
+		await runPendingLogouts();
+		expect(sentGood).toHaveLength(1);
+		expect(stored().pendingLogouts ?? {}).toEqual({});
+	});
+
+	it("prunes cookieModeHosts on 204/401 clear when nothing else holds the hostname, and keeps it for authCookie header accounts or live discovery", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			// 204 clear prunes cookieModeHosts when no account or discovery remains.
+			const cleared204 = "prune-204.test";
+			cookieModeHosts.add(cleared204);
+			seedEntry(cleared204, {api: `http://${cleared204}/api/v9`, attempts: 0, since: Date.now()});
+			recordRequests(
+				`http://${cleared204}/api/v9/auth/logout`,
+				() => new Response(null, {status: 204}),
+			);
+			await runPendingLogouts();
+			expect(stored().pendingLogouts?.[cleared204]).toBeUndefined();
+			expect(cookieModeHosts.has(cleared204)).toBe(false);
+
+			// 401 clear also prunes cookieModeHosts when nothing else holds the hostname.
+			const cleared401 = "prune-401.test";
+			cookieModeHosts.add(cleared401);
+			seedEntry(cleared401, {api: `http://${cleared401}/api/v9`, attempts: 0, since: Date.now()});
+			recordRequests(
+				`http://${cleared401}/api/v9/auth/logout`,
+				() => new Response(null, {status: 401}),
+			);
+			await runPendingLogouts();
+			expect(stored().pendingLogouts?.[cleared401]).toBeUndefined();
+			expect(cookieModeHosts.has(cleared401)).toBe(false);
+
+			// Header account with serverurls.authCookie === true keeps cookieModeHosts on drop.
+			const hdrHost = "prune-header-authcookie.test";
+			cookieModeHosts.add(hdrHost);
+			storeAccount(`http://${hdrHost}`, "h@x", "header", true, true);
+			seedEntry(hdrHost, {api: `http://${hdrHost}/api/v9`, attempts: 10, since: Date.now()});
+			await runPendingLogouts();
+			expect(stored().pendingLogouts?.[hdrHost]).toBeUndefined();
+			expect(cookieModeHosts.has(hdrHost)).toBe(true);
+
+			// Live discovery (authCookie: true) keeps cookieModeHosts even with no stored account.
+			const discHost = "prune-discovered.test";
+			addInstance(`http://${discHost}`, 0, {authCookie: true});
+			await getapiurls(`http://${discHost}`, {discoverAuthCookie: true});
+			expect(cookieModeHosts.has(discHost)).toBe(true);
+			seedEntry(discHost, {api: `http://${discHost}/api/v9`, attempts: 10, since: Date.now()});
+			await runPendingLogouts();
+			expect(stored().pendingLogouts?.[discHost]).toBeUndefined();
+			expect(cookieModeHosts.has(discHost)).toBe(true);
+		} finally {
+			warn.mockRestore();
+			cookieModeHosts.delete("prune-204.test");
+			cookieModeHosts.delete("prune-401.test");
+			cookieModeHosts.delete("prune-header-authcookie.test");
+			cookieModeHosts.delete("prune-discovered.test");
+		}
+	});
+
+	it("does not clobber a newer object entry when an in-flight legacy string retry settles (204 or 503)", async () => {
+		const host204 = "legacy-vs-obj-204.test";
+		const fresh204 = {api: `http://${host204}/api/v9`, attempts: 0, since: Date.now()};
+		seedEntry(host204, fresh204.api);
+		recordRequests(`http://${host204}/api/v9/auth/logout`, () => {
+			seedEntry(host204, fresh204);
+			return new Response(null, {status: 204});
+		});
+		await runPendingLogouts();
+		expect(stored().pendingLogouts?.[host204]).toEqual(fresh204);
+
+		const host503 = "legacy-vs-obj-503.test";
+		const fresh503 = {api: `http://${host503}/api/v9`, attempts: 0, since: Date.now()};
+		seedEntry(host503, fresh503.api);
+		recordRequests(`http://${host503}/api/v9/auth/logout`, () => {
+			seedEntry(host503, fresh503);
+			return new Response(null, {status: 503});
+		});
+		await runPendingLogouts();
+		expect(stored().pendingLogouts?.[host503]).toEqual(fresh503);
 	});
 });
 

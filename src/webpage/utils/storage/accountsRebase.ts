@@ -95,11 +95,11 @@ function cloneJson<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value)) as T;
 }
 
-/** Key-scoped 3-way merge of a top-level map field (`rekeys`, `pendingLogouts`, `instances`):
+/** Key-scoped 3-way merge of a top-level map field (`rekeys`, `instances`):
  * local additions/updates/deletions apply only when remote left that key untouched since `base`. */
 function mergeKeyedMap3Way(
 	merged: AccountBlob,
-	field: "rekeys" | "pendingLogouts" | "instances",
+	field: "rekeys" | "instances",
 	baseMap: Record<string, unknown>,
 	localMap: Record<string, unknown>,
 	remoteMap: Record<string, unknown>,
@@ -125,6 +125,107 @@ function mergeKeyedMap3Way(
 		} else if (isPlainObject(merged[field])) {
 			delete (merged[field] as Record<string, unknown>)[k];
 		}
+	}
+}
+
+interface ParsedPendingLogout {
+	api: string;
+	attempts: number;
+	/** Persisted creation timestamp, or `null` for a pre-TASK-162 legacy string entry. */
+	since: number | null;
+}
+
+function parsePendingLogout(value: unknown): ParsedPendingLogout | null {
+	if (typeof value === "string") {
+		return {api: value, attempts: 0, since: null};
+	}
+	if (!isPlainObject(value)) return null;
+	const {api, attempts, since} = value;
+	if (
+		typeof api !== "string" ||
+		typeof attempts !== "number" ||
+		!Number.isSafeInteger(attempts) ||
+		attempts < 0 ||
+		typeof since !== "number" ||
+		!Number.isFinite(since) ||
+		since <= 0
+	) {
+		return null;
+	}
+	return {api, attempts, since};
+}
+
+/** Key-scoped 3-way merge of `pendingLogouts` (TASK-162), pure (never reads `Date.now()`):
+ * - Single-side local changes apply when remote left the key untouched.
+ * - Foreign deletes win over local attempt increments or updates.
+ * - Same-`api` conflicts: a newer orphan (`since > base.since`) beats an older entry's attempt
+ *   increment; otherwise merges `attempts = max` and `since = min` (preferring a persisted
+ *   `since` over a legacy string).
+ * - Different-`api` or unparseable conflicts keep remote. */
+function mergePendingLogouts3Way(
+	merged: AccountBlob,
+	baseMap: Record<string, unknown>,
+	localMap: Record<string, unknown>,
+	remoteMap: Record<string, unknown>,
+): void {
+	const setEntry = (k: string, value: unknown): void => {
+		if (!isPlainObject(merged.pendingLogouts)) merged.pendingLogouts = {};
+		merged.pendingLogouts[k] = value;
+	};
+	const keys = new Set<string>([...Object.keys(baseMap), ...Object.keys(localMap)]);
+	for (const k of keys) {
+		if (!isSafeKey(k)) continue;
+		const inBase = Object.hasOwn(baseMap, k);
+		const inLocal = Object.hasOwn(localMap, k);
+		if (inBase === inLocal && (!inBase || jsonEqual(localMap[k], baseMap[k]))) continue;
+		const inRemote = Object.hasOwn(remoteMap, k);
+		const remoteUntouched = inRemote === inBase && (!inBase || jsonEqual(remoteMap[k], baseMap[k]));
+		if (remoteUntouched) {
+			if (inLocal) {
+				setEntry(k, cloneJson(localMap[k]));
+			} else if (isPlainObject(merged.pendingLogouts)) {
+				delete merged.pendingLogouts[k];
+			}
+			continue;
+		}
+		// Foreign delete wins; local delete yields to a concurrent foreign change.
+		if (!inRemote || !inLocal) continue;
+		const localEntry = parsePendingLogout(localMap[k]);
+		const remoteEntry = parsePendingLogout(remoteMap[k]);
+		if (!localEntry || !remoteEntry || localEntry.api !== remoteEntry.api) continue;
+
+		const baseEntry = inBase ? parsePendingLogout(baseMap[k]) : null;
+		// Two differing persisted `since` values only merge (min since / max attempts) when both
+		// sides concurrently upgraded the same legacy string entry from `base`; otherwise they
+		// represent distinct orphans on the same `api`, so the newer `since` keeps its own budget.
+		const isLegacyBaseUpgrade =
+			baseEntry !== null && baseEntry.api === localEntry.api && baseEntry.since === null;
+		if (
+			!isLegacyBaseUpgrade &&
+			localEntry.since !== null &&
+			remoteEntry.since !== null &&
+			localEntry.since !== remoteEntry.since
+		) {
+			if (localEntry.since > remoteEntry.since) {
+				setEntry(k, {
+					api: localEntry.api,
+					attempts: localEntry.attempts,
+					since: localEntry.since,
+				});
+			}
+			continue;
+		}
+
+		const since =
+			localEntry.since !== null && remoteEntry.since !== null
+				? Math.min(localEntry.since, remoteEntry.since)
+				: (localEntry.since ?? remoteEntry.since);
+		if (since === null) continue;
+		setEntry(k, {
+			api: localEntry.api,
+			attempts: Math.max(localEntry.attempts, remoteEntry.attempts),
+			since,
+		});
 	}
 }
 
@@ -325,16 +426,20 @@ export function rebaseAccountsOverlay(
 		}
 	}
 
-	// 5. Key-scoped 3-way merge for `pendingLogouts` and `instances`.
-	for (const mapField of ["pendingLogouts", "instances"] as const) {
-		mergeKeyedMap3Way(
-			merged,
-			mapField,
-			objectOrEmpty(base[mapField]),
-			objectOrEmpty(local[mapField]),
-			objectOrEmpty(remote[mapField]),
-		);
-	}
+	// 5. Key-scoped 3-way merge for `pendingLogouts` (attempts/since aware) and `instances`.
+	mergePendingLogouts3Way(
+		merged,
+		objectOrEmpty(base.pendingLogouts),
+		objectOrEmpty(local.pendingLogouts),
+		objectOrEmpty(remote.pendingLogouts),
+	);
+	mergeKeyedMap3Way(
+		merged,
+		"instances",
+		objectOrEmpty(base.instances),
+		objectOrEmpty(local.instances),
+		objectOrEmpty(remote.instances),
+	);
 
 	// 6. Scalar top-level fields: apply local change only when remote left the field untouched.
 	if (
