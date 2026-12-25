@@ -48,14 +48,61 @@ export function buildAccountHeaders(account: AccountAuth, opts?: {json?: boolean
 	return headers;
 }
 
+type OmitContentType<T> = {
+	[K in keyof T as Lowercase<string & K> extends "content-type" ? never : K]: T[K];
+};
+
+type OptionalContentType<T> = OmitContentType<T> & {
+	[K in keyof T as Lowercase<string & K> extends "content-type" ? K : never]?: T[K];
+};
+
+type DerivedBase<T, J extends boolean> = [false] extends [J]
+	? [true] extends [J]
+		? OptionalContentType<T>
+		: OmitContentType<T>
+	: T;
+
+type OptionalMerge<Base, E extends Record<string, string>> = Omit<Base, keyof E> & {
+	[K in keyof Base as K extends keyof E ? K : never]: Base[K] | E[K & keyof E];
+} & {
+	[K in Exclude<keyof E, keyof Base>]?: E[K];
+};
+
 /** A copy of `base` carrying its account tag. `json: false` drops every content type, whatever
- * its case (fetch joins a `Content-type` and a `Content-Type`, and the server refuses that);
- * `extra` applies after the drop, so it may set its own. The result's type carries `extra`'s
- * keys (over `T`'s where they collide) and no others. */
+ * its case (fetch joins a `Content-type` and a `Content-Type`, and the server refuses that) and
+ * omits those keys from the return type when `json` is statically `false`; `extra` applies after
+ * the drop, so it may set its own. The result's type carries `extra`'s keys (required when `extra`
+ * is unconditionally passed, optional when `extra` may be `undefined`, over `T`'s where they
+ * collide) and no others. Note: passing a wide `extra` typed as `Record<string, string>` widens
+ * `keyof E` to `string`, which turns off unknown-key checks and erases `T`'s literal types. */
+export function deriveHeaders<
+	T extends Record<string, string | undefined>,
+	J extends boolean = true,
+>(base: T, opts: {extra?: undefined; json?: J}): DerivedBase<T, J>;
+export function deriveHeaders<
+	T extends Record<string, string | undefined>,
+	E extends Record<string, string>,
+	J extends boolean = true,
+>(base: T, opts: {extra: E; json?: J}): Omit<DerivedBase<T, J>, keyof E> & E;
+export function deriveHeaders<
+	T extends Record<string, string | undefined>,
+	E extends Record<string, string>,
+	J extends boolean = true,
+>(
+	base: T,
+	opts: {extra?: E | undefined; json?: J},
+): string extends keyof E
+	? Omit<DerivedBase<T, J>, keyof E> & E
+	: OptionalMerge<DerivedBase<T, J>, E>;
 export function deriveHeaders<
 	T extends Record<string, string | undefined>,
 	E extends Record<string, string> = Record<never, string>,
->(base: T, opts: {extra?: E; json?: boolean}): Omit<T, keyof E> & E {
+	J extends boolean = true,
+>(
+	base: T,
+	opts: {extra?: E | undefined; json?: J},
+):
+	DerivedBase<T, J> | (Omit<DerivedBase<T, J>, keyof E> & E) | OptionalMerge<DerivedBase<T, J>, E> {
 	const copy: Record<string, string | undefined> = {...base};
 	if (opts.json === false) {
 		for (const name of Object.keys(copy)) {
@@ -65,7 +112,7 @@ export function deriveHeaders<
 	Object.assign(copy, opts.extra);
 	const account = builtFor.get(base);
 	if (account !== undefined) builtFor.set(copy, account);
-	return copy as Omit<T, keyof E> & E;
+	return copy as DerivedBase<T, J>;
 }
 
 /** The account a request's headers were built from, or undefined (bots, pre-auth, raw requests). */

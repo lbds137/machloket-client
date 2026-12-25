@@ -111,6 +111,80 @@ describe("account uid tagging", () => {
 		expect(accountUidOf({headers: withoutJson})).toBe(headerUser.uid);
 		expect("Content-type" in withoutJson).toBe(false);
 		expect(withoutJson.Authorization).toBe("fake-tok-a");
+		// @ts-expect-error json: false drops Content-type from the derived type
+		expect(withoutJson["Content-type"]).toBeUndefined();
+
+		const mixedCaseBase = {"Content-Type": "text/plain", Authorization: "fake-tok-a"};
+		const mixedWithoutJson = deriveHeaders(mixedCaseBase, {json: false});
+		expect("Content-Type" in mixedWithoutJson).toBe(false);
+		// @ts-expect-error json: false drops every content-type casing from the derived type
+		expect(mixedWithoutJson["Content-Type"]).toBeUndefined();
+
+		const replacedJson = deriveHeaders(built, {
+			json: false,
+			extra: {"Content-Type": "application/json"},
+		});
+		const replacedCt: string = replacedJson["Content-Type"];
+		expect(replacedCt).toBe("application/json");
+		// @ts-expect-error the base Content-type spelling was dropped by json: false
+		expect(replacedJson["Content-type"]).toBeUndefined();
+
+		const dynamicJson = false as boolean;
+		const maybeJson = deriveHeaders(built, {json: dynamicJson});
+		const maybeCt: string | undefined = maybeJson["Content-type"];
+		expect(maybeCt).toBeUndefined();
+		const maybeMixedJson = deriveHeaders(mixedCaseBase, {json: dynamicJson});
+		// @ts-expect-error dynamic json: boolean may drop a required Content-Type at runtime
+		const requiredMixedCt: string = maybeMixedJson["Content-Type"];
+		expect(requiredMixedCt).toBeUndefined();
+
+		// Conditional extra: keys may be absent at runtime, so the type keeps them optional while
+		// still rejecting unknown keys and remaining assignable to HeadersInit.
+		const includeReason = false as boolean;
+		const maybeReason = deriveHeaders(built, {
+			extra: includeReason ? {"x-audit-log-reason": "cleanup"} : undefined,
+		});
+		const asInit: HeadersInit = maybeReason;
+		expect(asInit).toBe(maybeReason);
+		// @ts-expect-error conditional extra may be undefined at runtime
+		const requiredReason: string = maybeReason["x-audit-log-reason"];
+		expect(requiredReason).toBeUndefined();
+		const optionalReason: string | undefined = maybeReason["x-audit-log-reason"];
+		expect(optionalReason).toBeUndefined();
+		// @ts-expect-error "x-audit-log-reasno" is not a key of the derived headers
+		expect(maybeReason["x-audit-log-reasno"]).toBeUndefined();
+
+		const includeReasonTrue = true as boolean;
+		const presentReason = deriveHeaders(built, {
+			extra: includeReasonTrue ? {"x-audit-log-reason": "cleanup"} : undefined,
+		});
+		const presentReasonVal: string | undefined = presentReason["x-audit-log-reason"];
+		expect(presentReasonVal).toBe("cleanup");
+
+		// Colliding conditional extra keeps a required base key required (with unioned value) and
+		// keeps an optional base key optional; json: false + conditional Content-Type keeps it optional.
+		const collidingRequired = deriveHeaders(mixedCaseBase, {
+			extra: includeReason ? {Authorization: "override"} : undefined,
+		});
+		const requiredAuth: string = collidingRequired.Authorization;
+		expect(requiredAuth).toBe("fake-tok-a");
+		const collidingOptional = deriveHeaders(built, {
+			extra: includeReason ? {Authorization: "override"} : undefined,
+		});
+		// @ts-expect-error optional base key stays optional under colliding conditional extra
+		const requiredBuiltAuth: string = collidingOptional.Authorization;
+		expect(requiredBuiltAuth).toBe("fake-tok-a");
+		const conditionalReplacedCt = deriveHeaders(built, {
+			json: false,
+			extra: includeReason ? {"Content-Type": "application/json"} : undefined,
+		});
+		// @ts-expect-error conditional replacement Content-Type stays optional
+		const requiredReplacedCt: string = conditionalReplacedCt["Content-Type"];
+		expect(requiredReplacedCt).toBeUndefined();
+
+		const wideMaybe: Record<string, string> | undefined = undefined;
+		const withWideMaybe: HeadersInit = deriveHeaders(built, {extra: wideMaybe});
+		expect(withWideMaybe).toEqual(built);
 
 		// applyAccountHeaders mutates in place, preserves Content-type, and re-tags.
 		applyAccountHeaders(built, cookieUser);
