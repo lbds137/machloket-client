@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T07:31:53Z'
+updated_date: '2026-12-25T07:36:37Z'
 labels:
   - review-lows
   - accessibility
@@ -126,4 +126,11 @@ PR #476 (TASK-89, rateLimitWindows.ts/rateLimit.ts/rateLimitWindows.test.ts):
 - (Low) Note in fetchRetryOnce JSDoc that slow 429 bodies (>1 s) now reuse the cached null from armRateLimitFrom429 instead of getting a second clone/read window.
 - (Low) Remove the < 1000 ms wall-clock assertion in the byte-cap test in rateLimitWindows.test.ts (or raise ms to e.g. 60_000 so timeout cannot be confused with the cap).
 - (Low) Comment where the pulls <= 8 bound comes from in rateLimitWindows.test.ts.
+
+PR #477 (TASK-133, settingOverlay.ts/netUtils.ts/sessionOnlyNavigation.test.ts/full-storage-login.spec.ts):
+- (Low) Reconsider the 10 s APP_RELOAD_TTL_MS in settingOverlay.ts for slow reloads (e.g. 30-60 s), or document why 10 s was chosen.
+- (Low) Tie the e2e 15_000 expired-marker age in e2e/full-storage-login.spec.ts to APP_RELOAD_TTL_MS with a comment, or use a clearly larger margin (e.g. 10 * 60_000).
+- (Low) Drop the unused default parameter on writeAppReloadMarker (settingOverlay.ts) or the explicit window.location.href argument in netUtils.ts.
+- (Low) Split the order-dependent TTL unit test in sessionOnlyNavigation.test.ts into separate it blocks and align the boundary comment.
+- (Low) Mirror the <a href> / window.open navigation caveat from navigationGuard.test.ts in pageNav.go JSDoc (netUtils.ts).
 <!-- SECTION:NOTES:END -->
