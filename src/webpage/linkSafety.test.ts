@@ -707,6 +707,20 @@ describe("pasting into the composer", () => {
 		expect(md.txt).toBe("hi there");
 	});
 
+	it("leaves a paste into a nested input (such as a command option) alone", () => {
+		const {box, md} = composer();
+		const input = document.createElement("input");
+		box.append(input);
+		input.focus();
+		const dt = new DataTransfer();
+		dt.setData("text/plain", "option value");
+		dt.items.add(new File(["x"], "shot.png", {type: "image/png"}));
+		const ev = new ClipboardEvent("paste", {clipboardData: dt, bubbles: true, cancelable: true});
+		input.dispatchEvent(ev);
+		expect(ev.defaultPrevented).toBe(false);
+		expect(md.txt ?? "").toBe("");
+	});
+
 	it("pastes nothing from a markup-only clipboard", () => {
 		const {box, md} = composer();
 		paste(box, {"text/html": '<span real="@everyone">hi</span>'});

@@ -56,7 +56,7 @@ function reading({locked, nsfw = false}: {locked: boolean; nsfw?: boolean}) {
 	const guild = Object.assign(Object.create(Guild.prototype), {
 		id: "g1",
 		properties: {owner_id: "owner"},
-		roles: [role("talk", 1, "SEND_MESSAGES"), role("g1", 0, "VIEW_CHANNEL")],
+		roles: [role("talk", 1, "SEND_MESSAGES", "ATTACH_FILES"), role("g1", 0, "VIEW_CHANNEL")],
 		owner: localuser,
 	}) as InstanceType<typeof Guild>;
 	const member = Object.assign(Object.create(Member.prototype), {
@@ -76,7 +76,7 @@ function reading({locked, nsfw = false}: {locked: boolean; nsfw?: boolean}) {
 	Object.assign(guild, {member});
 	localuser.lookingguild = guild;
 	localuser.channelfocus = channel;
-	return {member, typebox};
+	return {channel, member, typebox};
 }
 
 it("a channel behind the NSFW gate keeps its composer locked whatever the user may send", () => {
@@ -130,4 +130,84 @@ it("a timeout that runs out while reading unlocks the composer", async () => {
 	await vi.advanceTimersByTimeAsync(5_000);
 
 	expect(typebox.contentEditable).not.toBe("false");
+});
+
+it("a channel that turns NSFW while open locks the composer and hides its controls, and unlocks if it turns back", () => {
+	const {channel, member, typebox} = reading({locked: false});
+	member.roleIds = new Set(["talk"]);
+	const replyDiv = document.createElement("div");
+	replyDiv.classList.add("replying");
+	const makereplybox = vi.fn();
+	Object.assign(channel, {replyingto: {div: replyDiv}, makereplybox});
+	const upload = document.getElementById("upload")!;
+	const gif = document.getElementById("gifTB")!;
+	channel.refreshComposerLock();
+	expect(typebox.contentEditable).not.toBe("false");
+	expect(upload.style.visibility).toBe("visible");
+
+	channel.nsfw = true;
+	channel.refreshComposerLock();
+
+	expect(typebox.contentEditable).toBe("false");
+	expect(upload.style.visibility).toBe("hidden");
+	expect(gif.style.display).toBe("none");
+	expect(channel.replyingto).toBeNull();
+	expect(replyDiv.classList.contains("replying")).toBe(false);
+	expect(makereplybox).toHaveBeenCalledTimes(1);
+
+	channel.nsfw = false;
+	channel.refreshComposerLock();
+
+	expect(typebox.contentEditable).not.toBe("false");
+	expect(upload.style.visibility).toBe("visible");
+	expect(gif.style.display).toBe("");
+});
+
+it("hides #upload on startCommand, restores it and clears send errors on exitCommand and collect() === false", () => {
+	const {channel, member, typebox} = reading({locked: false});
+	member.roleIds = new Set(["talk"]);
+	Object.assign(typebox, {markdown: {boxEnabled: true, boxupdate: vi.fn()}});
+	const upload = document.getElementById("upload")!;
+	channel.refreshComposerLock();
+	expect(upload.style.visibility).toBe("visible");
+
+	const cmd = {
+		render: vi.fn(),
+		collect: vi.fn(() => true),
+		forgetChannel: vi.fn(),
+	};
+	channel.startCommand(cmd as never);
+	expect(upload.style.visibility).toBe("hidden");
+
+	Channel.showSendError("cannot attach during command");
+	expect(document.querySelectorAll("#realbox .sendError")).toHaveLength(1);
+	channel.exitCommand();
+	expect(upload.style.visibility).toBe("visible");
+	expect(document.querySelectorAll("#realbox .sendError")).toHaveLength(0);
+
+	// Backspacing out of the command (collect() === false) also restores #upload and clears errors.
+	cmd.collect.mockReturnValue(false);
+	channel.startCommand(cmd as never);
+	expect(upload.style.visibility).toBe("hidden");
+	Channel.showSendError("cannot attach during command");
+	typebox.dispatchEvent(new Event("input"));
+	expect(channel.curCommand).toBeUndefined();
+	expect(upload.style.visibility).toBe("visible");
+	expect(document.querySelectorAll("#realbox .sendError")).toHaveLength(0);
+});
+
+it("keeps #upload visible during a command when the user may still send polls", () => {
+	const {channel, member, typebox} = reading({locked: false});
+	channel.guild.roles.push(role("polls", 2, "SEND_POLLS") as never);
+	member.roleIds = new Set(["talk", "polls"]);
+	Object.assign(typebox, {markdown: {boxEnabled: true, boxupdate: vi.fn()}});
+	const upload = document.getElementById("upload")!;
+
+	channel.startCommand({
+		render: vi.fn(),
+		collect: vi.fn(() => true),
+		forgetChannel: vi.fn(),
+	} as never);
+	expect(channel.takesFiles()).toBe(false);
+	expect(upload.style.visibility).toBe("visible");
 });

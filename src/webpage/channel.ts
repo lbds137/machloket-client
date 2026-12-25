@@ -2558,6 +2558,8 @@ class Channel extends SnowFlake {
 		// The branch picker's popup is offered on insert, so the default bail gesture is
 		// Backspace with it open: clear it or its ghost rows eat the next Enter.
 		document.getElementById("searchOptions")?.replaceChildren();
+		Channel.clearSendError();
+		this.refreshUploadButton();
 		typebox.focus();
 	}
 	/** Tears command mode down: drops this channel's command state and restores the composer. */
@@ -2612,11 +2614,14 @@ class Channel extends SnowFlake {
 			if (this.localuser.channelfocus === this) {
 				const out = command.collect(typebox, this, node || undefined);
 				if (!out) {
+					if (this.curCommand === command) this.curCommand = undefined;
 					typebox.markdown.boxEnabled = true;
 					typebox.markdown.boxupdate();
 					for (const type of Channel.COMMAND_WATCH_EVENTS) {
 						typebox.removeEventListener(type, func);
 					}
+					Channel.clearSendError();
+					this.refreshUploadButton();
 				}
 			}
 		};
@@ -2625,6 +2630,7 @@ class Channel extends SnowFlake {
 			typebox.addEventListener(type, func);
 		}
 		command.render(typebox, this);
+		this.refreshUploadButton();
 		// The picker's subcommand rows ("/name sub") start the command with the branch
 		// already chosen.
 		if (branch) command.prePick(this, branch);
@@ -5065,19 +5071,31 @@ class Channel extends SnowFlake {
 	takesDraft() {
 		return !this.isForum() && !this.nsfwGated() && this.canMessage;
 	}
-	/** Whether files can join that draft. */
+	/** Whether files can join that draft. Not while a command is being filled in: a command is
+	 * sent without the draft's files, and any file for it belongs in its own file option. */
 	takesFiles() {
-		return this.takesDraft() && this.hasPermission("ATTACH_FILES");
+		return this.takesDraft() && !this.curCommand && this.hasPermission("ATTACH_FILES");
+	}
+	/** Keeps `#upload` in sync with `takesFiles()` and poll rights for the open channel. */
+	private refreshUploadButton() {
+		if (this !== this.localuser.channelfocus) return;
+		const upload = document.getElementById("upload");
+		if (!upload) return;
+		const canMessage = this.takesDraft();
+		// Its menu has two entries, a file and a poll: with neither allowed it would open empty.
+		const canAdd = this.takesFiles() || (canMessage && this.hasPermission("SEND_POLLS"));
+		upload.style.visibility = canAdd ? "visible" : "hidden";
 	}
 	/** Locks or unlocks the composer for whether the user may send here now. Only the open
-	 * channel's composer is on the page, and the NSFW gate keeps it locked. A forum has a New post
-	 * form instead, whose tags depend on the user's permissions. */
+	 * channel's composer is on the page, and the NSFW gate keeps it locked (including when an
+	 * already-open channel turns NSFW). A forum has a New post form instead, whose tags depend
+	 * on the user's permissions. */
 	refreshComposerLock() {
 		if (this !== this.localuser.channelfocus) return;
 		this.showComposerClosed();
 		if (this.isForum()) this.newPostTagsChanged?.();
-		if (this.isForum() || this.nsfwGated()) return;
-		const canMessage = this.canMessage;
+		if (this.isForum()) return;
+		const canMessage = this.takesDraft();
 		// The reply bar goes with the send it was for.
 		if (!canMessage && this.replyingto) {
 			this.replyingto.div?.classList.remove("replying");
@@ -5093,11 +5111,7 @@ class Channel extends SnowFlake {
 				? "true"
 				: "false";
 		}
-		// Its menu has two entries, a file and a poll: with neither allowed it would open empty.
-		const canAdd = this.takesFiles() || (canMessage && this.hasPermission("SEND_POLLS"));
-		(document.getElementById("upload") as HTMLElement).style.visibility = canAdd
-			? "visible"
-			: "hidden";
+		this.refreshUploadButton();
 		(document.getElementById("gifTB") as HTMLElement).style.display = canMessage ? "" : "none";
 		(document.getElementById("stickerTB") as HTMLElement).style.display = canMessage ? "" : "none";
 		(document.getElementById("emojiTB") as HTMLElement).style.display = canMessage ? "" : "none";

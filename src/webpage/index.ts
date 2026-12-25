@@ -644,11 +644,16 @@ export async function initChannelsPage() {
 		const files = Array.from(e.clipboardData.files);
 		if (!files.length) return;
 		if (composerInUse() && !composerTakesFiles()) {
-			// The box pastes any text that came along (markdown.ts's onpaste, which reads it the same).
+			// The box (or a command option input inside it) pastes any text that came along.
 			const inBox = e.target instanceof Node && typebox.contains(e.target);
 			if (inBox && e.clipboardData.getData("text/plain")) return;
 			e.preventDefault();
-			Channel.showSendError(I18n.channel.filesNotAllowed());
+			const channel = thisUser.channelfocus;
+			Channel.showSendError(
+				channel?.curCommand && channel.hasPermission("ATTACH_FILES")
+					? I18n.channel.filesNotInCommand()
+					: I18n.channel.filesNotAllowed(),
+			);
 			return;
 		}
 		e.preventDefault();
@@ -829,10 +834,9 @@ export async function initChannelsPage() {
 		installVoiceChatResize(voiceChatResize, chatArea, I18n.Voice.resizeChat());
 	}
 	let dragendtimeout = setTimeout(() => {});
-	/** Whether a file dropped now joins the draft. Not while a command is being filled in: the file
-	 * may be for one of its options, and a command is sent without the draft's files. */
-	const dropIsForComposer = () =>
-		composerTakesFiles() && !thisUser.channelfocus?.curCommand && !layerOpen();
+	/** Whether a file dropped now joins the draft. Shares `takesFiles()` with paste and upload
+	 * (including refusing files while a command is being filled in). */
+	const dropIsForComposer = () => composerTakesFiles() && !layerOpen();
 	document.addEventListener("dragover", (e) => {
 		clearTimeout(dragendtimeout);
 		const data = e.dataTransfer;

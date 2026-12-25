@@ -112,4 +112,10 @@ it("the composer takes files only with the right to attach them, and only where 
 	expect(channelWith([]).takesFiles()).toBe(false);
 	const forum = Object.assign(channelWith([], ["ATTACH_FILES"]), {type: 15});
 	expect(forum.takesFiles()).toBe(false);
+	const noSend = channelWith([[GUILD, overwrite([], ["SEND_MESSAGES"])]], ["ATTACH_FILES"]);
+	expect(noSend.takesFiles()).toBe(false);
+	const gated = Object.assign(channelWith([], ["ATTACH_FILES"]), {nsfwGated: () => true});
+	expect(gated.takesFiles()).toBe(false);
+	const inCommand = Object.assign(channelWith([], ["ATTACH_FILES"]), {curCommand: {} as never});
+	expect(inCommand.takesFiles()).toBe(false);
 });
