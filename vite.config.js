@@ -1,3 +1,7 @@
+// Loaded with `--configLoader native` (package.json scripts and Playwright configs) so read-only
+// checkouts never write `node_modules/.vite-temp/`. Keep this file native-Node-loadable on
+// Node >=24: use `import.meta.dirname` (not `__dirname`) and explicit `.ts` imports of
+// type-strippable modules (no TS-only syntax that requires bundling).
 import {defineConfig} from "vite";
 import {playwright} from "@vitest/browser-playwright";
 import {resolve} from "path";
@@ -48,7 +52,7 @@ function servedInstances() {
 
 // Extra hostnames the dev/preview servers accept (a reverse proxy may forward the original
 // Host). Comma-separated env var, so no deployment's hostnames live in the repo:
-// MACHLOKET_HOSTS=".example.ts.net" npx vite … — unset means Vite's own defaults.
+// MACHLOKET_HOSTS=".example.ts.net" npm run dev -- … — unset means Vite's own defaults.
 const allowedHosts = process.env.MACHLOKET_HOSTS
 	? process.env.MACHLOKET_HOSTS.split(",").map((host) => host.trim())
 	: undefined;

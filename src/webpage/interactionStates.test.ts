@@ -723,6 +723,46 @@ describe("interaction-state UX standard enforcement (TASK-220)", () => {
 		expect(rule!.declarations).toContain("outline: none");
 	});
 
+	it("busy-capable button classes suppress :hover while disabled or aria-busy and inherit global busy styles", () => {
+		for (const cls of [".oauthDeauthorizeButton", ".accountSwitcher .logoutButton"]) {
+			const hoverRule = styleRules.find(
+				(r) => r.selector.includes(cls) && r.selector.includes(":hover"),
+			);
+			expect(hoverRule, `${cls} hover rule`).toBeTruthy();
+			expect(
+				hoverRule!.selector,
+				`${cls} hover rule excludes disabled and aria-busy states`,
+			).toContain(':where(:enabled:not([aria-busy="true"]))');
+		}
+		// No duplicate .logoutButton[aria-busy="true"] rule: global button[aria-busy="true"] owns it.
+		expect(
+			styleRules.find((r) => r.selector.includes('.logoutButton[aria-busy="true"]')),
+			"duplicate .logoutButton[aria-busy] rule removed",
+		).toBeUndefined();
+
+		// Computed busy styles resolve through the global rules for both enabled-busy and disabled-busy buttons.
+		const switcher = document.createElement("div");
+		switcher.className = "accountSwitcher";
+		const logoutBtn = document.createElement("button");
+		logoutBtn.className = "logoutButton";
+		switcher.append(logoutBtn);
+
+		const deauthBtn = document.createElement("button");
+		deauthBtn.className = "oauthDeauthorizeButton";
+		deauthBtn.disabled = true;
+		deauthBtn.setAttribute("aria-busy", "true");
+
+		document.body.append(switcher, deauthBtn);
+		expect(getComputedStyle(logoutBtn).cursor).toBe("pointer");
+		logoutBtn.setAttribute("aria-busy", "true");
+		for (const btn of [logoutBtn, deauthBtn]) {
+			const cs = getComputedStyle(btn);
+			expect(cs.cursor).toBe("progress");
+			expect(cs.pointerEvents).toBe("auto");
+			expect(parseFloat(cs.opacity)).toBeCloseTo(0.45, 2);
+		}
+	});
+
 	for (const theme of ["Dark-Accent", "Dark", "Onyx", "Fuzzy", "WHITE", "Light"]) {
 		it(`shared interaction tokens resolve, composer icons and hovered timestamps clear AA on ${theme}`, () => {
 			const accents = theme === "Dark-Accent" ? DARK_ACCENT_TEST_ACCENTS : ["#5865F2"];

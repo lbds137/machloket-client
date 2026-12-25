@@ -14,16 +14,16 @@ Machloket (מחלוקת, "discord") is a Discord-like web client for [Spacebar](
 
 Node 24 (LTS), npm (the repo ships `package-lock.json`; don't switch it to pnpm).
 
-| What                               | Command                                                         |
-| ---------------------------------- | --------------------------------------------------------------- |
-| Install                            | `npm ci`                                                        |
-| Format check / fix                 | `npm run format:check` / `npm run format`                       |
-| Type check                         | `npm run check`                                                 |
-| Tests (headless Chromium)          | `npm test`                                                      |
-| e2e type check                     | `npm run check:e2e`                                             |
-| e2e (builds, then Playwright)      | `npm run test:e2e`                                              |
-| Production build → `dist/webpage/` | `npm run build`                                                 |
-| Dev server                         | `npx vite --port 8080` (add `--host 0.0.0.0` for other devices) |
+| What                               | Command                                                               |
+| ---------------------------------- | --------------------------------------------------------------------- |
+| Install                            | `npm ci`                                                              |
+| Format check / fix                 | `npm run format:check` / `npm run format`                             |
+| Type check                         | `npm run check`                                                       |
+| Tests (headless Chromium)          | `npm test`                                                            |
+| e2e type check                     | `npm run check:e2e`                                                   |
+| e2e (builds, then Playwright)      | `npm run test:e2e`                                                    |
+| Production build → `dist/webpage/` | `npm run build`                                                       |
+| Dev server                         | `npm run dev -- --port 8080` (add `--host 0.0.0.0` for other devices) |
 
 - **The gate before every commit:** `npm run format:check && npm run check && npm test && npm run build` (CI checks the format too; `npm run format` fixes it, and `.prettierignore` keeps the translatewiki locale files in their own layout). Every unit also runs the e2e tier (`npm run check:e2e && npm run test:e2e`) — it builds first, so it never green-lights code the tests did not see; CI's gate job runs the tier on every PR too. Its harness (e2e/fixtures.ts + e2e/mock/) fails any spec whose page makes an off-origin request or a same-origin request the mock doesn't answer; `PW_REUSE_SERVER=1` opts into reusing a running preview server. `E2E_SHOTS=1` opts into the documentation-capture spec (`e2e/ux-shots.spec.ts`, shot PNGs into git-ignored `docs/local/`) when running Playwright directly; the tier always skips it. The screenshot pins run through `pinShot` (e2e/fixtures.ts) and only fire locally — the committed baselines are Deck-local (font rendering), so `CI=1` (or the CI runner) skips them with a report annotation while the DOM asserts still run.
 - **Real-server tier (opt-in, local):** `MACHLOKET_SERVER_HARNESS=<instance harness file of a built server checkout> npm run test:e2e:real` runs `e2e-real/` against a throwaway instance that harness boots (needs podman; each spec registers its own accounts). Use it where the server's own rule decides the outcome; everything else belongs in the mock tier. The specs stay out of CI and the commit gate because the server repo is private, though `check:e2e` type-checks them. Never commit a path into, or a copy of, the harness. It shares `dist/` with the mock tier, so don't run the two at once.
