@@ -3287,7 +3287,9 @@ class Form implements OptionsElement<object> {
 	}
 	/** Keeps the submit button's `aria-busy` state aligned with `subbmitting` and `inFlight`
 	 * (covering pending `submitHeaders` waits and the HTTP request itself, while keeping the
-	 * button focusable so dialogs return focus to it and `InstancePicker` keeps `disabled`). */
+	 * button focusable so dialogs return focus to it and `InstancePicker` keeps `disabled`).
+	 * Forms with `traditionalSubmit` or empty `submitText` render no inline submit button
+	 * (`traditionalSubmit` saves through the settings save bar; none use `submitHeaders`). */
 	private syncBusy() {
 		const button = this.button?.deref();
 		if (!button) return;

@@ -1036,6 +1036,47 @@ describe("WebAuthn MFA dedup, unavailable API, supersede & abort listener cleanu
 });
 
 describe("submitHeaders busy state and errors", () => {
+	it("marks the submit button aria-busy while a no-URL form's async onSubmit is pending, then clears it", async () => {
+		let entered!: () => void;
+		const onSubmitEntered = new Promise<void>((res) => (entered = res));
+		let release!: () => void;
+		const gate = new Promise<void>((res) => (release = res));
+		const dialog = new Dialog("");
+		const form = dialog.options.addForm(
+			"",
+			async () => {
+				entered();
+				await gate;
+			},
+			{submitText: "Save"},
+		);
+		const el = form.generateHTML();
+		document.body.append(el);
+		const button = el.querySelector("button")!;
+		button.focus();
+
+		let run: Promise<void> | undefined;
+		try {
+			expect(button.disabled).toBe(false);
+			expect(button.getAttribute("aria-busy")).toBeNull();
+
+			run = form.submit();
+			await onSubmitEntered;
+			expect(button.getAttribute("aria-busy")).toBe("true");
+			expect(button.disabled).toBe(false);
+			expect(document.activeElement).toBe(button);
+
+			release();
+			await run;
+			expect(button.disabled).toBe(false);
+			expect(button.getAttribute("aria-busy")).toBeNull();
+		} finally {
+			release();
+			await Promise.allSettled([run]);
+			el.remove();
+		}
+	});
+
 	it("marks the submit button aria-busy (staying focusable) across submitHeaders and fetch, then clears it", async () => {
 		let releaseHeaders!: () => void;
 		const headersGate = new Promise<void>((res) => (releaseHeaders = res));
@@ -1282,6 +1323,7 @@ describe("submitHeaders busy state and errors", () => {
 			expect(button.getAttribute("aria-busy")).toBeNull();
 		} finally {
 			consoleError.mockRestore();
+			document.querySelectorAll(".background").forEach((b) => b.remove());
 			el.remove();
 		}
 	});

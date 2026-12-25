@@ -3,6 +3,9 @@
 	"version": "0.2.0",
 	"description": "Machloket: a Discord-like Spacebar web client (a fork of Fermo), in TypeScript, HTML and CSS.",
 	"type": "module",
+	"engines": {
+		"node": ">=24"
+	},
 	"scripts": {
 		"build": "vite build --configLoader native",
 		"dev": "vite --configLoader native",

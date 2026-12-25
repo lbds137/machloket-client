@@ -1152,6 +1152,11 @@ button:disabled {
 	pointer-events: none;
 }
 
+/* Applies to every busy button: enabled-busy buttons (form submits, account-switcher logout)
+ * and disabled-busy action buttons (backup codes, data export, authorized-app deauthorize).
+ * Because `pointer-events: auto` restores hover targeting on disabled-busy buttons so
+ * `cursor: progress` shows, any class-scoped `:hover` rule on a busy-capable button must
+ * exclude `:disabled` and `[aria-busy="true"]`. */
 button[aria-busy="true"] {
 	opacity: var(--disabled-opacity);
 	cursor: progress;
@@ -3397,8 +3402,8 @@ span.instanceStatus {
 	border: 1px solid var(--red);
 }
 
-.oauthDeauthorizeButton:hover,
-.oauthDeauthorizeButton:focus-visible {
+.oauthDeauthorizeButton:where(:enabled:not([aria-busy="true"])):hover,
+.oauthDeauthorizeButton:where(:enabled:not([aria-busy="true"])):focus-visible {
 	background: var(--secondary-hover);
 }
 
@@ -6814,17 +6819,11 @@ fieldset input[type="radio"] {
 	border-radius: 8px;
 	color: var(--primary-text);
 	background: transparent;
-	cursor: pointer;
 }
 
-.accountSwitcher .logoutButton:hover,
-.accountSwitcher .logoutButton:focus-visible {
+.accountSwitcher .logoutButton:where(:enabled:not([aria-busy="true"])):hover,
+.accountSwitcher .logoutButton:where(:enabled:not([aria-busy="true"])):focus-visible {
 	background: var(--primary-hover);
-}
-
-.accountSwitcher .logoutButton[aria-busy="true"] {
-	opacity: var(--disabled-opacity);
-	cursor: progress;
 }
 
 .serverURL {

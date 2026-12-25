@@ -6,7 +6,7 @@ It is a fork of **Fermo** (AGPL-3.0), reworked for Discord-parity UX. Donor code
 
 ## Building
 
-Clone the repo and run `npm ci`, then `npm run build`; the static site lands in `dist/webpage/`. For development, run `npx vite --port 8080` and open http://localhost:8080/login.html.
+Clone the repo and run `npm ci`, then `npm run build`; the static site lands in `dist/webpage/`. For development, run `npm run dev -- --port 8080` and open http://localhost:8080/login.html.
 
 ## Adding instances to the dropdown
 
