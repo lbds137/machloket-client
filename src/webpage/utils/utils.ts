@@ -4184,14 +4184,38 @@ function safeImgUrl(raw: string): string | null {
 		: null;
 }
 
+const removeAniToken = new WeakMap<HTMLElement, symbol>();
+
 export async function removeAni(elm: HTMLElement, time = 500) {
+	const token = Symbol();
+	removeAniToken.set(elm, token);
 	elm.classList.add("removeElm");
 	const ani = elm.getAnimations();
-	await Promise.race([
-		Promise.all(ani.map((_) => _.finished)),
-		new Promise<void>((res) => setTimeout(res, time)),
-	]);
-	if (document.contains(elm)) elm.remove();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await Promise.race([
+			Promise.all(
+				ani.map((a) =>
+					a.finished.catch((err) => {
+						if (!(err instanceof DOMException && err.name === "AbortError")) throw err;
+					}),
+				),
+			),
+			new Promise<void>((res) => {
+				timer = setTimeout(res, time);
+			}),
+		]);
+		if (
+			removeAniToken.get(elm) === token &&
+			elm.classList.contains("removeElm") &&
+			document.contains(elm)
+		) {
+			elm.remove();
+		}
+	} finally {
+		clearTimeout(timer);
+		if (removeAniToken.get(elm) === token) removeAniToken.delete(elm);
+	}
 }
 export type safeImg = HTMLImageElement & {
 	setSrcs: (nsrc: string, nstaticsrc?: string | void) => void;
