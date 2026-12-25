@@ -60,9 +60,11 @@ export function postLoginRedirect(redir: string | null): string {
 }
 
 /** The app's full-page navigations, behind an object so a test can observe where one lands.
- * Every one goes through `go` (navigationGuard.test.ts holds the tree to it): accounts signed
- * in for this session only live in memory, and the next page reads them from the hand-off it
- * writes. The user's reload is not a navigation; it drops them, as their Dialog says. */
+ * Every scripted navigation goes through `go` (navigationGuard.test.ts holds the tree to it):
+ * accounts signed in for this session only live in memory, and the next page reads them from the
+ * hand-off it writes. Plain `<a href>` links and `window.open` same-origin navigations are not
+ * routed through `pageNav.go`; they rely on the hand-off still being unconsumed (no fresh carry is
+ * written). The user's reload is not a navigation; it drops them, as their Dialog says. */
 export const pageNav = {
 	go(href: string) {
 		carryAccountsAcrossNavigation();

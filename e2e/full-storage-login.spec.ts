@@ -276,7 +276,9 @@ test("an expired app-reload marker drops the hand-off", async ({page, mockInstan
 	void mockInstance;
 	await landOnLoginWithHandoff(page);
 
-	await markAppReload(page, undefined, 15_000);
+	// Well past APP_RELOAD_TTL_MS (settingOverlay.ts; not imported here because that module runs
+	// loadAccountHandoff() at import time) so tuning the TTL won't break this e2e check.
+	await markAppReload(page, undefined, 10 * 60_000);
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await navigationType(page)).toBe("reload");

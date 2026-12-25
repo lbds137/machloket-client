@@ -124,36 +124,54 @@ it("an app reload hands the accounts to the reloaded page, marked for its URL wi
 	});
 });
 
-it("a fresh app-reload marker keeps the hand-off on reload, and an expired one drops it", () => {
-	stubFullLocalStorage();
-	const u = adduser(account("ttl@session-nav.test"));
+function stubReloadNavigation() {
 	vi.spyOn(pageNav, "reloadPage").mockImplementation(() => {});
 	vi.spyOn(performance, "getEntriesByType").mockImplementation((type: string) =>
 		type === "navigation"
 			? ([{type: "reload"} as PerformanceNavigationTiming] as PerformanceEntryList)
 			: [],
 	);
+}
+
+it("a fresh app-reload marker keeps the hand-off on reload", () => {
+	stubFullLocalStorage();
+	const u = adduser(account("ttl-fresh@session-nav.test"));
+	stubReloadNavigation();
 	let now = 1_700_000_000_000;
 	vi.spyOn(Date, "now").mockImplementation(() => now);
 
-	// Fresh reload (5 s later): hand-off survives and the marker is cleared.
 	pageNav.reload();
 	resetSettingOverlayForTests();
 	now += 5_000;
 	loadAccountHandoff();
 	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
 	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
+});
 
-	// Exact TTL boundary keeps the hand-off; 1 ms past the TTL drops it.
+it("an app-reload marker at the exact TTL boundary still keeps the hand-off", () => {
+	stubFullLocalStorage();
+	const u = adduser(account("ttl-boundary@session-nav.test"));
+	stubReloadNavigation();
+	let now = 1_700_000_000_000;
+	vi.spyOn(Date, "now").mockImplementation(() => now);
+
 	pageNav.reload();
 	resetSettingOverlayForTests();
 	now += APP_RELOAD_TTL_MS;
 	loadAccountHandoff();
 	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
 	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
+});
 
-	// Expired marker (1 ms past TTL, e.g. reload landed on a page that never imported
-	// settingOverlay.ts, then the user reloaded the same URL later): hand-off is dropped.
+it("an expired app-reload marker (1 ms past TTL) drops the hand-off on reload", () => {
+	stubFullLocalStorage();
+	adduser(account("ttl-expired@session-nav.test"));
+	stubReloadNavigation();
+	let now = 1_700_000_000_000;
+	vi.spyOn(Date, "now").mockImplementation(() => now);
+
+	// E.g. reload landed on a page that never imported settingOverlay.ts, then the user reloaded
+	// the same URL later.
 	pageNav.reload();
 	resetSettingOverlayForTests();
 	now += APP_RELOAD_TTL_MS + 1;
@@ -166,12 +184,7 @@ it("a fresh app-reload marker keeps the hand-off on reload, and an expired one d
 it("a plain-string or future-dated app-reload marker drops the hand-off on reload", () => {
 	stubFullLocalStorage();
 	adduser(account("malformed@session-nav.test"));
-	vi.spyOn(pageNav, "reloadPage").mockImplementation(() => {});
-	vi.spyOn(performance, "getEntriesByType").mockImplementation((type: string) =>
-		type === "navigation"
-			? ([{type: "reload"} as PerformanceNavigationTiming] as PerformanceEntryList)
-			: [],
-	);
+	stubReloadNavigation();
 	const now = 1_700_000_000_000;
 	vi.spyOn(Date, "now").mockReturnValue(now);
 

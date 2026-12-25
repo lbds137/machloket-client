@@ -437,14 +437,14 @@ describe("readBodyBounded", () => {
 		});
 		const res = new Response(stream, {status: 429});
 
-		const started = performance.now();
-		expect(await readBodyBounded(res, 2000)).toBeNull();
-		// Must abort on the 16 KiB byte cap rather than waiting for the 2 s timeout.
-		expect(performance.now() - started).toBeLessThan(1000);
+		// A 60 s timeout (past the test timeout) ensures returning null proves the 16 KiB byte cap
+		// tripped rather than the timer, without a flaky wall-clock assertion.
+		expect(await readBodyBounded(res, 60_000)).toBeNull();
 		expect(res.bodyUsed).toBe(false);
 		await res.body?.cancel();
 		expect(cancelled).toBe(true);
-		// Must stop as soon as total bytes exceed the 16 KiB cap (not drain unboundedly).
+		// 5 x 4 KiB chunks cross the 16 KiB cap; <= 8 allows up to 3 chunks of ReadableStream /
+		// Response.clone() tee buffering before cancel() stops further pulls.
 		expect(pulls).toBeLessThanOrEqual(8);
 	});
 
