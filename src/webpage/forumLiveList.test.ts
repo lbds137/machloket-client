@@ -612,6 +612,83 @@ it("a pick in the sort menu or the menu of all tags leaves the keyboard on its b
 	await pick(allTags, "Bug", ["one"]);
 });
 
+it("closing the sort or all-tags menu after a live redraw returns focus to the rebuilt button", async () => {
+	const {send, titles, view} = await openForum([post(1, "one", ["t1"]), post(2, "two")]);
+	const sort = () => view.querySelector<HTMLElement>('[data-filter="sort"]')!;
+	const allTags = () => view.querySelector<HTMLElement>('[data-filter="allTags"]')!;
+
+	for (const [button, postId, title] of [
+		[sort, 100, "live-1"],
+		[allTags, 101, "live-2"],
+	] as const) {
+		const before = button();
+		before.focus();
+		await userEvent.keyboard("{Enter}");
+		await vi.waitFor(() =>
+			expect(document.querySelector(".contextmenu:not(.removeElm)")).not.toBeNull(),
+		);
+		await send("THREAD_CREATE", post(postId, title));
+		await vi.waitFor(() => expect(titles()[0]).toBe(title));
+		expect(button()).not.toBe(before);
+
+		await userEvent.keyboard("{Escape}");
+		expect(document.querySelector(".contextmenu:not(.removeElm)")).toBeNull();
+		expect(document.activeElement).toBe(button());
+	}
+});
+
+it("a live redraw that steps back a page keeps focus on Back or moves to Sort when both are disabled", async () => {
+	// Stepping back from page 3 -> page 2 keeps focus on Back (still enabled).
+	const three = await openForum(Array.from({length: 51}, (_, i) => post(i)));
+	three.buttons()[1].click();
+	await vi.waitFor(() => expect(three.titles()[0]).toBe("post 25"));
+	three.buttons()[1].click();
+	await vi.waitFor(() => expect(three.titles()).toEqual(["post 0"]));
+
+	three.buttons()[0].focus();
+	expect(document.activeElement).toBe(three.buttons()[0]);
+	await three.send("THREAD_DELETE", {id: id(0), guild_id: "g1", parent_id: "f1", type: 11});
+	await vi.waitFor(() => expect(three.titles()[0]).toBe("post 25"));
+	expect(document.activeElement).toBe(three.buttons()[0]);
+
+	// Stepping back from page 2 -> page 1 disables both paging buttons and falls back to Sort.
+	three.view.remove();
+	const two = await openForum(Array.from({length: 26}, (_, i) => post(i)));
+	two.buttons()[1].click();
+	await vi.waitFor(() => expect(two.titles()).toEqual(["post 0"]));
+
+	two.buttons()[0].focus();
+	expect(document.activeElement).toBe(two.buttons()[0]);
+	await two.send("THREAD_DELETE", {id: id(0), guild_id: "g1", parent_id: "f1", type: 11});
+	await vi.waitFor(() => expect(two.titles()).toHaveLength(25));
+	expect(two.buttons().map((b) => b.disabled)).toEqual([true, true]);
+	expect(document.activeElement).toBe(two.view.querySelector('[data-filter="sort"]'));
+});
+
+it("a rejected page turn clears pressed so a later live redraw does not hijack focus", async () => {
+	const {forum, send, titles, buttons} = await openForum(
+		Array.from({length: 60}, (_, i) => post(i)),
+	);
+	let rejected!: () => void;
+	const done = new Promise<void>((res) => (rejected = res));
+	const findSpy = vi.spyOn(forum, "findMatches").mockImplementationOnce(async () => {
+		rejected();
+		throw new Error("boom");
+	});
+
+	buttons()[1].focus();
+	await userEvent.keyboard("{Enter}");
+	await done;
+	await vi.waitFor(() => expect(findSpy).toHaveBeenCalledOnce());
+	await Promise.resolve();
+	expect(document.activeElement).toBe(document.body);
+
+	await send("THREAD_CREATE", post(100, "new"));
+	await vi.waitFor(() => expect(titles()[0]).toBe("post 35"));
+	expect(document.activeElement).not.toBe(buttons()[1]);
+	expect(document.activeElement).not.toBe(buttons()[0]);
+});
+
 it("the New post form's tags are picked by keyboard and say so", async () => {
 	const {picked} = await openNewPost();
 	const [bug, idea] = document.querySelectorAll<HTMLElement>(".forumHead .forumTag");

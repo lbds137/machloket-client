@@ -604,6 +604,7 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 			const dialog = document.createElement("dialog");
 			dialog.classList.add("flexttb", "accountSwitcher");
 			const h1 = document.createElement("h1");
+			h1.id = "botPickServerTitle";
 			dialog.append(h1);
 			h1.textContent = I18n.invite.botPickServer();
 			const select = document.createElement("select");
@@ -634,7 +635,8 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 			};
 			document.querySelector("dialog.accountSwitcher")?.remove();
 			document.body.append(dialog);
-			namePanel(dialog, I18n.invite.botPickServer());
+			dialog.setAttribute("role", "dialog");
+			dialog.setAttribute("aria-labelledby", h1.id);
 			if (byKey) enterPanel(dialog, () => AcceptInvite);
 		});
 	}

@@ -238,8 +238,8 @@ it("an unmute then a mute, both refused, end on what the server still holds", as
 	expect(channel.mute_config).toBe(original);
 });
 
-/** The tag dialog of a post tagged "Bug", each of its requests waiting for the test's answer. */
-function openTagDialog() {
+/** The tag dialog of a post, each of its requests waiting for the test's answer. */
+function openTagDialog(appliedTags = ["t1"]) {
 	const answers: ((res: Response) => void)[] = [];
 	const sent = captureRequests(
 		`${API}/channels/th1`,
@@ -254,20 +254,21 @@ function openTagDialog() {
 	const thread = Object.assign(Object.create(Channel.prototype), {
 		id: "th1",
 		headers: {},
-		appliedTags: ["t1"],
+		appliedTags,
 		parent,
 		owner: {info: {api: API}},
 		hasPermission: () => true,
 	}) as InstanceType<typeof Channel>;
 	/** Opens the dialog, in place of the one open before. */
 	const open = () => {
-		document.querySelectorAll(".forumTagSelect").forEach((e) => e.remove());
+		document.querySelectorAll(".background, .forumTagSelect").forEach((e) => e.remove());
 		thread.editTags();
 		const tagElms = document.querySelectorAll<HTMLElement>(".forumTagSelect .forumTag");
 		const picked = () =>
 			[...tagElms].filter((e) => e.classList.contains("selected")).map((e) => e.textContent);
 		return {tagElms, picked};
 	};
+	// Open the initial dialog before spying on Dialog.show so `shown` only counts later refusal dialogs.
 	const first = open();
 	const reopen = () => {
 		shown.mockRestore();
@@ -364,5 +365,16 @@ it("a tag clicked twice while a request is out isn't sent again", async () => {
 	answers[0](Response.json({}));
 	await settle();
 	expect(sent).toEqual([{applied_tags: ["t1", "t2"]}]);
+	expect(picked()).toEqual(["Bug", "Docs"]);
+});
+
+it("unsorted server tags do not send a no-op PATCH when toggled back", async () => {
+	const {answers, sent, tagElms, picked} = openTagDialog(["t2", "t1"]);
+
+	tagElms[2].click();
+	tagElms[2].click();
+	answers[0](refusal());
+	await settle();
+	expect(sent).toEqual([{applied_tags: ["t1", "t2", "t3"]}]);
 	expect(picked()).toEqual(["Bug", "Docs"]);
 });

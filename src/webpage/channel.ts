@@ -2779,28 +2779,32 @@ class Channel extends SnowFlake {
 	/** Sends the picked tags, one request at a time, as the server may apply two in either order:
 	 * clicks made while one is out go together in the next. */
 	private async saveTags(edit: NonNullable<Channel["tagSave"]>) {
+		// editTags() reuses this.tagSave while a save is running, so only one edit exists at a time.
 		if (this.tagSave) return;
 		this.tagSave = edit;
-		while (edit.picked.join() !== edit.accepted.join()) {
-			const sent = edit.picked;
-			const res = await apiFetch(this.info.api + "/channels/" + this.id, {
-				method: "PATCH",
-				headers: this.headers,
-				body: JSON.stringify({
-					applied_tags: sent,
-				}),
-			}).catch(() => undefined);
-			if (res?.ok) {
-				// Without waiting for the gateway: the dialog may be opened again before it tells.
-				this.appliedTags = edit.accepted = sent;
-			} else if (edit.picked.join() === sent.join()) {
-				// Back to what the server holds, not to an earlier unanswered click.
-				edit.picked = edit.accepted;
-				edit.mark();
-				void showRefusal(res);
+		try {
+			while (edit.picked.join() !== edit.accepted.join()) {
+				const sent = edit.picked;
+				const res = await apiFetch(this.info.api + "/channels/" + this.id, {
+					method: "PATCH",
+					headers: this.headers,
+					body: JSON.stringify({
+						applied_tags: sent,
+					}),
+				}).catch(() => undefined);
+				if (res?.ok) {
+					// Without waiting for the gateway: the dialog may be opened again before it tells.
+					this.appliedTags = edit.accepted = sent;
+				} else if (edit.picked.join() === sent.join()) {
+					// Back to what the server holds, not to an earlier unanswered click.
+					edit.picked = edit.accepted;
+					edit.mark();
+					void showRefusal(res);
+				}
 			}
+		} finally {
+			this.tagSave = undefined;
 		}
-		this.tagSave = undefined;
 	}
 	editTags() {
 		const d = new Dialog(I18n.threads.editTags());
@@ -2809,7 +2813,8 @@ class Channel extends SnowFlake {
 			for (const [id, elm] of tagElms) Tag.markPicked(elm, edit.picked.includes(id));
 		};
 		// Closed and opened again with a request still out: goes on from its clicks.
-		const edit = this.tagSave ?? {picked: this.appliedTags, accepted: this.appliedTags, mark};
+		const current = [...this.appliedTags].sort();
+		const edit = this.tagSave ?? {picked: current, accepted: current, mark};
 		edit.mark = mark;
 
 		const tags = document.createElement("div");
@@ -3119,11 +3124,17 @@ class Channel extends SnowFlake {
 			if (redraw && offset && drawn !== before) return refilter();
 			const asked = (this.forumPage = Symbol("forum page"));
 			const latest = () => this.forumPage === asked && div.isConnected;
-			const [match, more] = await this.findMatches(text, offset, latest);
-			if (!latest()) return;
-			// Every post of this page has gone: the page before it is the last one now.
-			if (!match.length && offset) return flipPage(-25);
-			await renderDiv(match, more, latest, redraw);
+			let drew = false;
+			try {
+				const [match, more] = await this.findMatches(text, offset, latest);
+				if (!latest()) return;
+				// Every post of this page has gone: the page before it is the last one now.
+				if (!match.length && offset) return flipPage(-25);
+				await renderDiv(match, more, latest, redraw);
+				drew = true;
+			} finally {
+				if (!drew && latest()) pressed = undefined;
+			}
 		};
 		const flipPage = (by: number) => {
 			offset += by;
@@ -3176,6 +3187,17 @@ class Channel extends SnowFlake {
 				!redraw && focused instanceof HTMLElement && div.contains(focused)
 					? focused.dataset.filter
 					: undefined;
+			// A live redraw that steps back a page or refilters replaces the list with redraw=false;
+			// keep track of Next/Back focus before replaceChildren detaches the old button row.
+			if (
+				!redraw &&
+				!pressed &&
+				focused instanceof HTMLButtonElement &&
+				div.contains(focused) &&
+				(focused.dataset.page === "next" || focused.dataset.page === "back")
+			) {
+				pressed = {button: focused, by: focused.dataset.page === "next" ? 25 : -25};
+			}
 			// A redraw the reader didn't ask for leaves the old list up until the new one is ready.
 			if (!redraw) div.replaceChildren(sortRow);
 
@@ -3271,7 +3293,10 @@ class Channel extends SnowFlake {
 				e.stopImmediatePropagation();
 				const box = sortOptionButton.getBoundingClientRect();
 				const menu = cMenu.makemenu(box.left, box.bottom + 6);
-				if (menu && fromKeyboard(e)) enterMenu(menu, sortOptionButton);
+				if (menu && fromKeyboard(e))
+					enterMenu(menu, sortOptionButton, () =>
+						div.isConnected ? div.querySelector<HTMLElement>('[data-filter="sort"]') : null,
+					);
 			};
 
 			const tags = document.createElement("div");
@@ -3310,7 +3335,10 @@ class Channel extends SnowFlake {
 				e.stopImmediatePropagation();
 				const box = allTags.getBoundingClientRect();
 				const menu = allMenu.makemenu(box.right - window.innerWidth, box.bottom + 6);
-				if (menu && fromKeyboard(e)) enterMenu(menu, allTags);
+				if (menu && fromKeyboard(e))
+					enterMenu(menu, allTags, () =>
+						div.isConnected ? div.querySelector<HTMLElement>('[data-filter="allTags"]') : null,
+					);
 			};
 
 			sortRow.append(sortOptionButton, tags, allTags);
@@ -3328,9 +3356,11 @@ class Channel extends SnowFlake {
 
 			const next = document.createElement("button");
 			next.textContent = I18n.forum.next();
+			next.dataset.page = "next";
 			next.disabled = !more;
 			const back = document.createElement("button");
 			back.textContent = I18n.forum.back();
+			back.dataset.page = "back";
 			back.disabled = !offset;
 			// One page per tap: these stay on show until the server has answered for the next page.
 			const flip = (e: MouseEvent, button: HTMLButtonElement, by: number) => {
@@ -3339,17 +3369,26 @@ class Channel extends SnowFlake {
 				// Noted now: a button that's off doesn't keep the focus.
 				pressed = document.activeElement === button ? {button, by} : undefined;
 				next.disabled = back.disabled = true;
-				flipPage(by);
+				void flipPage(by).catch(() => {});
 			};
 			next.onclick = (e) => flip(e, next, 25);
 			back.onclick = (e) => flip(e, back, -25);
 
 			buttonRow.append(back, next);
 			// Not if the reader has moved on from the button since.
-			const flipped = pressed && focusStillIn(pressed.button) ? pressed : undefined;
+			let flipped = pressed && focusStillIn(pressed.button) ? pressed : undefined;
 			pressed = undefined;
 			if (redraw) {
-				const restore = holdPlace(div);
+				const active = document.activeElement;
+				if (
+					!flipped &&
+					active instanceof HTMLButtonElement &&
+					div.contains(active) &&
+					(active.dataset.page === "next" || active.dataset.page === "back")
+				) {
+					flipped = {button: active, by: active.dataset.page === "next" ? 25 : -25};
+				}
+				const restore = holdPlace(div, !flipped);
 				div.replaceChildren(sortRow, ...posts, buttonRow);
 				restore();
 			} else {

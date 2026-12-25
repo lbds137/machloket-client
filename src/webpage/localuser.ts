@@ -680,7 +680,7 @@ class Localuser {
 			function (_, event) {
 				// The menu has handed the focus back by now.
 				const from = fromKeyboard(event) ? document.activeElement : null;
-				Localuser.showAccountSwitcher(this, (from as HTMLElement | null) ?? undefined);
+				Localuser.showAccountSwitcher(this, from instanceof HTMLElement ? from : undefined);
 			},
 		);
 		return menu;
@@ -2654,8 +2654,9 @@ class Localuser {
 	}
 	generateListHTML(elms: Map<Role | "offline" | "online", (Member | User)[]>, channel: Channel) {
 		const div = document.getElementById("sideDiv") as HTMLDivElement;
-		const focused = document.activeElement as HTMLElement | null;
-		const focusedUser = div.contains(focused) ? focused?.dataset.user : undefined;
+		const focused = document.activeElement;
+		const focusedUser =
+			focused instanceof HTMLElement && div.contains(focused) ? focused.dataset.user : undefined;
 		let roleMap = new Map<
 			Role | "offline" | "online",
 			{elm: HTMLDivElement; memberListMap: Map<HTMLElement, User>}

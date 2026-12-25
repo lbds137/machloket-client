@@ -92,7 +92,10 @@ it("the bot's account and server can be picked with the keyboard", async () => {
 
 	await vi.waitFor(() => expect(picker()?.querySelector("select")).toBeTruthy());
 	expect(document.activeElement).toBe(picker());
-	expect(picker()!.getAttribute("aria-label")).toBe(I18n.invite.botPickServer());
+	const headingId = picker()!.getAttribute("aria-labelledby");
+	expect(headingId).toBeTruthy();
+	expect(document.getElementById(headingId!)?.textContent).toBe(I18n.invite.botPickServer());
+	expect(picker()!.getAttribute("aria-label")).toBeNull();
 	await userEvent.tab();
 	expect(document.activeElement).toBe(picker()!.querySelector("select"));
 	await userEvent.keyboard("{ArrowDown}");

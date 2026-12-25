@@ -119,10 +119,14 @@ export class AccountSwitcher {
 					if (!this.canLogOut) return;
 					e.stopImmediatePropagation();
 					e.preventDefault();
-					const active = document.activeElement as HTMLElement | null;
+					const active = document.activeElement;
 					const div = menu.makemenu(e.clientX, e.clientY, specialUser, logOut, table);
 					if (div && fromMenuKey()) {
-						enterMenu(div, active && userInfo.contains(active) ? active : userDiv, () => table);
+						enterMenu(
+							div,
+							active instanceof HTMLElement && userInfo.contains(active) ? active : userDiv,
+							() => table,
+						);
 					}
 				};
 				userInfo.addEventListener("contextmenu", openMenu);
