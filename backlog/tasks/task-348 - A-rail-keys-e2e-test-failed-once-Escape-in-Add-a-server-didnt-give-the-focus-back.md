@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-24T13:32:26Z'
-updated_date: '2026-12-25T06:16:19Z'
+updated_date: '2026-12-25T12:14:45Z'
 labels: []
 dependencies: []
 priority: low
@@ -28,4 +28,6 @@ Seen a second time, 2026-12-24, in a cloud run on 3f81c430 (forum changes only),
 Fixed the second failure (line 136) in PR #461 (8243c814): reproduced red-first with mockInstance.holdMembers = true releasing Other Place's member lookup after Discovery got focus, and added await expect(page.locator("#typebox")).toBeFocused() after Space on Other Place. Also added focus assertions on Add a server after Shift+Tab and on role=dialog before Escape. Keeping TASK-348 open as a watch for the unconfirmed first failure (line 141, Escape in Add a server not returning focus).
 
 Seen a third time, 2026-12-25, in cloud run task106-0f3d8aefd0-20261225T055252Z (Options container classes only; 413/414 e2e passed) at line 141 ([chromium-phone] rail-keys.spec.ts:109): after Enter on Discovery + toHaveURL(/channels/@me/discover) + Shift+Tab, rail(page, 'Add a server') stayed inactive for 5s.
+
+Seen a fourth time, 2026-12-25, in cloud run task350-avatar-r2-a3f9e54063-20261225T112633Z (avatar lows only, running concurrently with task230-vite; 414/415 e2e passed) at line 139 ([chromium-phone] e2e/rail-keys.spec.ts:109): after Enter on focused Discovery, page URL stayed on Other Place's channel (1200000000000000106/1200000000000000206) instead of /channels/@me/discover for 5s.
 <!-- SECTION:NOTES:END -->
