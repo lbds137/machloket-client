@@ -623,16 +623,50 @@ class Localuser {
 		d.show();
 	}
 	static userMenu = this.generateUserMenu();
+	static readonly USER_NOT_FOUND_TTL_MS = 5 * 60_000;
+	static readonly USER_NOT_FOUND_MAX = 500;
 	userResMap = new Map<string, Promise<User>>();
+	private userNotFoundMap?: Map<string, {user: User; expiresAt: number}>;
+	/** Clears a cached 404/not-found lookup once that user appears via gateway or READY. */
+	clearUserNotFound(id: string) {
+		this.userNotFoundMap?.delete(id);
+	}
 	async getUser(id: string) {
-		let user = this.userMap.get(id);
+		const user = this.userMap.get(id);
 		if (user) return user;
+		const miss = this.userNotFoundMap?.get(id);
+		if (miss) {
+			if (Date.now() < miss.expiresAt) return miss.user;
+			this.userNotFoundMap!.delete(id);
+		}
 		const cache = this.userResMap.get(id);
 		if (cache) return cache;
+		const gen = this.rebuildGen ?? 0;
 		const prom = User.resolve(id, this);
 		this.userResMap.set(id, prom);
 		try {
-			return await prom;
+			const resolved = await prom;
+			const arrived = this.userMap.get(id);
+			if (arrived) return arrived;
+			// User.resolve returns a stand-in User with id "0" for 404/10013 and pre-epoch IDs.
+			// Cache only network misses (post-epoch) with a TTL so re-renders do not repeat 404 GETs
+			// and pre-epoch IDs cannot evict real 404 entries; 5xx/network throws bypass this so
+			// transient failures still retry, and stale misses from before gottenReady() are dropped.
+			if (
+				resolved.id === "0" &&
+				id !== "0" &&
+				SnowFlake.stringToUnixTime(id) >= User.MIN_SNOWFLAKE_MS &&
+				(this.rebuildGen ?? 0) === gen
+			) {
+				const map = (this.userNotFoundMap ??= new Map());
+				map.delete(id);
+				if (map.size >= Localuser.USER_NOT_FOUND_MAX) {
+					const oldest = map.keys().next().value;
+					if (oldest !== undefined) map.delete(oldest);
+				}
+				map.set(id, {user: resolved, expiresAt: Date.now() + Localuser.USER_NOT_FOUND_TTL_MS});
+			}
+			return resolved;
 		} finally {
 			// A failed lookup isn't remembered: the next caller asks again.
 			this.userResMap.delete(id);
@@ -804,6 +838,7 @@ class Localuser {
 		this.channelids.clear();
 		this.inrelation.clear();
 		this.userMap.clear();
+		this.userNotFoundMap?.clear();
 		this.guildFolders = ready.d.user_settings.guild_folders;
 		this.acceptedFolders = this.guildFolders;
 		document.body.style.setProperty("--view-rest", I18n.message.viewrest());
