@@ -939,7 +939,10 @@ class MarkDown {
 									}
 								} else {
 									const resolvedIds = (this.mentionResolutions ??= new Set());
-									const cachedUser = this.localuser?.userMap?.get(id);
+									// Any userMap miss (including bogus or negatively-cached IDs) counts toward
+									// the 100-lookup cap too: pushing later real mentions past it in a hostile
+									// message is an accepted trade-off.
+									const cachedUser = this.localuser?.userMap.get(id);
 									const canResolve =
 										Boolean(cachedUser) ||
 										resolvedIds.has(id) ||
@@ -959,11 +962,14 @@ class MarkDown {
 														user.bind(mention, guild, true, stdsize ? "none" : "left");
 													}
 													if (guild && user.id !== "0") {
-														guild.resolveMember(user).then((member) => {
-															if (member) {
-																mention.textContent = `@${member.name}`;
-															}
-														});
+														guild
+															.resolveMember(user)
+															.then((member) => {
+																if (member) {
+																	mention.textContent = `@${member.name}`;
+																}
+															})
+															.catch(() => {});
 													}
 												} else {
 													mention.textContent = I18n.userping.unknown();

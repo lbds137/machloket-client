@@ -6,6 +6,7 @@ import type {Localuser} from "./localuser";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 const {Localuser: LocaluserRuntime} = await import("./localuser");
+const {Guild: GuildRuntime} = await import("./guild");
 const {MarkDown, asSeen} = await import("./markdown");
 const {I18n} = await import("./i18n");
 const {drain} = await import("./test/setup");
@@ -286,6 +287,7 @@ describe("user mentions", () => {
 	function drawn(txt: string) {
 		const localuser = {
 			user: {id: "me"},
+			userMap: new Map(),
 			getUser: async (id: string) => (id === "123" ? {name: "Ada", bind: () => {}} : undefined),
 		};
 		return new MarkDown(txt, localuser as never).makeHTML();
@@ -354,6 +356,7 @@ describe("user mentions", () => {
 		const requested: string[] = [];
 		const lu = {
 			user: {id: "me"},
+			userMap: new Map(),
 			getUser: async (id: string) => {
 				requested.push(id);
 				return {name: `user-${id}`, bind: () => {}};
@@ -389,7 +392,12 @@ describe("user mentions", () => {
 				return {id, name: "fetched-extra", bind: vi.fn()};
 			},
 		};
-		const guild = {id: "g1", localuser: lu, resolveMember} as unknown as Guild;
+		const guild = Object.assign(Object.create(GuildRuntime.prototype), {
+			id: "g1",
+			owner: lu,
+			roleids: new Map(),
+			resolveMember,
+		}) as Guild;
 		const cachedText = [...cachedMap.keys()].map((id) => `<@${id}>`).join(" ");
 		const html = new MarkDown(
 			`${cachedText} <@1553128655016764000> <@1553128655016764001> <@1553128655016764002>`,
@@ -404,6 +412,40 @@ describe("user mentions", () => {
 		});
 		expect(notFoundBind).not.toHaveBeenCalled();
 		expect(resolveMember).not.toHaveBeenCalledWith(expect.objectContaining({id: "0"}));
+	});
+
+	it("catches guild.resolveMember rejections without emitting an unhandled rejection", async () => {
+		const unhandled: unknown[] = [];
+		const onUnhandled = (e: PromiseRejectionEvent) => {
+			e.preventDefault();
+			unhandled.push(e.reason);
+		};
+		window.addEventListener("unhandledrejection", onUnhandled);
+		try {
+			const lu = {
+				user: {id: "me"},
+				userMap: new Map(),
+				getUser: async (id: string) => ({id, name: "alice", bind: () => {}}),
+			};
+			const guild = Object.assign(Object.create(GuildRuntime.prototype), {
+				id: "g1",
+				owner: lu,
+				roleids: new Map(),
+				resolveMember: vi.fn(async () => {
+					throw new Error("member lookup failed");
+				}),
+			}) as Guild;
+			const html = new MarkDown("<@1553128655016763450>", guild).makeHTML();
+
+			await vi.waitFor(() => {
+				expect(html.querySelector(".mentionMD")?.textContent).toBe("@alice");
+				expect(guild.resolveMember).toHaveBeenCalledOnce();
+			});
+			await drain();
+			expect(unhandled).toEqual([]);
+		} finally {
+			window.removeEventListener("unhandledrejection", onUnhandled);
+		}
 	});
 });
 
@@ -632,7 +674,11 @@ describe("MarkDown with a Guild owner (member bios)", () => {
 	it("a user mention resolves the member nickname against the guild", async () => {
 		const owned = {
 			info: {cdn: "http://cdn.test"},
-			localuser: {user: {id: "me"}, getUser: () => ({name: "alice", bind: () => {}})},
+			localuser: {
+				user: {id: "me"},
+				userMap: new Map(),
+				getUser: () => ({name: "alice", bind: () => {}}),
+			},
 			roleids: new Map(),
 			resolveMember: () => Promise.resolve({name: "AliceInWonderland"}),
 		} as unknown as Guild;

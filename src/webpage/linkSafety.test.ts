@@ -653,6 +653,7 @@ describe("pasting into the composer", () => {
 			user: {},
 			info: {},
 			channelids: new Map(),
+			userMap: new Map(),
 			getUser: async () => ({name: "alice", bind: () => {}}),
 		};
 		const md = new MarkDown("", session as never, {keep: true});

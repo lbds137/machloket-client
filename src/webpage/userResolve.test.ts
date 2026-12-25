@@ -138,3 +138,71 @@ it("evicts the oldest negative cache entry past USER_NOT_FOUND_MAX without pre-e
 		fetchSpy.mockRestore();
 	}
 });
+
+it("drops a stale in-flight 404 when rebuildGen advances before it resolves", async () => {
+	const lu = session();
+	lu.rebuildGen = 1;
+	let release!: () => void;
+	const gate = new Promise<void>((r) => (release = r));
+	const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementationOnce(async () => {
+		await gate;
+		return new Response(JSON.stringify({code: 10013, message: "Unknown User"}), {
+			status: 404,
+			headers: {"Content-Type": "application/json"},
+		});
+	});
+	try {
+		const first = lu.getUser(ID);
+		// Simulate gottenReady() advancing rebuildGen while the 404 is still in flight.
+		lu.rebuildGen = 2;
+		release();
+		await expect(first).resolves.toMatchObject({username: I18n.friends.notfound()});
+
+		// Must not be negatively cached: a second getUser hits the network again.
+		const sent = captureRequests(
+			`${API}/users/${ID}/profile`,
+			reply(200, {
+				user: {id: ID, username: "fresh", discriminator: "0", avatar: null, public_flags: 0},
+			}),
+		);
+		await expect(lu.getUser(ID)).resolves.toMatchObject({username: "fresh"});
+		expect(sent).toHaveLength(1);
+	} finally {
+		fetchSpy.mockRestore();
+	}
+});
+
+it("returns the arrived user and skips negative caching when a user enters userMap while a 404 is in flight", async () => {
+	const lu = session();
+	let release!: () => void;
+	const gate = new Promise<void>((r) => (release = r));
+	const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementationOnce(async () => {
+		await gate;
+		return new Response(JSON.stringify({code: 10013, message: "Unknown User"}), {
+			status: 404,
+			headers: {"Content-Type": "application/json"},
+		});
+	});
+	try {
+		const pending = lu.getUser(ID);
+		User.checkuser(
+			{id: ID, username: "arrived", discriminator: "0", avatar: null, public_flags: 0},
+			lu,
+		);
+		release();
+		await expect(pending).resolves.toMatchObject({username: "arrived"});
+
+		// Removing from userMap proves the stale 404 was not cached either.
+		lu.userMap.delete(ID);
+		const sent = captureRequests(
+			`${API}/users/${ID}/profile`,
+			reply(200, {
+				user: {id: ID, username: "refetched", discriminator: "0", avatar: null, public_flags: 0},
+			}),
+		);
+		await expect(lu.getUser(ID)).resolves.toMatchObject({username: "refetched"});
+		expect(sent).toHaveLength(1);
+	} finally {
+		fetchSpy.mockRestore();
+	}
+});
