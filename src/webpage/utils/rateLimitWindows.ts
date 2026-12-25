@@ -87,10 +87,15 @@ export function rateLimitKey(
 	});
 	const canon: string[] = [];
 	let i = 0;
-	// Under a major root the major id stays (and a webhook's token, its second segment).
+	// Under a major root the major id stays; a webhook's token segment (third segment) is
+	// collapsed to `:token` because the server keys webhook routes on the webhook id, not token.
 	if (parts.length && MAJOR_ROOTS.has(parts[0])) {
-		const keep = parts[0] === "webhooks" ? 3 : 2;
-		for (; i < Math.min(parts.length, keep); i++) canon.push(parts[i]);
+		const keep = Math.min(parts.length, 2);
+		for (; i < keep; i++) canon.push(parts[i]);
+		if (parts[0] === "webhooks" && i < parts.length) {
+			canon.push(":token");
+			i++;
+		}
 	}
 	for (; i < parts.length; i++) {
 		if (i > 0 && parts[i - 1] === "reactions") canon.push(":emoji");
@@ -241,6 +246,7 @@ async function pump(id: string, key: {base: string; bucket: string}, queue: Buck
 	while (queue.waiters.length) {
 		for (let remaining = remainingFor(key); remaining > 0; remaining = remainingFor(key)) {
 			await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+			if (!queue.waiters.length) break;
 		}
 		// Optional: a test reset can empty the line while the pump sleeps; the loop then ends.
 		queue.waiters.shift()?.wake();
@@ -253,23 +259,83 @@ async function pump(id: string, key: {base: string; bucket: string}, queue: Buck
 	}, 0);
 }
 
-/** The text of a response's body, read from a clone (the response keeps its body) and capped at
- * `ms`: null when it is unreadable or slower than the cap. The cap's timer is cleared as soon as
- * the read settles. Never throws. */
-export async function readBodyBounded(res: Response, ms = 1000): Promise<string | null> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
+/** Maximum bytes read from a 429 body (Spacebar 429 JSON bodies are ~70 bytes). */
+const MAX_RATE_LIMIT_BODY_BYTES = 16_384;
+/** One bounded read per Response so `apiFetch` arming and `fetchRetryOnce` clone and read once. */
+const bodyCache = new WeakMap<Response, Promise<string | null>>();
+
+/** The text of a response's body, read from a clone (the response keeps its body), capped at
+ * `ms` and `maxBytes`, and cached per `Response`. Cancels the clone stream on timeout or
+ * byte-cap overflow and clears the timer as soon as the read settles. Returns `null` when the
+ * body is unreadable, slower than `ms`, or larger than `maxBytes`. Never throws. */
+export function readBodyBounded(
+	res: Response,
+	ms = 1000,
+	maxBytes = MAX_RATE_LIMIT_BODY_BYTES,
+): Promise<string | null> {
+	const cached = bodyCache.get(res);
+	if (cached) return cached;
+	const read = readBodyOnce(res, ms, maxBytes);
+	bodyCache.set(res, read);
+	return read;
+}
+
+async function readBodyOnce(res: Response, ms: number, maxBytes: number): Promise<string | null> {
+	let clone: Response;
 	try {
-		return await Promise.race([
-			res
-				.clone()
-				.text()
-				.catch(() => null),
-			new Promise<null>((resolve) => {
-				timer = setTimeout(() => resolve(null), ms);
-			}),
-		]);
+		clone = res.clone();
 	} catch {
 		return null;
+	}
+	if (!clone.body) return "";
+	let reader: ReadableStreamDefaultReader<Uint8Array>;
+	try {
+		reader = clone.body.getReader();
+	} catch {
+		return null;
+	}
+	let timedOut = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<null>((resolve) => {
+		timer = setTimeout(() => {
+			timedOut = true;
+			void reader.cancel().catch(() => {});
+			resolve(null);
+		}, ms);
+	});
+	const read = (async (): Promise<string | null> => {
+		const decoder = new TextDecoder();
+		let total = 0;
+		let out = "";
+		try {
+			while (!timedOut) {
+				const {done, value} = await reader.read();
+				if (done) {
+					if (timedOut) return null;
+					out += decoder.decode();
+					return out;
+				}
+				if (!value) continue;
+				total += value.byteLength;
+				if (total > maxBytes) {
+					void reader.cancel().catch(() => {});
+					return null;
+				}
+				out += decoder.decode(value, {stream: true});
+			}
+			return null;
+		} catch {
+			return null;
+		} finally {
+			try {
+				reader.releaseLock();
+			} catch {
+				// Already released or errored.
+			}
+		}
+	})();
+	try {
+		return await Promise.race([read, timeout]);
 	} finally {
 		clearTimeout(timer);
 	}
