@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T12:40:48Z'
+updated_date: '2026-12-25T13:17:00Z'
 labels:
   - review-lows
   - accessibility
@@ -207,4 +207,9 @@ PR #491 (TASK-298, bc305298) review lows:
 - (Low) Use filesNotInCommand instead of pickedFilesNotTaken when the upload picker refuses files only because a command started while it was open.
 - (Low, optional) Derive the paste/picker refusal message from one Channel helper instead of repeating part of takesFiles().
 - (Low, optional) Share the common command-teardown steps between the !out branch in startCommand and restoreComposer.
+
+PR #492 (ec59efe7) resolved PR #485 (user.ts failedSrcs, createImg.test.ts safeImgUrl(""), brokenImageFallback.test.ts split + safeImg type) and PR #487 (markdown.ts resolveMember .catch + drop userMap?. + mention cap comment, userResolve.test.ts race tests) lows above. New lows from PR #492:
+- (Low) Document, or handle, the case where a failed still-frame src is the one recorded in failedSrcs (src/webpage/user.ts:957).
+- (Low) Replace the two await Promise.resolve() calls in the "plain member" test in src/webpage/brokenImageFallback.test.ts with drain() or a positive wait.
+- (Low, optional) Consider logging (e.g. console.debug) in the empty .catch of guild.resolveMember in src/webpage/markdown.ts.
 <!-- SECTION:NOTES:END -->
