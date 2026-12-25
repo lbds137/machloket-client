@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T07:10:05Z'
+updated_date: '2026-12-25T07:31:53Z'
 labels:
   - review-lows
   - accessibility
@@ -120,4 +120,10 @@ PR #475 (TASK-166, accountHeaders.test.ts):
 - (Low) Add positive `string | undefined` assignment pins beside the two `@ts-expect-error` pins for `maybeMixedJson["Content-Type"]` and `conditionalReplacedCt["Content-Type"]` so a removed property does not falsely satisfy `@ts-expect-error`.
 - (Low) Replace `expect(asInit).toBe(maybeReason)` with a real runtime check (e.g. `expect("x-audit-log-reason" in maybeReason).toBe(false)`).
 - (Low, optional) Split the `deriveHeaders` type-level pins out of the "account uid tagging" `it` block into their own `it`.
+
+PR #476 (TASK-89, rateLimitWindows.ts/rateLimit.ts/rateLimitWindows.test.ts):
+- (Low) Document that readBodyBounded cache hits ignore ms/maxBytes, or drop ms/maxBytes from the exported signature.
+- (Low) Note in fetchRetryOnce JSDoc that slow 429 bodies (>1 s) now reuse the cached null from armRateLimitFrom429 instead of getting a second clone/read window.
+- (Low) Remove the < 1000 ms wall-clock assertion in the byte-cap test in rateLimitWindows.test.ts (or raise ms to e.g. 60_000 so timeout cannot be confused with the cap).
+- (Low) Comment where the pulls <= 8 bound comes from in rateLimitWindows.test.ts.
 <!-- SECTION:NOTES:END -->
