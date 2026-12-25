@@ -2000,8 +2000,7 @@ class Channel extends SnowFlake {
 			const buttons = options.addOptions("", {ltr: true});
 			buttons.addButtonInput("", I18n.yes(), () => {
 				this.perminfo.nsfwOk = true;
-				this.localuser.channelfocus = undefined;
-				this.getHTML(true, true);
+				this.reopen(true, true);
 			});
 			buttons.addButtonInput("", I18n.no(), () => {
 				window.history.back();
@@ -2010,6 +2009,13 @@ class Channel extends SnowFlake {
 		const html = float.generateHTML();
 		html.classList.add("messagecontainer");
 		messages.append(html);
+	}
+	/** Reopens this channel cleanly from scratch (e.g. after passing or clearing the NSFW gate):
+	 * clears focus via `clearChannelFocus()` so the composer's draft and files are collected once
+	 * before `getHTML` re-populates them. */
+	private reopen(addstate: boolean, getMessages?: boolean) {
+		this.localuser.clearChannelFocus();
+		void this.getHTML(addstate, getMessages).catch(console.error);
 	}
 	unreadPins() {
 		if (!this.last_pin_timestamp && !this.lastpin) return false;
@@ -4529,19 +4535,20 @@ class Channel extends SnowFlake {
 		if (wasGated !== nowGated) {
 			if (nowGated) {
 				// Abandon any in-flight message build, tear down the live scroller, and replace
-				// the loaded view with the NSFW gate panel.
+				// the loaded view with the NSFW gate panel. Keep the composer's draft and files
+				// in place (matching a normal gated open in getHTML) so clearChannelFocus()
+				// collects them once on leave or reopen instead of overwriting them with empty.
 				++Channel.genid;
-				this.collectBox();
 				void this.infinite.delete().catch(console.error);
 				document.getElementById("loadingdiv")?.classList.remove("loading");
 				document.getElementById("searchOptions")?.replaceChildren();
 				this.nsfwPannel();
+				this.slowmode();
 				this.refreshComposerLock();
 			} else {
 				// Reopen without pushing a duplicate history entry so getHTML removes the panel
 				// and restores the channel view, side panel, and #typediv visibility.
-				this.localuser.channelfocus = undefined;
-				void this.getHTML(false).catch(console.error);
+				this.reopen(false);
 			}
 		} else {
 			for (const channel of open?.parent === this && open.isThread() ? [this, open] : [this]) {
