@@ -1,6 +1,7 @@
 import {I18n} from "../i18n.js";
 import {Dialog, type Options} from "../settings.js";
 import {apiFetch} from "../utils/apiFetch.js";
+import {appInitial} from "../utils/initials.js";
 import {refusalText} from "../utils/refusalText.js";
 import {applicationIconUrl, describeOAuth2Scope} from "./oauth2Code.js";
 
@@ -113,8 +114,7 @@ function makeInitialsBadge(displayName: string): HTMLSpanElement {
 	const badge = document.createElement("span");
 	badge.className = "oauthAuthAppInitials";
 	badge.setAttribute("aria-hidden", "true");
-	const first = Array.from(displayName.trim())[0];
-	badge.textContent = first ? (Array.from(first.toLocaleUpperCase())[0] ?? "?") : "?";
+	badge.textContent = appInitial(displayName);
 	return badge;
 }
 

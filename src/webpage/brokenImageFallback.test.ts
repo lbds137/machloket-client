@@ -174,6 +174,19 @@ describe("app icon whose file is gone", () => {
 			parent.remove();
 		}
 	});
+
+	it("keeps emoji and non-Latin first graphemes intact for app icons", () => {
+		const localuser = {info: {cdn: CDN}} as unknown as Parameters<typeof appIconElm>[0];
+		for (const [name, expected] of [
+			["🚀Rocket", "🚀"],
+			["👨‍👩‍👧‍👦Family", "👨‍👩‍👧‍👦"],
+			["שלום", "ש"],
+		] as const) {
+			const app = {id: "778", icon: null, name} as unknown as Parameters<typeof appIconElm>[1];
+			const el = appIconElm(localuser, app);
+			expect(el.textContent).toBe(expected);
+		}
+	});
 });
 
 // Not covered here, each reachable only through a large internal flow: the webhook settings avatar
@@ -360,6 +373,20 @@ describe("guild icon whose image is gone", () => {
 			expect(parent.querySelector("img")).toBeNull();
 		} finally {
 			parent.remove();
+		}
+	});
+
+	it("keeps emoji, ZWJ clusters, and non-Latin guild initials intact", () => {
+		for (const [name, expected] of [
+			["שלום עולם", "שע"],
+			["🚀 Rocket", "🚀R"],
+			["👨‍👩‍👧‍👦 Family", "👨‍👩‍👧‍👦F"],
+		] as const) {
+			const icon = Guild.generateGuildIcon({id: "448", name, icon: null, info: {cdn: CDN}}, false);
+			const blank = icon.classList.contains("blankserver")
+				? icon
+				: icon.querySelector<HTMLElement>(".blankserver");
+			expect(blank?.textContent).toBe(expected);
 		}
 	});
 });

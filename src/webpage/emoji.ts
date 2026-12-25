@@ -13,6 +13,7 @@ import {showRefusal} from "./utils/showRefusal.js";
 import {applySkinTone, getSkinTone, isDualToneEmoji, setSkinTone} from "./utils/skinTone.js";
 import {removeAni} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
+import {guildInitials} from "./utils/initials.js";
 
 //I need to recompile the emoji format for translation
 class Emoji {
@@ -541,10 +542,7 @@ class Emoji {
 
 					const initials = (): HTMLSpanElement => {
 						const div = document.createElement("span");
-						div.textContent = guild.properties.name
-							.replace(/'s /g, " ")
-							.replace(/\w+/g, (word) => word[0])
-							.replace(/\s/g, "");
+						div.textContent = guildInitials(guild.properties.name);
 						return div;
 					};
 					if (guild.properties.icon) {

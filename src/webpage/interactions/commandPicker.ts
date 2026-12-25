@@ -5,6 +5,7 @@ import type {applicationJson} from "../jsontypes.js";
 import type {Localuser} from "../localuser.js";
 import {CDNParams} from "../utils/cdnParams.js";
 import {onImgBroken} from "../utils/imgFallback.js";
+import {appInitial} from "../utils/initials.js";
 import {tokenMatchRatio} from "./labelMatch.js";
 
 /** Discord's command-picker browse view (an empty "/" query): a rail of tabs — Frequently
@@ -41,7 +42,7 @@ export function appIconElm(localuser: Localuser, app: applicationJson | undefine
 	const letter = (): HTMLSpanElement => {
 		const span = document.createElement("span");
 		span.classList.add("commandAppIconFallback");
-		span.textContent = (app?.name || "?").slice(0, 1).toUpperCase();
+		span.textContent = appInitial(app?.name);
 		return span;
 	};
 	if (app?.icon) {
