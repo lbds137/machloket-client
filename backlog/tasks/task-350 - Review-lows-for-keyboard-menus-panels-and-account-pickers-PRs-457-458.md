@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T02:54:02Z'
+updated_date: '2026-12-25T03:42:25Z'
 labels:
   - review-lows
   - accessibility
@@ -52,4 +52,10 @@ From the review of PR #460 (TASK-352, utils/utils.ts and utils/switcher.test.ts;
 - The stopPropagation guard for closeIfOutside is inline in Specialuser.logout; if a second dialog opened from a menu needs it, consider a Dialog option (e.g. keepMenus: true).
 - The failed log-out dialog background stops every bubbling click; narrow it to what closeIfOutside needs if a future document click listener ever needs to see clicks inside it.
 - switcher.test.ts teardown dispatches a synthetic window Escape keydown to clear ignoreHeldKey state; if heldKey exposes a reset, call that directly, and align the ?inline @ts-expect-error comment wording.
+
+From the review of PR #462 (TASK-335, src/webpage/channelDrag.test.ts; all low):
+- The "lower thread under the label" case uses below = 95 (which already passed before the fix); a value like 120 or a clearer case name would better match "lower thread".
+- Optional voice-channel case (type: 2 with voice_enabled) covering the voice-users div below .channelbutton.
+- Move the inline manager Member/permission stub (~15 lines) into a reusable manager(g) helper next to guild()/chan().
+- Await and assert the drop PATCH in the new parameterised test (vi.waitFor(() => expect(sent).toHaveLength(1))).
 <!-- SECTION:NOTES:END -->
