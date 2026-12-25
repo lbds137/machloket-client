@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T06:08:44Z'
+updated_date: '2026-12-25T06:28:24Z'
 labels:
   - review-lows
   - accessibility
@@ -96,4 +96,7 @@ PR #469 (TASK-79, shared Unicode-aware initials):
 - (Low) Pin the punctuation behaviour change ('C++ Club', 'Foo-Bar') at the emoji, sticker, and invite sites in a test.
 - (Low) Remove appInitial's unused fallback parameter unless a caller is planned.
 - (Low, pre-existing) Consider also stripping curly-apostrophe possessive and trailing 's in guildInitials.
+
+PR #470 (TASK-116, streamedLists.test.ts):
+- (Low) Strengthen the page-2 check at streamedLists.test.ts:373 so it also confirms the first row is u51, not just that 50 rows are present.
 <!-- SECTION:NOTES:END -->
