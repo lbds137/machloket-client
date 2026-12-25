@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T06:28:24Z'
+updated_date: '2026-12-25T06:41:02Z'
 labels:
   - review-lows
   - accessibility
@@ -99,4 +99,13 @@ PR #469 (TASK-79, shared Unicode-aware initials):
 
 PR #470 (TASK-116, streamedLists.test.ts):
 - (Low) Strengthen the page-2 check at streamedLists.test.ts:373 so it also confirms the first row is u51, not just that 50 rows are present.
+
+PR #472 (TASK-357, login.ts/register.ts/bootLoginDismiss.test.ts):
+- (Low) Optionally move the non-dismissible transparent-backdrop pattern into a Dialog option shared by login, register, and changelog.
+- (Low) Optionally limit the solidBackground removal to the locked case (trasparentBg && handle).
+- (Low) Reword the comment at register.ts:66 so it is not tied only to the boot-switch caller.
+- (Low) Optionally assert after each dismiss attempt in the last two checks of bootLoginDismiss.test.ts.
+
+PR #473 (TASK-86, rawFetch.test.ts):
+- (Low, optional) Reword the WINDOW comment rationale so it notes that unlike fetch (, window . fetch never shows up in prose.
 <!-- SECTION:NOTES:END -->
