@@ -5753,7 +5753,8 @@ img.bigembedimg {
 
 .contextmenu {
 	& {
-		z-index: 102;
+		/* Above .accountSwitcher (111); below goAbove dialogs and .hoverthing (200). */
+		z-index: 150;
 		position: absolute;
 		padding: 8px;
 		border-radius: 4px;
