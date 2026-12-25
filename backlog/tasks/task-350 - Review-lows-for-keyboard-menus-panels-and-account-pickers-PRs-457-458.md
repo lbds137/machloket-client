@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T10:58:18Z'
+updated_date: '2026-12-25T11:24:50Z'
 labels:
   - review-lows
   - accessibility
@@ -177,4 +177,14 @@ PR #486 (376749d4) resolved PR #459 (saveTags/editTags sorting + try/finally, dr
 - (Low, optional) Strengthen the rejected-turn focus assertion in forumLiveList.test.ts to expect document.body and use vi.waitFor instead of await Promise.resolve().
 - (Low, optional) Add a one-line comment on the off-screen Sort fallback when both paging buttons are disabled in channel.ts.
 - (Low, optional) Consider extending namePanel (panelFocus.ts) with an aria-labelledby variant rather than inlining role/aria-labelledby in oauth2/auth.ts.
+
+PR #487 (TASK-11, TASK-114, 50eca19f) review lows:
+- (Low) Comment in src/webpage/markdown.ts:940-949 that pushing later real mentions past the 100-lookup cap is an accepted trade-off.
+- (Low, optional) Optionally exempt negative-cache hits from mention budget via a public Localuser.hasCachedMiss(id).
+- (Low) Add .catch(() => {}) (or await) on guild.resolveMember(user).then(...) in src/webpage/markdown.ts:961 so rejections do not escape the try block.
+- (Low) Give the duplicate-mention test stub in src/webpage/markdown.test.ts a userMap and drop userMap?. in src/webpage/markdown.ts:941.
+- (Low) Add tests in src/webpage/userResolve.test.ts for an in-flight 404 resolving after rebuildGen changes and for a user arriving in userMap while a 404 is in flight.
+
+PR #488 (TASK-140, 142bfd65) review lows:
+- (Low, optional) Export a shared interactionPosts(mockInstance) helper from e2e/fixtures.ts and reuse it in modal-validation.spec.ts, modal-server-errors.spec.ts, phone-layout.spec.ts, select-sheet.spec.ts, and single-select-sheet.spec.ts.
 <!-- SECTION:NOTES:END -->
