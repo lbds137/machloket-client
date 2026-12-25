@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T11:24:50Z'
+updated_date: '2026-12-25T11:42:03Z'
 labels:
   - review-lows
   - accessibility
@@ -187,4 +187,12 @@ PR #487 (TASK-11, TASK-114, 50eca19f) review lows:
 
 PR #488 (TASK-140, 142bfd65) review lows:
 - (Low, optional) Export a shared interactionPosts(mockInstance) helper from e2e/fixtures.ts and reuse it in modal-validation.spec.ts, modal-server-errors.spec.ts, phone-layout.spec.ts, select-sheet.spec.ts, and single-select-sheet.spec.ts.
+
+PR #489 (4bd98537) resolved PR #457 (enterPanel key listener cleanup, serverHeader aria-expanded), PR #458 (enterFromTrigger split), PR #484 (dialogDismiss settledWithin JSDoc + activeElement Escape, switcher.test.ts lastShow assertion), and PR #486 (forum pageButtonFocus helper, rejected page-turn rollback + comment + vi.waitFor, off-screen Sort comment, namePanel aria-labelledby) lows above. New optional lows from PR #489:
+- (Low) Stop onReject firing twice on a nested flipPage(-25) rejection in channel.ts, or guard the callback idempotently.
+- (Low) Decide whether a failed step-back during a live redraw (drawPage(true)) should restore the empty page offset, and document or adjust it.
+- (Low) Add a test in forumLiveList.test.ts for the rejected recursive flipPage(-25) rollback path.
+- (Low) Return focus to the pressed Next/Back button after a rejected forum page turn, or add a one-line comment in flip explaining why focus stays on body.
+- (Low) Make openMenuElm local to setServerHeader in serverHeader.ts, drop the dead hasAttribute check, and document in Contextmenu.onClose JSDoc that it only fires for menus closed via closeMenu/declareMenu.
+- (Low) Add an import-cycle comment on serverHeader.ts importing contextmenu.js.
 <!-- SECTION:NOTES:END -->
