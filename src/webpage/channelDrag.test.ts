@@ -86,6 +86,23 @@ function chan(
 	return c;
 }
 
+/** A guild member holding VIEW_CHANNEL and MANAGE_CHANNELS so real channel rows coat drops. */
+function manager(g: InstanceType<typeof Guild>) {
+	const bits = (["VIEW_CHANNEL", "MANAGE_CHANNELS"] as const).reduce(
+		(total, name) => total | (1n << BigInt(Permissions.permisions.indexOf(name))),
+		0n,
+	);
+	const member = Object.assign(Object.create(Member.prototype), {
+		id: "u1",
+		owner: g,
+		user: {id: "u1"},
+	});
+	Object.defineProperty(member, "roles", {
+		value: [{id: "r1", position: 1, permissions: new Permissions(String(bits))}],
+	});
+	return member as NonNullable<typeof g.member>;
+}
+
 /** A drop event over the top half of the row (above every row here, so also one of height 0). */
 const dropTopHalf = () => new DragEvent("drop", {clientY: -5});
 
@@ -207,8 +224,8 @@ it.each([
 	["first", "lower", 25, "dragBottomView", ["b", "a", "c"]],
 ])(
 	"the %s channel dropped on the %s half of a row's name lands on that side",
-	(from, _, below, line, order) => {
-		captureRequests(CHANNELS, () => new Response(null, {status: 204}));
+	async (from, _, below, line, order) => {
+		const sent = captureRequests(CHANNELS, () => new Response(null, {status: 204}));
 		const g = guild();
 		const [a, b, c] = ["a", "b", "c"].map((id, position) => chan(g, id, {position}));
 		g.headchannels = [a, b, c];
@@ -226,6 +243,7 @@ it.each([
 		expect(row.classList.contains(line), "the line shows where it will go").toBe(true);
 
 		dragAt("drop", row, below, name);
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(g.headchannels.map(({id}) => id)).toEqual(order);
 	},
 );
@@ -234,64 +252,56 @@ it.each([
 	["upper half of the label", 10, "label", "dragTopView", ["a", "c", "b"]],
 	["lower half of the label", 24, "label", "dragBottomView", ["b", "a", "c"]],
 	["upper thread under the label", 45, "thread", "dragBottomView", ["b", "a", "c"]],
-	["lower thread under the label", 95, "thread", "dragBottomView", ["b", "a", "c"]],
-])("a channel with threads dropped on %s lands on that side", (_, below, target, line, order) => {
-	captureRequests(CHANNELS, () => new Response(null, {status: 204}));
-	const g = guild();
-	const bits = (["VIEW_CHANNEL", "MANAGE_CHANNELS"] as const).reduce(
-		(total, name) => total | (1n << BigInt(Permissions.permisions.indexOf(name))),
-		0n,
-	);
-	const member = Object.assign(Object.create(Member.prototype), {
-		id: "u1",
-		owner: g,
-		user: {id: "u1"},
-	});
-	Object.defineProperty(member, "roles", {
-		value: [{id: "r1", position: 1, permissions: new Permissions(String(bits))}],
-	});
-	g.member = member;
-	const [a, c] = [chan(g, "a", {position: 0}), chan(g, "c", {position: 2})];
-	const b = chan(g, "b", {position: 1, real: true});
-	const thread = chan(g, "t1", {type: 11, parent: b, real: true});
-	// threadVis() requires a member entry on an unarchived thread.
-	thread.member = {} as typeof thread.member;
-	b.children = [thread];
-	g.headchannels = [a, b, c];
-	g.channels = [a, b, c, thread];
+	["lower thread under the label", 120, "thread", "dragBottomView", ["b", "a", "c"]],
+])(
+	"a channel with threads dropped on %s lands on that side",
+	async (_, below, target, line, order) => {
+		const sent = captureRequests(CHANNELS, () => new Response(null, {status: 204}));
+		const g = guild();
+		g.member = manager(g);
+		const [a, c] = [chan(g, "a", {position: 0}), chan(g, "c", {position: 2})];
+		const b = chan(g, "b", {position: 1, real: true});
+		const thread = chan(g, "t1", {type: 11, parent: b, real: true});
+		// threadVis() requires a member entry on an unarchived thread.
+		thread.member = {} as typeof thread.member;
+		b.children = [thread];
+		g.headchannels = [a, b, c];
+		g.channels = [a, b, c, thread];
 
-	const wrap = document.createElement("div");
-	// Build via createguildHTML so this locks coatDropDiv's selector to the real row DOM.
-	const row = b.createguildHTML();
-	const button = row.querySelector<HTMLElement>(":scope > .channelbutton")!;
-	const threadButton = row.querySelector<HTMLElement>(".threads .channelbutton")!;
-	expect(button, "the channel row has its own button").not.toBeNull();
-	expect(threadButton, "the thread sits inside .threads").not.toBeNull();
-	button.style.cssText = "display: block; height: 32px; width: 100%; border: 0; padding: 0";
-	threadButton.style.cssText = "display: block; height: 96px; width: 100%; border: 0; padding: 0";
-	wrap.append(row);
-	document.body.append(wrap);
+		const wrap = document.createElement("div");
+		// Build via createguildHTML so this locks coatDropDiv's selector to the real row DOM.
+		const row = b.createguildHTML();
+		const button = row.querySelector<HTMLElement>(":scope > .channelbutton")!;
+		const threadButton = row.querySelector<HTMLElement>(".threads .channelbutton")!;
+		expect(button, "the channel row has its own button").not.toBeNull();
+		expect(threadButton, "the thread sits inside .threads").not.toBeNull();
+		button.style.cssText = "display: block; height: 32px; width: 100%; border: 0; padding: 0";
+		threadButton.style.cssText = "display: block; height: 96px; width: 100%; border: 0; padding: 0";
+		wrap.append(row);
+		document.body.append(wrap);
 
-	const ghost = document.createElement("div");
-	const dragged = line === "dragTopView" ? c : a;
-	const hit = target === "label" ? button : threadButton;
-	Channel.dragged = [dragged, ghost];
-	dragAt("dragover", row, below, hit);
-	expect(row.classList.contains(line), "the line shows where it will go").toBe(true);
-	expect(
-		row.classList.contains(line === "dragTopView" ? "dragBottomView" : "dragTopView"),
-		"the opposite side's line is absent",
-	).toBe(false);
+		const ghost = document.createElement("div");
+		const dragged = line === "dragTopView" ? c : a;
+		const hit = target === "label" ? button : threadButton;
+		Channel.dragged = [dragged, ghost];
+		dragAt("dragover", row, below, hit);
+		expect(row.classList.contains(line), "the line shows where it will go").toBe(true);
+		expect(
+			row.classList.contains(line === "dragTopView" ? "dragBottomView" : "dragTopView"),
+			"the opposite side's line is absent",
+		).toBe(false);
 
-	dragAt("drop", row, below, hit);
-	expect(g.headchannels.map(({id}) => id)).toEqual(order);
-	const kids = [...wrap.children];
-	if (line === "dragTopView") {
-		expect(kids.indexOf(ghost)).toBeLessThan(kids.indexOf(row));
-	} else {
-		expect(kids.indexOf(ghost)).toBeGreaterThan(kids.indexOf(row));
-	}
-});
+		dragAt("drop", row, below, hit);
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		expect(g.headchannels.map(({id}) => id)).toEqual(order);
+		const kids = [...wrap.children];
+		if (line === "dragTopView") {
+			expect(kids.indexOf(ghost)).toBeLessThan(kids.indexOf(row));
+		} else {
+			expect(kids.indexOf(ghost)).toBeGreaterThan(kids.indexOf(row));
+		}
+	},
+);
 
 it("a channel dropped onto a category header lands inside it, wrappers or not", async () => {
 	const sent = captureRequests(CHANNELS, () => new Response(null, {status: 204}));
