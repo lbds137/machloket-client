@@ -3,10 +3,10 @@ id: TASK-348
 title: >-
   A rail-keys e2e test failed once: Escape in Add a server didn't give the focus
   back
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24T13:32:26Z'
-updated_date: '2026-12-25T15:23:52Z'
+updated_date: '2026-12-25T18:17:58Z'
 labels: []
 dependencies: []
 priority: low
@@ -32,4 +32,6 @@ Seen a third time, 2026-12-25, in cloud run task106-0f3d8aefd0-20261225T055252Z 
 Seen a fourth time, 2026-12-25, in cloud run task350-avatar-r2-a3f9e54063-20261225T112633Z (avatar lows only, running concurrently with task230-vite; 414/415 e2e passed) at line 139 ([chromium-phone] e2e/rail-keys.spec.ts:109): after Enter on focused Discovery, page URL stayed on Other Place's channel (1200000000000000106/1200000000000000206) instead of /channels/@me/discover for 5s.
 
 Seen a fifth time, 2026-12-25, in cloud run task358-r2-5fc8d4b70a-20261225T141538Z (NSFW/composer changes only; 417/418 e2e passed) at line 139 ([chromium-phone] e2e/rail-keys.spec.ts:109): after Enter on focused Discovery, page URL did not reach /channels/@me/discover within 5s. Rerun task358-r3 on the exact same commit (5fc8d4b7) passed 418/418.
+
+Root cause fixed in PR #497 (ebe4a34a, with TASK-359): Other Place's in-flight Channel.focus() grabAfter fetch resolved after Enter on Discovery and called getHTML(true) because clearChannelFocus() had not bumped Channel.genid and Channel.focus() always reopened when channelfocus !== this. Reproduced red-first and pinned with a deterministic e2e regression test in e2e/rail-keys.spec.ts.
 <!-- SECTION:NOTES:END -->

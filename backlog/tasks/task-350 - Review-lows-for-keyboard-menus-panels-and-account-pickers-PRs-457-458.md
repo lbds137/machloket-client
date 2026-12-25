@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T16:53:26Z'
+updated_date: '2026-12-25T18:17:59Z'
 labels:
   - review-lows
   - accessibility
@@ -231,4 +231,10 @@ PR #495 (c2078a84) resolved PR #490 (CLAUDE.md/README.md/vite.config.js dev comm
 PR #496 (7b969bd6) resolved all remaining PR #489 (forum rejected-turn focus return + recursive flipPage(-25) test/comment + live-redraw rollback comment, serverHeader local openMenuElm/onclick guard + cycle comment, Contextmenu.onClose JSDoc), PR #492 (user.ts failedSrcs note, brokenImageFallback positive getpfpsrc wait + drain, markdown.ts console.debug), PR #494 (nsfwPanel real clearChannelFocus, channel.ts thread NSFW update comment, composer-drop-target upload-picker command-refusal e2e), and PR #495 (package-lock.json engines.node >=24, interactionStates splitSelectors per-part hover/focus-visible check) lows above. New optional lows from PR #496:
 - (Low) Add a test in src/webpage/utils/viewKeys.test.ts that a late close from a previous setServerHeader arming does not reset aria-expanded while the new arming menu is open.
 - (Low, optional) Split the failedSrcs comment sentence in src/webpage/user.ts:949-951 for readability.
+
+PR #497 (TASK-359/TASK-348, ebe4a34a) review lows:
+- (Low) In src/webpage/channelBuild.test.ts ('tryfocusinfinate's focus does not reopen...'), wait for expect(channel.getMessages).toHaveBeenCalled() before calling clearChannelFocus() so the test actually enters focus() instead of abandoning right after getDiv().
+- (Low) Document in Channel.focus() opts JSDoc that openIfClosed: false without genid drops the call when any newer build (including the same channel's) bumps Channel.genid.
+- (Low, optional) Extract the repeated gid === Channel.genid && this.localuser.channelfocus === this check in src/webpage/channel.ts into a small private helper (e.g. isCurrentBuild(gid)).
+- (Low, optional) Give await sawAfter in e2e/rail-keys.spec.ts a bounded wait with a clear failure message.
 <!-- SECTION:NOTES:END -->
