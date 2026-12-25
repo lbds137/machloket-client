@@ -284,31 +284,18 @@ class Bot {
 		params.set("instance", info.wellknown);
 		params.set("client_id", id);
 		params.set("scope", "bot");
-		const url = gen.addText("");
 		const perms = new Permissions("0");
-		for (const perm of Permissions.info()) {
-			const permsisions = new PermissionToggle(perm, perms, gen);
-			gen.options.push(permsisions);
-			gen.generate(permsisions);
-		}
-		// The container WeakRef stays filled while the Options object lives, so it can't say the
-		// generator was closed; its element leaving the document can. A generator made on a page
-		// that is already showing counts as shown from its first line, so leaving before the first
-		// tick stops it too; only one made off-page keeps ticking until it has been shown once.
-		let shown = Boolean(gen.container.deref()?.isConnected);
-		const cancel = setInterval(() => {
-			const shownIn = gen.container.deref();
-			if (shownIn?.isConnected) shown = true;
-			if (!shownIn || (shown && !shownIn.isConnected)) {
-				clearInterval(cancel);
-				return;
-			}
+		const buildUrl = () => {
 			params.set("permissions", perms.allow.toString());
-			const encoded = params.toString();
-			const urlStr = `${location.origin}/oauth2/authorize?${encoded}`;
-			if (urlStr == url.elm.deref()?.textContent) return;
-			url.setText(urlStr);
-		}, 100);
+			return `${location.origin}/oauth2/authorize?${params.toString()}`;
+		};
+		const url = gen.addText(buildUrl());
+		for (const perm of Permissions.info()) {
+			const toggle = new PermissionToggle(perm, perms, gen);
+			toggle.onflip = () => url.setText(buildUrl());
+			gen.options.push(toggle);
+			gen.generate(toggle);
+		}
 	}
 }
 export {Bot};
