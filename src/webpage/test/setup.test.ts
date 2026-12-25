@@ -1,7 +1,5 @@
 import {afterEach, expect, it} from "vitest";
-import {clearStorageOnce} from "./setup";
-
-const STORAGE_CLEARED = Symbol.for("machloket.test.storageCleared");
+import {STORAGE_CLEARED, clearStorageOnce} from "./setup";
 
 afterEach(() => {
 	localStorage.clear();
@@ -19,6 +17,7 @@ it("clears all localStorage and sessionStorage keys on first load for a scope an
 
 	expect(localStorage.length).toBe(0);
 	expect(sessionStorage.length).toBe(0);
+	expect(Symbol.keyFor(STORAGE_CLEARED)).toMatch(/\S/);
 	expect(STORAGE_CLEARED in scope).toBe(true);
 });
 
@@ -38,7 +37,9 @@ it("preserves storage seeded after the first load when re-evaluated in the same 
 it("honors a scope already marked via Symbol.for by a separate module evaluation", () => {
 	// Simulates Vite loading setup.ts once as setupFiles and a second time under a different URL
 	// via a test file's dynamic `import("./test/setup")` after top-level seeding or setDefaults().
-	const scope: Record<PropertyKey, unknown> = {[STORAGE_CLEARED]: true};
+	const registryKey = Symbol.keyFor(STORAGE_CLEARED);
+	expect(registryKey).toMatch(/\S/);
+	const scope: Record<PropertyKey, unknown> = {[Symbol.for(registryKey!)]: true};
 	localStorage.setItem("userinfos", JSON.stringify({users: {seeded: {}}, currentuser: "seeded"}));
 	sessionStorage.setItem("currentuser", "seeded");
 
@@ -48,7 +49,11 @@ it("honors a scope already marked via Symbol.for by a separate module evaluation
 	expect(sessionStorage.getItem("currentuser")).toBe("seeded");
 });
 
-it("treats the active iframe's globalThis as already cleared after setupFile load", () => {
+it("does not clear again on a repeat call after setupFile load and marks globalThis", () => {
+	// Confirms the setupFile evaluation marked the active iframe's globalThis (so another
+	// module evaluation in the same iframe sees STORAGE_CLEARED) and that repeat calls preserve
+	// storage seeded afterwards.
+	expect(STORAGE_CLEARED in globalThis).toBe(true);
 	localStorage.setItem("userinfos", JSON.stringify({users: {kept: {}}, currentuser: "kept"}));
 	sessionStorage.setItem("currentuser", "kept");
 

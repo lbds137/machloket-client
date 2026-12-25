@@ -11,7 +11,11 @@ beforeEach(() => resetRateLimitsForTests());
 // (e.g. inviteAccept*.test.ts) keep their seed. Guarded on `scope` because a test file's own
 // dynamic `import("./test/setup")` can evaluate this module a second time under a different
 // Vite URL after the file has already seeded storage or imported localuser/setDefaults.
-const STORAGE_CLEARED = Symbol.for("machloket.test.storageCleared");
+// Relies on Vitest's default `isolate: true` (each test file gets a fresh iframe/globalThis);
+// switching to `isolate: false` would require keying this mark per test file. Note that other
+// persistent stores in the same BrowserContext (IndexedDB, Cache Storage, cookies) are not
+// cleared here and still persist across sequential test files in the same worker.
+export const STORAGE_CLEARED = Symbol.for("machloket.test.storageCleared");
 export function clearStorageOnce(scope: Record<PropertyKey, unknown> = globalThis) {
 	if (STORAGE_CLEARED in scope) return;
 	localStorage.clear();
