@@ -665,28 +665,33 @@ it("a live redraw that steps back a page keeps focus on Back or moves to Sort wh
 	expect(document.activeElement).toBe(two.view.querySelector('[data-filter="sort"]'));
 });
 
-it("a rejected page turn clears pressed so a later live redraw does not hijack focus", async () => {
+it("a rejected page turn rolls back offset, re-enables paging, and clears pressed", async () => {
 	const {forum, send, titles, buttons} = await openForum(
 		Array.from({length: 60}, (_, i) => post(i)),
 	);
-	let rejected!: () => void;
-	const done = new Promise<void>((res) => (rejected = res));
-	const findSpy = vi.spyOn(forum, "findMatches").mockImplementationOnce(async () => {
-		rejected();
-		throw new Error("boom");
-	});
+	let rejectFetch!: (err: Error) => void;
+	const findSpy = vi.spyOn(forum, "findMatches").mockImplementationOnce(
+		() =>
+			new Promise((_, rej) => {
+				rejectFetch = rej;
+			}),
+	);
 
 	buttons()[1].focus();
 	await userEvent.keyboard("{Enter}");
-	await done;
 	await vi.waitFor(() => expect(findSpy).toHaveBeenCalledOnce());
-	await Promise.resolve();
+	expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
+	await vi.waitFor(() => expect(document.activeElement).toBe(document.body));
+
+	rejectFetch(new Error("boom"));
+	await vi.waitFor(() => expect(buttons().map((b) => b.disabled)).toEqual([true, false]));
 	expect(document.activeElement).toBe(document.body);
 
+	// The failed turn rolled offset back to 0, so a live post still lands on page 1 without
+	// hijacking focus back to the paging buttons.
 	await send("THREAD_CREATE", post(100, "new"));
-	await vi.waitFor(() => expect(titles()[0]).toBe("post 35"));
-	expect(document.activeElement).not.toBe(buttons()[1]);
-	expect(document.activeElement).not.toBe(buttons()[0]);
+	await vi.waitFor(() => expect(titles()[0]).toBe("new"));
+	expect(document.activeElement).toBe(document.body);
 });
 
 it("the New post form's tags are picked by keyboard and say so", async () => {

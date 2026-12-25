@@ -9,10 +9,19 @@ import {CLOSING, openLayers} from "./layers.js";
 /** What gets the focus back from each panel that took it. */
 const openers = new WeakMap<HTMLElement, () => HTMLElement | null | undefined>();
 
+/** Removes a panel's capture keydown listener when it closes. */
+const cleanups = new WeakMap<HTMLElement, () => void>();
+
 /** Says what the panel is to a screen reader. */
-export function namePanel(panel: HTMLElement, name: string) {
+export function namePanel(panel: HTMLElement, name: string | {labelledBy: string}) {
 	panel.setAttribute("role", "dialog");
-	panel.setAttribute("aria-label", name);
+	if (typeof name === "string") {
+		panel.setAttribute("aria-label", name);
+		panel.removeAttribute("aria-labelledby");
+	} else {
+		panel.setAttribute("aria-labelledby", name.labelledBy);
+		panel.removeAttribute("aria-label");
+	}
 }
 
 /** Moves the focus into a panel a key press opened, unless it has gone elsewhere since. `opener` is
@@ -23,14 +32,19 @@ export function enterPanel(
 	opener: () => HTMLElement | null | undefined,
 	from = opener(),
 ) {
+	cleanups.get(panel)?.();
 	openers.set(panel, opener);
 	// A menu can open over settings or a dialog: only what covers the menu too gets the key first.
 	const under = new Set(openLayers());
 	const covered = () => openLayers().some((layer) => !under.has(layer));
+	const stop = () => {
+		document.removeEventListener("keydown", onKey, true);
+		if (cleanups.get(panel) === stop) cleanups.delete(panel);
+	};
 	// On the document: the focus can leave the panel with Tab while it stays open.
 	const onKey = (event: KeyboardEvent) => {
 		if (!panel.isConnected || panel.matches(CLOSING)) {
-			document.removeEventListener("keydown", onKey, true);
+			stop();
 			return;
 		}
 		// Prevented: a view under the panel has already closed the menu in front with this press.
@@ -44,12 +58,30 @@ export function enterPanel(
 		leavePanel(panel);
 		panel.remove();
 	};
+	cleanups.set(panel, stop);
 	document.addEventListener("keydown", onKey, true);
 	// On the panel, not in it: what is left of this key press must not reach a button or a text box.
 	panel.tabIndex = -1;
 	if (from && !focusStillIn(from)) return;
 	panel.focus();
 	ignoreHeldKey();
+}
+
+/** Moves the focus into a panel a key press opened on `from`, without naming it.
+ * `rebuilt` finds the element that has taken the place of `from` by the time the panel closes;
+ * `otherwise`, what gets the focus if neither that nor what opened the panel `from` was in is there. */
+export function enterFromTrigger(
+	panel: HTMLElement,
+	from: HTMLElement,
+	rebuilt?: () => HTMLElement | null | undefined,
+	otherwise?: () => HTMLElement | null | undefined,
+) {
+	// Opening the panel closes a panel `from` was in, such as the pins: what opened that is next.
+	let parent = from.parentElement;
+	while (parent && !openers.has(parent)) parent = parent.parentElement;
+	const outer = parent && openers.get(parent);
+	const gone = () => !from.isConnected || from.closest(CLOSING);
+	enterPanel(panel, () => (gone() ? (rebuilt?.() ?? outer?.() ?? otherwise?.()) : from), from);
 }
 
 /** Moves the focus into a context menu a key press opened on `from`, and names the menu after it.
@@ -67,16 +99,17 @@ export function enterMenu(
 		const letters = Array.from(new Intl.Segmenter().segment(name), ({segment}) => segment);
 		namePanel(menu, letters.length > 80 ? letters.slice(0, 80).join("") + "…" : name);
 	}
-	// Opening the menu closes a panel `from` was in, such as the pins: what opened that is next.
-	let panel = from.parentElement;
-	while (panel && !openers.has(panel)) panel = panel.parentElement;
-	const outer = panel && openers.get(panel);
-	const gone = () => !from.isConnected || from.closest(CLOSING);
-	enterPanel(menu, () => (gone() ? (rebuilt?.() ?? outer?.() ?? otherwise?.()) : from), from);
+	enterFromTrigger(menu, from, rebuilt, otherwise);
+}
+
+/** Detaches a panel's Escape keydown listener without moving focus. */
+export function stopPanel(panel: HTMLElement) {
+	cleanups.get(panel)?.();
 }
 
 /** Call before closing a panel: hands the focus back if it is in there and a key press opened it. */
 export function leavePanel(panel: HTMLElement, options?: FocusOptions) {
+	stopPanel(panel);
 	if (panel.contains(document.activeElement)) openers.get(panel)?.()?.focus(options);
 }
 

@@ -4,7 +4,9 @@ import {afterEach, expect, it, onTestFinished, vi} from "vitest";
 await import("../localuser");
 const {I18n} = await import("../i18n");
 const {actAsButton, actAsRow, focusOpenChannel} = await import("./viewKeys");
-const {enterPanel, leavePanel} = await import("./panelFocus");
+const {enterFromTrigger, enterPanel, leavePanel, namePanel} = await import("./panelFocus");
+const {setServerHeader} = await import("./serverHeader");
+const {Contextmenu} = await import("../contextmenu");
 const {resetHeldKeyForTests} = await import("./heldKey");
 
 function mount(html: string) {
@@ -55,18 +57,130 @@ it("a row with links of its own opens with Enter, not Space, and isn't a button"
 });
 
 it("a panel hands the focus back only if it still has it", () => {
-	const host = mount(`<button>open</button><input /><div></div>`);
-	const [opener, elsewhere, panel] = [...host.children] as HTMLElement[];
+	const host = mount(`<button>open</button><input /><div></div><div></div>`);
+	const [opener, elsewhere, panel, panel2] = [...host.children] as HTMLElement[];
 	enterPanel(panel, () => opener);
 	expect(document.activeElement).toBe(panel);
 	elsewhere.focus();
 	leavePanel(panel);
 	expect(document.activeElement).toBe(elsewhere);
 
-	panel.focus();
-	press(panel, "Escape");
-	expect(panel.isConnected).toBe(false);
+	opener.focus();
+	enterPanel(panel2, () => opener);
+	press(panel2, "Escape");
+	expect(panel2.isConnected).toBe(false);
 	expect(document.activeElement).toBe(opener);
+});
+
+it("leavePanel removes the document keydown listener immediately without waiting for a keypress", () => {
+	const host = mount(`<button>open</button><div></div>`);
+	const [opener, panel] = [...host.children] as HTMLElement[];
+	const addSpy = vi.spyOn(document, "addEventListener");
+	const removeSpy = vi.spyOn(document, "removeEventListener");
+	onTestFinished(() => {
+		addSpy.mockRestore();
+		removeSpy.mockRestore();
+	});
+
+	enterPanel(panel, () => opener);
+	const added = addSpy.mock.calls.filter(
+		([type, , capture]) => type === "keydown" && capture === true,
+	);
+	expect(added).toHaveLength(1);
+	const listener = added[0][1];
+
+	leavePanel(panel);
+	expect(removeSpy).toHaveBeenCalledWith("keydown", listener, true);
+});
+
+it("setServerHeader tracks aria-expanded while the server menu is open", () => {
+	const host = mount(`<div id="servertd">Guild</div>`);
+	const header = host.firstElementChild as HTMLElement;
+	let menu!: HTMLDivElement;
+	setServerHeader((h) => {
+		expect(h).toBe(header);
+		menu = document.createElement("div");
+		document.body.append(menu);
+		Contextmenu.declareMenu(menu);
+		return menu;
+	});
+	onTestFinished(() => {
+		Contextmenu.declareMenu();
+		menu?.remove();
+	});
+
+	expect(header.getAttribute("aria-expanded")).toBe("false");
+	header.click();
+	expect(header.getAttribute("aria-expanded")).toBe("true");
+
+	Contextmenu.declareMenu();
+	expect(header.getAttribute("aria-expanded")).toBe("false");
+
+	// Closing via Escape (through enterPanel -> closeMenuInFront -> closeMenu) resets aria-expanded.
+	header.click();
+	enterPanel(menu, () => header);
+	expect(header.getAttribute("aria-expanded")).toBe("true");
+	press(menu, "Escape");
+	expect(header.getAttribute("aria-expanded")).toBe("false");
+
+	// Replacing the open menu with another context menu also resets aria-expanded.
+	header.click();
+	expect(header.getAttribute("aria-expanded")).toBe("true");
+	const other = document.createElement("div");
+	document.body.append(other);
+	onTestFinished(() => other.remove());
+	Contextmenu.declareMenu(other);
+	expect(header.getAttribute("aria-expanded")).toBe("false");
+
+	// Opening again then clearing the server header removes aria-expanded and keeps it gone on close.
+	header.click();
+	expect(header.getAttribute("aria-expanded")).toBe("true");
+	setServerHeader();
+	expect(header.getAttribute("aria-expanded")).toBeNull();
+	Contextmenu.declareMenu();
+	expect(header.getAttribute("aria-expanded")).toBeNull();
+});
+
+it("namePanel switches cleanly between aria-label and aria-labelledby", () => {
+	const host = mount(`<div></div>`);
+	const panel = host.firstElementChild as HTMLElement;
+
+	namePanel(panel, "First name");
+	expect(panel.getAttribute("role")).toBe("dialog");
+	expect(panel.getAttribute("aria-label")).toBe("First name");
+	expect(panel.getAttribute("aria-labelledby")).toBeNull();
+
+	namePanel(panel, {labelledBy: "heading-1"});
+	expect(panel.getAttribute("role")).toBe("dialog");
+	expect(panel.getAttribute("aria-labelledby")).toBe("heading-1");
+	expect(panel.getAttribute("aria-label")).toBeNull();
+
+	namePanel(panel, "Back to label");
+	expect(panel.getAttribute("aria-label")).toBe("Back to label");
+	expect(panel.getAttribute("aria-labelledby")).toBeNull();
+});
+
+it("enterFromTrigger walks to outer panel opener without overwriting aria-label", () => {
+	const host = mount(
+		`<button id="outer-opener">open</button><div id="outer"><button id="inner-trigger">inside</button></div><div id="popup"></div>`,
+	);
+	const outerOpener = host.querySelector<HTMLElement>("#outer-opener")!;
+	const outer = host.querySelector<HTMLElement>("#outer")!;
+	const innerTrigger = host.querySelector<HTMLElement>("#inner-trigger")!;
+	const popup = host.querySelector<HTMLElement>("#popup")!;
+
+	enterPanel(outer, () => outerOpener);
+	innerTrigger.focus();
+	enterFromTrigger(popup, innerTrigger);
+	expect(popup.getAttribute("aria-label")).toBeNull();
+	expect(document.activeElement).toBe(popup);
+
+	// Closing outer removes innerTrigger; Escape on popup returns focus to outerOpener.
+	leavePanel(outer);
+	outer.remove();
+	press(popup, "Escape");
+	expect(popup.isConnected).toBe(false);
+	expect(document.activeElement).toBe(outerOpener);
 });
 
 it("Escape closes a panel the focus has left, and leaves the focus alone", () => {

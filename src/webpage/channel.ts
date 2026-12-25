@@ -3117,7 +3117,7 @@ class Channel extends SnowFlake {
 		}
 		let offset = 0;
 		let drawn = "";
-		const drawPage = async (redraw: boolean): Promise<void> => {
+		const drawPage = async (redraw: boolean, onReject?: () => void): Promise<void> => {
 			const before = drawn;
 			drawn = this.forumSearchKey(text);
 			// A picked tag was removed elsewhere: this page is one of a list that's gone.
@@ -3129,17 +3129,24 @@ class Channel extends SnowFlake {
 				const [match, more] = await this.findMatches(text, offset, latest);
 				if (!latest()) return;
 				// Every post of this page has gone: the page before it is the last one now.
-				if (!match.length && offset) return flipPage(-25);
+				if (!match.length && offset) return flipPage(-25, onReject);
 				await renderDiv(match, more, latest, redraw);
 				drew = true;
+			} catch (err) {
+				if (latest()) onReject?.();
+				throw err;
 			} finally {
 				if (!drew && latest()) pressed = undefined;
 			}
 		};
-		const flipPage = (by: number) => {
+		const flipPage = (by: number, onReject?: () => void) => {
+			const prevOffset = offset;
 			offset += by;
 			div.scrollTop = 0;
-			return drawPage(false);
+			return drawPage(false, () => {
+				offset = prevOffset;
+				onReject?.();
+			});
 		};
 		let stale = false;
 		let following = false;
@@ -3173,6 +3180,18 @@ class Channel extends SnowFlake {
 		// The Next or Back button in use, until the page it asked for is drawn.
 		let pressed: {button: HTMLButtonElement; by: number} | undefined;
 
+		const pageButtonFocus = () => {
+			const el = document.activeElement;
+			if (
+				el instanceof HTMLButtonElement &&
+				div.contains(el) &&
+				(el.dataset.page === "next" || el.dataset.page === "back")
+			) {
+				return {button: el, by: el.dataset.page === "next" ? 25 : -25};
+			}
+			return undefined;
+		};
+
 		const renderDiv = async (
 			threads: Channel[],
 			more: boolean,
@@ -3189,15 +3208,7 @@ class Channel extends SnowFlake {
 					: undefined;
 			// A live redraw that steps back a page or refilters replaces the list with redraw=false;
 			// keep track of Next/Back focus before replaceChildren detaches the old button row.
-			if (
-				!redraw &&
-				!pressed &&
-				focused instanceof HTMLButtonElement &&
-				div.contains(focused) &&
-				(focused.dataset.page === "next" || focused.dataset.page === "back")
-			) {
-				pressed = {button: focused, by: focused.dataset.page === "next" ? 25 : -25};
-			}
+			if (!redraw && !pressed) pressed = pageButtonFocus();
 			// A redraw the reader didn't ask for leaves the old list up until the new one is ready.
 			if (!redraw) div.replaceChildren(sortRow);
 
@@ -3368,8 +3379,13 @@ class Channel extends SnowFlake {
 				if (fromKeyboard(e)) ignoreHeldKey();
 				// Noted now: a button that's off doesn't keep the focus.
 				pressed = document.activeElement === button ? {button, by} : undefined;
+				const wasNext = next.disabled;
+				const wasBack = back.disabled;
 				next.disabled = back.disabled = true;
-				void flipPage(by).catch(() => {});
+				void flipPage(by, () => {
+					if (next.isConnected) next.disabled = wasNext;
+					if (back.isConnected) back.disabled = wasBack;
+				}).catch(() => {});
 			};
 			next.onclick = (e) => flip(e, next, 25);
 			back.onclick = (e) => flip(e, back, -25);
@@ -3379,15 +3395,7 @@ class Channel extends SnowFlake {
 			let flipped = pressed && focusStillIn(pressed.button) ? pressed : undefined;
 			pressed = undefined;
 			if (redraw) {
-				const active = document.activeElement;
-				if (
-					!flipped &&
-					active instanceof HTMLButtonElement &&
-					div.contains(active) &&
-					(active.dataset.page === "next" || active.dataset.page === "back")
-				) {
-					flipped = {button: active, by: active.dataset.page === "next" ? 25 : -25};
-				}
+				if (!flipped) flipped = pageButtonFocus();
 				const restore = holdPlace(div, !flipped);
 				div.replaceChildren(sortRow, ...posts, buttonRow);
 				restore();
@@ -3397,7 +3405,8 @@ class Channel extends SnowFlake {
 			}
 			if (flipped) {
 				const pair = flipped.by > 0 ? [next, back] : [back, next];
-				// Both are off where the other pages' posts have gone meanwhile.
+				// Both are off where the other pages' posts have gone meanwhile; sortOptionButton
+				// may be scrolled off-screen above the list, so keep scroll position with preventScroll.
 				[...pair, sortOptionButton].find((b) => !b.disabled)?.focus({preventScroll: true});
 			}
 		};

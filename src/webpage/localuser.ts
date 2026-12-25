@@ -3194,6 +3194,7 @@ class Localuser {
 			if (!menu) return;
 			namePanel(menu, guild.properties.name);
 			if (fromKeyboard(event)) enterPanel(menu, () => header);
+			return menu;
 		};
 		setServerHeader(guild.id === "@me" ? undefined : openMenu);
 		const channels = document.getElementById("channels") as HTMLDivElement;
