@@ -3,10 +3,10 @@ id: TASK-144
 title: >-
   CSP follow-ups from PR #210 review: guard literal note, SW spec origin,
   dirrWorker on WebKit
-status: To Do
+status: Deferred
 assignee: []
 created_date: '2026-11-24T20:45:00Z'
-updated_date: '2026-12-25T07:00:04Z'
+updated_date: '2026-12-25T09:21:49Z'
 labels:
   - csp
   - e2e

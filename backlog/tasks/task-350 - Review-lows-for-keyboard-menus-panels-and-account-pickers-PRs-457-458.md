@@ -1,10 +1,10 @@
 ---
 id: TASK-350
 title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T07:46:13Z'
+updated_date: '2026-12-25T09:21:50Z'
 labels:
   - review-lows
   - accessibility
@@ -141,4 +141,8 @@ PR #479 (63d3bc4d) resolved PR #463 (setup.ts/setup.test.ts) lows above (except 
 - (Low) Simplify the third test Symbol.for(Symbol.keyFor(...)) round-trip and duplicated registry assertion in setup.test.ts, or comment on why it is there.
 - (Low) Replace toMatch(/\S/) with toBeTypeOf("string") or toBeDefined() in setup.test.ts.
 - (Low) Reword the last test name in setup.test.ts so marking globalThis is credited to setupFile load rather than the repeat call.
+
+PR #480 (72536f58) resolved all PR #475 (accountHeaders.test.ts) lows above. New lows from PR #480:
+- (Low) Move the runtime deriveHeaders assertions (withExtra toEqual, "Content-type" in withoutJson, withoutJson.Authorization) into the describe("deriveHeaders") block so account uid tagging checks only accountUidOf.
+- (Low) Rename the deriveHeaders test so the name covers its runtime checks as well as typing.
 <!-- SECTION:NOTES:END -->
