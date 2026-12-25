@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T13:17:00Z'
+updated_date: '2026-12-25T13:27:00Z'
 labels:
   - review-lows
   - accessibility
@@ -212,4 +212,10 @@ PR #492 (ec59efe7) resolved PR #485 (user.ts failedSrcs, createImg.test.ts safeI
 - (Low) Document, or handle, the case where a failed still-frame src is the one recorded in failedSrcs (src/webpage/user.ts:957).
 - (Low) Replace the two await Promise.resolve() calls in the "plain member" test in src/webpage/brokenImageFallback.test.ts with drain() or a positive wait.
 - (Low, optional) Consider logging (e.g. console.debug) in the empty .catch of guild.resolveMember in src/webpage/markdown.ts.
+
+PR #493 (TASK-159, 2c2e7f5e) review lows:
+- (Low) Check/document the wider reach of global button[aria-busy="true"] / button:disabled[aria-busy="true"] CSS (cursor: progress, pointer-events: auto) on existing disabled-and-busy buttons (backupCodes, localuser data export, authorizedApps deauthorize, switcher logout), ensuring no class-scoped :hover fires while disabled+busy.
+- (Low) Remove the now-duplicate .accountSwitcher .logoutButton[aria-busy="true"] rule in src/webpage/public/style.css:6825-6828 (or comment why it stays).
+- (Low, optional) Note/consider busy state for traditionalSubmit forms and forms without submitText if any use submitHeaders or slow endpoints.
+- (Low) Add an aria-busy test for the fetchURL === "" / onSubmit path in src/webpage/formSubmit.test.ts, and clean up the leftover PopUp in the "shows a visible error" test.
 <!-- SECTION:NOTES:END -->
