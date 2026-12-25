@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T05:52:16Z'
+updated_date: '2026-12-25T06:08:44Z'
 labels:
   - review-lows
   - accessibility
@@ -85,4 +85,15 @@ PR #467 (TASK-233, membersView marker reuse):
 - (Low) Decide whether to fix the close->reopen race so the view isn't left open without a marker, together with searchView.
 - (Low) Make the marker reuse branch consistent between membersView and searchView (skip vs replaceState), and loosen the test's replaceSpy payload check to match.
 - (Low, optional) Move the shared marker-seat and skip-landing logic into historyMove.ts.
+
+PR #468 (TASK-115, Bot.InviteMaker):
+- (Low) Pull the duplicated expectedUrl/urlSpan test helpers in bot.test.ts into one shared helper.
+- (Low) Optionally make urlSpan() less dependent on scanning every span in the document.
+- (Low, informational) The hasDeny button path is not covered by InviteMaker tests (unreachable from InviteMaker today).
+
+PR #469 (TASK-79, shared Unicode-aware initials):
+- (Low) Drop the dead Intl.Segmenter guard/fallback in utils/initials.ts, or make it the shared grapheme helper reused by markdown.ts:32 and panelFocus.ts:67.
+- (Low) Pin the punctuation behaviour change ('C++ Club', 'Foo-Bar') at the emoji, sticker, and invite sites in a test.
+- (Low) Remove appInitial's unused fallback parameter unless a caller is planned.
+- (Low, pre-existing) Consider also stripping curly-apostrophe possessive and trailing 's in guildInitials.
 <!-- SECTION:NOTES:END -->
