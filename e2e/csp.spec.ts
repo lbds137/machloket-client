@@ -162,7 +162,9 @@ test("the hCaptcha script may load", async ({page}) => {
 // not just before the entry's. The tier blocks service workers; this spec allows them.
 test.describe("with the service worker on", () => {
 	test.use({serviceWorkers: "allow"});
-	test("it registers at boot under the policy", async ({page}) => {
+	test("it registers at boot under the policy", async ({page, baseURL}) => {
+		if (!baseURL) throw new Error("Playwright baseURL is not configured");
+		const expectedScope = new URL("/", baseURL).href;
 		await page.addInitScript(() => {
 			localStorage.setItem("localSettings", JSON.stringify({serviceWorkerMode: "offlineOnly"}));
 		});
@@ -173,7 +175,7 @@ test.describe("with the service worker on", () => {
 			.poll(() =>
 				page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.scope),
 			)
-			.toMatch(/^http:\/\/localhost:4173\/$/);
+			.toBe(expectedScope);
 		expect(errors).toEqual([]);
 	});
 });

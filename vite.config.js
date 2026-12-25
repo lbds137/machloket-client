@@ -159,7 +159,8 @@ function policyLastPages(distDir) {
 	});
 }
 /** Policy chunks that import anything: an imported chunk's top-level code runs before the
- * policy's own, so being loaded first isn't enough. */
+ * policy's own, so being loaded first isn't enough. Matches `import` inside string or comment
+ * literals too: rephrase the literal, never loosen the regex. */
 function importingPolicyChunks(distDir) {
 	return listFilesRecursive(distDir).filter(
 		(file) =>
@@ -171,8 +172,10 @@ function evalCallFiles(distDir) {
 		(file) =>
 			file.endsWith(".js") &&
 			// A bare call, or one through the global object (window.eval, globalThis.Function).
-			// Not caught here: a string to setTimeout/setInterval, or x.constructor("..."). The CSP
-			// refuses those at runtime too, and the e2e violation net reports them where it reaches.
+			// Matches inside string or comment literals too: rephrase the literal, never loosen
+			// the regex. Not caught here: a string to setTimeout/setInterval, or
+			// x.constructor("..."). The CSP refuses those at runtime too, and the e2e violation
+			// net reports them where it reaches.
 			/(^|[^\w$.]|\b(?:window|globalThis|self)\s*\.\s*)(eval\s*\(|(new\s+)?Function\s*\()/.test(
 				readFileSync(file, "utf-8"),
 			),
