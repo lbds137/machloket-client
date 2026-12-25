@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T05:41:06Z'
+updated_date: '2026-12-25T05:52:16Z'
 labels:
   - review-lows
   - accessibility
@@ -80,4 +80,9 @@ PR #466 (TASK-356, Dialog onhide sweep):
 - (Low) Add a comment for, or share, the window Escape dispatch in the three afterEach blocks (buildservers.test.ts, discoveryPaging.test.ts, groupCreate.test.ts).
 - (Low) Optionally move the dismiss table and the settle probe into src/webpage/test/.
 - (Low) Note in dropGuildOntoGuild (buildservers.test.ts) why it calls the listener directly rather than using dragAt.
+
+PR #467 (TASK-233, membersView marker reuse):
+- (Low) Decide whether to fix the close->reopen race so the view isn't left open without a marker, together with searchView.
+- (Low) Make the marker reuse branch consistent between membersView and searchView (skip vs replaceState), and loosen the test's replaceSpy payload check to match.
+- (Low, optional) Move the shared marker-seat and skip-landing logic into historyMove.ts.
 <!-- SECTION:NOTES:END -->
