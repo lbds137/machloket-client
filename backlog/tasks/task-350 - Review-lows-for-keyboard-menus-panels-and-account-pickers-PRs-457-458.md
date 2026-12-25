@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T05:32:51Z'
+updated_date: '2026-12-25T05:41:06Z'
 labels:
   - review-lows
   - accessibility
@@ -75,4 +75,9 @@ PR #465 (TASK-354/355, switcher & contextmenu z-index):
 - (Low) Consider a visual busy style for .logoutButton[aria-busy="true"] so ignored row clicks during a logout are explained.
 - (Low) Simplify lastShow type in switcher.test.ts to ReturnType<AccountSwitcher["show"]>, and consider resetting it per test.
 - (Low) Add a comment in switcher.test.ts linking the 3 and 6 fetch counts to logout()'s 3-try loop.
+
+PR #466 (TASK-356, Dialog onhide sweep):
+- (Low) Add a comment for, or share, the window Escape dispatch in the three afterEach blocks (buildservers.test.ts, discoveryPaging.test.ts, groupCreate.test.ts).
+- (Low) Optionally move the dismiss table and the settle probe into src/webpage/test/.
+- (Low) Note in dropGuildOntoGuild (buildservers.test.ts) why it calls the listener directly rather than using dragAt.
 <!-- SECTION:NOTES:END -->
