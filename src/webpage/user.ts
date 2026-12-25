@@ -944,16 +944,21 @@ class User extends SnowFlake {
 		pfp.classList.add("pfp");
 		if (!this.webhook) pfp.classList.add("userid:" + this.id);
 		let memberSrcAbs: string | null = null;
+		const failedSrcs = new Set<string>();
 		// Fallback chain: member avatar -> user global avatar -> default avatar.
 		// Every new source (member avatar, userupdate) gets its own fallback; a failing default stops here.
 		// A pending setSrcs (e.g. member avatar queued before the old global avatar's error fires) wins.
+		pfp.addEventListener("load", () => {
+			if (pfp.src) failedSrcs.delete(pfp.src);
+		});
 		pfp.addEventListener("error", () => {
+			if (pfp.src) failedSrcs.add(pfp.src);
 			if (pfp.isPendingSource()) return;
 			if (memberSrcAbs && pfp.src === memberSrcAbs) {
 				memberSrcAbs = null;
 				const userSrc = this.getpfpsrc();
 				const userAbs = safeImgUrl(userSrc);
-				if (userAbs && pfp.src !== userAbs) {
+				if (userAbs && pfp.src !== userAbs && !failedSrcs.has(userAbs)) {
 					pfp.setSrcs(userSrc);
 					return;
 				}
@@ -969,8 +974,10 @@ class User extends SnowFlake {
 				if (!memb) return;
 				const membSrc = memb.getpfpsrc();
 				const membAbs = safeImgUrl(membSrc);
+				if (!membAbs || failedSrcs.has(membAbs)) return;
 				const userAbs = safeImgUrl(this.getpfpsrc());
-				memberSrcAbs = membAbs && membAbs !== userAbs ? membAbs : null;
+				memberSrcAbs = membAbs !== userAbs ? membAbs : null;
+				if (!pfp.isPendingSource() && pfp.src === membAbs) return;
 				pfp.setSrcs(membSrc);
 			})();
 		}
