@@ -26,6 +26,7 @@ const sources = import.meta.glob(["./**/*.ts", "!./**/*.test.ts", "!./test/**"],
 // "fetch (" is not a call, and prettier writes every call as `fetch(`.
 const CALL = /(?<![A-Za-z0-9_$.])fetch(?:\?\.)?\(/g;
 // A reference to the global fetch, e.g. the credentials shim that replaces window.fetch.
+// Allows `\s*` around the dot (unlike CALL's paren) because `window . fetch` isn't prose-ambiguous.
 const WINDOW = /\b(?:window|globalThis|self)\s*\.\s*fetch\b/g;
 
 type Allowed = {file: string; snippet: string; count: number; reason: string};
@@ -123,25 +124,25 @@ const ALLOWED: Allowed[] = [
 	},
 	{
 		file: "./utils/notificationSound.ts",
-		snippet: "fetch(path)",
+		snippet: "const response = await fetch(path);",
 		count: 1,
 		reason: "same-origin static asset (sounds)",
 	},
 	{
 		file: "./utils/storage/notificationSoundStorage.ts",
-		snippet: "fetch(sound.path)",
+		snippet: "const res = await fetch(sound.path);",
 		count: 1,
 		reason: "same-origin static asset (sounds)",
 	},
 	{
 		file: "./audio/play.ts",
-		snippet: "fetch(url)",
+		snippet: "const res = await fetch(url);",
 		count: 1,
 		reason: "same-origin static asset (asset playURL)",
 	},
 	{
 		file: "./audio/worklet/play.ts",
-		snippet: "fetch(url)",
+		snippet: "const res = await fetch(url);",
 		count: 1,
 		reason: "same-origin static asset (asset playURL)",
 	},
@@ -178,12 +179,13 @@ const ALLOWED: Allowed[] = [
 		count: 1,
 		reason: "runs inside the 401 path, which apiFetch would re-enter",
 	},
-	// Default `fetcher` parameters; their callers pass CDN URLs.
+	// Default `fetcher` parameters; only media.ts uses the default (guild.ts passes apiFetch).
 	{
 		file: "./utils/progessiveLoad.ts",
 		snippet: "=> fetch(input, init)",
 		count: 2,
-		reason: "default fetcher parameter; callers pass CDN URLs",
+		reason:
+			"default fetcher; only media.ts uses it, for non-API media URLs (guild.ts passes apiFetch)",
 	},
 	// Dead code: inside a block comment, or under `const serverbug = false`.
 	{
