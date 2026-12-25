@@ -5,6 +5,7 @@ import {
 	rateLimitRemaining,
 	rateLimitWaiterCountForTests,
 	rateLimitWindowCountForTests,
+	readBodyBounded,
 	resetRateLimitsForTests,
 	waitRateLimit,
 } from "./rateLimitWindows";
@@ -41,9 +42,17 @@ describe("rateLimitKey", () => {
 		);
 	});
 
-	it("keeps a webhook's token segment and collapses the ids after it", () => {
+	it("collapses a webhook's token segment and the ids after it, keeping only the webhook id", () => {
+		expect(rateLimitKey(A + "/webhooks/7")?.bucket).toBe("GET webhooks/7");
+		expect(rateLimitKey(A + "/webhooks/7/tok3n")?.bucket).toBe("GET webhooks/7/:token");
 		expect(rateLimitKey(A + "/webhooks/7/tok3n/messages/99")?.bucket).toBe(
-			"GET webhooks/7/tok3n/messages/:id",
+			"GET webhooks/7/:token/messages/:id",
+		);
+		expect(rateLimitKey(A + "/webhooks/7/AbCdEf/messages/100")?.bucket).toBe(
+			rateLimitKey(A + "/webhooks/7/otherToken/messages/99")?.bucket,
+		);
+		expect(rateLimitKey(A + "/webhooks/8/tok3n/messages/99")?.bucket).toBe(
+			"GET webhooks/8/:token/messages/:id",
 		);
 	});
 
@@ -317,6 +326,177 @@ describe("waitRateLimit", () => {
 		}
 
 		expect(errors).toEqual([]);
+	});
+
+	// TASK-89: recreating a deadline after resetRateLimitsForTests while an old pump is still
+	// sleeping must not leak the old waiter, wake the new waiter early, or corrupt the new queue.
+	it("recreating a pre-reset deadline after resetRateLimitsForTests keeps the new waiter isolated", async () => {
+		const url = A + "/channels/1/messages";
+		const errors: unknown[] = [];
+		const onReject = (e: PromiseRejectionEvent) => {
+			errors.push(e.reason);
+			e.preventDefault();
+		};
+		window.addEventListener("unhandledrejection", onReject);
+		let oldWoke = false;
+		let newWoke = false;
+		try {
+			vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout", "Date"]});
+			// Pre-reset window: 100 ms deadline, old waiter parked on pump 1.
+			armRateLimit(url, {retry_after: 0.1});
+			void waitRateLimit(url).then(() => {
+				oldWoke = true;
+			});
+			expect(rateLimitWaiterCountForTests(url)).toBe(1);
+
+			resetRateLimitsForTests();
+
+			// Advance 40 ms, then recreate a 100 ms window (deadline T+140, so old pump 1 wakes
+			// at T+100 while the recreated window still has 40 ms left).
+			await vi.advanceTimersByTimeAsync(40);
+			armRateLimit(url, {retry_after: 0.1});
+			const b = waitRateLimit(url).then(() => {
+				newWoke = true;
+			});
+			expect(rateLimitWaiterCountForTests(url)).toBe(1);
+
+			// Old pump 1 wakes at T+100: neither waiter may resolve, the new waiter stays queued,
+			// and the abandoned pump exits on its first wake without re-arming another sleep.
+			await vi.advanceTimersByTimeAsync(60);
+			expect(oldWoke).toBe(false);
+			expect(newWoke).toBe(false);
+			expect(rateLimitWaiterCountForTests(url)).toBe(1);
+			// Let old pump 1's 0 ms cleanup check run; only the recreated pump's T+140 timer stays
+			// and the new queue is still registered with its waiter.
+			await vi.advanceTimersByTimeAsync(1);
+			expect(vi.getTimerCount()).toBe(1);
+			expect(rateLimitWaiterCountForTests(url)).toBe(1);
+
+			// At T+140 the recreated deadline expires and only the new waiter resolves.
+			await vi.advanceTimersByTimeAsync(39);
+			await b;
+			expect(oldWoke).toBe(false);
+			expect(newWoke).toBe(true);
+			expect(rateLimitWaiterCountForTests(url)).toBe(0);
+		} finally {
+			vi.useRealTimers();
+			await new Promise((r) => setTimeout(r, 0));
+			window.removeEventListener("unhandledrejection", onReject);
+		}
+
+		expect(errors).toEqual([]);
+	});
+});
+
+describe("readBodyBounded", () => {
+	it("reads a small 429 body while leaving the original Response unread", async () => {
+		const payload = JSON.stringify({retry_after: 1.5, global: false});
+		const res = new Response(payload, {status: 429});
+
+		expect(await readBodyBounded(res)).toBe(payload);
+		expect(await res.text()).toBe(payload);
+	});
+
+	it("returns an empty string for a body-less Response", async () => {
+		const res = new Response(null, {status: 429});
+		expect(await readBodyBounded(res)).toBe("");
+	});
+
+	it("cancels the clone stream when the body stalls past the timeout", async () => {
+		let cancelled = false;
+		const stream = new ReadableStream<Uint8Array>({
+			pull() {
+				// Never enqueues or closes: simulates a stalled 429 body.
+			},
+			cancel() {
+				cancelled = true;
+			},
+		});
+		const res = new Response(stream, {status: 429});
+
+		expect(await readBodyBounded(res, 25)).toBeNull();
+		// Original branch is still unread; cancelling it now only cancels the underlying
+		// tee'd source if readBodyBounded already cancelled its clone branch.
+		expect(res.bodyUsed).toBe(false);
+		await res.body?.cancel();
+		expect(cancelled).toBe(true);
+	});
+
+	it("cancels the clone stream and returns null when the body exceeds the byte cap", async () => {
+		let cancelled = false;
+		let pulls = 0;
+		const chunk = new Uint8Array(4096).fill(97); // 4 KiB of 'a'
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulls++;
+				controller.enqueue(chunk);
+			},
+			cancel() {
+				cancelled = true;
+			},
+		});
+		const res = new Response(stream, {status: 429});
+
+		const started = performance.now();
+		expect(await readBodyBounded(res, 2000)).toBeNull();
+		// Must abort on the 16 KiB byte cap rather than waiting for the 2 s timeout.
+		expect(performance.now() - started).toBeLessThan(1000);
+		expect(res.bodyUsed).toBe(false);
+		await res.body?.cancel();
+		expect(cancelled).toBe(true);
+		// Must stop as soon as total bytes exceed the 16 KiB cap (not drain unboundedly).
+		expect(pulls).toBeLessThanOrEqual(8);
+	});
+
+	it("returns null without throwing when the Response body was already consumed", async () => {
+		const res = new Response('{"retry_after":1}', {status: 429});
+		await res.text();
+		expect(await readBodyBounded(res)).toBeNull();
+	});
+
+	it("allows a body at the exact 16 KiB byte cap and rejects 16 KiB + 1 byte", async () => {
+		const atCap = "a".repeat(16_384);
+		const okRes = new Response(atCap, {status: 429});
+		expect(await readBodyBounded(okRes)).toBe(atCap);
+
+		const overCap = "a".repeat(16_385);
+		const overRes = new Response(overCap, {status: 429});
+		expect(await readBodyBounded(overRes)).toBeNull();
+	});
+
+	it("decodes multi-byte UTF-8 split across chunks and returns null if the stream errors", async () => {
+		const emoji = new TextEncoder().encode('{"msg":"👍"}');
+		const splitAt = emoji.indexOf(0xf0) + 2; // cut right inside the 4-byte UTF-8 sequence
+		const splitStream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(emoji.slice(0, splitAt));
+				controller.enqueue(emoji.slice(splitAt));
+				controller.close();
+			},
+		});
+		expect(await readBodyBounded(new Response(splitStream, {status: 429}))).toBe('{"msg":"👍"}');
+
+		const erroringStream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				controller.error(new Error("network reset"));
+			},
+		});
+		expect(await readBodyBounded(new Response(erroringStream, {status: 429}))).toBeNull();
+	});
+
+	it("caches the read per Response so apiFetch and fetchRetryOnce clone and read only once", async () => {
+		const payload = JSON.stringify({retry_after: 0.5});
+		const res = new Response(payload, {status: 429});
+		const cloneSpy = vi.spyOn(res, "clone");
+
+		const [first, second] = await Promise.all([readBodyBounded(res), readBodyBounded(res)]);
+		const third = await readBodyBounded(res);
+
+		expect(first).toBe(payload);
+		expect(second).toBe(payload);
+		expect(third).toBe(payload);
+		expect(cloneSpy).toHaveBeenCalledTimes(1);
+		expect(await res.text()).toBe(payload);
 	});
 });
 

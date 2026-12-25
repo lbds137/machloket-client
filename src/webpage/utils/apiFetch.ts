@@ -340,8 +340,8 @@ export function probeUnauthorized(
 }
 
 /** Arms the window a 429 names (rateLimitWindows) from a clone of its body, so the body stays
- * unread for the caller. The read is capped at 1 s; an unreadable body arms the default wait.
- * Never throws. */
+ * unread for the caller. The read is capped at 1 s and 16 KiB (cached per Response); an
+ * unreadable body arms the default wait. Never throws. */
 async function armRateLimitFrom429(
 	input: RequestInfo | URL,
 	res: Response,
