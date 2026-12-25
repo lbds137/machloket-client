@@ -344,24 +344,33 @@ export async function openModalViaButton(
 	mockInstance: MockInstanceHandle,
 	modal: Omit<ModalCreateEvent, "nonce">,
 ): Promise<void> {
+	const interactionPosts = () =>
+		mockInstance.capturedRequests.filter(
+			(req) => req.method === "POST" && req.pathname === "/api/v9/interactions",
+		);
+	const prior = interactionPosts().length;
 	await page.getByRole("button", {name: "Open form"}).tap();
 	// The nonce is only readable once the tap's POST reaches the mock — polled so the
 	// route capture and this read can't race. The callback must not throw on an empty
-	// tick: Playwright's poll retries a value, not an exception.
+	// tick: Playwright's poll retries a value, not an exception. The 15 s window matches
+	// openMockChannel/loginViaUI so full-tier runner load does not trip Playwright's 5 s default.
 	await expect
-		.poll(() => {
-			const post = mockInstance.capturedRequests
-				.filter((req) => req.method === "POST" && req.pathname === "/api/v9/interactions")
-				.at(-1);
-			return (post?.body as {nonce?: string} | undefined)?.nonce;
-		}, "the button tap must reach the mock before the modal opens")
+		.poll(
+			() => {
+				const posts = interactionPosts();
+				if (posts.length <= prior) return undefined;
+				return (posts.at(-1)?.body as {nonce?: string} | undefined)?.nonce;
+			},
+			{
+				message: "the button tap must reach the mock before the modal opens",
+				timeout: 15_000,
+			},
+		)
 		.toBeTruthy();
-	const post = mockInstance.capturedRequests
-		.filter((req) => req.method === "POST" && req.pathname === "/api/v9/interactions")
-		.at(-1)!;
+	const post = interactionPosts().at(-1)!;
 	const nonce = (post.body as {nonce: string}).nonce;
 	mockInstance.sendGatewayEvent({op: 0, t: "INTERACTION_MODAL_CREATE", d: {...modal, nonce}});
-	await expect(page.locator(".dialogModal")).toBeVisible();
+	await expect(page.locator(".dialogModal")).toBeVisible({timeout: 15_000});
 }
 
 /** A REAL desktop run for `test.use`, not a wide phone: the Pixel 7 profile's Android UA and
