@@ -391,7 +391,8 @@ it("ignores a stale context menu log-out after the row was already logged out", 
 it("ignores clicking a row to select it while its log-out is in flight, then allows selecting after cancel", async () => {
 	const [a] = open("ann", "ben");
 	let picked: unknown;
-	void lastShow!.then((u) => (picked = u));
+	expect(lastShow).toBeDefined();
+	void lastShow?.then((u) => (picked = u));
 	let resolveLogout!: (ended: boolean) => void;
 	vi.spyOn(a, "logout").mockImplementationOnce(
 		() => new Promise<boolean>((r) => (resolveLogout = r)),

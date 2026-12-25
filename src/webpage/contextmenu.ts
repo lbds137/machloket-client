@@ -1,6 +1,6 @@
 import {ignoreHeldKey} from "./utils/heldKey.js";
 import {fromMenuKey} from "./utils/menuKey.js";
-import {enterMenu, leavePanel} from "./utils/panelFocus.js";
+import {enterMenu, leavePanel, stopPanel} from "./utils/panelFocus.js";
 import {getViewportHeight, getViewportWidth, removeAni} from "./utils/utils.js";
 type iconJson =
 	| {
@@ -114,7 +114,7 @@ class ContextButton<x, y> implements menuPart<x, y> {
 			leavePanel(menu);
 			// Held down, Enter would press what has the focus now.
 			if (e.detail === 0) ignoreHeldKey();
-			removeAni(menu);
+			Contextmenu.closeMenu(menu);
 			this.onClick.call(obj1, obj2, e);
 		};
 
@@ -291,19 +291,35 @@ class LayeredEvent extends CustomEvent<unknown> {
 class Contextmenu<x, y> {
 	static currentmenu: HTMLElement | "" = "";
 	static prevmenus: HTMLElement[] = [];
+	private static closeListeners = new WeakMap<HTMLElement, (() => void)[]>();
 	name: string;
 	buttons: menuPart<x, y>[];
 	/** Finds what has taken the place of an element this menu was opened on, once that has gone. */
 	findRebuilt?: (from: HTMLElement, addinfo: x) => HTMLElement | undefined;
+	/** Registers a one-shot callback invoked when `menu` is closed by Contextmenu. */
+	static onClose(menu: HTMLElement, fn: () => void) {
+		const list = Contextmenu.closeListeners.get(menu);
+		if (list) list.push(fn);
+		else Contextmenu.closeListeners.set(menu, [fn]);
+	}
+	static closeMenu(menu: HTMLElement) {
+		stopPanel(menu);
+		const listeners = Contextmenu.closeListeners.get(menu);
+		if (listeners) {
+			Contextmenu.closeListeners.delete(menu);
+			for (const fn of listeners) fn();
+		}
+		removeAni(menu);
+	}
 	static declareMenu(html: HTMLElement | false = false, keep: false | true | HTMLElement = false) {
 		if (Contextmenu.currentmenu !== "") {
 			if (keep === false) {
-				removeAni(Contextmenu.currentmenu);
+				Contextmenu.closeMenu(Contextmenu.currentmenu);
 			} else if (keep === true) {
 				this.prevmenus.push(Contextmenu.currentmenu);
 			} else {
 				while (Contextmenu.currentmenu && Contextmenu.currentmenu !== keep) {
-					removeAni(Contextmenu.currentmenu);
+					Contextmenu.closeMenu(Contextmenu.currentmenu);
 					Contextmenu.currentmenu = this.prevmenus.pop() || "";
 				}
 				if (Contextmenu.currentmenu) {

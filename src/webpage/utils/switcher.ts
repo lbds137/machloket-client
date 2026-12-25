@@ -3,7 +3,7 @@ import {pageNav} from "./netUtils.js";
 import {I18n} from "../i18n.js";
 import {Localuser} from "../localuser.js";
 import {fromMenuKey} from "./menuKey.js";
-import {enterMenu, leavePanel, namePanel} from "./panelFocus.js";
+import {enterFromTrigger, enterMenu, leavePanel, namePanel} from "./panelFocus.js";
 import {createImg, getBulkInfo, Specialuser} from "./utils.js";
 import {actAsButton} from "./viewKeys.js";
 await I18n.done;
@@ -160,7 +160,7 @@ export class AccountSwitcher {
 			document.body.append(table);
 			table.tabIndex = -1;
 			// What the key was pressed on may close with the switcher's opening, as a profile does.
-			if (from) enterMenu(table, from, undefined, () => document.getElementById("userinfo"));
+			if (from) enterFromTrigger(table, from, undefined, () => document.getElementById("userinfo"));
 			namePanel(table, I18n.oauth2.pickAccount());
 		});
 	}

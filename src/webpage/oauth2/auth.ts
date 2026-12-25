@@ -635,8 +635,7 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 			};
 			document.querySelector("dialog.accountSwitcher")?.remove();
 			document.body.append(dialog);
-			dialog.setAttribute("role", "dialog");
-			dialog.setAttribute("aria-labelledby", h1.id);
+			namePanel(dialog, {labelledBy: h1.id});
 			if (byKey) enterPanel(dialog, () => AcceptInvite);
 		});
 	}
