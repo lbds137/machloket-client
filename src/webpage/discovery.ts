@@ -304,13 +304,14 @@ export class Discovery {
 
 			const buttons = opt.addOptions("", {ltr: true});
 			buttons.addButtonInput("", I18n.yes(), () => {
-				dio.hide();
 				res(true);
+				dio.hide();
 			});
 			buttons.addButtonInput("", I18n.no(), () => {
-				dio.hide();
 				res(false);
+				dio.hide();
 			});
+			dio.onhide = () => res(false);
 			dio.show();
 		});
 	}
