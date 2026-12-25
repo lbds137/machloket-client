@@ -84,22 +84,12 @@ describe("buildAccountHeaders", () => {
 	});
 });
 
-describe("account uid tagging", () => {
-	it("tags builder output, deriveHeaders output, and applyAccountHeaders targets with the account uid", () => {
+describe("deriveHeaders", () => {
+	it("pins deriveHeaders typing for extra, json: false, conditional extra, and wide extra", () => {
 		const headerUser = makeHeaderUser("fake-tok-a");
-		const cookieUser = makeCookieUser();
-
 		const built = buildAccountHeaders(headerUser);
-		expect(accountUidOf({headers: built})).toBe(headerUser.uid);
 
-		const mfa = {"X-Discord-MFA-Authorization": "fake-mfa"};
-		const withExtra = deriveHeaders(built, {extra: mfa});
-		expect(accountUidOf({headers: withExtra})).toBe(headerUser.uid);
-		expect(withExtra).toEqual({
-			"Content-type": "application/json; charset=UTF-8",
-			Authorization: "fake-tok-a",
-			"X-Discord-MFA-Authorization": "fake-mfa",
-		});
+		const withExtra = deriveHeaders(built, {extra: {"X-Discord-MFA-Authorization": "fake-mfa"}});
 		// The result's type admits the keys `extra` adds: this line only type-checks if it does.
 		const mfaValue: string = withExtra["X-Discord-MFA-Authorization"];
 		expect(mfaValue).toBe("fake-mfa");
@@ -108,9 +98,6 @@ describe("account uid tagging", () => {
 		expect(withExtra["X-Discord-MFA-Authorisation"]).toBeUndefined();
 
 		const withoutJson = deriveHeaders(built, {json: false});
-		expect(accountUidOf({headers: withoutJson})).toBe(headerUser.uid);
-		expect("Content-type" in withoutJson).toBe(false);
-		expect(withoutJson.Authorization).toBe("fake-tok-a");
 		// @ts-expect-error json: false drops Content-type from the derived type
 		expect(withoutJson["Content-type"]).toBeUndefined();
 
@@ -137,6 +124,8 @@ describe("account uid tagging", () => {
 		// @ts-expect-error dynamic json: boolean may drop a required Content-Type at runtime
 		const requiredMixedCt: string = maybeMixedJson["Content-Type"];
 		expect(requiredMixedCt).toBeUndefined();
+		const optionalMixedCt: string | undefined = maybeMixedJson["Content-Type"];
+		expect(optionalMixedCt).toBeUndefined();
 
 		// Conditional extra: keys may be absent at runtime, so the type keeps them optional while
 		// still rejecting unknown keys and remaining assignable to HeadersInit.
@@ -145,7 +134,8 @@ describe("account uid tagging", () => {
 			extra: includeReason ? {"x-audit-log-reason": "cleanup"} : undefined,
 		});
 		const asInit: HeadersInit = maybeReason;
-		expect(asInit).toBe(maybeReason);
+		expect("x-audit-log-reason" in maybeReason).toBe(false);
+		expect(new Headers(asInit).has("x-audit-log-reason")).toBe(false);
 		// @ts-expect-error conditional extra may be undefined at runtime
 		const requiredReason: string = maybeReason["x-audit-log-reason"];
 		expect(requiredReason).toBeUndefined();
@@ -174,6 +164,8 @@ describe("account uid tagging", () => {
 		// @ts-expect-error optional base key stays optional under colliding conditional extra
 		const requiredBuiltAuth: string = collidingOptional.Authorization;
 		expect(requiredBuiltAuth).toBe("fake-tok-a");
+		const optionalBuiltAuth: string | undefined = collidingOptional.Authorization;
+		expect(optionalBuiltAuth).toBe("fake-tok-a");
 		const conditionalReplacedCt = deriveHeaders(built, {
 			json: false,
 			extra: includeReason ? {"Content-Type": "application/json"} : undefined,
@@ -181,10 +173,36 @@ describe("account uid tagging", () => {
 		// @ts-expect-error conditional replacement Content-Type stays optional
 		const requiredReplacedCt: string = conditionalReplacedCt["Content-Type"];
 		expect(requiredReplacedCt).toBeUndefined();
+		const optionalReplacedCt: string | undefined = conditionalReplacedCt["Content-Type"];
+		expect(optionalReplacedCt).toBeUndefined();
 
 		const wideMaybe: Record<string, string> | undefined = undefined;
 		const withWideMaybe: HeadersInit = deriveHeaders(built, {extra: wideMaybe});
 		expect(withWideMaybe).toEqual(built);
+	});
+});
+
+describe("account uid tagging", () => {
+	it("tags builder output, deriveHeaders output, and applyAccountHeaders targets with the account uid", () => {
+		const headerUser = makeHeaderUser("fake-tok-a");
+		const cookieUser = makeCookieUser();
+
+		const built = buildAccountHeaders(headerUser);
+		expect(accountUidOf({headers: built})).toBe(headerUser.uid);
+
+		const mfa = {"X-Discord-MFA-Authorization": "fake-mfa"};
+		const withExtra = deriveHeaders(built, {extra: mfa});
+		expect(accountUidOf({headers: withExtra})).toBe(headerUser.uid);
+		expect(withExtra).toEqual({
+			"Content-type": "application/json; charset=UTF-8",
+			Authorization: "fake-tok-a",
+			"X-Discord-MFA-Authorization": "fake-mfa",
+		});
+
+		const withoutJson = deriveHeaders(built, {json: false});
+		expect(accountUidOf({headers: withoutJson})).toBe(headerUser.uid);
+		expect("Content-type" in withoutJson).toBe(false);
+		expect(withoutJson.Authorization).toBe("fake-tok-a");
 
 		// applyAccountHeaders mutates in place, preserves Content-type, and re-tags.
 		applyAccountHeaders(built, cookieUser);
