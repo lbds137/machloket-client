@@ -266,8 +266,8 @@ class LayeredEvent extends CustomEvent<unknown> {
 		const keyboardClick = mouse.type === "click" && mouse.detail === 0;
 		const byKey = keyboardClick || (mouse.type !== "click" && fromMenuKey());
 		// The menu's own element may only hold what has the focus.
-		const active = document.activeElement as HTMLElement | null;
-		const from = anchor?.contains(active) ? active : anchor;
+		const active = document.activeElement;
+		const from = active instanceof HTMLElement && anchor?.contains(active) ? active : anchor;
 		queueMicrotask(() => {
 			const pop = this.primary || menus.pop();
 			if (!pop) return;

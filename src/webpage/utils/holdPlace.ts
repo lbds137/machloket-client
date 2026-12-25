@@ -3,7 +3,7 @@
  * its button, or goes to the nearest one if that's now disabled. A list at its top stays there.
  * The button is found by its place among all the list's buttons: one that is added or gone above it
  * moves the keyboard along. */
-export function holdPlace(list: HTMLElement): () => void {
+export function holdPlace(list: HTMLElement, keepFocus = true): () => void {
 	const rows = () => [...list.querySelectorAll<HTMLElement>("[data-post]")];
 	const topOf = (row: HTMLElement) => row.getBoundingClientRect().top;
 	const {scrollTop} = list;
@@ -14,7 +14,9 @@ export function holdPlace(list: HTMLElement): () => void {
 		if (bottom > box.top && top < box.bottom) inView.set(row.dataset.post, top);
 	}
 	const buttons = () => [...list.querySelectorAll("button")];
-	const focused = buttons().findIndex((button) => button === document.activeElement);
+	const focused = keepFocus
+		? buttons().findIndex((button) => button === document.activeElement)
+		: -1;
 
 	return () => {
 		if (focused !== -1) {
