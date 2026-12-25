@@ -153,6 +153,7 @@ class Direct extends Guild {
 			opt,
 			I18n.group.createdm(),
 			[...this.localuser.inrelation].filter((_) => _.relationshipType === 1),
+			{dialog: dio},
 		);
 		dio.hide();
 		if (invited && invited.size !== 0) {
@@ -596,7 +597,10 @@ class Group extends Channel {
 			.filter((user) => user.relationshipType === 1)
 			.filter((user) => !this.users.includes(user));
 		d.show();
-		const users = await User.makeSelector(d.options, I18n.DMs.addPerson(), options, {single: true});
+		const users = await User.makeSelector(d.options, I18n.DMs.addPerson(), options, {
+			single: true,
+			dialog: d,
+		});
 		d.hide();
 		if (!users) return;
 		const [user] = [...users];

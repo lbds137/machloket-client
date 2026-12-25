@@ -181,9 +181,20 @@ class User extends SnowFlake {
 		opt: Options,
 		doneText: string,
 		options: User[],
-		{single = false, addText = I18n.add()} = {},
+		{
+			single = false,
+			addText = I18n.add(),
+			dialog,
+		}: {single?: boolean; addText?: string; dialog?: Dialog} = {},
 	): Promise<Set<User> | void> {
 		return new Promise<Set<User> | void>((res) => {
+			if (dialog) {
+				const prev = dialog.onhide;
+				dialog.onhide = () => {
+					prev();
+					res();
+				};
+			}
 			const div = document.createElement("div");
 			div.classList.add("flexttb", "friendGroupSelect");
 

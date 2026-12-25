@@ -3293,12 +3293,19 @@ class Localuser {
 				arr.splice(arr.indexOf(thing) + 1, 0, thingy);
 			} else if (thingy instanceof Guild && (!(thing instanceof Guild) || !guildWithin(thing))) {
 				if (thing instanceof Guild) {
-					await new Promise<void>((res) => {
+					const created = await new Promise<boolean>((res) => {
+						let settled = false;
+						const finish = (value: boolean) => {
+							if (settled) return;
+							settled = true;
+							res(value);
+						};
 						const dia = new Dialog(I18n.folder.create());
 						const opt = dia.options;
 						const color = opt.addColorInput(I18n.folder.color(), () => {});
 						const name = opt.addTextInput(I18n.folder.name(), () => {});
 						opt.addButtonInput("", I18n.submit(), () => {
+							if (settled) return;
 							removeThingy();
 
 							let id = 1;
@@ -3326,11 +3333,13 @@ class Localuser {
 							);
 							hold.remove();
 
+							finish(true);
 							dia.hide();
-							res();
 						});
+						dia.onhide = () => finish(false);
 						dia.show();
 					});
+					if (!created) return;
 				} else {
 					removeThingy();
 					thing.guilds.push(thingy);

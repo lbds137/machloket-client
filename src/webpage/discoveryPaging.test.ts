@@ -10,6 +10,10 @@ const before = location.href;
 
 afterEach(() => {
 	history.replaceState(history.state, "", before);
+	for (const el of document.querySelectorAll(".background")) {
+		for (const a of el.getAnimations()) a.finish();
+		el.remove();
+	}
 	for (const id of [
 		"channelTopic",
 		"loadingdiv",
@@ -20,6 +24,9 @@ afterEach(() => {
 	]) {
 		document.getElementById(id)?.remove();
 	}
+	window.dispatchEvent(
+		new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
+	);
 });
 
 async function openDiscovery(page: {guilds: unknown[]; total: number}) {
@@ -332,4 +339,60 @@ it("discovery: a double click on Try again asks once", async () => {
 	} finally {
 		spy.mockRestore();
 	}
+});
+
+it.each([
+	[
+		"Escape",
+		(bg: HTMLElement) =>
+			bg.dispatchEvent(
+				new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
+			),
+	],
+	["a backdrop click", (bg: HTMLElement) => bg.click()],
+])("discovery: dismissing confirmJoin with %s resolves to false", async (_, dismiss) => {
+	const discovery = Object.assign(Object.create(Discovery.prototype), {
+		owner: {info: {api: API, cdn: "http://discover.test"}, headers: {}},
+		context: {bindContextmenu: () => {}},
+	}) as InstanceType<typeof Discovery>;
+	const joined = discovery.confirmJoin({
+		id: "g1",
+		name: "One",
+		description: "desc",
+		member_count: 5,
+		icon: null,
+		banner: null,
+	} as never);
+	const bg = document.querySelector<HTMLElement>(".background:not(.removeElm, .bgRemove)")!;
+	expect(bg).not.toBeNull();
+	dismiss(bg);
+	const outcome = await Promise.race([
+		joined,
+		new Promise<string>((r) => setTimeout(() => r("pending"), 100)),
+	]);
+	expect(outcome).toBe(false);
+});
+
+it.each([
+	["Yes", () => I18n.yes(), true],
+	["No", () => I18n.no(), false],
+])("discovery: clicking %s in confirmJoin resolves to %s", async (_, label, expected) => {
+	const discovery = Object.assign(Object.create(Discovery.prototype), {
+		owner: {info: {api: API, cdn: "http://discover.test"}, headers: {}},
+		context: {bindContextmenu: () => {}},
+	}) as InstanceType<typeof Discovery>;
+	const joined = discovery.confirmJoin({
+		id: "g1",
+		name: "One",
+		description: "desc",
+		member_count: 5,
+		icon: null,
+		banner: null,
+	} as never);
+	const bg = document.querySelector<HTMLElement>(".background:not(.removeElm, .bgRemove)")!;
+	const btn = [...bg.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")].find(
+		(el) => (el.value || el.textContent) === label(),
+	)!;
+	btn.click();
+	await expect(joined).resolves.toBe(expected);
 });
