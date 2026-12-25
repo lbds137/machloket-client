@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T06:44:18Z'
+updated_date: '2026-12-25T07:00:06Z'
 labels:
   - review-lows
   - accessibility
@@ -112,4 +112,7 @@ PR #473 (TASK-86, rawFetch.test.ts):
 PR #471 (TASK-106, settings.ts/role.ts/user.ts):
 - (Low) In role.ts:370, catOptions.vsmaller = true is set after options.addOptions(catLabel) has already rendered the child once, so the first render titlediv does not get vsmaller until the parent re-renders.
 - (Low) addContainerClass has no matching remove helper if a toggled container class is ever added later.
+
+PR #474 (TASK-144, vite.config.js/e2e/csp.spec.ts):
+- (Low, optional) Preview origin/port (localhost:4173) is still hardcoded across other e2e files (e2e/fixtures.ts, e2e/mock/index.ts, e2e/embeds.spec.ts, e2e/login-layer.spec.ts, e2e/full-storage-login.spec.ts, e2e/two-tab-rekey.spec.ts); consider one shared source of truth (e.g. MOCK_INSTANCE_ORIGIN) if moving off 4173 later.
 <!-- SECTION:NOTES:END -->
