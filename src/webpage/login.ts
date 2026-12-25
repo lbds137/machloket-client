@@ -93,7 +93,11 @@ export async function makeLogin(
 		instance,
 	});
 	opt.deleteElm(picker as never);
-	dialog.show(trasparentBg).parentElement!.style.zIndex = "200";
+	// A caller passing `handle` (boot in index.ts) awaits login to finish; dismissing via
+	// Escape or backdrop click would leave it hung on #loading.
+	const background = dialog.show(trasparentBg && !handle).parentElement!;
+	background.style.zIndex = "200";
+	if (trasparentBg) background.classList.remove("solidBackground");
 
 	let completed = false;
 	form = opt.addForm(

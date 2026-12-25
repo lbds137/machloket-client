@@ -63,7 +63,11 @@ export async function makeRegister(
 		},
 		{instance},
 	);
-	dialog.show(trasparentBg).parentElement!.style.zIndex = "200";
+	// A caller passing `handle` (switched from boot login) awaits completion; dismissing via
+	// Escape or backdrop click would leave boot hung on #loading.
+	const background = dialog.show(trasparentBg && !handle).parentElement!;
+	background.style.zIndex = "200";
+	if (trasparentBg) background.classList.remove("solidBackground");
 
 	let completed = false;
 	const form = opt.addForm(
