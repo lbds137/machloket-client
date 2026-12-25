@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T04:47:59Z'
+updated_date: '2026-12-25T04:59:38Z'
 labels:
   - review-lows
   - accessibility
@@ -65,4 +65,8 @@ From the review of PR #463 (TASK-38, src/webpage/test/setup.ts, setup.test.ts, s
 - Reword the last setup.test.ts test name/comment since it does not distinguish a globalThis guard from a module-local flag.
 - Optional: extract the repeated userinfos snapshot/restore (swRefreshAccount, accountSwitchEnded, apiFetch, accountRemove) into a shared helper in test/setup.ts.
 - Optional: note that IndexedDB, Cache Storage, and cookies still persist across sequential test files in the same BrowserContext.
+
+From the review of PR #464 (TASK-353, src/webpage/utils/removeAni.test.ts; all low):
+- Tighten the clearTimeout assertion (removeAni.test.ts:143-155) to verify the specific timer ID returned by setTimeout rather than toHaveBeenCalled().
+- Optional note: fire-and-forget removeAni callers still surface unhandled non-AbortError rejections (intentional), and the 20ms/15ms real-time animation/timeout tests are the first places to check if slow CI ever flakes.
 <!-- SECTION:NOTES:END -->
