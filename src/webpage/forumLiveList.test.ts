@@ -665,7 +665,7 @@ it("a live redraw that steps back a page keeps focus on Back or moves to Sort wh
 	expect(document.activeElement).toBe(two.view.querySelector('[data-filter="sort"]'));
 });
 
-it("a rejected page turn rolls back offset, re-enables paging, and clears pressed", async () => {
+it("a rejected page turn rolls back offset, re-enables paging, returns focus, and clears pressed", async () => {
 	const {forum, send, titles, buttons} = await openForum(
 		Array.from({length: 60}, (_, i) => post(i)),
 	);
@@ -685,13 +685,66 @@ it("a rejected page turn rolls back offset, re-enables paging, and clears presse
 
 	rejectFetch(new Error("boom"));
 	await vi.waitFor(() => expect(buttons().map((b) => b.disabled)).toEqual([true, false]));
-	expect(document.activeElement).toBe(document.body);
+	expect(document.activeElement).toBe(buttons()[1]);
 
-	// The failed turn rolled offset back to 0, so a live post still lands on page 1 without
-	// hijacking focus back to the paging buttons.
+	// Focus on body is what a stale `pressed` would take over; blurring here verifies `pressed`
+	// was cleared, and the rolled-back offset (0) puts the new post on page 1.
+	(document.activeElement as HTMLElement).blur();
+	expect(document.activeElement).toBe(document.body);
 	await send("THREAD_CREATE", post(100, "new"));
 	await vi.waitFor(() => expect(titles()[0]).toBe("new"));
 	expect(document.activeElement).toBe(document.body);
+
+	// If the reader moves focus elsewhere while the turn is in flight, rejection keeps focus there.
+	const elsewhere = document.createElement("button");
+	document.body.append(elsewhere);
+	let rejectSecond!: (err: Error) => void;
+	findSpy.mockImplementationOnce(
+		() =>
+			new Promise((_, rej) => {
+				rejectSecond = rej;
+			}),
+	);
+	buttons()[1].focus();
+	await userEvent.keyboard("{Enter}");
+	await vi.waitFor(() => expect(buttons().map((b) => b.disabled)).toEqual([true, true]));
+	elsewhere.focus();
+	rejectSecond(new Error("boom 2"));
+	await vi.waitFor(() => expect(buttons().map((b) => b.disabled)).toEqual([true, false]));
+	expect(document.activeElement).toBe(elsewhere);
+});
+
+it("a rejected recursive step-back rolls back offset, re-enables paging, and returns focus", async () => {
+	const {forum, send, titles, buttons} = await openForum(
+		Array.from({length: 60}, (_, i) => post(i)),
+	);
+	buttons()[1].click();
+	await vi.waitFor(() => expect(titles()[0]).toBe("post 34"));
+	expect(buttons().map((b) => b.disabled)).toEqual([false, false]);
+
+	let rejectStepBack!: (err: Error) => void;
+	const findSpy = vi
+		.spyOn(forum, "findMatches")
+		.mockResolvedValueOnce([[], false])
+		.mockImplementationOnce(
+			() =>
+				new Promise((_, rej) => {
+					rejectStepBack = rej;
+				}),
+		);
+
+	buttons()[1].focus();
+	await userEvent.keyboard("{Enter}");
+	await vi.waitFor(() => expect(findSpy).toHaveBeenCalledTimes(2));
+	expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
+
+	rejectStepBack(new Error("step-back boom"));
+	await vi.waitFor(() => expect(buttons().map((b) => b.disabled)).toEqual([false, false]));
+	expect(document.activeElement).toBe(buttons()[1]);
+
+	// Offset rolled back all the way to page 2 (25), so a new post on page 1 shifts page 2 to post 35.
+	await send("THREAD_CREATE", post(100, "new"));
+	await vi.waitFor(() => expect(titles()[0]).toBe("post 35"));
 });
 
 it("the New post form's tags are picked by keyboard and say so", async () => {

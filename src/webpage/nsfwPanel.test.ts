@@ -27,16 +27,28 @@ function panelChannel(nsfwAllowed: boolean | null | undefined) {
 	}
 	const localuser: {
 		user: {nsfw_allowed: boolean | null | undefined};
+		userinfo: {uid: string};
 		channelfocus?: unknown;
+		fileExtange: (
+			files: Blob[],
+			htmls: WeakMap<Blob, HTMLElement>,
+		) => [Blob[], WeakMap<Blob, HTMLElement>];
 		clearChannelFocus: () => void;
 	} = {
 		user: {nsfw_allowed: nsfwAllowed},
+		userinfo: {uid: "u1"},
+		fileExtange: vi.fn((): [Blob[], WeakMap<Blob, HTMLElement>] => [
+			[],
+			new WeakMap<Blob, HTMLElement>(),
+		]),
 		clearChannelFocus() {
-			localuser.channelfocus = undefined;
+			Localuser.prototype.clearChannelFocus.call(localuser as never);
 		},
 	};
 	const channel = Object.assign(Object.create(Channel.prototype), {
+		id: "c1",
 		nsfw: true,
+		infinite: {delete: vi.fn().mockResolvedValue(undefined)},
 	}) as InstanceType<typeof Channel>;
 	Object.defineProperty(channel, "localuser", {
 		value: localuser,
@@ -105,6 +117,7 @@ it("an undefined nsfw_allowed behaves like null", () => {
 it("the ask's Yes confirms per-session and loads the channel", () => {
 	const channel = panelChannel(true);
 	const getHTML = vi.spyOn(channel, "getHTML").mockResolvedValue(undefined);
+	document.getElementById("typebox")!.textContent = "saved draft";
 
 	channel.nsfwPannel();
 
@@ -117,6 +130,8 @@ it("the ask's Yes confirms per-session and loads the channel", () => {
 	expect(
 		(channel as unknown as {localuser: {channelfocus?: unknown}}).localuser.channelfocus,
 	).toBeUndefined();
+	expect(channel.textSave).toBe("saved draft");
+	expect(channel.infinite.delete).toHaveBeenCalledTimes(1);
 	expect(getHTML).toHaveBeenCalledWith(true, true);
 });
 

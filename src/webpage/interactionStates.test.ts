@@ -725,14 +725,24 @@ describe("interaction-state UX standard enforcement (TASK-220)", () => {
 
 	it("busy-capable button classes suppress :hover while disabled or aria-busy and inherit global busy styles", () => {
 		for (const cls of [".oauthDeauthorizeButton", ".accountSwitcher .logoutButton"]) {
-			const hoverRule = styleRules.find(
-				(r) => r.selector.includes(cls) && r.selector.includes(":hover"),
-			);
-			expect(hoverRule, `${cls} hover rule`).toBeTruthy();
+			const parts = styleRules
+				.flatMap((r) => splitSelectors(r.selector))
+				.filter(
+					(sel) => sel.includes(cls) && (sel.includes(":hover") || sel.includes(":focus-visible")),
+				);
 			expect(
-				hoverRule!.selector,
-				`${cls} hover rule excludes disabled and aria-busy states`,
-			).toContain(':where(:enabled:not([aria-busy="true"]))');
+				parts.some((sel) => sel.includes(":hover")),
+				`${cls} has a :hover selector`,
+			).toBe(true);
+			expect(
+				parts.some((sel) => sel.includes(":focus-visible")),
+				`${cls} has a :focus-visible selector`,
+			).toBe(true);
+			for (const sel of parts) {
+				expect(sel, `${sel} excludes disabled and aria-busy states`).toContain(
+					':where(:enabled:not([aria-busy="true"]))',
+				);
+			}
 		}
 		// No duplicate .logoutButton[aria-busy="true"] rule: global button[aria-busy="true"] owns it.
 		expect(

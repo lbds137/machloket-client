@@ -256,6 +256,36 @@ test("while a command is active in a channel without ATTACH_FILES, pasting a fil
 	await expect(thumbnails(page)).toHaveCount(0);
 });
 
+test("files picked via the upload picker after command mode starts show the command refusal", async ({
+	page,
+}) => {
+	const [command] = MOCK_COMMAND_INDEX.application_commands;
+	const option = {type: 3, name: "note", description: "A note", required: true};
+	await page.route(/application-command-index/, (route) =>
+		route.fulfill({
+			json: {...MOCK_COMMAND_INDEX, application_commands: [{...command, options: [option]}]},
+		}),
+	);
+
+	// Open the upload picker before command mode starts.
+	const chooser = page.waitForEvent("filechooser");
+	await page.locator("#upload").click();
+	await page.locator(".contextmenu button", {hasText: "Upload"}).click();
+	const picker = await chooser;
+
+	// Enter command mode while the file picker is still open.
+	await typebox(page).click();
+	await typebox(page).pressSequentially("/e2e");
+	await page.locator("#searchOptions").getByText("e2evisible").first().click();
+	await expect(typebox(page).locator("input").first()).toBeVisible();
+
+	await picker.setFiles([{name: "late.txt", mimeType: "text/plain", buffer: Buffer.from("x")}]);
+	await expect(page.locator("#realbox").getByRole("alert")).toHaveText(
+		"You can't attach files while filling in a command.",
+	);
+	await expect(thumbnails(page)).toHaveCount(0);
+});
+
 test("an open channel that turns NSFW locks its composer and refuses files until it turns back", async ({
 	page,
 	mockInstance,

@@ -946,6 +946,9 @@ class User extends SnowFlake {
 		pfp.classList.add("pfp");
 		if (!this.webhook) pfp.classList.add("userid:" + this.id);
 		let memberSrcAbs: string | null = null;
+		// Keyed by `pfp.src` (the URL actually shown): buildpfp passes no `staticsrc`, so initial and
+		// fallback errors carry the real source URL; if a captured still-frame `blob:` URL ever
+		// errored after load, only that URL would be recorded and the source could retry at most once.
 		const failedSrcs = new Set<string>();
 		// Fallback chain: member avatar -> user global avatar -> default avatar.
 		// Every new source (member avatar, userupdate) gets its own fallback; a failing default stops here.
