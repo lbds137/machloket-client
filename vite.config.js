@@ -33,10 +33,10 @@ if (process.env.VITEST) printTestTree("vitest");
 // A deployment's own instances (from this git-ignored file, or MACHLOKET_DEFAULT_INSTANCE_URL
 // in the environment) lead the served instance list: the picker's default is then that
 // deployment's instance. See instanceOverlay.ts. The public file itself is never rewritten.
-const instanceOverlayPath = resolve(__dirname, "docs/local/instances.json");
+const instanceOverlayPath = resolve(import.meta.dirname, "docs/local/instances.json");
 function servedInstances() {
 	const publicList = JSON.parse(
-		readFileSync(resolve(__dirname, "src/webpage/public/instances.json"), "utf-8"),
+		readFileSync(resolve(import.meta.dirname, "src/webpage/public/instances.json"), "utf-8"),
 	);
 	const fileOverlay = existsSync(instanceOverlayPath)
 		? JSON.parse(readFileSync(instanceOverlayPath, "utf-8"))
@@ -61,8 +61,8 @@ function writeIfChanged(path, content) {
 }
 
 function generateLangs() {
-	const translationsDir = resolve(__dirname, "translations");
-	const outputDir = resolve(__dirname, "src/webpage/translations");
+	const translationsDir = resolve(import.meta.dirname, "translations");
+	const outputDir = resolve(import.meta.dirname, "src/webpage/translations");
 
 	if (!existsSync(outputDir)) {
 		mkdirSync(outputDir, {recursive: true});
@@ -183,8 +183,8 @@ function evalCallFiles(distDir) {
 }
 
 function generateBuildFiles() {
-	const distDir = resolve(__dirname, "dist/webpage");
-	const srcDir = resolve(__dirname, "src/webpage");
+	const distDir = resolve(import.meta.dirname, "dist/webpage");
+	const srcDir = resolve(import.meta.dirname, "src/webpage");
 	const revision = getBuildVersion();
 
 	writeFileSync(resolve(distDir, "getupdates"), revision);
@@ -210,10 +210,10 @@ function generateBuildFiles() {
 	// Security headers from one source: `_headers` for Cloudflare Pages, and `dist/caddy-headers.caddy`
 	// (outside `dist/webpage`, so never served or precached) for Caddy / Railway deploys.
 	writeFileSync(resolve(distDir, "_headers"), pagesHeadersFile());
-	writeFileSync(resolve(__dirname, "dist/caddy-headers.caddy"), caddyHeadersFile());
+	writeFileSync(resolve(import.meta.dirname, "dist/caddy-headers.caddy"), caddyHeadersFile());
 	// The paths Caddy hands to the deployment's own server, when the build names one.
 	writeFileSync(
-		resolve(__dirname, "dist/caddy-server-pages.caddy"),
+		resolve(import.meta.dirname, "dist/caddy-server-pages.caddy"),
 		caddyServerPagesFile(envInstanceOverlay(process.env)?.[0].url),
 	);
 
@@ -597,7 +597,7 @@ const buildRevisionPlugin = () => ({
 		// Exact resolved-path match: a suffix check would also catch a sibling like
 		// anotherService.ts (or any deeper path ending the same way).
 		if (
-			resolve(file) !== resolve(__dirname, "src/webpage/service.ts") ||
+			resolve(file) !== resolve(import.meta.dirname, "src/webpage/service.ts") ||
 			/^(raw|url|inline)(&|$)/.test(query || "")
 		)
 			return;
@@ -616,7 +616,7 @@ const devBrandPlugin = () => ({
 			const path = (req.url || "").split("?")[0];
 			if (path === "/manifest.json") {
 				const manifest = JSON.parse(
-					readFileSync(resolve(__dirname, "src/webpage/public/manifest.json"), "utf-8"),
+					readFileSync(resolve(import.meta.dirname, "src/webpage/public/manifest.json"), "utf-8"),
 				);
 				manifest.name = manifest.short_name = "Machlakot";
 				manifest.background_color = "#170A08";
@@ -642,7 +642,7 @@ const devBrandPlugin = () => ({
 });
 
 export default defineConfig({
-	root: resolve(__dirname, "src/webpage"),
+	root: resolve(import.meta.dirname, "src/webpage"),
 	envPrefix: ["VITE_"],
 
 	// The service worker logs its build revision (service.ts): with the worker served under a
@@ -656,21 +656,21 @@ export default defineConfig({
 
 	build: {
 		sourcemap: "hidden",
-		outDir: resolve(__dirname, "dist/webpage"),
+		outDir: resolve(import.meta.dirname, "dist/webpage"),
 		emptyOutDir: true,
 		rollupOptions: {
 			input: {
-				main: resolve(__dirname, "src/webpage/index.html"),
-				app: resolve(__dirname, "src/webpage/app.html"),
-				login: resolve(__dirname, "src/webpage/login.html"),
-				register: resolve(__dirname, "src/webpage/register.html"),
-				invite: resolve(__dirname, "src/webpage/invite.html"),
-				reset: resolve(__dirname, "src/webpage/reset.html"),
-				template: resolve(__dirname, "src/webpage/template.html"),
-				404: resolve(__dirname, "src/webpage/404.html"),
-				"oauth2/authorize": resolve(__dirname, "src/webpage/oauth2/authorize.html"),
-				"audio/index": resolve(__dirname, "src/webpage/audio/index.html"),
-				service: resolve(__dirname, "src/webpage/service.ts"),
+				main: resolve(import.meta.dirname, "src/webpage/index.html"),
+				app: resolve(import.meta.dirname, "src/webpage/app.html"),
+				login: resolve(import.meta.dirname, "src/webpage/login.html"),
+				register: resolve(import.meta.dirname, "src/webpage/register.html"),
+				invite: resolve(import.meta.dirname, "src/webpage/invite.html"),
+				reset: resolve(import.meta.dirname, "src/webpage/reset.html"),
+				template: resolve(import.meta.dirname, "src/webpage/template.html"),
+				404: resolve(import.meta.dirname, "src/webpage/404.html"),
+				"oauth2/authorize": resolve(import.meta.dirname, "src/webpage/oauth2/authorize.html"),
+				"audio/index": resolve(import.meta.dirname, "src/webpage/audio/index.html"),
+				service: resolve(import.meta.dirname, "src/webpage/service.ts"),
 			},
 			output: {
 				// The service worker must sit at /service.js under a stable name: its URL is its
@@ -691,7 +691,7 @@ export default defineConfig({
 
 	resolve: {
 		alias: {
-			"@": resolve(__dirname, "src/webpage"),
+			"@": resolve(import.meta.dirname, "src/webpage"),
 		},
 	},
 
@@ -721,7 +721,7 @@ export default defineConfig({
 	// evaluate correctly under native browser ESM.
 	test: {
 		include: ["**/*.test.ts"],
-		setupFiles: [resolve(__dirname, "src/webpage/test/setup.ts")],
+		setupFiles: [resolve(import.meta.dirname, "src/webpage/test/setup.ts")],
 		browser: {
 			enabled: true,
 			provider: playwright(),

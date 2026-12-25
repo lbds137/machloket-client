@@ -44,7 +44,7 @@ export default defineConfig({
 		toHaveScreenshot: {animations: "disabled", caret: "hide"},
 	},
 	webServer: {
-		command: "npm run build && npx vite preview --port 4173 --strictPort",
+		command: "npm run build && npx vite preview --configLoader native --port 4173 --strictPort",
 		port: 4173,
 		// A cold build on the 14 GB Deck can outwait Playwright's 60 s default.
 		timeout: 180_000,
