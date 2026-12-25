@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T11:42:03Z'
+updated_date: '2026-12-25T11:56:13Z'
 labels:
   - review-lows
   - accessibility
@@ -195,4 +195,9 @@ PR #489 (4bd98537) resolved PR #457 (enterPanel key listener cleanup, serverHead
 - (Low) Return focus to the pressed Next/Back button after a rejected forum page turn, or add a one-line comment in flip explaining why focus stays on body.
 - (Low) Make openMenuElm local to setServerHeader in serverHeader.ts, drop the dead hasAttribute check, and document in Contextmenu.onClose JSDoc that it only fires for menus closed via closeMenu/declareMenu.
 - (Low) Add an import-cycle comment on serverHeader.ts importing contextmenu.js.
+
+PR #490 (TASK-230, 79e67e83) review lows:
+- (Low) Update CLAUDE.md:26, README.md:9, and vite.config.js:51 comment so the dev-server command uses npm run dev -- ... or passes --configLoader native.
+- (Low) Add a short comment near top of vite.config.js noting the --configLoader native constraint (import.meta.dirname, explicit-.ts type-strippable imports).
+- (Low, optional) Declare engines.node (>=24) in package.json.
 <!-- SECTION:NOTES:END -->
