@@ -1,5 +1,6 @@
 import {afterEach, expect, it, vi} from "vitest";
 import {captureRequests} from "./test/setup";
+import {DIALOG_DISMISSERS, settledWithin} from "./test/dialogDismiss";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -8,6 +9,7 @@ const {Guild} = await import("./guild");
 const {Direct} = await import("./direct");
 const {Dialog} = await import("./settings");
 const {I18n} = await import("./i18n");
+const {resetHeldKeyForTests} = await import("./utils/heldKey");
 
 const API = "http://buildservers.test/api/v9";
 
@@ -18,9 +20,7 @@ afterEach(() => {
 		el.remove();
 	}
 	document.body.replaceChildren();
-	window.dispatchEvent(
-		new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
-	);
+	resetHeldKeyForTests();
 });
 
 /** A session holding the DMs and one guild, and the empty pillar it builds into. */
@@ -106,7 +106,9 @@ it("a refused reorder rebuilds into one pillar, with the open guild still marked
 	expect(guild.html.classList.contains("serveropen")).toBe(true);
 });
 
-/** Mounts two draggable guild icons and invokes the drop listener directly so tests can await its promise. */
+/** Mounts two draggable guild icons and invokes the drop listener directly instead of using
+ * `dragAt`, because synthetic `dispatchEvent` does not return the async drop handler's promise
+ * so tests could not observe or race its settlement. */
 function dropGuildOntoGuild() {
 	const servers = document.createElement("div");
 	servers.id = "servers";
@@ -153,16 +155,7 @@ function dropGuildOntoGuild() {
 	return {user, g1, g2, save, makeFolder, done};
 }
 
-it.each([
-	[
-		"Escape",
-		(bg: HTMLElement) =>
-			bg.dispatchEvent(
-				new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
-			),
-	],
-	["a backdrop click", (bg: HTMLElement) => bg.click()],
-])(
+it.each(DIALOG_DISMISSERS)(
 	"dismissing the folder-create dialog with %s settles the drop handler without saving",
 	async (_, dismiss) => {
 		await I18n.done;
@@ -172,11 +165,7 @@ it.each([
 
 		dismiss(bg);
 
-		const outcome = await Promise.race([
-			done.then(() => "settled"),
-			new Promise<string>((r) => setTimeout(() => r("pending"), 100)),
-		]);
-		expect(outcome).toBe("settled");
+		expect(await settledWithin(done.then(() => "settled"))).toBe("settled");
 		expect(save).not.toHaveBeenCalled();
 		expect(makeFolder).not.toHaveBeenCalled();
 		expect(user.guildOrder).toEqual([g1, g2]);
@@ -193,11 +182,7 @@ it("submitting the folder-create dialog creates the folder, settles the drop han
 
 	submit.click();
 
-	const outcome = await Promise.race([
-		done.then(() => "settled"),
-		new Promise<string>((r) => setTimeout(() => r("pending"), 100)),
-	]);
-	expect(outcome).toBe("settled");
+	expect(await settledWithin(done.then(() => "settled"))).toBe("settled");
 	expect(makeFolder).toHaveBeenCalledOnce();
 	expect(save).toHaveBeenCalledOnce();
 	expect(user.guildOrder).toHaveLength(1);
