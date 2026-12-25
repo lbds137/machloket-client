@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T18:17:59Z'
+updated_date: '2026-12-25T19:25:47Z'
 labels:
   - review-lows
   - accessibility
@@ -237,4 +237,11 @@ PR #497 (TASK-359/TASK-348, ebe4a34a) review lows:
 - (Low) Document in Channel.focus() opts JSDoc that openIfClosed: false without genid drops the call when any newer build (including the same channel's) bumps Channel.genid.
 - (Low, optional) Extract the repeated gid === Channel.genid && this.localuser.channelfocus === this check in src/webpage/channel.ts into a small private helper (e.g. isCurrentBuild(gid)).
 - (Low, optional) Give await sawAfter in e2e/rail-keys.spec.ts a bounded wait with a clear failure message.
+
+PR #498 (TASK-162, 922caa91..1538a51d) review lows:
+- (Low) Document (or mitigate) older builds silently dropping object-shaped pendingLogouts during a deploy/rollback in docs/design/token-storage.md.
+- (Low) Comment the legacy-base merge case in src/webpage/utils/storage/accountsRebase.ts (mergePendingLogouts3Way) where a new orphan can take an upgraded side's attempt count.
+- (Low) Rename the 're-populates cookieModeHosts...' test in src/webpage/cookieLogin.test.ts and update its comment (second half clears :3002 via slotHasCookieAccount, not a cap).
+- (Low) Import PENDING_LOGOUT_MAX_ATTEMPTS / PENDING_LOGOUT_MAX_AGE_MS in tests (src/webpage/cookieLogin.test.ts) or stop exporting them from src/webpage/utils/utils.ts.
+- (Low) Export isSafeKey from src/webpage/utils/storage/accountsRebase.ts and reuse it in validPendingLogouts (src/webpage/utils/utils.ts) instead of duplicating the inline key check.
 <!-- SECTION:NOTES:END -->
