@@ -1836,6 +1836,13 @@ class Options implements OptionsElement<void> {
 	}
 	vsmaller = false;
 	private readonly renderListeners: Array<() => void> = [];
+	private readonly containerClasses: Set<string> = new Set();
+	/** Applies `classes` to this Options' container now and on every subsequent `generateHTML()`. */
+	addContainerClass(...classes: string[]) {
+		if (!classes.length) return;
+		this.liveContainer().classList.add(...classes);
+		for (const cls of classes) this.containerClasses.add(cls);
+	}
 	/** Fires on every `generateHTML()` call (not once) before the returned element is attached to the DOM. */
 	addRenderListener(fn: () => void) {
 		this.renderListeners.push(fn);
@@ -2162,7 +2169,11 @@ class Options implements OptionsElement<void> {
 		this.title = new WeakRef(title);
 		const container = document.createElement("div");
 		this.container = new WeakRef(container);
-		container.classList.add(this.ltr ? "flexltr" : "flexttb", "flexspace");
+		container.classList.add(
+			this.ltr ? "flexltr" : "flexttb",
+			"flexspace",
+			...this.containerClasses,
+		);
 		this.generateContainer();
 		div.append(container);
 		for (const listener of this.renderListeners) listener();

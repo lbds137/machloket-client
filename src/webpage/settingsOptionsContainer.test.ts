@@ -4,6 +4,7 @@ import {expect, it} from "vitest";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Dialog, Settings} = await import("./settings");
+const {User} = await import("./user");
 const {I18n} = await import("./i18n");
 await I18n.done;
 
@@ -78,6 +79,49 @@ it("a settings menu marks the row of the page on show, and only that one", () =>
 		rows[1].click();
 		expect(marks()).toEqual([null, "true"]);
 	} finally {
+		document.querySelectorAll(".background").forEach((e) => e.remove());
+	}
+});
+
+it("Options.addContainerClass persists across initial render and parent re-renders", () => {
+	const parent = new Dialog("").options;
+	const child = parent.addOptions("Child");
+	child.addContainerClass("permGrid", "extraClass");
+
+	// First real render of parent (child was added while parent was still detached).
+	const html = parent.generateHTML();
+	document.body.append(html);
+	try {
+		expect(child.container.deref()?.classList.contains("permGrid")).toBe(true);
+		expect(child.container.deref()?.classList.contains("extraClass")).toBe(true);
+
+		// Sub-menu round-trip re-renders parent's container and every child Options.
+		parent.addSubOptions("Sub");
+		parent.returnFromSub();
+
+		const afterSub = child.container.deref();
+		expect(afterSub?.isConnected).toBe(true);
+		expect(afterSub?.classList.contains("permGrid")).toBe(true);
+		expect(afterSub?.classList.contains("extraClass")).toBe(true);
+	} finally {
+		html.remove();
+	}
+});
+
+it("User.makeSelector keeps expandButtons on its buttons container across a parent re-render", async () => {
+	const dialog = new Dialog("");
+	dialog.show();
+	try {
+		void User.makeSelector(dialog.options, "Done", [], {dialog});
+		const container = dialog.options.container.deref();
+		expect(container?.querySelector(".expandButtons")).not.toBeNull();
+
+		dialog.options.addSubOptions("Sub");
+		dialog.options.returnFromSub();
+
+		expect(dialog.options.container.deref()?.querySelector(".expandButtons")).not.toBeNull();
+	} finally {
+		await dialog.hide();
 		document.querySelectorAll(".background").forEach((e) => e.remove());
 	}
 });
