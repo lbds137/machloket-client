@@ -63,8 +63,8 @@ export async function makeRegister(
 		},
 		{instance},
 	);
-	// A caller passing `handle` (switched from boot login) awaits completion; dismissing via
-	// Escape or backdrop click would leave boot hung on #loading.
+	// Any caller passing `handle` (e.g. boot login/register handoff) awaits completion; dismissing
+	// via Escape or backdrop click would leave that caller hung.
 	const background = dialog.show(trasparentBg && !handle).parentElement!;
 	background.style.zIndex = "200";
 	if (trasparentBg) background.classList.remove("solidBackground");

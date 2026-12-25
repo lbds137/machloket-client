@@ -8,14 +8,13 @@ const {I18n} = await import("../i18n.js");
 const {adduser} = await import("./utils.js");
 const {AccountSwitcher} = await import("./switcher.js");
 const {pageNav} = await import("./netUtils.js");
+const {resetHeldKeyForTests} = await import("./heldKey.js");
 const {Localuser} = await import("../localuser.js");
-// @ts-expect-error Vite's inline import of the style sheet
+// @ts-expect-error Vite's ?inline CSS import isn't typed in tsconfig
 const {default: css} = await import("../public/style.css?inline");
 await I18n.done;
 
-let lastShow: Promise<
-	InstanceType<typeof AccountSwitcher> extends {show(): Promise<infer U>} ? U : never
->;
+let lastShow: ReturnType<InstanceType<typeof AccountSwitcher>["show"]> | undefined;
 
 function openFrom(from: HTMLElement | undefined, ...names: string[]) {
 	const base = "http://switcher.test";
@@ -43,10 +42,8 @@ function openFrom(from: HTMLElement | undefined, ...names: string[]) {
 			el.remove();
 		}
 		while (Contextmenu.currentmenu) Contextmenu.declareMenu();
-		// Ends whatever a closed dialog or menu still ignores of its key press.
-		window.dispatchEvent(
-			new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
-		);
+		lastShow = undefined;
+		resetHeldKeyForTests();
 	});
 	lastShow = new AccountSwitcher((user) => users.includes(user)).show(from);
 	return users;
@@ -341,6 +338,7 @@ it("double-clicking log-out during an offline failure opens only one failed log-
 	// Let any duplicate concurrent retry loop settle before asserting dialog and fetch counts.
 	await new Promise((r) => setTimeout(r, 0));
 	expect(document.querySelectorAll(".background:not(.removeElm, .bgRemove)")).toHaveLength(1);
+	// Specialuser.logout() retries the logout fetch up to 3 times before opening the error dialog.
 	expect(fetchSpy).toHaveBeenCalledTimes(3);
 
 	dialogButton(I18n.logout.error.cancel())!.click();
@@ -350,6 +348,7 @@ it("double-clicking log-out during an offline failure opens only one failed log-
 	button.click();
 	await vi.waitFor(() => expect(dialog()).not.toBeNull());
 	expect(document.querySelectorAll(".background:not(.removeElm, .bgRemove)")).toHaveLength(1);
+	// Second offline attempt runs another 3-try loop (6 total).
 	expect(fetchSpy).toHaveBeenCalledTimes(6);
 
 	dialogButton(I18n.logout.error.cancel())!.click();
@@ -392,7 +391,7 @@ it("ignores a stale context menu log-out after the row was already logged out", 
 it("ignores clicking a row to select it while its log-out is in flight, then allows selecting after cancel", async () => {
 	const [a] = open("ann", "ben");
 	let picked: unknown;
-	void lastShow.then((u) => (picked = u));
+	void lastShow!.then((u) => (picked = u));
 	let resolveLogout!: (ended: boolean) => void;
 	vi.spyOn(a, "logout").mockImplementationOnce(
 		() => new Promise<boolean>((r) => (resolveLogout = r)),

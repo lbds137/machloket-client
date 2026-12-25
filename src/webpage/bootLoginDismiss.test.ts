@@ -8,6 +8,7 @@ const {makeLogin} = await import("./login");
 const {makeRegister} = await import("./register");
 const {I18n} = await import("./i18n");
 const {CLOSING, openLayers} = await import("./utils/layers");
+const {resetHeldKeyForTests} = await import("./utils/heldKey");
 await I18n.done;
 
 const INSTANCE = "http://boot-login.test";
@@ -19,8 +20,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	document.querySelectorAll(".background").forEach((el) => el.remove());
-	// Flush any one-shot ignoreHeldKey listener armed by Dialog.returnFocus on dismissed dialogs.
-	window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"}));
+	resetHeldKeyForTests();
 	vi.restoreAllMocks();
 });
 
@@ -83,6 +83,7 @@ it("switching between boot makeLogin and makeRegister stays non-dismissible with
 	expect(backToLoginBg).not.toBe(registerBg);
 	expect(backToLoginBg.classList.contains("solidBackground")).toBe(false);
 	pressEscape(backToLoginBg);
+	expect(isOpen(backToLoginBg)).toBe(true);
 	backToLoginBg.click();
 	expect(isOpen(backToLoginBg)).toBe(true);
 });
@@ -122,7 +123,7 @@ it("standalone makeLogin() keeps solidBackground and stays non-dismissible", () 
 	expect(bg.classList.contains("solidBackground")).toBe(true);
 
 	pressEscape(bg);
+	expect(isOpen(bg)).toBe(true);
 	bg.click();
-
 	expect(isOpen(bg)).toBe(true);
 });

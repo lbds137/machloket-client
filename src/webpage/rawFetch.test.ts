@@ -26,7 +26,7 @@ const sources = import.meta.glob(["./**/*.ts", "!./**/*.test.ts", "!./test/**"],
 // "fetch (" is not a call, and prettier writes every call as `fetch(`.
 const CALL = /(?<![A-Za-z0-9_$.])fetch(?:\?\.)?\(/g;
 // A reference to the global fetch, e.g. the credentials shim that replaces window.fetch.
-// Allows `\s*` around the dot (unlike CALL's paren) because `window . fetch` isn't prose-ambiguous.
+// Allows `\s*` around the dot because, unlike `fetch (`, `window . fetch` never shows up in prose.
 const WINDOW = /\b(?:window|globalThis|self)\s*\.\s*fetch\b/g;
 
 type Allowed = {file: string; snippet: string; count: number; reason: string};
