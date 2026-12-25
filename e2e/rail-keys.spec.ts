@@ -128,6 +128,9 @@ test("Tab goes through the server list, and Enter and Space open what it is on",
 	await rail(page, "Other Place").focus();
 	await page.keyboard.press("Space");
 	await expect(name).toHaveText("Other Place");
+	// Wait for its channel to take the focus before moving back to the rail: Other Place was just
+	// joined, so its member lookup settles asynchronously and would otherwise yank focus mid-Tab.
+	await expect(page.locator("#typebox")).toBeFocused();
 	await rail(page, "Other Place").focus();
 	await page.keyboard.press("Tab");
 	await page.keyboard.press("Tab");
@@ -135,8 +138,10 @@ test("Tab goes through the server list, and Enter and Space open what it is on",
 	await page.keyboard.press("Enter");
 	await expect(page).toHaveURL(/\/channels\/@me\/discover$/);
 	await page.keyboard.press("Shift+Tab");
+	await expect(rail(page, "Add a server")).toBeFocused();
 	await page.keyboard.press("Enter");
 	await expect(page.getByRole("button", {name: "Join a server using an invite"})).toBeVisible();
+	await expect(page.getByRole("dialog")).toBeFocused();
 	await page.keyboard.press("Escape");
 	await expect(rail(page, "Add a server")).toBeFocused();
 });
