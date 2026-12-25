@@ -50,8 +50,14 @@ function setMembersOpen(open: boolean) {
 		// (`:not(.hideSearchDiv)`) from matching; opening the view explicitly clears it.
 		document.getElementById("sideContainDiv")?.classList.remove("hideSearchDiv");
 		// Android back then closes the view instead of leaving the channel (the entry below
-		// is the channel view already on screen, so popping to it changes nothing).
-		history.pushState({machloketMembersView: true}, "", location.href);
+		// is the channel view already on screen, so popping to it changes nothing) — unless
+		// a stale marker is already current, which is reused (replaceState) rather than
+		// stacking a second adjacent marker.
+		if (backEntryIsOurs()) {
+			history.replaceState({machloketMembersView: true}, "", location.href);
+		} else {
+			history.pushState({machloketMembersView: true}, "", location.href);
+		}
 	} else if (backEntryIsOurs()) {
 		// Consume our own entry; the popstate it triggers is swallowed in consumeMembersPop.
 		suppressPop = true;
@@ -76,11 +82,10 @@ export function consumeMembersPop(): boolean {
 	}
 	if (skipLanding) {
 		skipLanding = false;
-		// The entry a skip landed on can itself be one of our markers: the open path pushes
-		// a marker unconditionally (no stale-marker reuse), so reopening over a stale marker
-		// stacks two adjacent marker entries. Skipping only the upper one would hand the
-		// lower to channel navigation, which dies on the marker state — skip chained markers
-		// in one press (the backstop searchView's pop guard carries).
+		// The entry a skip landed on can itself be one of our markers (adjacent markers —
+		// prevented at the source by the open path's marker reuse; this is the backstop):
+		// skipping only the upper one would hand the lower to channel navigation, which
+		// dies on the marker state. Skip chained markers in one press.
 		if (backEntryIsOurs()) {
 			skipLanding = true;
 			passMarker();
