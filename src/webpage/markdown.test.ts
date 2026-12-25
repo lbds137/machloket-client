@@ -5,9 +5,10 @@ import type {Localuser} from "./localuser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
-await import("./localuser");
+const {Localuser: LocaluserRuntime} = await import("./localuser");
 const {MarkDown, asSeen} = await import("./markdown");
 const {I18n} = await import("./i18n");
+const {drain} = await import("./test/setup");
 await I18n.done;
 
 /** The composer's view of a draft: keep mode renders the markers so the box text round-trips. */
@@ -155,40 +156,42 @@ describe("parsing hostile or nested input", () => {
 		expect(render("<t:0000000000000001:R>").textContent).not.toContain("<t:");
 	});
 
-	it("renders a run of unmatched [, <: or <t: within 3x of plain text of the same length", () => {
-		// Plain text is the baseline because render's own cost grows with length on any input;
-		// a per-token re-scan to the end of the message multiplies on top of it. Measured on the
-		// Deck: the old char-by-char scans give "<t:" 4.4x, "<:" 6.4x, "[" 8.6x; a correct parser
-		// stayed under 1.4x quiet and 1.9x with every core busy (10 trials each; memory pressure
-		// not measured), so 3 splits the two. The rounds
-		// interleave the two sides, alternating which goes first, so a load window covers both;
-		// each side keeps its best round, which drops short spikes.
-		const best = (plainTxt: string, txt: string) => {
+	it.each([
+		["[", "[".repeat(8000)],
+		["<:", "<:".repeat(4000)],
+		["<t:", "<t:".repeat(2666)],
+	])(
+		"renders a run of unmatched %s within 3x of plain text of the same length",
+		(token, txt) => {
+			// Plain text is the baseline because render's own cost grows with length on any input;
+			// a per-token re-scan to the end of the message multiplies on top of it. Measured on the
+			// Deck: the old char-by-char scans give "<t:" 4.4x, "<:" 6.4x, "[" 8.6x; a correct parser
+			// stayed under 1.4x quiet and 1.9x with every core busy (10 trials each; memory pressure
+			// not measured), so 3 splits the two. Each token runs in its own test with balanced
+			// alternating pairs (plain-first then run-first) capped by a wall-clock budget after the
+			// first pair so a heavily loaded runner still finishes and judges on the ratio, not timeout.
 			const ms = (t: string) => {
 				const t0 = performance.now();
 				render(t);
 				return performance.now() - t0;
 			};
+			render("[a](https://example.com) <:x:12345678901> <t:1>"); // warm up
+			const plainTxt = "a".repeat(txt.length);
 			let plain = Infinity;
 			let run = Infinity;
-			for (let round = 0; round < 7; round++) {
-				if (round % 2) {
-					run = Math.min(run, ms(txt));
-					plain = Math.min(plain, ms(plainTxt));
-				} else {
-					plain = Math.min(plain, ms(plainTxt));
-					run = Math.min(run, ms(txt));
-				}
+			const started = performance.now();
+			for (let pair = 0; pair < 3; pair++) {
+				if (pair > 0 && performance.now() - started >= 4000) break;
+				plain = Math.min(plain, ms(plainTxt));
+				run = Math.min(run, ms(txt));
+				run = Math.min(run, ms(txt));
+				plain = Math.min(plain, ms(plainTxt));
 			}
 			// Guards a zero reading on a coarse timer; plain takes ~27 ms at this length.
-			return {plain: Math.max(plain, 2), run};
-		};
-		render("[a](https://example.com) <:x:12345678901> <t:1>"); // warm up
-		for (const txt of ["[".repeat(8000), "<:".repeat(4000), "<t:".repeat(2666)]) {
-			const {plain, run} = best("a".repeat(txt.length), txt);
-			expect(run / plain, JSON.stringify(txt.slice(0, 3))).toBeLessThan(3);
-		}
-	}, 20000); // ~1.5s of deliberate re-rendering; room for a loaded test run
+			expect(run / Math.max(plain, 2), JSON.stringify(token)).toBeLessThan(3);
+		},
+		30000,
+	);
 
 	it("renders a :word: before the emoji list has loaded", () => {
 		const emoji = MarkDown.emoji!;
@@ -300,6 +303,107 @@ describe("user mentions", () => {
 
 		expect(html.querySelector(".mentionMD")).toBeNull();
 		expect(html.textContent).toBe("hi <@>");
+	});
+
+	it("caps distinct uncached mention resolutions per message at 100 and caches misses across re-renders", async () => {
+		const API = "http://mentions.test/api/v9";
+		const fetched: string[] = [];
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url.startsWith(`${API}/users/`)) {
+				fetched.push(url);
+				return new Response(JSON.stringify({code: 10013, message: "Unknown User"}), {
+					status: 404,
+					headers: {"Content-Type": "application/json"},
+				});
+			}
+			throw new Error(`unexpected fetch: ${url}`);
+		});
+		try {
+			const lu = Object.assign(Object.create(LocaluserRuntime.prototype), {
+				info: {api: API, cdn: "http://mentions.test/cdn"},
+				headers: {},
+				userMap: new Map(),
+				userResMap: new Map(),
+				guilds: [],
+				user: {id: "me"},
+			}) as Localuser;
+			// 130 distinct post-epoch snowflakes so User.resolve asks the server.
+			const ids = Array.from({length: 130}, (_, i) => String(1553128655016763450n + BigInt(i)));
+			const text = ids.map((id) => `<@${id}>`).join(" ");
+
+			const first = new MarkDown(text, lu).makeHTML();
+			await vi.waitFor(() => expect(fetched).toHaveLength(100));
+			await drain();
+			expect(fetched).toHaveLength(100);
+			const chips = [...first.querySelectorAll(".mentionMD")];
+			expect(chips).toHaveLength(130);
+			// Mentions past the cap render as unknown without fetching.
+			expect(chips[129].textContent).toBe(I18n.userping.unknown());
+
+			// Re-rendering the exact same message hits the negative cache: 0 new fetches.
+			new MarkDown(text, lu).makeHTML();
+			await drain();
+			expect(fetched).toHaveLength(100);
+		} finally {
+			fetchSpy.mockRestore();
+		}
+	});
+
+	it("counts duplicate mentions of the same user once toward the per-message cap", async () => {
+		const requested: string[] = [];
+		const lu = {
+			user: {id: "me"},
+			getUser: async (id: string) => {
+				requested.push(id);
+				return {name: `user-${id}`, bind: () => {}};
+			},
+		};
+		const text = `${"<@1553128655016763450> ".repeat(110)}<@1553128655016763451>`;
+		const html = new MarkDown(text, lu as never).makeHTML();
+
+		await vi.waitFor(() => {
+			const chips = [...html.querySelectorAll(".mentionMD")];
+			expect(chips[110]?.textContent).toBe("@user-1553128655016763451");
+		});
+		expect(new Set(requested)).toEqual(new Set(["1553128655016763450", "1553128655016763451"]));
+	});
+
+	it("does not count cached userMap hits against the cap, handles rejections, and skips bind/member lookup for id 0", async () => {
+		const cachedMap = new Map<string, {id: string; name: string; bind: ReturnType<typeof vi.fn>}>();
+		for (let i = 0; i < 105; i++) {
+			const id = String(1553128655016763450n + BigInt(i));
+			cachedMap.set(id, {id, name: `cached-${i}`, bind: vi.fn()});
+		}
+		const notFoundBind = vi.fn();
+		const resolveMember = vi.fn(async () => undefined);
+		const lu = {
+			user: {id: "me"},
+			userMap: cachedMap,
+			getUser: async (id: string) => {
+				if (cachedMap.has(id)) return cachedMap.get(id);
+				if (id === "1553128655016764000") throw new Error("HTTP 500");
+				if (id === "1553128655016764001") {
+					return {id: "0", name: I18n.friends.notfound(), bind: notFoundBind};
+				}
+				return {id, name: "fetched-extra", bind: vi.fn()};
+			},
+		};
+		const guild = {id: "g1", localuser: lu, resolveMember} as unknown as Guild;
+		const cachedText = [...cachedMap.keys()].map((id) => `<@${id}>`).join(" ");
+		const html = new MarkDown(
+			`${cachedText} <@1553128655016764000> <@1553128655016764001> <@1553128655016764002>`,
+			guild,
+		).makeHTML();
+
+		await vi.waitFor(() => {
+			const chips = [...html.querySelectorAll(".mentionMD")];
+			expect(chips[105]?.textContent).toBe(I18n.userping.unknown());
+			expect(chips[106]?.textContent).toBe(`@${I18n.friends.notfound()}`);
+			expect(chips[107]?.textContent).toBe("@fetched-extra");
+		});
+		expect(notFoundBind).not.toHaveBeenCalled();
+		expect(resolveMember).not.toHaveBeenCalledWith(expect.objectContaining({id: "0"}));
 	});
 });
 

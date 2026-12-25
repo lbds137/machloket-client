@@ -871,8 +871,10 @@ class User extends SnowFlake {
 			}
 			return tempUser;
 		} else {
+			const key = user.uid || user.id;
 			const tempuser = new User(user as userjson, owner, true);
-			owner.userMap.set(user.uid || user.id, tempuser);
+			owner.userMap.set(key, tempuser);
+			if (key !== "0") owner.clearUserNotFound?.(key);
 			return tempuser;
 		}
 	}
@@ -1304,10 +1306,13 @@ class User extends SnowFlake {
 			}
 	}
 
+	/** Earliest valid Discord snowflake timestamp (ms since Unix epoch + 100ms guard). */
+	static readonly MIN_SNOWFLAKE_MS = 1420070400000 + 100;
+
 	static async resolve(id: string, localuser: Localuser): Promise<User> {
 		const time = SnowFlake.stringToUnixTime(id);
 
-		if (time < 1420070400000 + 100)
+		if (time < User.MIN_SNOWFLAKE_MS)
 			return new User(
 				{
 					id: "0",
