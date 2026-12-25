@@ -1,8 +1,9 @@
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 const {Localuser} = await import("./localuser");
+const {User} = await import("./user");
 const {I18n} = await import("./i18n");
 const {captureRequests} = await import("./test/setup");
 await I18n.done;
@@ -45,4 +46,95 @@ it("a failed lookup isn't remembered: the next one asks again", async () => {
 	);
 
 	await expect(lu.getUser(ID)).resolves.toMatchObject({username: "ann"});
+});
+
+it("a 404/10013 unknown user is negatively cached until TTL expires", async () => {
+	vi.useFakeTimers();
+	try {
+		const lu = session();
+		const sent = captureRequests(
+			`${API}/users/${ID}/profile`,
+			reply(404, {code: 10013, message: "Unknown User"}),
+		);
+
+		await expect(lu.getUser(ID)).resolves.toMatchObject({
+			username: I18n.friends.notfound(),
+		});
+		await expect(lu.getUser(ID)).resolves.toMatchObject({
+			username: I18n.friends.notfound(),
+		});
+		expect(sent).toHaveLength(1);
+
+		vi.advanceTimersByTime(5 * 60_000 + 1);
+		captureRequests(
+			`${API}/users/${ID}/profile`,
+			reply(200, {
+				user: {id: ID, username: "late", discriminator: "0", avatar: null, public_flags: 0},
+			}),
+		);
+		await expect(lu.getUser(ID)).resolves.toMatchObject({username: "late"});
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("a negatively cached miss is cleared by User.checkuser once that user appears", async () => {
+	const lu = session();
+	const sent = captureRequests(
+		`${API}/users/${ID}/profile`,
+		reply(404, {code: 10013, message: "Unknown User"}),
+	);
+
+	await lu.getUser(ID);
+	expect(sent).toHaveLength(1);
+
+	User.checkuser(
+		{id: ID, username: "arrived", discriminator: "0", avatar: null, public_flags: 0},
+		lu,
+	);
+	await expect(lu.getUser(ID)).resolves.toMatchObject({username: "arrived"});
+	expect(sent).toHaveLength(1);
+
+	// Removing from userMap proves clearUserNotFound actually evicted the negative entry.
+	lu.userMap.delete(ID);
+	await lu.getUser(ID);
+	expect(sent).toHaveLength(2);
+});
+
+it("evicts the oldest negative cache entry past USER_NOT_FOUND_MAX without pre-epoch IDs polluting it", async () => {
+	const lu = session();
+	const fetched: string[] = [];
+	const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+		const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+		fetched.push(url);
+		return new Response(JSON.stringify({code: 10013, message: "Unknown User"}), {
+			status: 404,
+			headers: {"Content-Type": "application/json"},
+		});
+	});
+	try {
+		const base = 1553128655016763450n;
+		const firstId = String(base);
+		// Fill the negative cache to its cap (500).
+		for (let i = 0; i < Localuser.USER_NOT_FOUND_MAX; i++) {
+			await lu.getUser(String(base + BigInt(i)));
+		}
+		expect(fetched).toHaveLength(Localuser.USER_NOT_FOUND_MAX);
+
+		// Pre-epoch IDs resolve locally and must not evict real 404 entries.
+		for (let i = 1; i <= 10; i++) {
+			await lu.getUser(String(i));
+		}
+		await lu.getUser(firstId);
+		expect(fetched).toHaveLength(Localuser.USER_NOT_FOUND_MAX);
+
+		// One more real 404 evicts the oldest entry (firstId).
+		await lu.getUser(String(base + BigInt(Localuser.USER_NOT_FOUND_MAX)));
+		expect(fetched).toHaveLength(Localuser.USER_NOT_FOUND_MAX + 1);
+
+		await lu.getUser(firstId);
+		expect(fetched).toHaveLength(Localuser.USER_NOT_FOUND_MAX + 2);
+	} finally {
+		fetchSpy.mockRestore();
+	}
 });

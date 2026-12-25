@@ -269,6 +269,9 @@ class MarkDown {
 	static getCaretLength() {
 		return caretLength;
 	}
+	/** Cap on distinct uncached `<@id>` lookups per rendered message. */
+	static readonly MAX_MENTION_RESOLUTIONS = 100;
+	private mentionResolutions?: Set<string>;
 	makeHTML({keep = this.keep, stdsize = this.stdsize} = {}) {
 		return this.markdown(this.txt, {keep, stdsize});
 	}
@@ -285,7 +288,16 @@ class MarkDown {
 		}
 		return this._emojiMap?.get(name);
 	}
-	markdown(text: string | string[], {keep = false, stdsize = false} = {}) {
+	markdown(text: string | string[], opts: {keep?: boolean; stdsize?: boolean} = {}) {
+		const owns = this.mentionResolutions === undefined;
+		if (owns) this.mentionResolutions = new Set();
+		try {
+			return this.renderMarkdown(text, opts);
+		} finally {
+			if (owns) this.mentionResolutions = undefined;
+		}
+	}
+	private renderMarkdown(text: string | string[], {keep = false, stdsize = false} = {}) {
 		const txt = typeof text === "string" ? text : text.join("");
 		if (!keep && !stdsize) {
 			const span = document.createElement("span");
@@ -925,26 +937,41 @@ class MarkDown {
 										}
 									}
 								} else {
-									(async () => {
-										mention.textContent = I18n.userping.resolving();
-										const user = await this.localuser?.getUser(id);
-										if (user) {
-											mention.textContent = `@${user.name}`;
-											const guild: null | Guild = this.guild ?? null;
-											if (!keep) {
-												user.bind(mention, guild, true, stdsize ? "none" : "left");
-											}
-											if (guild) {
-												guild.resolveMember(user).then((member) => {
-													if (member) {
-														mention.textContent = `@${member.name}`;
+									const resolvedIds = (this.mentionResolutions ??= new Set());
+									const cachedUser = this.localuser?.userMap?.get(id);
+									const canResolve =
+										Boolean(cachedUser) ||
+										resolvedIds.has(id) ||
+										resolvedIds.size < MarkDown.MAX_MENTION_RESOLUTIONS;
+									if (!canResolve) {
+										mention.textContent = I18n.userping.unknown();
+									} else {
+										if (!cachedUser) resolvedIds.add(id);
+										(async () => {
+											mention.textContent = I18n.userping.resolving();
+											try {
+												const user = await this.localuser?.getUser(id);
+												if (user) {
+													mention.textContent = `@${user.name}`;
+													const guild: null | Guild = this.guild ?? null;
+													if (!keep && user.id !== "0") {
+														user.bind(mention, guild, true, stdsize ? "none" : "left");
 													}
-												});
+													if (guild && user.id !== "0") {
+														guild.resolveMember(user).then((member) => {
+															if (member) {
+																mention.textContent = `@${member.name}`;
+															}
+														});
+													}
+												} else {
+													mention.textContent = I18n.userping.unknown();
+												}
+											} catch {
+												mention.textContent = I18n.userping.unknown();
 											}
-										} else {
-											mention.textContent = I18n.userping.unknown();
-										}
-									})();
+										})();
+									}
 								}
 								break;
 							case "#":
