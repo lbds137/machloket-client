@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T13:27:00Z'
+updated_date: '2026-12-25T15:23:51Z'
 labels:
   - review-lows
   - accessibility
@@ -218,4 +218,9 @@ PR #493 (TASK-159, 2c2e7f5e) review lows:
 - (Low) Remove the now-duplicate .accountSwitcher .logoutButton[aria-busy="true"] rule in src/webpage/public/style.css:6825-6828 (or comment why it stays).
 - (Low, optional) Note/consider busy state for traditionalSubmit forms and forms without submitText if any use submitHeaders or slow endpoints.
 - (Low) Add an aria-busy test for the fetchURL === "" / onSubmit path in src/webpage/formSubmit.test.ts, and clean up the leftover PopUp in the "shows a visible error" test.
+
+PR #494 (TASK-358, 6fdc0b22..cc2164c3) resolved all 5 PR #491 lows above (pasteIsForComposer skips enabled file inputs + e2e/unit tests, clearSendError documented, Channel.fileRefusalMessage() shared by paste and upload picker, Channel.finishCommandUi() shared by startCommand and restoreComposer). New lows from PR #494:
+- (Low) Point panelChannel fixture in src/webpage/nsfwPanel.test.ts at Localuser.prototype.clearChannelFocus (matching liveNsfwChannel) so the NSFW panel Yes-button reopen path exercises the real collect path.
+- (Low) Document (comment or follow-up task) in src/webpage/channel.ts that a live parent NSFW flip relies on the thread receiving its own CHANNEL_UPDATE before an open thread re-gates.
+- (Low) Add an automated test covering the upload-picker fileRefusalMessage path in src/webpage/index.ts:909-916 (command mode starting while the picker is open).
 <!-- SECTION:NOTES:END -->

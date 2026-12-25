@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-24T13:32:26Z'
-updated_date: '2026-12-25T12:14:45Z'
+updated_date: '2026-12-25T15:23:52Z'
 labels: []
 dependencies: []
 priority: low
@@ -30,4 +30,6 @@ Fixed the second failure (line 136) in PR #461 (8243c814): reproduced red-first 
 Seen a third time, 2026-12-25, in cloud run task106-0f3d8aefd0-20261225T055252Z (Options container classes only; 413/414 e2e passed) at line 141 ([chromium-phone] rail-keys.spec.ts:109): after Enter on Discovery + toHaveURL(/channels/@me/discover) + Shift+Tab, rail(page, 'Add a server') stayed inactive for 5s.
 
 Seen a fourth time, 2026-12-25, in cloud run task350-avatar-r2-a3f9e54063-20261225T112633Z (avatar lows only, running concurrently with task230-vite; 414/415 e2e passed) at line 139 ([chromium-phone] e2e/rail-keys.spec.ts:109): after Enter on focused Discovery, page URL stayed on Other Place's channel (1200000000000000106/1200000000000000206) instead of /channels/@me/discover for 5s.
+
+Seen a fifth time, 2026-12-25, in cloud run task358-r2-5fc8d4b70a-20261225T141538Z (NSFW/composer changes only; 417/418 e2e passed) at line 139 ([chromium-phone] e2e/rail-keys.spec.ts:109): after Enter on focused Discovery, page URL did not reach /channels/@me/discover within 5s. Rerun task358-r3 on the exact same commit (5fc8d4b7) passed 418/418.
 <!-- SECTION:NOTES:END -->
