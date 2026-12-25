@@ -3,6 +3,7 @@ import {I18n} from "./i18n.js";
 import {AccountSwitcher} from "./utils/switcher.js";
 import {createImg, getapiurls, getDefaultInstanceUrl, instancefetch} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
+import {guildInitials} from "./utils/initials.js";
 import {
 	accountEndedElsewhere,
 	getBulkUsers,
@@ -139,12 +140,8 @@ if (window.location.pathname.startsWith("/invite"))
 					onImgBroken(img, () => img.remove());
 				}
 				const initials = (): HTMLDivElement => {
-					const txt = guildjson.name
-						.replace(/'s /g, " ")
-						.replace(/\w+/g, (word: any[]) => word[0])
-						.replace(/\s/g, "");
 					const div = document.createElement("div");
-					div.textContent = txt;
+					div.textContent = guildInitials(guildjson.name);
 					div.classList.add("inviteGuild");
 					return div;
 				};

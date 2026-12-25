@@ -31,6 +31,7 @@ import {Emoji} from "./emoji.js";
 import {webhookMenu} from "./webhooks.js";
 import {createImg} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
+import {guildInitials} from "./utils/initials.js";
 import {Sticker} from "./sticker.js";
 import {
 	ArrayProgressive,
@@ -2645,11 +2646,7 @@ class Guild extends SnowFlake {
 			} else {
 				name = guild.name;
 			}
-			const build = name
-				.replace(/'s /g, " ")
-				.replace(/[^\s]+/g, (word) => word[0])
-				.replace(/\s/g, "");
-			div.textContent = build;
+			div.textContent = guildInitials(name);
 			div.classList.add("blankserver", "servericon");
 			return div;
 		};

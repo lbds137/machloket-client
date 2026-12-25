@@ -9,6 +9,7 @@ import {SnowFlake} from "./snowflake.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {createImg} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
+import {guildInitials} from "./utils/initials.js";
 
 class Sticker extends SnowFlake {
 	name: string;
@@ -266,10 +267,7 @@ class Sticker extends SnowFlake {
 
 			const initials = (): HTMLSpanElement => {
 				const div = document.createElement("span");
-				div.textContent = guild.properties.name
-					.replace(/'s /g, " ")
-					.replace(/\w+/g, (word) => word[0])
-					.replace(/\s/g, "");
+				div.textContent = guildInitials(guild.properties.name);
 				return div;
 			};
 			if (guild.properties.icon) {
