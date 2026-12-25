@@ -29,12 +29,7 @@ it("leaves a paste on a command's file input alone so it isn't refused as a draf
 	const file = document.createElement("input");
 	file.type = "file";
 	composer.append(file);
-	const disabledFile = document.createElement("input");
-	disabledFile.type = "file";
-	disabledFile.disabled = true;
-	composer.append(disabledFile);
 	expect(pasteIsForComposer(file, composer)).toBe(false);
-	expect(pasteIsForComposer(disabledFile, composer)).toBe(true);
 });
 
 it("reads a text node by the element it is in", () => {

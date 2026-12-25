@@ -2,9 +2,10 @@ import {afterEach, beforeEach, expect, it, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
-await import("./localuser");
+const {Localuser} = await import("./localuser");
 const {Channel} = await import("./channel");
 const {I18n} = await import("./i18n");
+const {DRAFT_STORAGE_KEY} = await import("./utils/utils");
 
 beforeEach(() => {
 	localStorage.clear();
@@ -24,8 +25,15 @@ function panelChannel(nsfwAllowed: boolean | null | undefined) {
 		el.id = id;
 		document.body.append(el);
 	}
-	const localuser: {user: {nsfw_allowed: boolean | null | undefined}; channelfocus?: unknown} = {
+	const localuser: {
+		user: {nsfw_allowed: boolean | null | undefined};
+		channelfocus?: unknown;
+		clearChannelFocus: () => void;
+	} = {
 		user: {nsfw_allowed: nsfwAllowed},
+		clearChannelFocus() {
+			localuser.channelfocus = undefined;
+		},
 	};
 	const channel = Object.assign(Object.create(Channel.prototype), {
 		nsfw: true,
@@ -166,6 +174,8 @@ function liveNsfwChannel({
 	};
 	typebox.markdown = {owner: undefined, txt: "", boxEnabled: true, boxupdate: vi.fn()};
 
+	let trayFiles: Blob[] = [];
+	let trayHtmls = new WeakMap<Blob, HTMLElement>();
 	const localuser = {
 		user: {id: "u1", nsfw_allowed: nsfwAllowed},
 		userinfo: {uid: "u1"},
@@ -174,8 +184,15 @@ function liveNsfwChannel({
 		lookingguild: undefined as unknown,
 		instanceConfig: {},
 		voiceAllowed: false,
-		fileExtange: vi.fn(() => [[], new WeakMap()]),
-		clearChannelFocus: vi.fn(),
+		fileExtange: vi.fn((files: Blob[], htmls: WeakMap<Blob, HTMLElement>) => {
+			const prev: [Blob[], WeakMap<Blob, HTMLElement>] = [trayFiles, trayHtmls];
+			trayFiles = files;
+			trayHtmls = htmls;
+			return prev;
+		}),
+		clearChannelFocus() {
+			Localuser.prototype.clearChannelFocus.call(localuser as never);
+		},
 		pageTitle: vi.fn(),
 		getSidePannel: vi.fn(() => {
 			document.getElementById("sideDiv")!.textContent = "members";
@@ -230,7 +247,16 @@ function liveNsfwChannel({
 
 	localuser.lookingguild = guild;
 	if (focused) localuser.channelfocus = channel;
-	return {channel, localuser, infinite};
+	return {
+		channel,
+		localuser,
+		infinite,
+		setTray: (files: Blob[], htmls = new WeakMap<Blob, HTMLElement>()) => {
+			trayFiles = files;
+			trayHtmls = htmls;
+		},
+		getTray: () => trayFiles,
+	};
 }
 
 it("turning an open channel NSFW replaces loaded messages with the NSFW panel and hides #typediv", () => {
@@ -249,7 +275,7 @@ it("turning an open channel NSFW replaces loaded messages with the NSFW panel an
 	channel.updateChannel({type: 0, nsfw: true} as never);
 
 	expect(Channel.genid).toBeGreaterThan(genBefore);
-	expect(collectBox).toHaveBeenCalledTimes(1);
+	expect(collectBox).not.toHaveBeenCalled();
 	expect(infinite.delete).toHaveBeenCalledTimes(1);
 	expect(document.getElementById("loadingdiv")!.classList.contains("loading")).toBe(false);
 	expect(document.getElementById("scrollWrap")!.textContent).not.toContain("secret message");
@@ -260,6 +286,41 @@ it("turning an open channel NSFW replaces loaded messages with the NSFW panel an
 	expect(document.getElementById("upload")!.style.visibility).toBe("hidden");
 	expect(document.getElementById("typebox")!.contentEditable).toBe("false");
 	expect(document.getElementById("gifTB")!.style.display).toBe("none");
+});
+
+it("navigating away after a live NSFW flip preserves the composer draft, stored draft, and attachments", () => {
+	const {channel, localuser, setTray} = liveNsfwChannel({nsfw: false, nsfwAllowed: false});
+	const typebox = document.getElementById("typebox")!;
+	typebox.textContent = "half written message";
+	const attachment = new Blob(["abc"], {type: "text/plain"});
+	setTray([attachment]);
+
+	channel.updateChannel({type: 0, nsfw: true} as never);
+	localuser.clearChannelFocus();
+
+	expect(channel.textSave).toBe("half written message");
+	expect(JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) ?? "{}")["u1:c1"]).toBe(
+		"half written message",
+	);
+	expect(channel.files).toEqual([attachment]);
+});
+
+it("a gate -> ungate round-trip restores the composer draft and attachments", async () => {
+	const {channel, setTray, getTray} = liveNsfwChannel({nsfw: false, nsfwAllowed: false});
+	const typebox = document.getElementById("typebox")!;
+	typebox.textContent = "keep this draft";
+	const attachment = new Blob(["xyz"], {type: "image/png"});
+	setTray([attachment]);
+
+	channel.updateChannel({type: 0, nsfw: true} as never);
+	expect(document.getElementById("typediv")!.style.visibility).toBe("hidden");
+
+	channel.updateChannel({type: 0, nsfw: false} as never);
+	await vi.waitFor(() => {
+		expect(document.getElementById("typediv")!.style.visibility).toBe("visible");
+	});
+	expect(typebox.textContent).toBe("keep this draft");
+	expect(getTray()).toEqual([attachment]);
 });
 
 it("clearing NSFW on a gated open channel removes the panel, restores #typediv, and reloads without pushing history", async () => {
