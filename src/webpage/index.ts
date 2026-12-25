@@ -254,7 +254,7 @@ export async function initChannelsPage() {
 				event.preventDefault();
 				if (event.key === "Escape") {
 					thisUser.channelfocus?.readbottom();
-					thisUser.channelfocus?.goToBottom();
+					thisUser.channelfocus?.goToBottom({openIfClosed: false});
 					typebox.focus();
 				} else {
 					const page = div.clientHeight - 50;
@@ -405,7 +405,7 @@ export async function initChannelsPage() {
 			}
 			if (thisUser.channelfocus) {
 				thisUser.channelfocus.readbottom();
-				thisUser.channelfocus.goToBottom();
+				thisUser.channelfocus.goToBottom({openIfClosed: false});
 			}
 			typebox.focus();
 			return;

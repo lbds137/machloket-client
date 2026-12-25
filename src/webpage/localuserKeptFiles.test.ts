@@ -126,11 +126,15 @@ it("clearChannelFocus collects once, is re-entrant, and clears focus before coll
 		user.clearChannelFocus();
 	});
 	user.channelfocus = {collectBox, myhtml, infinite: {delete: del}} as never;
+	const genBefore = Channel.genid;
 
 	user.clearChannelFocus();
+	const genAfterFirst = Channel.genid;
 	user.clearChannelFocus();
 
 	expect(focusDuringCollect).toBeUndefined();
+	expect(genAfterFirst).toBe(genBefore + 1);
+	expect(Channel.genid).toBe(genAfterFirst);
 	expect(collectBox).toHaveBeenCalledTimes(1);
 	expect(myhtml.classList.contains("viewChannel")).toBe(false);
 	expect(del).toHaveBeenCalledTimes(1);

@@ -963,12 +963,14 @@ class Localuser {
 	}
 	inrelation = new Set<User>();
 	/** Releases the focused channel cleanly: collects its composer files and draft back onto it,
-	 * drops its sidebar highlight and infinite scroller, and clears `channelfocus`. Clearing the
-	 * field first makes nested calls (e.g. removePrevChannel -> loadGuild) a safe no-op. */
+	 * drops its sidebar highlight and infinite scroller, advances `Channel.genid` so any in-flight
+	 * channel build abandons, and clears `channelfocus`. Clearing the field first makes nested
+	 * calls (e.g. removePrevChannel -> loadGuild) a safe no-op. */
 	clearChannelFocus(): void {
 		const prev = this.channelfocus;
 		if (!prev) return;
 		this.channelfocus = undefined;
+		++Channel.genid;
 		try {
 			prev.collectBox();
 		} finally {
