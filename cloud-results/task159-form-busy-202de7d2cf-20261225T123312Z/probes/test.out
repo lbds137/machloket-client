@@ -1,0 +1,58 @@
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=202de7d2
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| interactionStates.test.ts (14 tests | 1 failed) 272ms
+   ❯ interaction-state UX standard enforcement (TASK-220) (14)
+     × every non-scrollbar :hover selector in style.css has :focus-visible or :has(:focus-visible) parity 211ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| interactionStates.test.ts > interaction-state UX standard enforcement (TASK-220) > every non-scrollbar :hover selector in style.css has :focus-visible or :has(:focus-visible) parity
+AssertionError: Every :hover rule must pair with :focus-visible or :has(:focus-visible) (docs/design/interaction-states.md): expected [ Array(1) ] to deeply equal []
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/interactionStates.test.ts/chromium-interaction-state-UX-standard-enforcement--TASK-220----every-non-scrollbar--hover-selector-in-style-css-has--focus-visible-or--has--focus-visible--parity.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "L1127: button:where(:enabled:not([aria-busy=\"true\"])):hover",[39m
+[31m+ ][39m
+
+ ❯ interactionStates.test.ts:412:5
+    410|    findMissingHoverParity(styleRules),
+    411|    "Every :hover rule must pair with :focus-visible or :has(:focus-vis…
+    412|   ).toEqual([]);
+       |     ^
+    413|   // :focus-within is intentionally NOT accepted as parity (PR #324(7)…
+    414|   // trigger :focus-within on buttons and leave rows stuck highlighted.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 358 passed (359)
+      Tests  1 failed | 4536 passed (4537)
+   Start at  12:45:42
+   Duration  94.05s (tests 84%, import 8%, worker 7%, setup 1%)
+
+rc=1
