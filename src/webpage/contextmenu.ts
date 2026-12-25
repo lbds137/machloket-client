@@ -296,7 +296,8 @@ class Contextmenu<x, y> {
 	buttons: menuPart<x, y>[];
 	/** Finds what has taken the place of an element this menu was opened on, once that has gone. */
 	findRebuilt?: (from: HTMLElement, addinfo: x) => HTMLElement | undefined;
-	/** Registers a one-shot callback invoked when `menu` is closed by Contextmenu. */
+	/** Registers a one-shot callback invoked when `menu` is closed via `Contextmenu.closeMenu` or
+	 * `Contextmenu.declareMenu` (menus removed directly from the DOM do not trigger it). */
 	static onClose(menu: HTMLElement, fn: () => void) {
 		const list = Contextmenu.closeListeners.get(menu);
 		if (list) list.push(fn);

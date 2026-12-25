@@ -1,4 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
+import {drain} from "./test/setup";
 import type {safeImg} from "./utils/utils";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
@@ -432,15 +433,17 @@ describe("avatar whose image is gone", () => {
 			pfp.dispatchEvent(new Event("error"));
 			await vi.waitFor(() => expect(pfp.src).toBe(defaultSrc));
 
+			const getpfpsrc = vi.spyOn(plainMember, "getpfpsrc");
 			const setSrcs = vi.spyOn(pfp, "setSrcs");
 			try {
 				resolveMember(plainMember);
-				await Promise.resolve();
-				await Promise.resolve();
+				await vi.waitFor(() => expect(getpfpsrc).toHaveBeenCalledTimes(1));
+				await drain();
 				expect(setSrcs).not.toHaveBeenCalled();
 				expect(pfp.src).toBe(defaultSrc);
 			} finally {
 				setSrcs.mockRestore();
+				getpfpsrc.mockRestore();
 			}
 		} finally {
 			resolveSpy.mockRestore();

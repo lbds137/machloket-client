@@ -3146,6 +3146,8 @@ class Channel extends SnowFlake {
 				const [match, more] = await this.findMatches(text, offset, latest);
 				if (!latest()) return;
 				// Every post of this page has gone: the page before it is the last one now.
+				// Inner drawPage replaces `this.forumPage` before its first await, so outer
+				// catch/finally see `latest() === false` and `onReject` still fires at most once.
 				if (!match.length && offset) return flipPage(-25, onReject);
 				await renderDiv(match, more, latest, redraw);
 				drew = true;
@@ -3156,6 +3158,9 @@ class Channel extends SnowFlake {
 				if (!drew && latest()) pressed = undefined;
 			}
 		};
+		// Rolls `offset` back to `prevOffset` on rejection so `offset` stays aligned with the page
+		// still rendered in `div` (including a failed live-redraw step-back, which retries on the
+		// next redraw).
 		const flipPage = (by: number, onReject?: () => void) => {
 			const prevOffset = offset;
 			offset += by;
@@ -3402,6 +3407,14 @@ class Channel extends SnowFlake {
 				void flipPage(by, () => {
 					if (next.isConnected) next.disabled = wasNext;
 					if (back.isConnected) back.disabled = wasBack;
+					if (
+						pressed?.button === button &&
+						focusStillIn(button) &&
+						button.isConnected &&
+						!button.disabled
+					) {
+						button.focus({preventScroll: true});
+					}
 				}).catch(() => {});
 			};
 			next.onclick = (e) => flip(e, next, 25);
@@ -4527,6 +4540,9 @@ class Channel extends SnowFlake {
 		}
 		if (json.topic !== undefined) this.topic = json.topic ?? "";
 		const open = this.localuser.channelfocus;
+		// Only checks the updated channel itself: nsfwGated() reads `this.nsfw` (not inherited from
+		// `parent`) and there is no THREAD_UPDATE handler, so an open thread only re-gates if the
+		// server sends a CHANNEL_UPDATE carrying `nsfw` for the thread itself.
 		const wasGated = this === open && this.nsfwGated();
 		if (json.nsfw !== undefined) this.nsfw = json.nsfw;
 		const nowGated = this === open && this.nsfwGated();

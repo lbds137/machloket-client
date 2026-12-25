@@ -969,7 +969,9 @@ class MarkDown {
 																	mention.textContent = `@${member.name}`;
 																}
 															})
-															.catch(() => {});
+															.catch((err) => {
+																console.debug("resolveMember failed:", err);
+															});
 													}
 												} else {
 													mention.textContent = I18n.userping.unknown();
