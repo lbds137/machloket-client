@@ -134,11 +134,19 @@ it("removes the element on timeout without an unhandled AbortError from the canc
 
 it("waits for a short animation to finish before removing the element and clears the fallback timer", async () => {
 	const unhandled = trackUnhandled();
+	const setSpy = vi.spyOn(globalThis, "setTimeout");
 	const clearSpy = vi.spyOn(globalThis, "clearTimeout");
-	onTestFinished(() => clearSpy.mockRestore());
+	onTestFinished(() => {
+		setSpy.mockRestore();
+		clearSpy.mockRestore();
+	});
 	const {elm} = mountAnimated("20ms");
 
 	const done = removeAni(elm, 5000);
+	const fallbackIdx = setSpy.mock.calls.findIndex(([, delay]) => delay === 5000);
+	expect(fallbackIdx).toBeGreaterThanOrEqual(0);
+	const timerId = setSpy.mock.results[fallbackIdx]?.value;
+	expect(timerId).toBeDefined();
 	const [anim] = elm.getAnimations();
 	expect(anim).toBeDefined();
 	expect(document.contains(elm)).toBe(true);
@@ -146,7 +154,7 @@ it("waits for a short animation to finish before removing the element and clears
 	await expect(done).resolves.toBeUndefined();
 	expect(anim.playState).toBe("finished");
 	expect(document.contains(elm)).toBe(false);
-	expect(clearSpy).toHaveBeenCalled();
+	expect(clearSpy).toHaveBeenCalledWith(timerId);
 	await drain();
 	expect(unhandled).toEqual([]);
 });

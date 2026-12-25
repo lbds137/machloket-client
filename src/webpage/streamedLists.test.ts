@@ -370,7 +370,9 @@ it("unbanning a ban on page 2 of 100 stays on page 2", async () => {
 	await loadAll(pager, 100);
 
 	next.click();
-	expect(root.querySelectorAll(".bandiv")).toHaveLength(50);
+	const page2Rows = root.querySelectorAll(".bandiv");
+	expect(page2Rows).toHaveLength(50);
+	expect(page2Rows[0]?.textContent).toBe("u51");
 	await unban(root, "u100");
 	expect(g.unban).toHaveBeenCalledExactlyOnceWith("100");
 

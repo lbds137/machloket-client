@@ -85,7 +85,7 @@ describe("buildAccountHeaders", () => {
 });
 
 describe("deriveHeaders", () => {
-	it("pins deriveHeaders typing for extra, json: false, conditional extra, and wide extra", () => {
+	it("derives headers and pins typing for extra, json: false, conditional extra, and wide extra", () => {
 		const headerUser = makeHeaderUser("fake-tok-a");
 		const built = buildAccountHeaders(headerUser);
 
@@ -93,11 +93,18 @@ describe("deriveHeaders", () => {
 		// The result's type admits the keys `extra` adds: this line only type-checks if it does.
 		const mfaValue: string = withExtra["X-Discord-MFA-Authorization"];
 		expect(mfaValue).toBe("fake-mfa");
+		expect(withExtra).toEqual({
+			"Content-type": "application/json; charset=UTF-8",
+			Authorization: "fake-tok-a",
+			"X-Discord-MFA-Authorization": "fake-mfa",
+		});
 		// ...and only those: a key neither `built` nor `extra` declares stays a type error.
 		// @ts-expect-error "X-Discord-MFA-Authorisation" is no key of the derived headers
 		expect(withExtra["X-Discord-MFA-Authorisation"]).toBeUndefined();
 
 		const withoutJson = deriveHeaders(built, {json: false});
+		expect("Content-type" in withoutJson).toBe(false);
+		expect(withoutJson.Authorization).toBe("fake-tok-a");
 		// @ts-expect-error json: false drops Content-type from the derived type
 		expect(withoutJson["Content-type"]).toBeUndefined();
 
@@ -193,16 +200,9 @@ describe("account uid tagging", () => {
 		const mfa = {"X-Discord-MFA-Authorization": "fake-mfa"};
 		const withExtra = deriveHeaders(built, {extra: mfa});
 		expect(accountUidOf({headers: withExtra})).toBe(headerUser.uid);
-		expect(withExtra).toEqual({
-			"Content-type": "application/json; charset=UTF-8",
-			Authorization: "fake-tok-a",
-			"X-Discord-MFA-Authorization": "fake-mfa",
-		});
 
 		const withoutJson = deriveHeaders(built, {json: false});
 		expect(accountUidOf({headers: withoutJson})).toBe(headerUser.uid);
-		expect("Content-type" in withoutJson).toBe(false);
-		expect(withoutJson.Authorization).toBe("fake-tok-a");
 
 		// applyAccountHeaders mutates in place, preserves Content-type, and re-tags.
 		applyAccountHeaders(built, cookieUser);
