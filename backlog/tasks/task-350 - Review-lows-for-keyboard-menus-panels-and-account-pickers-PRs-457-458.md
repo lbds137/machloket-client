@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T16:14:42Z'
+updated_date: '2026-12-25T16:53:26Z'
 labels:
   - review-lows
   - accessibility
@@ -227,4 +227,8 @@ PR #494 (TASK-358, 6fdc0b22..cc2164c3) resolved all 5 PR #491 lows above (pasteI
 PR #495 (c2078a84) resolved PR #490 (CLAUDE.md/README.md/vite.config.js dev commands + native-loader comment, package.json engines.node >=24) and PR #493 (global busy-button CSS audit/comment, scoped :hover/:focus-visible on .oauthDeauthorizeButton and .accountSwitcher .logoutButton, removed duplicate .logoutButton[aria-busy] and redundant cursor: pointer, Form.syncBusy JSDoc note, formSubmit.test.ts no-URL aria-busy test + PopUp cleanup, interactionStates.test.ts busy-button test) lows above. New lows from PR #495:
 - (Low) Sync package-lock.json so its root packages[""] entry has "engines": {"node": ">=24"}.
 - (Low) Tighten the busy-capable hover/focus-visible assertion in src/webpage/interactionStates.test.ts using splitSelectors so each :hover and :focus-visible part is checked individually.
+
+PR #496 (7b969bd6) resolved all remaining PR #489 (forum rejected-turn focus return + recursive flipPage(-25) test/comment + live-redraw rollback comment, serverHeader local openMenuElm/onclick guard + cycle comment, Contextmenu.onClose JSDoc), PR #492 (user.ts failedSrcs note, brokenImageFallback positive getpfpsrc wait + drain, markdown.ts console.debug), PR #494 (nsfwPanel real clearChannelFocus, channel.ts thread NSFW update comment, composer-drop-target upload-picker command-refusal e2e), and PR #495 (package-lock.json engines.node >=24, interactionStates splitSelectors per-part hover/focus-visible check) lows above. New optional lows from PR #496:
+- (Low) Add a test in src/webpage/utils/viewKeys.test.ts that a late close from a previous setServerHeader arming does not reset aria-expanded while the new arming menu is open.
+- (Low, optional) Split the failedSrcs comment sentence in src/webpage/user.ts:949-951 for readability.
 <!-- SECTION:NOTES:END -->
