@@ -21,7 +21,7 @@ import {I18n} from "./i18n.js";
 import {Emoji} from "./emoji.js";
 import {Hover} from "./hover.js";
 import {Dialog, Float, Options} from "./settings.js";
-import {createImg, removeAni, safeImg} from "./utils/utils.js";
+import {createImg, removeAni, safeImg, safeImgUrl} from "./utils/utils.js";
 import {Direct} from "./direct.js";
 import {Permissions} from "./permissions.js";
 import {Channel} from "./channel.js";
@@ -943,23 +943,35 @@ class User extends SnowFlake {
 		pfp.loading = "lazy";
 		pfp.classList.add("pfp");
 		if (!this.webhook) pfp.classList.add("userid:" + this.id);
+		let memberSrcAbs: string | null = null;
+		// Fallback chain: member avatar -> user global avatar -> default avatar.
 		// Every new source (member avatar, userupdate) gets its own fallback; a failing default stops here.
 		// A pending setSrcs (e.g. member avatar queued before the old global avatar's error fires) wins.
 		pfp.addEventListener("error", () => {
 			if (pfp.isPendingSource()) return;
-			const fallbackAbs = new URL(this.defaultAvatarSrc(), location.href).href;
-			if (pfp.src === fallbackAbs) return;
-			pfp.setSrcs(this.defaultAvatarSrc());
+			if (memberSrcAbs && pfp.src === memberSrcAbs) {
+				memberSrcAbs = null;
+				const userSrc = this.getpfpsrc();
+				const userAbs = safeImgUrl(userSrc);
+				if (userAbs && pfp.src !== userAbs) {
+					pfp.setSrcs(userSrc);
+					return;
+				}
+			}
+			const fallbackSrc = this.defaultAvatarSrc();
+			const fallbackAbs = safeImgUrl(fallbackSrc);
+			if (!fallbackAbs || pfp.src === fallbackAbs) return;
+			pfp.setSrcs(fallbackSrc);
 		});
 		if (guild) {
 			(async () => {
-				if (guild instanceof Guild) {
-					const memb = await Member.resolveMember(this, guild);
-					if (!memb) return;
-					pfp.setSrcs(memb.getpfpsrc());
-				} else {
-					pfp.setSrcs(guild.getpfpsrc());
-				}
+				const memb = guild instanceof Guild ? await Member.resolveMember(this, guild) : guild;
+				if (!memb) return;
+				const membSrc = memb.getpfpsrc();
+				const membAbs = safeImgUrl(membSrc);
+				const userAbs = safeImgUrl(this.getpfpsrc());
+				memberSrcAbs = membAbs && membAbs !== userAbs ? membAbs : null;
+				pfp.setSrcs(membSrc);
 			})();
 		}
 		if (

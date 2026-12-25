@@ -4176,8 +4176,8 @@ const staticImgMap = new Map<string, string | Promise<string | undefined>>();
 
 /** Validates an image URL before assigning it to `img.src`: resolves relative paths against
  * `location.href` and admits only http(s) and blob URLs. */
-function safeImgUrl(raw: string): string | null {
-	if (!URL.canParse(raw, location.href)) return null;
+export function safeImgUrl(raw: string): string | null {
+	if (!raw || !URL.canParse(raw, location.href)) return null;
 	const parsed = new URL(raw, location.href);
 	return parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "blob:"
 		? parsed.href
