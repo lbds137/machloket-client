@@ -128,14 +128,23 @@ function mergeKeyedMap3Way(
 	}
 }
 
-interface ParsedPendingLogout {
+export interface PendingLogoutEntry {
+	api: string;
+	attempts: number;
+	since: number;
+}
+
+export interface ParsedPendingLogout {
 	api: string;
 	attempts: number;
 	/** Persisted creation timestamp, or `null` for a pre-TASK-162 legacy string entry. */
 	since: number | null;
 }
 
-function parsePendingLogout(value: unknown): ParsedPendingLogout | null {
+/** Validates a raw `pendingLogouts` entry (either a legacy API string or a `{api, attempts, since}`
+ * object). Shared by `validPendingLogouts` (`utils.ts`) and `mergePendingLogouts3Way` so both paths
+ * accept the exact same shape. */
+export function parsePendingLogoutEntry(value: unknown): ParsedPendingLogout | null {
 	if (typeof value === "string") {
 		return {api: value, attempts: 0, since: null};
 	}
@@ -188,13 +197,15 @@ function mergePendingLogouts3Way(
 			}
 			continue;
 		}
-		// Foreign delete wins; local delete yields to a concurrent foreign change.
+		// Foreign delete wins; a local delete (e.g. a 204 clear) yields to a concurrent foreign
+		// change — unlikely since retries run under the slot lock, and fail-safe (at worst a
+		// confirmed logout is retried once on the next start).
 		if (!inRemote || !inLocal) continue;
-		const localEntry = parsePendingLogout(localMap[k]);
-		const remoteEntry = parsePendingLogout(remoteMap[k]);
+		const localEntry = parsePendingLogoutEntry(localMap[k]);
+		const remoteEntry = parsePendingLogoutEntry(remoteMap[k]);
 		if (!localEntry || !remoteEntry || localEntry.api !== remoteEntry.api) continue;
 
-		const baseEntry = inBase ? parsePendingLogout(baseMap[k]) : null;
+		const baseEntry = inBase ? parsePendingLogoutEntry(baseMap[k]) : null;
 		// Two differing persisted `since` values only merge (min since / max attempts) when both
 		// sides concurrently upgraded the same legacy string entry from `base`; otherwise they
 		// represent distinct orphans on the same `api`, so the newer `since` keeps its own budget.
