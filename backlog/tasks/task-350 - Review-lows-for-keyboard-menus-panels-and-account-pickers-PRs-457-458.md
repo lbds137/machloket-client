@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T04:59:38Z'
+updated_date: '2026-12-25T05:32:51Z'
 labels:
   - review-lows
   - accessibility
@@ -69,4 +69,10 @@ From the review of PR #463 (TASK-38, src/webpage/test/setup.ts, setup.test.ts, s
 From the review of PR #464 (TASK-353, src/webpage/utils/removeAni.test.ts; all low):
 - Tighten the clearTimeout assertion (removeAni.test.ts:143-155) to verify the specific timer ID returned by setTimeout rather than toHaveBeenCalled().
 - Optional note: fire-and-forget removeAni callers still surface unhandled non-AbortError rejections (intentional), and the 20ms/15ms real-time animation/timeout tests are the first places to check if slow CI ever flakes.
+
+PR #465 (TASK-354/355, switcher & contextmenu z-index):
+- (Low) Check or document that .contextmenu z-index of 150 now sits above normal dialogs (102), #loading, .inboxMenu, .emojiPicker, and .fixedsearch app-wide.
+- (Low) Consider a visual busy style for .logoutButton[aria-busy="true"] so ignored row clicks during a logout are explained.
+- (Low) Simplify lastShow type in switcher.test.ts to ReturnType<AccountSwitcher["show"]>, and consider resetting it per test.
+- (Low) Add a comment in switcher.test.ts linking the 3 and 6 fetch counts to logout()'s 3-try loop.
 <!-- SECTION:NOTES:END -->
