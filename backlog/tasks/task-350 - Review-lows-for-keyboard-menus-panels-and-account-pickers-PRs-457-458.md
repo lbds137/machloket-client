@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: To Do
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T07:38:29Z'
+updated_date: '2026-12-25T07:46:13Z'
 labels:
   - review-lows
   - accessibility
@@ -136,4 +136,9 @@ PR #477 (TASK-133, settingOverlay.ts/netUtils.ts/sessionOnlyNavigation.test.ts/f
 
 PR #478 (8f59c750) resolved all PR #469 (initials.ts) lows above. New optional low from PR #478:
 - (Low, optional) Decide whether a guild whose initials come out empty (e.g. a guild named 's) should fall back to the raw name's first grapheme instead of rendering a blank icon.
+
+PR #479 (63d3bc4d) resolved PR #463 (setup.ts/setup.test.ts) lows above (except the optional userinfos snapshot helper). New lows from PR #479:
+- (Low) Simplify the third test Symbol.for(Symbol.keyFor(...)) round-trip and duplicated registry assertion in setup.test.ts, or comment on why it is there.
+- (Low) Replace toMatch(/\S/) with toBeTypeOf("string") or toBeDefined() in setup.test.ts.
+- (Low) Reword the last test name in setup.test.ts so marking globalThis is credited to setupFile load rather than the repeat call.
 <!-- SECTION:NOTES:END -->
