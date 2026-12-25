@@ -4,7 +4,7 @@ title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T15:23:51Z'
+updated_date: '2026-12-25T16:14:42Z'
 labels:
   - review-lows
   - accessibility
@@ -223,4 +223,8 @@ PR #494 (TASK-358, 6fdc0b22..cc2164c3) resolved all 5 PR #491 lows above (pasteI
 - (Low) Point panelChannel fixture in src/webpage/nsfwPanel.test.ts at Localuser.prototype.clearChannelFocus (matching liveNsfwChannel) so the NSFW panel Yes-button reopen path exercises the real collect path.
 - (Low) Document (comment or follow-up task) in src/webpage/channel.ts that a live parent NSFW flip relies on the thread receiving its own CHANNEL_UPDATE before an open thread re-gates.
 - (Low) Add an automated test covering the upload-picker fileRefusalMessage path in src/webpage/index.ts:909-916 (command mode starting while the picker is open).
+
+PR #495 (c2078a84) resolved PR #490 (CLAUDE.md/README.md/vite.config.js dev commands + native-loader comment, package.json engines.node >=24) and PR #493 (global busy-button CSS audit/comment, scoped :hover/:focus-visible on .oauthDeauthorizeButton and .accountSwitcher .logoutButton, removed duplicate .logoutButton[aria-busy] and redundant cursor: pointer, Form.syncBusy JSDoc note, formSubmit.test.ts no-URL aria-busy test + PopUp cleanup, interactionStates.test.ts busy-button test) lows above. New lows from PR #495:
+- (Low) Sync package-lock.json so its root packages[""] entry has "engines": {"node": ">=24"}.
+- (Low) Tighten the busy-capable hover/focus-visible assertion in src/webpage/interactionStates.test.ts using splitSelectors so each :hover and :focus-visible part is checked individually.
 <!-- SECTION:NOTES:END -->
