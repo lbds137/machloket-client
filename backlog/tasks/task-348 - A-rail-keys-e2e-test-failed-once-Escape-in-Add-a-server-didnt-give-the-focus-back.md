@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-24T13:32:26Z'
-updated_date: '2026-12-24T21:30:14Z'
+updated_date: '2026-12-25T03:20:30Z'
 labels: []
 dependencies: []
 priority: low
@@ -24,4 +24,6 @@ Seen once, 2026-12-24, in a cloud suite run on 588e2c6c (e2e/rail-keys.spec.ts:1
 
 <!-- SECTION:NOTES:BEGIN -->
 Seen a second time, 2026-12-24, in a cloud run on 3f81c430 (forum changes only), at another line: 136. Enter on Discovery did nothing in 5 s and the page stayed on the channel of Other Place. The same commit passed the whole tier on the rerun (414 of 414). A guess, not reproduced: the test waits for the message box to take the focus after it opens Mock Guild, but not after Other Place, so the box may take it between the check of Discovery and the Enter. If so, the fix is the same wait after Other Place; hold back the answers of its channel to show it first.
+
+Fixed the second failure (line 136) in PR #461 (8243c814): reproduced red-first with mockInstance.holdMembers = true releasing Other Place's member lookup after Discovery got focus, and added await expect(page.locator("#typebox")).toBeFocused() after Space on Other Place. Also added focus assertions on Add a server after Shift+Tab and on role=dialog before Escape. Keeping TASK-348 open as a watch for the unconfirmed first failure (line 141, Escape in Add a server not returning focus).
 <!-- SECTION:NOTES:END -->
