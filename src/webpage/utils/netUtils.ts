@@ -61,11 +61,12 @@ export function postLoginRedirect(redir: string | null): string {
 
 /** The app's full-page navigations, behind an object so a test can observe where one lands.
  * Every scripted navigation goes through `go` (navigationGuard.test.ts holds the tree to it):
- * accounts signed in for this session only live in memory, and the next page reads them from the
- * hand-off it writes. Same-tab `<a href>` links and Back/Forward carry an active overlay via
- * `pagehide`, while `window.open` (which does not unload the opener or fire `pagehide`) does not
- * carry accounts added post-load before a hand-off was written. The user's reload is not a
- * navigation; it drops them, as their Dialog says. */
+ * accounts signed in for this session only live in memory, and `loadAccountHandoff()` consumes
+ * each hand-off into memory on load (leaving no tokens at rest in `sessionStorage`). `pageNav.go`,
+ * `pageNav.reload`, and `pagehide` write a fresh short-lived hand-off (`HANDOFF_TTL_MS`) for
+ * same-tab navigations and Back/Forward. `window.open` does not fire `pagehide` on the opener, so
+ * it does not receive accounts from an idle page (and `noopener` does not copy `sessionStorage`).
+ * The user's reload is not a navigation; it drops them, as their Dialog says. */
 export const pageNav = {
 	go(href: string) {
 		carryAccountsAcrossNavigation();

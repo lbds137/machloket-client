@@ -8,6 +8,7 @@ const {Dialog} = await import("../settings.js");
 const {adduser, bootAccountId, getBulkUsers, getDefaultInstanceUrl, instancefetch, Specialuser} =
 	await import("./utils.js");
 const {
+	ACCOUNT_HANDOFF_AT_KEY,
 	ACCOUNT_HANDOFF_KEY,
 	ACCOUNT_NOTIFIED_KEY,
 	carryAccountsAcrossNavigation,
@@ -79,6 +80,7 @@ beforeEach(() => {
 	localStorage.removeItem("userinfos.unreadable");
 	localStorage.removeItem("instanceinfo");
 	sessionStorage.removeItem(HANDOFF_KEY);
+	sessionStorage.removeItem(ACCOUNT_HANDOFF_AT_KEY);
 	sessionStorage.removeItem("currentuser");
 	resetSettingOverlayForTests();
 	document.querySelectorAll(".background").forEach((el) => el.remove());
@@ -91,6 +93,7 @@ afterEach(() => {
 	localStorage.removeItem("userinfos.unreadable");
 	localStorage.removeItem("instanceinfo");
 	sessionStorage.removeItem(HANDOFF_KEY);
+	sessionStorage.removeItem(ACCOUNT_HANDOFF_AT_KEY);
 	sessionStorage.removeItem("currentuser");
 	resetSettingOverlayForTests();
 	document.querySelectorAll(".background").forEach((el) => el.remove());
@@ -162,7 +165,7 @@ it("carryAccountsAcrossNavigation writes the overlay to sessionStorage only when
 	expect(sessionStorage.getItem(HANDOFF_KEY)).not.toBeNull();
 });
 
-it("handoff lifecycle loads the account at module load, keeps it for Back/Forward, and the boot's Dialog shows once", async () => {
+it("handoff lifecycle consumes the hand-off at module load, and the boot's Dialog shows once per account", async () => {
 	const u = new Specialuser(account("handoff@example.test"));
 	const payload = JSON.stringify({
 		currentuser: u.uid,
@@ -172,44 +175,77 @@ it("handoff lifecycle loads the account at module load, keeps it for Back/Forwar
 	sessionStorage.setItem(HANDOFF_KEY, payload);
 
 	loadAccountHandoff();
+	expect(sessionStorage.getItem(HANDOFF_KEY)).toBeNull();
 	expect(getBulkUsers().users[u.uid]).toBeDefined();
 
 	expect(hasAccountHandoff()).toBe(true);
-	expect(sessionStorage.getItem(HANDOFF_KEY)).toBe(payload);
-	expect(getBulkUsers().users[u.uid]).toBeDefined();
 	await flushAsyncDialog();
 	expect(dialogTexts()).toEqual([]);
 
-	notifyAccountKeptForSession();
-	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBe("1");
+	notifyAccountKeptForSession(u.uid);
+	expect(JSON.parse(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)!)).toEqual([u.uid]);
 	await vi.waitFor(() => {
 		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
 	});
 
 	expect(hasAccountHandoff()).toBe(true);
-	notifyAccountKeptForSession();
+	notifyAccountKeptForSession(u.uid);
 	await flushAsyncDialog();
 	expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
 });
 
-it("TASK-130: markAccountSessionNotified persists the notice flag across Back/Forward and reload clears it", async () => {
+it("PR #499: a second session-only account signed in after the first still gets its Dialog", async () => {
+	const a = new Specialuser(account("first-session@example.test"));
+	const b = new Specialuser(account("second-session@example.test"));
+
+	notifyAccountKeptForSession(a.uid);
+	await vi.waitFor(() => {
+		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+	});
+
+	// Simulate navigating to /channels/@me for a second session-only account B: fresh document
+	// clears in-memory notifiedThisSession while sessionStorage still holds [a.uid].
+	resetSettingOverlayForTests();
+	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([a.uid]));
+	document.querySelectorAll(".background").forEach((el) => el.remove());
+
+	notifyAccountKeptForSession(b.uid);
+	await vi.waitFor(() => {
+		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+	});
+	expect(JSON.parse(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)!)).toEqual([a.uid, b.uid]);
+
+	// Returning to either A or B in a fresh document shows no duplicate Dialog.
+	resetSettingOverlayForTests();
+	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([a.uid, b.uid]));
+	document.querySelectorAll(".background").forEach((el) => el.remove());
+	notifyAccountKeptForSession(a.uid);
+	notifyAccountKeptForSession(b.uid);
+	await flushAsyncDialog();
+	expect(dialogTexts()).toEqual([]);
+});
+
+it("TASK-130: markAccountSessionNotified persists the uid across Back/Forward and reload clears it", async () => {
 	stubFullLocalStorage();
-	expect(() => adduser(account("inline@example.test"))).not.toThrow();
+	let u!: InstanceType<typeof Specialuser>;
+	expect(() => {
+		u = adduser(account("inline@example.test"));
+	}).not.toThrow();
 	await vi.waitFor(() => {
 		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
 	});
 	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBeNull();
 
-	markAccountSessionNotified();
-	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBe("1");
+	markAccountSessionNotified(u.uid);
+	expect(JSON.parse(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)!)).toEqual([u.uid]);
 
 	// Simulates a Back/Forward navigation to a fresh document where in-memory notifiedThisSession
-	// is empty but sessionStorage still holds the flag.
+	// is empty but sessionStorage still holds the uid.
 	resetSettingOverlayForTests();
-	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, "1");
+	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([u.uid]));
 	document.querySelectorAll(".background").forEach((el) => el.remove());
 
-	notifyAccountKeptForSession();
+	notifyAccountKeptForSession(u.uid);
 	await flushAsyncDialog();
 	expect(dialogTexts()).toEqual([]);
 
@@ -223,10 +259,30 @@ it("TASK-130: markAccountSessionNotified persists the notice flag across Back/Fo
 	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBeNull();
 });
 
+it("PR #499: bfcache drop resets notifiedThisSession so a new session-only sign-in shows its Dialog", async () => {
+	stubFullLocalStorage();
+	adduser(account("before-drop@example.test"));
+	await vi.waitFor(() => {
+		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+	});
+	document.querySelectorAll(".background").forEach((el) => el.remove());
+
+	// Another page reloaded and dropped the hand-off; this page restores from bfcache.
+	sessionStorage.removeItem(HANDOFF_KEY);
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+
+	// A subsequent session-only sign-in on this restored document notifies again.
+	adduser(account("after-drop@example.test"));
+	await vi.waitFor(() => {
+		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+	});
+});
+
 it("writeAccounts updates a pending handoff on refusal and removes it when a write lands", () => {
 	const initial = JSON.stringify({currentuser: null, users: {}});
 	sessionStorage.setItem(HANDOFF_KEY, initial);
 	loadAccountHandoff();
+	carryAccountsAcrossNavigation();
 
 	const setItemSpy = stubFullLocalStorage();
 	const refusedValue = JSON.stringify({currentuser: "u1", users: {}});

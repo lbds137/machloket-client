@@ -171,10 +171,10 @@ test("booting a stored account from a hand-off that also carries a session-only 
 
 	await page.goto("/channels/@me");
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
-	// The hand-off stays in sessionStorage across boot so Back/Forward keeps the session-only account.
-	expect(await page.evaluate((key) => sessionStorage.getItem(key), HANDOFF_KEY)).toContain(
-		"sessiononly@example.test",
-	);
+	// No tokens sit at rest in sessionStorage after load (closes Duplicate Tab persistence),
+	// while pagehide still carries the live session-only account for Back/Forward.
+	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
 	await drain(page);
 	await expect(page.locator(".dialogModal")).toHaveCount(0);
 });
@@ -220,6 +220,21 @@ async function landOnLoginWithHandoff(page: Page): Promise<void> {
 const HANDOFF_KEY = "machloket.sessionAccounts";
 const readHandoff = (page: Page) =>
 	page.evaluate((key) => sessionStorage.getItem(key), HANDOFF_KEY);
+// Fires pagehide to inspect whether this document still holds an active in-memory account overlay,
+// since loadAccountHandoff() leaves sessionStorage empty at rest. Restores the prior sessionStorage
+// entries so callers do not mask a missing pagehide on a subsequent navigation.
+const readLiveOverlay = (page: Page) =>
+	page.evaluate((key) => {
+		const keys = [key, "machloket.sessionAccountsBase", "machloket.sessionAccountsAt"];
+		const prev = keys.map((k) => sessionStorage.getItem(k));
+		window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: false}));
+		const value = sessionStorage.getItem(key);
+		keys.forEach((k, i) => {
+			if (prev[i] === null) sessionStorage.removeItem(k);
+			else sessionStorage.setItem(k, prev[i]!);
+		});
+		return value;
+	}, HANDOFF_KEY);
 const navigationType = (page: Page) =>
 	page.evaluate(
 		() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).type,
@@ -233,13 +248,15 @@ test("a reload of the login page drops a session-only account the hand-off carri
 }) => {
 	void mockInstance;
 	await landOnLoginWithHandoff(page);
-	// Landing keeps it: the next in-app navigation still has it to carry.
-	expect(await readHandoff(page)).not.toBeNull();
+	// Consumed from sessionStorage at rest, while kept alive in memory for the next navigation.
+	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
 
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await navigationType(page)).toBe("reload");
 	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toBeNull();
 });
 
 const APP_RELOAD_KEY = "machloket.appReload";
@@ -266,12 +283,14 @@ test("the app's own reload keeps the hand-off once; the user's next reload drops
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await navigationType(page)).toBe("reload");
-	expect(await readHandoff(page)).toContain("sessiononly@example.test");
+	expect(await readHandoff(page)).toBeNull();
 	expect(await page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY)).toBeNull();
+	expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
 
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toBeNull();
 });
 
 test("a reload marked for another page still drops the hand-off", async ({page, mockInstance}) => {
@@ -282,6 +301,7 @@ test("a reload marked for another page still drops the hand-off", async ({page, 
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toBeNull();
 });
 
 test("an expired app-reload marker drops the hand-off", async ({page, mockInstance}) => {
@@ -296,6 +316,7 @@ test("an expired app-reload marker drops the hand-off", async ({page, mockInstan
 	expect(await navigationType(page)).toBe("reload");
 	expect(await readHandoff(page)).toBeNull();
 	expect(await page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY)).toBeNull();
+	expect(await readLiveOverlay(page)).toBeNull();
 });
 
 test("an in-app navigation to the page already open keeps the hand-off: it is not a reload", async ({
@@ -322,7 +343,8 @@ test("an in-app navigation to the page already open keeps the hand-off: it is no
 		await page.evaluate(() => (window as {e2eFirstDocument?: boolean}).e2eFirstDocument),
 	).toBeUndefined();
 	expect(await navigationType(page)).toBe("navigate");
-	expect(await readHandoff(page)).toContain("sessiononly@example.test");
+	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
 });
 
 test("TASK-130: Back from /channels/@me keeps a session-only account, Forward returns without a duplicate Dialog, and reload signs out", async ({
@@ -364,12 +386,14 @@ test("TASK-130: Back from /channels/@me keeps a session-only account, Forward re
 	await expect(page.locator(".dialogModal")).toHaveText(ACCOUNT_NOT_SAVED_COPY);
 
 	// Back from /channels/@me to /login.html must keep the live session-only account.
-	// Direct.load() pushes a /channels/@me history state on boot, so step back until /login.html.
+	// Direct.noChannel() pushes a /channels/@me history state on boot, so Back takes two steps.
 	await page.goBack();
-	if (/\/channels\//.test(page.url())) await page.goBack();
+	await expect(page).toHaveURL(/\/channels\/@me$/);
+	await page.goBack();
 	await expect(page).toHaveURL(/\/login\.html$/);
 	await expect(loginForm(page)).toBeVisible();
-	expect(await readHandoff(page)).toContain("testuser@example.test");
+	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toContain("testuser@example.test");
 
 	// Forward back to /channels/@me stays signed in without re-showing the session-only Dialog.
 	await page.goForward();
@@ -382,6 +406,7 @@ test("TASK-130: Back from /channels/@me keeps a session-only account, Forward re
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toBeNull();
 	expect(uncaught).toEqual([]);
 });
 
@@ -396,7 +421,8 @@ test.describe("TASK-130 bfcache desktop viewport", () => {
 	}) => {
 		void mockInstance;
 		await landOnLoginWithHandoff(page);
-		expect(await readHandoff(page)).toContain("sessiononly@example.test");
+		expect(await readHandoff(page)).toBeNull();
+		expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
 
 		// Playwright launches Chromium with --disable-back-forward-cache by default (observed in the
 		// browser launch flags and confirmed by persistedShows === null on goBack()). Simulate the

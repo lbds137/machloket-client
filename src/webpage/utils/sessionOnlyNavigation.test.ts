@@ -10,9 +10,12 @@ const {adduser} = await import("./utils.js");
 const {AccountSwitcher} = await import("./switcher.js");
 const {pageNav} = await import("./netUtils.js");
 const {
+	ACCOUNT_HANDOFF_AT_KEY,
 	ACCOUNT_HANDOFF_KEY,
+	ACCOUNT_NOTIFIED_KEY,
 	APP_RELOAD_KEY,
 	APP_RELOAD_TTL_MS,
+	HANDOFF_TTL_MS,
 	isAccountStored,
 	loadAccountHandoff,
 	readItem,
@@ -55,6 +58,7 @@ function reset() {
 	if (initialUserinfos !== null) localStorage.setItem("userinfos", initialUserinfos);
 	else localStorage.removeItem("userinfos");
 	sessionStorage.removeItem(ACCOUNT_HANDOFF_KEY);
+	sessionStorage.removeItem(ACCOUNT_HANDOFF_AT_KEY);
 	sessionStorage.removeItem(APP_RELOAD_KEY);
 	sessionStorage.removeItem("currentuser");
 	resetSettingOverlayForTests();
@@ -291,4 +295,75 @@ it("TASK-130: bfcache pageshow preserves a null hand-off base so foreign account
 	const merged = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
 	expect(merged.users[sessionUser.uid]).toBeDefined();
 	expect(merged.users[foreignUid]).toBeDefined();
+});
+
+it("PR #499: loadAccountHandoff consumes keys immediately and enforces HANDOFF_TTL_MS", () => {
+	stubFullLocalStorage();
+	const now = 1_700_000_000_000;
+	let clock = now;
+	vi.spyOn(Date, "now").mockImplementation(() => clock);
+	vi.spyOn(pageNav, "load").mockImplementation(() => {});
+
+	const u = adduser(account("fresh-handoff@session-nav.test"));
+	pageNav.go("/login");
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBe(String(now));
+
+	// Fresh carry within HANDOFF_TTL_MS is adopted and consumed from sessionStorage.
+	resetSettingOverlayForTests();
+	clock = now + HANDOFF_TTL_MS;
+	loadAccountHandoff();
+	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+
+	// Expired carry (1 ms past HANDOFF_TTL_MS) is dropped along with ACCOUNT_NOTIFIED_KEY.
+	const expired = adduser(account("expired-handoff@session-nav.test"));
+	pageNav.go("/login");
+	resetSettingOverlayForTests();
+	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([expired.uid]));
+	clock = now + HANDOFF_TTL_MS + HANDOFF_TTL_MS + 1;
+	loadAccountHandoff();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBeNull();
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+
+	// Future-dated or malformed timestamp drops the hand-off.
+	adduser(account("future-handoff@session-nav.test"));
+	pageNav.go("/login");
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, String(clock + 5_000));
+	resetSettingOverlayForTests();
+	loadAccountHandoff();
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+
+	adduser(account("bad-ts-handoff@session-nav.test"));
+	pageNav.go("/login");
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, "not-a-timestamp");
+	resetSettingOverlayForTests();
+	loadAccountHandoff();
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+});
+
+it("PR #499: persisted pageshow preserves live overlay when this page's own pagehide carry failed", () => {
+	stubFullLocalStorage();
+	const u = adduser(account("carry-fail@session-nav.test"));
+
+	const realSetItem = Storage.prototype.setItem;
+	const sessionFail = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+		this: Storage,
+		key: string,
+		value: string,
+	) {
+		if (this === sessionStorage && key === ACCOUNT_HANDOFF_KEY) throw quota();
+		return realSetItem.call(this, key, value);
+	});
+	window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	sessionFail.mockRestore();
+
+	// Restoring this page from bfcache must not treat its own failed carry as a remote drop.
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
 });
