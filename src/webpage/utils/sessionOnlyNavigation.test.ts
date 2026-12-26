@@ -217,3 +217,54 @@ it("a plain-string or future-dated app-reload marker drops the hand-off on reloa
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
 	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
 });
+
+it("TASK-130: bfcache pageshow clears stale in-memory overlay when another page dropped the hand-off", () => {
+	stubFullLocalStorage();
+	const u = adduser(account("bfcache-drop@session-nav.test"));
+	const load = vi.spyOn(pageNav, "load").mockImplementation(() => {});
+	pageNav.go("/login");
+	expect(JSON.parse(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)!).users[u.uid]).toBeDefined();
+
+	// Another page reloaded and dropped the hand-off from sessionStorage.
+	sessionStorage.removeItem(ACCOUNT_HANDOFF_KEY);
+
+	// Browser restores this page from bfcache.
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+	// A subsequent navigation from the restored page must not resurrect the dropped account.
+	pageNav.go("/channels/@me");
+	expect(load).toHaveBeenCalledWith("/channels/@me");
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+});
+
+it("TASK-130: bfcache pageshow syncs an updated hand-off from sessionStorage and ignores non-persisted pageshow", () => {
+	stubFullLocalStorage();
+	const u1 = adduser(account("bfcache-first@session-nav.test"));
+	// Non-persisted pageshow on initial load must not clear an uncarried in-memory overlay.
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: false}));
+	expect(JSON.parse(readItem("userinfos")!).users[u1.uid]).toBeDefined();
+
+	// Persisted pageshow picks up a hand-off updated on another page.
+	const updated = JSON.stringify({
+		currentuser: "other@session-nav.testhttp://session-nav.test",
+		users: {
+			"other@session-nav.testhttp://session-nav.test": account("other@session-nav.test"),
+		},
+	});
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, updated);
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+	expect(readItem("userinfos")).toBe(updated);
+});
+
+it("TASK-130: pagehide carries an active in-memory overlay so Back/Forward to a non-bfcached page keeps it", () => {
+	stubFullLocalStorage();
+	const u = adduser(account("pagehide-carry@session-nav.test"));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+
+	window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: false}));
+
+	const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
+	expect(handoff).not.toBeNull();
+	expect(JSON.parse(handoff!).users[u.uid]).toBeDefined();
+});

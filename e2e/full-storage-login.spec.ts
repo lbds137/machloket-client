@@ -312,3 +312,111 @@ test("an in-app navigation to the page already open keeps the hand-off: it is no
 	expect(await navigationType(page)).toBe("navigate");
 	expect(await readHandoff(page)).toContain("sessiononly@example.test");
 });
+
+test("TASK-130: Back from /channels/@me keeps a session-only account, Forward returns without a duplicate Dialog, and reload signs out", async ({
+	page,
+	mockInstance,
+}) => {
+	void mockInstance;
+	const uncaught: string[] = [];
+	page.on("pageerror", (error) => uncaught.push(String(error.stack ?? error)));
+
+	await page.addInitScript(() => {
+		const realSetItem = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key: string, value: string) {
+			if (this === window.localStorage) {
+				throw new DOMException(`Quota exceeded writing ${key}`, "QuotaExceededError");
+			}
+			return realSetItem.call(this, key, value);
+		};
+	});
+
+	await page.goto("/login.html");
+	const form = loginForm(page);
+	const submit = form.getByRole("button", {name: "Login", exact: true});
+	await expect(submit).toBeEnabled();
+	await form
+		.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
+		.locator("input")
+		.fill("testuser@example.test");
+	await form
+		.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
+		.locator("input")
+		.fill("e2e-mock-password");
+	await submit.click();
+
+	await expect(page).toHaveURL(/\/channels\/@me$/);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await drain(page);
+	await expect(page.locator(".dialogModal")).toHaveCount(1);
+	await expect(page.locator(".dialogModal")).toHaveText(ACCOUNT_NOT_SAVED_COPY);
+
+	// Back from /channels/@me to /login.html must keep the live session-only account.
+	// Direct.load() pushes a /channels/@me history state on boot, so step back until /login.html.
+	await page.goBack();
+	if (/\/channels\//.test(page.url())) await page.goBack();
+	await expect(page).toHaveURL(/\/login\.html$/);
+	await expect(loginForm(page)).toBeVisible();
+	expect(await readHandoff(page)).toContain("testuser@example.test");
+
+	// Forward back to /channels/@me stays signed in without re-showing the session-only Dialog.
+	await page.goForward();
+	await expect(page).toHaveURL(/\/channels\/@me$/);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await drain(page);
+	await expect(page.locator(".dialogModal")).toHaveCount(0);
+
+	// A real reload on /channels/@me still signs out.
+	await page.reload();
+	await expect(loginForm(page)).toBeVisible();
+	expect(await readHandoff(page)).toBeNull();
+	expect(uncaught).toEqual([]);
+});
+
+test("TASK-130: bfcache restore after a reload dropped the hand-off does not resurrect dropped session-only accounts", async ({
+	page,
+	mockInstance,
+}) => {
+	void mockInstance;
+	await landOnLoginWithHandoff(page);
+	expect(await readHandoff(page)).toContain("sessiononly@example.test");
+
+	// Playwright launches Chromium with --disable-back-forward-cache by default (observed in the
+	// browser launch flags and confirmed by persistedShows === null on goBack()). Simulate the
+	// exact bfcache sequence on the live /login.html document: another page's reload drops the
+	// hand-off from sessionStorage, then the browser restores this document with a persisted
+	// pageshow event.
+	await page.evaluate((key) => {
+		sessionStorage.removeItem(key);
+		window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+	}, HANDOFF_KEY);
+	expect(await readHandoff(page)).toBeNull();
+
+	// Signing in as a new account on the restored page must not carry the dropped
+	// sessiononly@example.test record back into sessionStorage.
+	await page.setViewportSize({width: 1280, height: 800});
+	const form = loginForm(page);
+	const submit = form.getByRole("button", {name: "Login", exact: true});
+	await expect(submit).toBeEnabled();
+	await form
+		.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
+		.locator("input")
+		.fill("testuser@example.test");
+	await form
+		.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
+		.locator("input")
+		.fill("e2e-mock-password");
+	await submit.click();
+
+	await expect(page).toHaveURL(/\/channels\/@me$/);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await drain(page);
+	if ((await page.locator(".dialogModal").count()) > 0) {
+		await page.keyboard.press("Escape");
+		await expect(page.locator(".dialogModal")).toHaveCount(0);
+	}
+	// Verify via the account switcher that only testuser@example.test is present.
+	await page.locator("#switchaccounts").click();
+	await expect(page.locator(".accountSwitcher")).toBeVisible();
+	await expect(page.locator(".accountSwitcher")).not.toContainText("sessiononly@example.test");
+});
