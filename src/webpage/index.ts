@@ -136,8 +136,8 @@ export async function initChannelsPage() {
 	}
 	const loaddesc = document.getElementById("load-desc") as HTMLSpanElement;
 	try {
-		// Keep the hand-off in sessionStorage across boot so Back/Forward stays signed in;
-		// loadAccountHandoff() drops it on reload (including after a failed boot).
+		// loadAccountHandoff() already consumed the hand-off from sessionStorage at module load
+		// (leaving no tokens at rest), while pagehide carries the live overlay on navigation.
 		const handedOff = hasAccountHandoff();
 		// Ends cookies whose accounts were removed with their logout failed. Not awaited: a
 		// cookie login waits for its own host's retry, and a retry skips a host whose cookie
@@ -148,7 +148,7 @@ export async function initChannelsPage() {
 			// A sign-in here that the full store refuses shows the Dialog itself (adduser).
 			const signedIn = await new Promise<Specialuser>((res) => makeLogin(true, "", res));
 			thisUser = new Localuser(signedIn);
-			if (!isAccountStored(signedIn.uid)) markAccountSessionNotified();
+			if (!isAccountStored(signedIn.uid)) markAccountSessionNotified(signedIn.uid);
 		} else {
 			// Before the gateway connects: the exchange ends the header session, and the server
 			// would drop a socket identified with it (SB_SESSION_REMOVE). A record whose instance
@@ -168,7 +168,7 @@ export async function initChannelsPage() {
 			thisUser = new Localuser(booting);
 			// Only an account the store doesn't hold is "for this session only"; a hand-off can
 			// carry a stored one beside it.
-			if (handedOff && !isAccountStored(booting.uid)) notifyAccountKeptForSession();
+			if (handedOff && !isAccountStored(booting.uid)) notifyAccountKeptForSession(booting.uid);
 		}
 
 		regSwap(thisUser);

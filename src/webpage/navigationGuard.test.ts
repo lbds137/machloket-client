@@ -2,11 +2,12 @@ import {expect, it} from "vitest";
 
 // Guard: every full-page navigation goes through pageNav.go (utils/netUtils.ts), which hands
 // this session's session-only accounts to the next page first (TASK-6). A raw
-// `location.href =` drops them silently. Reloads (`location.reload()`) are not navigations:
-// they drop those accounts on purpose, as the "signed in for this session only" copy says.
-// Same-tab `<a href>` links and Back/Forward carry an active overlay via `pagehide`;
-// `window.open` does not unload the opener or fire `pagehide`, so accounts added post-load before
-// a hand-off was written are not carried to it.
+// `location.href =` skips the explicit hand-off (relying only on `pagehide`). Reloads
+// (`location.reload()`) are not navigations: they drop those accounts on purpose, as the
+// "signed in for this session only" copy says. `loadAccountHandoff()` consumes the hand-off into
+// memory on load; `pagehide` carries an active overlay on same-tab `<a href>` links and
+// Back/Forward within `HANDOFF_TTL_MS`. `window.open` does not fire `pagehide` on the opener
+// (and `noopener` does not copy `sessionStorage`), so it does not receive accounts from an idle page.
 //
 // Like rawFetch.test.ts it matches lines, not code: an aliased `location` or bracket access
 // is not caught. Comments are scanned.

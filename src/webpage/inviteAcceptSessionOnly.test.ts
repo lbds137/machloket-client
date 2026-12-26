@@ -15,6 +15,7 @@ const UID = "ann@sessioninvite.test" + WELLKNOWN;
 // app module is imported (importing settingOverlay for the constant would load its hand-off
 // first). It also pins the key a page written by an older build hands over.
 const HANDOFF_KEY = "machloket.sessionAccounts";
+const HANDOFF_AT_KEY = "machloket.sessionAccountsAt";
 history.replaceState(null, "", `/invite/${CODE}?instance=${encodeURIComponent(WELLKNOWN)}`);
 localStorage.setItem("userinfos", JSON.stringify({users: {}, currentuser: null}));
 sessionStorage.setItem(
@@ -65,6 +66,7 @@ afterAll(() => {
 	localStorage.removeItem("userinfos");
 	sessionStorage.removeItem("currentuser");
 	sessionStorage.removeItem(HANDOFF_KEY);
+	sessionStorage.removeItem(HANDOFF_AT_KEY);
 });
 
 const {pageNav} = await import("./invite");
@@ -78,7 +80,7 @@ it("accepting with a session-only account on a full store keeps the new default 
 		if (this === localStorage && key === "userinfos") throw quota;
 		return realSetItem.call(this, key, value);
 	});
-	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const load = vi.spyOn(pageNav, "load").mockImplementation(() => {});
 	await vi.waitFor(() => expect(document.getElementById("invitename")?.textContent).toBe("Guild"));
 
 	document.getElementById("AcceptInvite")!.click();
@@ -86,7 +88,7 @@ it("accepting with a session-only account on a full store keeps the new default 
 		expect(document.querySelector(".accountSwitcher .switchtable")).not.toBeNull(),
 	);
 	(document.querySelector(".accountSwitcher .switchtable") as HTMLElement).click();
-	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/channels/700"));
+	await vi.waitFor(() => expect(load).toHaveBeenCalledWith("/channels/700"));
 
 	// The refused write goes through the one account writer: this page's readers and the
 	// hand-off the app boots from both see the account the join picked.
