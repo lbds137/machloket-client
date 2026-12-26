@@ -222,7 +222,8 @@ const readHandoff = (page: Page) =>
 	page.evaluate((key) => sessionStorage.getItem(key), HANDOFF_KEY);
 // Fires pagehide to inspect whether this document still holds an active in-memory account overlay,
 // since loadAccountHandoff() leaves sessionStorage empty at rest. Restores the prior sessionStorage
-// entries so callers do not mask a missing pagehide on a subsequent navigation.
+// entries so callers do not mask a missing pagehide on a subsequent navigation. Because it runs the
+// real pagehide carry (updating carry state), do not call it between a real pagehide and load.
 const readLiveOverlay = (page: Page) =>
 	page.evaluate((key) => {
 		const keys = [key, "machloket.sessionAccountsBase", "machloket.sessionAccountsAt"];

@@ -5,6 +5,7 @@ import {addInstance, captureRequests} from "../test/setup.js";
 // order (index.ts imports localuser first).
 const {Localuser} = await import("../localuser.js");
 const {Dialog} = await import("../settings.js");
+const {I18n} = await import("../i18n.js");
 const {adduser, bootAccountId, getBulkUsers, getDefaultInstanceUrl, instancefetch, Specialuser} =
 	await import("./utils.js");
 const {
@@ -276,6 +277,42 @@ it("PR #499: bfcache drop resets notifiedThisSession so a new session-only sign-
 	await vi.waitFor(() => {
 		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
 	});
+});
+
+it("PR #499 r3: markAccountSessionNotified after Dialog settlement does not roll back on a later chunk-load failure", async () => {
+	stubFullLocalStorage();
+	let a!: InstanceType<typeof Specialuser>;
+	expect(() => {
+		a = adduser(account("settled-notify@example.test"));
+	}).not.toThrow();
+	await vi.waitFor(() => {
+		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+	});
+
+	// Dialog promise already settled; marking A persisted now has no in-flight notifyOnce to clear it.
+	markAccountSessionNotified(a.uid);
+	expect(JSON.parse(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)!)).toEqual([a.uid]);
+	document.querySelectorAll(".background").forEach((el) => el.remove());
+
+	// Drop the overlay via bfcache restore with no hand-off so notifiedThisSession resets.
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+
+	// A later notifyAccountKeptForSession(b.uid) fails to load the dialog chunk.
+	const b = new Specialuser(account("later-fail@example.test"));
+	const origDone = I18n.done;
+	const failedDone = Promise.reject(new Error("simulated chunk failure"));
+	failedDone.catch(() => {});
+	I18n.done = failedDone;
+	try {
+		notifyAccountKeptForSession(b.uid);
+		await flushAsyncDialog();
+	} finally {
+		I18n.done = origDone;
+	}
+
+	// b.uid rolls back because its notifyOnce failed, but A's already-settled notification stays.
+	const stored = sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY);
+	expect(stored ? JSON.parse(stored) : []).toEqual([a.uid]);
 });
 
 it("writeAccounts updates a pending handoff on refusal and removes it when a write lands", () => {
