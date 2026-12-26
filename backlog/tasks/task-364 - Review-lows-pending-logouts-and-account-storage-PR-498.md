@@ -4,6 +4,7 @@ title: 'Review lows: pending logouts and account storage (PR #498)'
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:08Z'
+updated_date: '2026-12-26T23:15:31Z'
 labels:
   - review-lows
   - accounts
@@ -24,3 +25,16 @@ Split from TASK-350 (PR #498, all verified open on main):
 - Import PENDING_LOGOUT_MAX_ATTEMPTS / PENDING_LOGOUT_MAX_AGE_MS in tests (src/webpage/cookieLogin.test.ts) or stop exporting them from src/webpage/utils/utils.ts.
 - Export isSafeKey from src/webpage/utils/storage/accountsRebase.ts and reuse it in validPendingLogouts (src/webpage/utils/utils.ts) instead of duplicating the inline key check.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-26 (PR #499, TASK-130 round-3 review lows):
+- Widen HANDOFF_TTL_MS JSDoc ruling text in src/webpage/utils/storage/settingOverlay.ts to cover returning by link as well as by Back after >10 s off-app.
+- Note in HANDOFF_TTL_MS JSDoc that tokens written by pagehide stay in on-disk session-restore data after tab close (until restored or cleared).
+- Comment on, or clear, a hand-off left at rest after a pageNav.go that does not unload (fragment-only URL, 204/download, cancelled beforeunload).
+- Consider a backlog note for tab discard (freeze) losing session-only accounts on pages other than /channels.
+- resetSettingOverlayForTests skips ACCOUNT_HANDOFF_AT_KEY (note: tests call pageNav.go -> resetSettingOverlayForTests -> loadAccountHandoff, so clearing AT/HANDOFF keys there breaks simulated navigation; fix via separate helper or explicit reset in tests).
+- Mock performance.timeOrigin explicitly in sessionOnlyNavigation.test.ts TTL unit test (currently relies on real timeOrigin > mocked 2023 Date.now).
+- Add persisted-pageshow unit tests for a stamped fresh non-own hand-off (adopted) and a stamped stale non-own hand-off (dropped).
+<!-- SECTION:NOTES:END -->

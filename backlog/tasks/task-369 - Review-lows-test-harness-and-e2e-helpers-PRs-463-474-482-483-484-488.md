@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:12Z'
+updated_date: '2026-12-26T23:15:33Z'
 labels:
   - review-lows
   - e2e
@@ -29,3 +30,11 @@ Split from TASK-350 (verified open on main; shipped PR #463/#484 items dropped, 
 - (Optional) Centralize hardcoded localhost:4173 preview origin across e2e files (fixtures.ts, mock/index.ts, full-storage-login.spec.ts, two-tab-rekey.spec.ts) if moving off 4173 later.
 - (Optional) Extract a mockClock() helper in src/webpage/utils/sessionOnlyNavigation.test.ts (PR #483).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-26 (PR #499, TASK-130 round-3 review lows):
+- Extract the repeated full-localStorage stub (5x in e2e/full-storage-login.spec.ts, 2x in e2e/full-storage-boot.spec.ts) into a shared stubFullLocalStorage(page) helper in e2e/fixtures.ts.
+- (Optional) Track a real bfcache e2e test with --enable-features=BackForwardCache (current e2e dispatches synthetic PageTransitionEvent).
+<!-- SECTION:NOTES:END -->
