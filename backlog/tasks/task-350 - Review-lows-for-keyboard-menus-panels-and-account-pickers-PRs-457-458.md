@@ -1,10 +1,10 @@
 ---
 id: TASK-350
 title: Review lows for keyboard menus, panels and account pickers (PRs 457, 458)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-24T18:49:42Z'
-updated_date: '2026-12-25T19:25:47Z'
+updated_date: '2026-12-26T20:56:22Z'
 labels:
   - review-lows
   - accessibility
@@ -244,4 +244,14 @@ PR #498 (TASK-162, 922caa91..1538a51d) review lows:
 - (Low) Rename the 're-populates cookieModeHosts...' test in src/webpage/cookieLogin.test.ts and update its comment (second half clears :3002 via slotHasCookieAccount, not a cap).
 - (Low) Import PENDING_LOGOUT_MAX_ATTEMPTS / PENDING_LOGOUT_MAX_AGE_MS in tests (src/webpage/cookieLogin.test.ts) or stop exporting them from src/webpage/utils/utils.ts.
 - (Low) Export isSafeKey from src/webpage/utils/storage/accountsRebase.ts and reuse it in validPendingLogouts (src/webpage/utils/utils.ts) instead of duplicating the inline key check.
+
+2026-12-26 cleanup: verified all unchecked items against main and split remaining open items into single-PR same-area cards:
+- TASK-364: Review lows: pending logouts and account storage (PR #498) — 5 items
+- TASK-365: Review lows: keyboard menus, panels and account pickers (PRs #457, #458, #496) — 7 items
+- TASK-366 (Deferred): Verify real menu key press on a context menu in Firefox (PR #457)
+- TASK-367: Review lows: channel build, drag and rail-keys (PRs #481, #497) — 5 items
+- TASK-368: Review lows: membersView and searchView history markers (PR #467) — 3 items
+- TASK-369: Review lows: test harness and e2e helpers (PRs #463, #474, #482, #483, #484, #488) — 7 items
+- TASK-370: Review lows: initials, RoleList/settings, markdown cache and pfp comments (PRs #478, #481, #487, #496) — 5 items
+Dropped as already shipped on main: PR #457 enterPanel key listener / serverHeader aria-expanded (PR #489); PR #458 enterFromTrigger split (PR #489), localuser activeElement instanceof HTMLElement (PR #486), bot server picker aria-labelledby (PR #489 namePanel); PR #463 STORAGE_CLEARED export / isolate:true doc / persistent-stores note (PR #479); PR #481 role.ts vsmaller (PR #481); PR #484 settledWithin JSDoc and DIALOG_DISMISSERS activeElement Escape (PR #489); PR #487 markdown.ts mention cap comment (PR #492). PR #483 pageNav JSDoc low is being resolved in TASK-130.
 <!-- SECTION:NOTES:END -->

@@ -3,10 +3,10 @@ id: TASK-137
 title: >-
   Joint CI gate: real-server e2e tier in CI, mock responses validated against
   server schemas
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-24T18:24:00Z'
-updated_date: '2026-12-24T00:40:44Z'
+updated_date: '2026-12-26T20:55:54Z'
 labels:
   - ci
   - contract
@@ -30,4 +30,6 @@ Source: Deck's client+server coupling survey for Lila, 2026-11-24. Today e2e-rea
 2026-12-22, step 1 is PR #396: the check loads the server checkout's own contract harness through MACHLOKET_SERVER_CONTRACT and excuses the faults on that checkout's known list. Six mock faults in READY and GUILD_CREATE fixed; the missing region is TASK-283. Left: (a) run the whole mock tier once with the variable set, so far only the boot spec has been; it needs a local run, since the schemas are private; (b) ask Machloket Server to add GUILD_CREATE to its own contract walk, which has no real sample of it; (c) the full step, the real-server tier in CI.
 
 2026-12-23: back to To Do, since nobody is on it. Left are (a), (b) and (c) above; (a) needs nothing from anyone.
+
+2026-12-26 cleanup: Step 1 shipped in PR #396. Leftovers (a) and (b) folded into TASK-323; item (c) (run e2e-real tier in CI) moved to Deferred card TASK-362.
 <!-- SECTION:NOTES:END -->

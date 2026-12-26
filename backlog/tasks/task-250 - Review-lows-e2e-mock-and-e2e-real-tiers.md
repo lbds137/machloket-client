@@ -1,10 +1,10 @@
 ---
 id: TASK-250
 title: 'Review lows: e2e mock and e2e-real tiers'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-17T21:20:56Z'
-updated_date: '2026-12-21T23:39:00Z'
+updated_date: '2026-12-26T20:55:49Z'
 labels:
   - review-lows
 dependencies: []
@@ -30,4 +30,6 @@ Leftovers from reviews of merged PRs, read against main on 2026-12-17 (carried-l
 
 <!-- SECTION:NOTES:BEGIN -->
 Status check 12-21: back to To Do. Only the PR #313(2) line is left (no Promise.race in e2e-real/api-auth-probes.spec.ts on main). It needs a live e2e-real run against a throwaway server to confirm the runtime behaviour; nobody has scheduled that run.
+
+2026-12-26 cleanup: 6 of 7 items shipped in PRs #333 and #346. Moved remaining item PR #313(2) (e2e-real/api-auth-probes.spec.ts test 3 conditional send de-race, verified open on main) to Deferred card TASK-360.
 <!-- SECTION:NOTES:END -->

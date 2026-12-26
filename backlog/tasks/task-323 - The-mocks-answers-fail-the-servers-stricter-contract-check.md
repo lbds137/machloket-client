@@ -4,7 +4,7 @@ title: The mock's answers fail the server's stricter contract check
 status: To Do
 assignee: []
 created_date: '2026-12-23T21:46:24Z'
-updated_date: '2026-12-24T06:27:56Z'
+updated_date: '2026-12-26T20:55:53Z'
 labels: []
 dependencies: []
 priority: medium
@@ -29,4 +29,8 @@ Also in src/webpage/jsontypes.ts: RELATIONSHIP_UPDATE and RELATIONSHIP_REMOVE ar
 
 <!-- SECTION:NOTES:BEGIN -->
 Seen with TASK-329, 2026-12-24: the server's CHANNEL_CREATE for a direct message carries origin_channel_id, which its gateway schema leaves out. That one is the schema's gap, not the mock's.
+
+2026-12-26 (folded from TASK-137):
+- (a) Run the whole mock tier once with MACHLOKET_SERVER_CONTRACT set (local run, private schemas) and fix mock drift (only boot spec run so far).
+- (b) Ask Machloket Server to add GUILD_CREATE to its own contract walk (beside the CHANNEL_CREATE origin_channel_id schema gap already noted above).
 <!-- SECTION:NOTES:END -->

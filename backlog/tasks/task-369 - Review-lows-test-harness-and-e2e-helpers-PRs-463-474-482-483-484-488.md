@@ -1,0 +1,31 @@
+---
+id: TASK-369
+title: >-
+  Review lows: test harness and e2e helpers (PRs #463, #474, #482, #483, #484,
+  #488)
+status: To Do
+assignee: []
+created_date: '2026-12-26T20:56:12Z'
+labels:
+  - review-lows
+  - e2e
+  - testing
+dependencies: []
+priority: low
+type: chore
+ordinal: 293960
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Split from TASK-350 (verified open on main; shipped PR #463/#484 items dropped, PR #483 pageNav JSDoc folded into TASK-130):
+
+- (Optional) Extract the repeated userinfos snapshot/restore (swRefreshAccount, accountSwitchEnded, apiFetch, accountRemove) into a shared helper in src/webpage/test/setup.ts.
+- (Optional) Restore Symbol.for(Symbol.keyFor(...)) round-trip in src/webpage/test/setup.test.ts test 3 if registry identity needs pinning.
+- (Optional) Drop the unused instance parameter from expectedInviteUrl in src/webpage/bot.test.ts.
+- (Optional) Source scan ensuring ...ForTests exports are only imported by *.test.ts files.
+- (Optional) Export a shared interactionPosts(mockInstance) helper from e2e/fixtures.ts and reuse it in modal-validation.spec.ts, modal-server-errors.spec.ts, phone-layout.spec.ts, select-sheet.spec.ts, and single-select-sheet.spec.ts.
+- (Optional) Centralize hardcoded localhost:4173 preview origin across e2e files (fixtures.ts, mock/index.ts, full-storage-login.spec.ts, two-tab-rekey.spec.ts) if moving off 4173 later.
+- (Optional) Extract a mockClock() helper in src/webpage/utils/sessionOnlyNavigation.test.ts (PR #483).
+<!-- SECTION:DESCRIPTION:END -->

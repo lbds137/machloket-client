@@ -1,10 +1,10 @@
 ---
 id: TASK-58
 title: CI/perf routine units (measured 11-10)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-21T23:39:00Z'
+updated_date: '2026-12-26T20:55:51Z'
 labels:
   - tooling
   - e2e
@@ -37,6 +37,8 @@ Unit C landed 12-19 in PR #333 (418a5e33): worker-cached Playwright storageState
 Unit B landed 12-20 in PR #335 (9c1c9687): split .github/workflows/ci.yml into parallel unit (with Playwright browser cache + Chromium for browser-mode Vitest) + 2 e2e shards (fail-fast: false, 108/110 tests split) behind required gate rollup (if: always(), strict success check on unit+e2e for Ruleset 26368526); added workflow_dispatch, push-only paths-ignore [backlog/**], ci.yml in .github/post-merge-workflows (TASK-251), and folded PR #333 lows L122-L125. Red-gate proof on draft PR #334 (gh run view 50589961734): e2e (2) failed, unit + e2e (1) finished green, gate ran and failed. Measured on PR #335 (gh run view 50590856738): unit 1m39s, e2e (1) 2m12s, e2e (2) 2m21s, gate 4s; total CI wall time 5m23s (PR #333) to 2m53s (-46.4%; -62.4% from 7m40s pre-TASK-188). Post-merge workflow_dispatch confirmed on main (gh run view 50591159256). Remaining: F5 (local vitest maxWorkers — unmeasured under cloud-only full-suite rule).
 
 Status check 12-21: back to To Do. Units A, B, C and D are merged; only F5 is left (no maxWorkers setting in vite.config.js on main). Blocker, still in force: measuring F5 needs full local vitest runs before and after, and full suites currently run in the cloud only.
+
+2026-12-26 cleanup: Units A-D merged (PR #242, PR #335, PR #333, PR #238). Moved remaining item F5 (local Vitest maxWorkers measurement, verified open on main) to Deferred card TASK-361.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
