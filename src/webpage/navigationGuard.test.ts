@@ -4,8 +4,9 @@ import {expect, it} from "vitest";
 // this session's session-only accounts to the next page first (TASK-6). A raw
 // `location.href =` drops them silently. Reloads (`location.reload()`) are not navigations:
 // they drop those accounts on purpose, as the "signed in for this session only" copy says.
-// Plain `<a href>` links and `window.open` same-origin navigations are not routed through
-// pageNav.go; they rely on the hand-off still being unconsumed (no fresh carry is written).
+// Same-tab `<a href>` links and Back/Forward carry an active overlay via `pagehide`;
+// `window.open` does not unload the opener or fire `pagehide`, so accounts added post-load before
+// a hand-off was written are not carried to it.
 //
 // Like rawFetch.test.ts it matches lines, not code: an aliased `location` or bracket access
 // is not caught. Comments are scanned.

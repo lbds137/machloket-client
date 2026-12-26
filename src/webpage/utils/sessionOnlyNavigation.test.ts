@@ -268,3 +268,27 @@ it("TASK-130: pagehide carries an active in-memory overlay so Back/Forward to a 
 	expect(handoff).not.toBeNull();
 	expect(JSON.parse(handoff!).users[u.uid]).toBeDefined();
 });
+
+it("TASK-130: bfcache pageshow preserves a null hand-off base so foreign accounts survive rebase", () => {
+	localStorage.removeItem("userinfos");
+	const setItemSpy = stubFullLocalStorage();
+	const sessionUser = adduser(account("nullbase-session@session-nav.test"));
+	const load = vi.spyOn(pageNav, "load").mockImplementation(() => {});
+	pageNav.go("/login");
+	expect(load).toHaveBeenCalledWith("/login");
+	setItemSpy.mockRestore();
+
+	// Another tab writes a foreign account to localStorage while this page is in bfcache.
+	const foreign = account("nullbase-foreign@session-nav.test");
+	const foreignUid = "nullbase-foreign@session-nav.testhttp://session-nav.test";
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: foreignUid, users: {[foreignUid]: foreign}}),
+	);
+
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+
+	const merged = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
+	expect(merged.users[sessionUser.uid]).toBeDefined();
+	expect(merged.users[foreignUid]).toBeDefined();
+});

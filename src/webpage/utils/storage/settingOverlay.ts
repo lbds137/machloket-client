@@ -5,6 +5,7 @@ export {isNewerLoginRecord, mintLoginGen};
 
 export const ACCOUNT_HANDOFF_KEY = "machloket.sessionAccounts";
 const ACCOUNT_HANDOFF_BASE_KEY = "machloket.sessionAccountsBase";
+export const ACCOUNT_NOTIFIED_KEY = "machloket.sessionAccountNotified";
 const HANDOFF_BASE_NULL = "n";
 const HANDOFF_BASE_PREFIX = "s:";
 
@@ -65,6 +66,9 @@ function clearPendingHandoff(): void {
 		if (sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY) !== null) {
 			sessionStorage.removeItem(ACCOUNT_HANDOFF_BASE_KEY);
 		}
+		if (sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY) !== null) {
+			sessionStorage.removeItem(ACCOUNT_NOTIFIED_KEY);
+		}
 	} catch {
 		// Where storage is blocked, reaching sessionStorage throws.
 	}
@@ -107,28 +111,29 @@ function isFreshAppReload(raw: string | null, href: string, now = Date.now()): b
 	}
 }
 
-/** Reads the accounts the previous page handed off. A reload drops them instead, on every page
- * (not only the app's, which also uses them up at boot): session-only accounts end at a reload,
- * as their Dialog says. The app's own reload of this URL within APP_RELOAD_TTL_MS
- * (APP_RELOAD_KEY) is the exception. */
+/** Reads the accounts the previous page handed off. Boot keeps the hand-off in sessionStorage
+ * so Back/Forward stays signed in; a reload drops it instead, on every page (including after a
+ * failed boot): session-only accounts end at a reload, as their Dialog says. The app's own reload
+ * of this URL within APP_RELOAD_TTL_MS (APP_RELOAD_KEY) is the exception. */
 export function loadAccountHandoff(): void {
 	try {
 		const appReloadRaw = sessionStorage.getItem(APP_RELOAD_KEY);
 		sessionStorage.removeItem(APP_RELOAD_KEY);
-		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
-		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
-		if (handoff === null) return;
 		if (pageWasReloaded() && !isFreshAppReload(appReloadRaw, window.location.href)) {
 			sessionStorage.removeItem(ACCOUNT_HANDOFF_KEY);
 			sessionStorage.removeItem(ACCOUNT_HANDOFF_BASE_KEY);
-		} else {
-			const decodedBase = decodeHandoffBase(handoffBase);
-			accountsOverlay = handoff;
-			// A handoff without our base companion (e.g. legacy or test-seeded handoff) falls back
-			// to the current raw store; an explicit null-base marker stays `null` so foreign
-			// accounts written before load survive rebase instead of being overwritten.
-			accountOverlayBase = decodedBase !== undefined ? decodedBase : readRawLocal("userinfos");
+			sessionStorage.removeItem(ACCOUNT_NOTIFIED_KEY);
+			return;
 		}
+		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
+		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
+		if (handoff === null) return;
+		const decodedBase = decodeHandoffBase(handoffBase);
+		accountsOverlay = handoff;
+		// A handoff without our base companion (e.g. legacy or test-seeded handoff) falls back
+		// to the current raw store; an explicit null-base marker stays `null` so foreign
+		// accounts written before load survive rebase instead of being overwritten.
+		accountOverlayBase = decodedBase !== undefined ? decodedBase : readRawLocal("userinfos");
 	} catch {
 		// Where storage is blocked, reaching sessionStorage throws.
 	}
@@ -180,7 +185,7 @@ export function readStoredObject(key: string): Record<string, unknown> {
 	return {};
 }
 
-function notifyOnce(kind: "setting" | "account"): void {
+function notifyOnce(kind: "setting" | "account", opts?: {clearNotifiedKeyOnFail?: boolean}): void {
 	if (notifiedThisSession.has(kind)) return;
 	notifiedThisSession.add(kind);
 	const generation = sessionGeneration;
@@ -201,7 +206,16 @@ function notifyOnce(kind: "setting" | "account"): void {
 				// A chunk that can't load (offline, or a deploy swapped the chunks): the user hasn't
 				// been told yet, so the next refused write tries again.
 				console.error(error);
-				if (generation === sessionGeneration) notifiedThisSession.delete(kind);
+				if (generation === sessionGeneration) {
+					notifiedThisSession.delete(kind);
+					if (opts?.clearNotifiedKeyOnFail) {
+						try {
+							sessionStorage.removeItem(ACCOUNT_NOTIFIED_KEY);
+						} catch {
+							// ignore
+						}
+					}
+				}
 			},
 		)
 		.catch((error: unknown) => {
@@ -348,26 +362,65 @@ export function carryAccountsAcrossNavigation(): void {
 	}
 }
 
-/** Removes the navigation handoff (its accounts stay in the overlay for this page) and says
- * whether there was one. The app's boot calls it before anything that can throw, so a reload
- * signs a session-only account out even after a failed boot. */
-export function consumeAccountHandoff(): boolean {
+/** Whether a navigation hand-off is present in sessionStorage. Kept intact across boot so
+ * Back/Forward preserves session-only accounts; `loadAccountHandoff()` drops it on reload. */
+export function hasAccountHandoff(): boolean {
 	try {
-		if (sessionStorage.getItem(ACCOUNT_HANDOFF_KEY) !== null) {
-			sessionStorage.removeItem(ACCOUNT_HANDOFF_KEY);
-			sessionStorage.removeItem(ACCOUNT_HANDOFF_BASE_KEY);
-			return true;
-		}
+		return sessionStorage.getItem(ACCOUNT_HANDOFF_KEY) !== null;
 	} catch (error) {
 		console.error(error);
+		return false;
 	}
-	return false;
 }
 
-/** The "signed in for this session only" Dialog, once per session: for the boot, once the
- * account a handoff carried has started. */
+/** The "signed in for this session only" Dialog, once per session across navigations: for the
+ * boot, once the account a handoff carried has started. */
 export function notifyAccountKeptForSession(): void {
-	notifyOnce("account");
+	try {
+		if (sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY) === "1") return;
+		sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, "1");
+	} catch {
+		// Where storage is blocked, reaching sessionStorage throws.
+	}
+	notifyOnce("account", {clearNotifiedKeyOnFail: true});
+}
+
+/** Persists the session-only notice flag after an inline sign-in on `/channels` already
+ * triggered `notifyOnce("account")`, so a Back/Forward navigation does not show it again. */
+export function markAccountSessionNotified(): void {
+	if (!notifiedThisSession.has("account")) return;
+	try {
+		sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, "1");
+	} catch {
+		// Where storage is blocked, reaching sessionStorage throws.
+	}
+}
+
+function onPageShow(event: PageTransitionEvent): void {
+	if (!event.persisted) return;
+	try {
+		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
+		if (handoff === null) {
+			accountsOverlay = undefined;
+			accountOverlayBase = undefined;
+			notifiedThisSession.delete("account");
+			return;
+		}
+		const decodedBase = decodeHandoffBase(sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY));
+		accountsOverlay = handoff;
+		accountOverlayBase = decodedBase !== undefined ? decodedBase : readRawLocal("userinfos");
+	} catch {
+		// Where storage is blocked, reaching sessionStorage throws.
+	}
+}
+
+function onPageHide(): void {
+	carryAccountsAcrossNavigation();
+}
+
+if (typeof window !== "undefined") {
+	window.addEventListener("pageshow", onPageShow);
+	window.addEventListener("pagehide", onPageHide);
 }
 
 /** Whether the browser's store itself holds the account, not only this session's overlay: a
@@ -392,6 +445,7 @@ export function resetSettingOverlayForTests(): void {
 	sessionGeneration++;
 	try {
 		sessionStorage.removeItem(ACCOUNT_HANDOFF_BASE_KEY);
+		sessionStorage.removeItem(ACCOUNT_NOTIFIED_KEY);
 	} catch {
 		// ignore
 	}
