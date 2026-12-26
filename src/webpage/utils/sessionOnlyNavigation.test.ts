@@ -367,3 +367,58 @@ it("PR #499: persisted pageshow preserves live overlay when this page's own page
 	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
 	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
 });
+
+it("PR #499 r3: persisted pageshow keeps this page's own stale carry past HANDOFF_TTL_MS", () => {
+	stubFullLocalStorage();
+	const now = 1_700_000_000_000;
+	let clock = now;
+	vi.spyOn(Date, "now").mockImplementation(() => clock);
+	const u = adduser(account("own-stale-bfcache@session-nav.test"));
+
+	window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).not.toBeNull();
+
+	clock = now + HANDOFF_TTL_MS + 60_000;
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+
+	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+});
+
+it("PR #499 r3: slow load past HANDOFF_TTL_MS keeps the hand-off when navigation start is within TTL", () => {
+	stubFullLocalStorage();
+	const now = 1_700_000_000_000;
+	let clock = now;
+	vi.spyOn(Date, "now").mockImplementation(() => clock);
+	vi.spyOn(pageNav, "load").mockImplementation(() => {});
+
+	const u = adduser(account("slow-load@session-nav.test"));
+	pageNav.go("/login");
+	resetSettingOverlayForTests();
+
+	vi.spyOn(performance, "timeOrigin", "get").mockReturnValue(now + 50);
+	clock = now + HANDOFF_TTL_MS + 30_000;
+	loadAccountHandoff();
+
+	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+});
+
+it("PR #499 r3: pagehide written after navigation start during commit keeps the hand-off on slow load", () => {
+	stubFullLocalStorage();
+	const now = 1_700_000_000_000;
+	let clock = now;
+	vi.spyOn(Date, "now").mockImplementation(() => clock);
+	vi.spyOn(pageNav, "load").mockImplementation(() => {});
+
+	const u = adduser(account("commit-pagehide@session-nav.test"));
+	pageNav.go("/login");
+	resetSettingOverlayForTests();
+
+	vi.spyOn(performance, "timeOrigin", "get").mockReturnValue(now - 2_000);
+	clock = now + HANDOFF_TTL_MS + 15_000;
+	loadAccountHandoff();
+
+	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+});

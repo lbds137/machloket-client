@@ -7,11 +7,17 @@ export const ACCOUNT_HANDOFF_KEY = "machloket.sessionAccounts";
 const ACCOUNT_HANDOFF_BASE_KEY = "machloket.sessionAccountsBase";
 export const ACCOUNT_HANDOFF_AT_KEY = "machloket.sessionAccountsAt";
 export const ACCOUNT_NOTIFIED_KEY = "machloket.sessionAccountNotified";
-/** Maximum age of a navigation hand-off (matches APP_RELOAD_TTL_MS). Consuming the hand-off on
- * load leaves zero tokens at rest in sessionStorage while a page is open (closing Duplicate Tab
- * and browser-crash persistence); this TTL bounds graceful close and delayed session restore
- * (Ctrl+Shift+T), leaving only an immediate <= 10 s reopen indistinguishable from Back/Forward. */
-export const HANDOFF_TTL_MS = 10_000;
+/** Maximum age of an app-reload marker (10 s covers a normal same-origin reload while expiring
+ * quickly if the reload lands on a page that never imports this module, so a later user reload of
+ * the same URL cannot inherit the leftover marker). */
+export const APP_RELOAD_TTL_MS = 10_000;
+/** Maximum age of a navigation hand-off (tied to APP_RELOAD_TTL_MS). Owner ruling (2026-12-26):
+ * consuming at load leaves zero tokens at rest in sessionStorage while a page is open (closing
+ * Duplicate Tab and crash restore); measuring this 10 s TTL from `performance.timeOrigin` prevents
+ * slow loads from dropping a live account while bfcache keeps this page's own untouched carry.
+ * Trade-off accepted: a non-bfcached Back after an off-app detour longer than 10 s signs out, and
+ * an immediate Ctrl+Shift+T reopen within 10 s still restores a session-only account. */
+export const HANDOFF_TTL_MS = APP_RELOAD_TTL_MS;
 const HANDOFF_BASE_NULL = "n";
 const HANDOFF_BASE_PREFIX = "s:";
 
@@ -37,7 +43,9 @@ let accountsOverlay: string | undefined = undefined;
 let accountOverlayBase: string | null | undefined = undefined;
 let loadedFromHandoff = false;
 let lastCarryFailed = false;
+let lastCarryAt: string | undefined = undefined;
 const notifiedThisSession = new Set<"setting" | "account">();
+let accountNotifyInFlight = false;
 const pendingPersistedAccountUids = new Set<string>();
 // Bumped only by resetSettingOverlayForTests: a Dialog still loading from an earlier test
 // must not open into the next one. In the app it never changes.
@@ -70,16 +78,19 @@ function clearHandoffKeys(): void {
 function syncPendingHandoff(value: string, base: string | null | undefined): void {
 	try {
 		if (sessionStorage.getItem(ACCOUNT_HANDOFF_KEY) === null) return;
+		const at = String(Date.now());
 		sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, value);
 		sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, encodeHandoffBase(base));
-		sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, String(Date.now()));
+		sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, at);
+		lastCarryAt = at;
 	} catch (handoffError) {
+		lastCarryAt = undefined;
 		clearHandoffKeys();
 		console.error(handoffError);
 	}
 }
 
-function clearPendingHandoff(): void {
+function endSessionOnlyHandoff(): void {
 	clearHandoffKeys();
 	try {
 		if (sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY) !== null) {
@@ -90,16 +101,25 @@ function clearPendingHandoff(): void {
 	}
 	loadedFromHandoff = false;
 	lastCarryFailed = false;
+	lastCarryAt = undefined;
 }
 
-function isFreshHandoff(rawAt: string | null, now = Date.now()): boolean {
-	// Legacy or older-build hand-offs lack a timestamp during a rolling deploy; consume once.
+function getNavigationStartMs(now: number): number {
+	const origin = typeof performance !== "undefined" ? performance.timeOrigin : NaN;
+	return Number.isFinite(origin) && origin <= now ? origin : now;
+}
+
+function isFreshStamp(at: number, ttlMs: number, now: number, floorNow = now): boolean {
+	if (!Number.isFinite(at)) return false;
+	return at <= now && floorNow - at <= ttlMs;
+}
+
+function isFreshHandoff(rawAt: string | null, now = Date.now(), floorNow = now): boolean {
+	// One-time rolling-deploy rollout window: legacy hand-offs lack a timestamp and are adopted
+	// once at any age.
 	if (rawAt === null) return true;
 	if (rawAt.trim() === "") return false;
-	const at = Number(rawAt);
-	if (!Number.isFinite(at)) return false;
-	const age = now - at;
-	return age >= 0 && age <= HANDOFF_TTL_MS;
+	return isFreshStamp(Number(rawAt), HANDOFF_TTL_MS, now, floorNow);
 }
 
 function adoptHandoff(handoff: string, rawBase: string | null): void {
@@ -163,26 +183,25 @@ function pageWasReloaded(): boolean {
  * cleared by the next page load that evaluates this module. */
 export const APP_RELOAD_KEY = "machloket.appReload";
 
-/** Maximum age of an app-reload marker (10 s covers a normal same-origin reload while expiring
- * quickly if the reload lands on a page that never imports this module, so a later user reload of
- * the same URL cannot inherit the leftover marker). */
-export const APP_RELOAD_TTL_MS = 10_000;
-
 /** Marks `href` as an app-initiated reload with a timestamp bounded by APP_RELOAD_TTL_MS. */
 export function writeAppReloadMarker(href: string): void {
 	sessionStorage.setItem(APP_RELOAD_KEY, JSON.stringify({href, at: Date.now()}));
 }
 
-function isFreshAppReload(raw: string | null, href: string, now = Date.now()): boolean {
+function isFreshAppReload(
+	raw: string | null,
+	href: string,
+	now = Date.now(),
+	floorNow = now,
+): boolean {
 	if (!raw) return false;
 	try {
 		const parsed: unknown = JSON.parse(raw);
 		if (!parsed || typeof parsed !== "object") return false;
 		const {href: markedHref, at} = parsed as {href?: unknown; at?: unknown};
 		if (markedHref !== href) return false;
-		if (typeof at !== "number" || !Number.isFinite(at)) return false;
-		const age = now - at;
-		return age >= 0 && age <= APP_RELOAD_TTL_MS;
+		if (typeof at !== "number") return false;
+		return isFreshStamp(at, APP_RELOAD_TTL_MS, now, floorNow);
 	} catch {
 		return false;
 	}
@@ -190,16 +209,18 @@ function isFreshAppReload(raw: string | null, href: string, now = Date.now()): b
 
 /** Reads and immediately consumes the accounts the previous page handed off, leaving no tokens
  * at rest in sessionStorage while this page is open. `pagehide` carries the active overlay for
- * Back/Forward and same-tab navigations within HANDOFF_TTL_MS. A reload drops the hand-off on
- * every page (including after a failed boot): session-only accounts end at a reload, as their
- * Dialog says. The app's own reload of this URL within APP_RELOAD_TTL_MS (APP_RELOAD_KEY) is the
- * exception. */
+ * Back/Forward and same-tab navigations within HANDOFF_TTL_MS (measured from navigation start so
+ * slow loads do not expire a live hand-off). A reload drops the hand-off on every page (including
+ * after a failed boot): session-only accounts end at a reload, as their Dialog says. The app's own
+ * reload of this URL within APP_RELOAD_TTL_MS (APP_RELOAD_KEY) is the exception. */
 export function loadAccountHandoff(): void {
 	try {
+		const now = Date.now();
+		const navStart = getNavigationStartMs(now);
 		const appReloadRaw = sessionStorage.getItem(APP_RELOAD_KEY);
 		sessionStorage.removeItem(APP_RELOAD_KEY);
-		if (pageWasReloaded() && !isFreshAppReload(appReloadRaw, window.location.href)) {
-			clearPendingHandoff();
+		if (pageWasReloaded() && !isFreshAppReload(appReloadRaw, window.location.href, now, navStart)) {
+			endSessionOnlyHandoff();
 			return;
 		}
 		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
@@ -207,8 +228,8 @@ export function loadAccountHandoff(): void {
 		const handoffAt = sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY);
 		if (handoff === null) return;
 		clearHandoffKeys();
-		if (!isFreshHandoff(handoffAt)) {
-			clearPendingHandoff();
+		if (!isFreshHandoff(handoffAt, now, navStart)) {
+			endSessionOnlyHandoff();
 			return;
 		}
 		adoptHandoff(handoff, handoffBase);
@@ -227,7 +248,7 @@ export function readAccounts(): string | null {
 		if (res.kind === "drop") {
 			accountsOverlay = undefined;
 			accountOverlayBase = undefined;
-			clearPendingHandoff();
+			endSessionOnlyHandoff();
 			return res.value;
 		}
 		accountsOverlay = res.value;
@@ -263,9 +284,10 @@ export function readStoredObject(key: string): Record<string, unknown> {
 	return {};
 }
 
-function notifyOnce(kind: "setting" | "account"): void {
-	if (notifiedThisSession.has(kind)) return;
+function notifyOnce(kind: "setting" | "account"): boolean {
+	if (notifiedThisSession.has(kind)) return false;
 	notifiedThisSession.add(kind);
+	if (kind === "account") accountNotifyInFlight = true;
 	const generation = sessionGeneration;
 	// Storage modules are awaited at boot (i18n.ts awaits userPreferences.ts), so neither
 	// settings.js nor i18n.js may be imported statically from here.
@@ -277,6 +299,7 @@ function notifyOnce(kind: "setting" | "account"): void {
 		.then(
 			({Dialog, I18n}) => {
 				if (generation !== sessionGeneration) return;
+				if (kind === "account") accountNotifyInFlight = false;
 				const copy = kind === "account" ? I18n.accountNotSaved() : I18n.settingNotSaved();
 				new Dialog(copy).show();
 				if (kind === "account") pendingPersistedAccountUids.clear();
@@ -287,9 +310,12 @@ function notifyOnce(kind: "setting" | "account"): void {
 				console.error(error);
 				if (generation === sessionGeneration) {
 					notifiedThisSession.delete(kind);
-					if (kind === "account" && pendingPersistedAccountUids.size > 0) {
-						removeNotifiedAccountUids(pendingPersistedAccountUids);
-						pendingPersistedAccountUids.clear();
+					if (kind === "account") {
+						accountNotifyInFlight = false;
+						if (pendingPersistedAccountUids.size > 0) {
+							removeNotifiedAccountUids(pendingPersistedAccountUids);
+							pendingPersistedAccountUids.clear();
+						}
 					}
 				}
 			},
@@ -297,6 +323,7 @@ function notifyOnce(kind: "setting" | "account"): void {
 		.catch((error: unknown) => {
 			console.error(error);
 		});
+	return true;
 }
 
 /**
@@ -370,7 +397,7 @@ export function restoreAccountOverlay(snapshot: AccountOverlaySnapshot): void {
 	} else {
 		accountsOverlay = undefined;
 		accountOverlayBase = undefined;
-		clearPendingHandoff();
+		endSessionOnlyHandoff();
 	}
 }
 
@@ -389,7 +416,7 @@ export function writeAccounts(value: string): boolean {
 		if (res.kind === "drop") {
 			accountsOverlay = undefined;
 			accountOverlayBase = undefined;
-			clearPendingHandoff();
+			endSessionOnlyHandoff();
 			return false;
 		}
 		toWrite = res.value;
@@ -399,7 +426,7 @@ export function writeAccounts(value: string): boolean {
 		localStorage.setItem("userinfos", toWrite);
 		accountsOverlay = undefined;
 		accountOverlayBase = undefined;
-		clearPendingHandoff();
+		endSessionOnlyHandoff();
 		return true;
 	} catch (error) {
 		if (!isStoreRefusal(error)) throw error;
@@ -425,15 +452,19 @@ export function carryAccountsAcrossNavigation(): void {
 	const value = accountsOverlay;
 	if (value === undefined) {
 		lastCarryFailed = false;
+		lastCarryAt = undefined;
 		return;
 	}
 	try {
+		const at = String(Date.now());
 		sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, value);
 		sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, encodeHandoffBase(accountOverlayBase));
-		sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, String(Date.now()));
+		sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, at);
 		lastCarryFailed = false;
+		lastCarryAt = at;
 	} catch (error) {
 		lastCarryFailed = true;
+		lastCarryAt = undefined;
 		clearHandoffKeys();
 		console.error(error);
 	}
@@ -450,8 +481,9 @@ export function hasAccountHandoff(): boolean {
 export function notifyAccountKeptForSession(uid: string): void {
 	if (readNotifiedAccountUids().has(uid)) return;
 	addNotifiedAccountUid(uid);
-	pendingPersistedAccountUids.add(uid);
-	notifyOnce("account");
+	if (notifyOnce("account") || accountNotifyInFlight) {
+		pendingPersistedAccountUids.add(uid);
+	}
 }
 
 /** Persists the session-only notice for `uid` after an inline sign-in on `/channels` already
@@ -459,7 +491,7 @@ export function notifyAccountKeptForSession(uid: string): void {
 export function markAccountSessionNotified(uid: string): void {
 	if (!notifiedThisSession.has("account")) return;
 	addNotifiedAccountUid(uid);
-	pendingPersistedAccountUids.add(uid);
+	if (accountNotifyInFlight) pendingPersistedAccountUids.add(uid);
 }
 
 function onPageShow(event: PageTransitionEvent): void {
@@ -470,24 +502,35 @@ function onPageShow(event: PageTransitionEvent): void {
 		const handoffAt = sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY);
 		if (handoff === null) {
 			if (lastCarryFailed) {
+				// Known narrow gap: when sessionStorage is full or blocked and this page's own
+				// carry failed, a bfcache restore cannot tell a remote reload drop apart from its
+				// own failed carry, so it keeps the live overlay.
 				lastCarryFailed = false;
 				return;
 			}
 			accountsOverlay = undefined;
 			accountOverlayBase = undefined;
 			loadedFromHandoff = false;
+			lastCarryAt = undefined;
 			notifiedThisSession.delete("account");
 			return;
 		}
-		clearHandoffKeys();
+		const isOwnCarry =
+			lastCarryAt !== undefined && handoffAt === lastCarryAt && handoff === accountsOverlay;
 		lastCarryFailed = false;
+		lastCarryAt = undefined;
+		if (isOwnCarry) {
+			clearHandoffKeys();
+			return;
+		}
 		if (!isFreshHandoff(handoffAt)) {
 			accountsOverlay = undefined;
 			accountOverlayBase = undefined;
 			notifiedThisSession.delete("account");
-			clearPendingHandoff();
+			endSessionOnlyHandoff();
 			return;
 		}
+		clearHandoffKeys();
 		adoptHandoff(handoff, handoffBase);
 	} catch {
 		// Where storage is blocked, reaching sessionStorage throws.
@@ -523,7 +566,9 @@ export function resetSettingOverlayForTests(): void {
 	accountOverlayBase = undefined;
 	loadedFromHandoff = false;
 	lastCarryFailed = false;
+	lastCarryAt = undefined;
 	notifiedThisSession.clear();
+	accountNotifyInFlight = false;
 	pendingPersistedAccountUids.clear();
 	sessionGeneration++;
 	try {
