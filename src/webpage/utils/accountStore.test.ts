@@ -9,9 +9,11 @@ const {adduser, bootAccountId, getBulkUsers, getDefaultInstanceUrl, instancefetc
 	await import("./utils.js");
 const {
 	ACCOUNT_HANDOFF_KEY,
+	ACCOUNT_NOTIFIED_KEY,
 	carryAccountsAcrossNavigation,
-	consumeAccountHandoff,
+	hasAccountHandoff,
 	loadAccountHandoff,
+	markAccountSessionNotified,
 	notifyAccountKeptForSession,
 	readItem,
 	resetSettingOverlayForTests,
@@ -160,7 +162,7 @@ it("carryAccountsAcrossNavigation writes the overlay to sessionStorage only when
 	expect(sessionStorage.getItem(HANDOFF_KEY)).not.toBeNull();
 });
 
-it("handoff lifecycle loads the account at module load, consumes it once, and the boot's Dialog shows once", async () => {
+it("handoff lifecycle loads the account at module load, keeps it for Back/Forward, and the boot's Dialog shows once", async () => {
 	const u = new Specialuser(account("handoff@example.test"));
 	const payload = JSON.stringify({
 		currentuser: u.uid,
@@ -172,21 +174,53 @@ it("handoff lifecycle loads the account at module load, consumes it once, and th
 	loadAccountHandoff();
 	expect(getBulkUsers().users[u.uid]).toBeDefined();
 
-	expect(consumeAccountHandoff()).toBe(true);
-	expect(sessionStorage.getItem(HANDOFF_KEY)).toBeNull();
+	expect(hasAccountHandoff()).toBe(true);
+	expect(sessionStorage.getItem(HANDOFF_KEY)).toBe(payload);
 	expect(getBulkUsers().users[u.uid]).toBeDefined();
 	await flushAsyncDialog();
 	expect(dialogTexts()).toEqual([]);
 
 	notifyAccountKeptForSession();
+	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBe("1");
 	await vi.waitFor(() => {
 		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
 	});
 
-	expect(consumeAccountHandoff()).toBe(false);
+	expect(hasAccountHandoff()).toBe(true);
 	notifyAccountKeptForSession();
 	await flushAsyncDialog();
 	expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+});
+
+it("TASK-130: markAccountSessionNotified persists the notice flag across Back/Forward and reload clears it", async () => {
+	stubFullLocalStorage();
+	expect(() => adduser(account("inline@example.test"))).not.toThrow();
+	await vi.waitFor(() => {
+		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+	});
+	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBeNull();
+
+	markAccountSessionNotified();
+	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBe("1");
+
+	// Simulates a Back/Forward navigation to a fresh document where in-memory notifiedThisSession
+	// is empty but sessionStorage still holds the flag.
+	resetSettingOverlayForTests();
+	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, "1");
+	document.querySelectorAll(".background").forEach((el) => el.remove());
+
+	notifyAccountKeptForSession();
+	await flushAsyncDialog();
+	expect(dialogTexts()).toEqual([]);
+
+	// A real reload clears ACCOUNT_NOTIFIED_KEY even when no hand-off key is present.
+	vi.spyOn(performance, "getEntriesByType").mockImplementation((type: string) =>
+		type === "navigation"
+			? ([{type: "reload"} as PerformanceNavigationTiming] as PerformanceEntryList)
+			: [],
+	);
+	loadAccountHandoff();
+	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBeNull();
 });
 
 it("writeAccounts updates a pending handoff on refusal and removes it when a write lands", () => {

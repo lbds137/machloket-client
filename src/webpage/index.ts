@@ -49,8 +49,9 @@ import {layerOpen} from "./utils/layers.js";
 import {carriesFiles, fieldAt, isFileField, pasteIsForComposer} from "./utils/inputTarget.js";
 import {restoreFailedSend} from "./composerRestore.js";
 import {
-	consumeAccountHandoff,
+	hasAccountHandoff,
 	isAccountStored,
+	markAccountSessionNotified,
 	notifyAccountKeptForSession,
 } from "./utils/storage/settingOverlay.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
@@ -135,9 +136,9 @@ export async function initChannelsPage() {
 	}
 	const loaddesc = document.getElementById("load-desc") as HTMLSpanElement;
 	try {
-		// Used up before anything below can throw: a reload after a failed boot must sign a
-		// session-only account out, as its Dialog says. The overlay already holds the accounts.
-		const handedOff = consumeAccountHandoff();
+		// Keep the hand-off in sessionStorage across boot so Back/Forward stays signed in;
+		// loadAccountHandoff() drops it on reload (including after a failed boot).
+		const handedOff = hasAccountHandoff();
 		// Ends cookies whose accounts were removed with their logout failed. Not awaited: a
 		// cookie login waits for its own host's retry, and a retry skips a host whose cookie
 		// login is out in another tab (cookieOptIn in utils/utils.ts).
@@ -145,7 +146,9 @@ export async function initChannelsPage() {
 		const current = bootAccountId(Localuser.users);
 		if (!current || !Localuser.users.users[current]) {
 			// A sign-in here that the full store refuses shows the Dialog itself (adduser).
-			thisUser = new Localuser(await new Promise<Specialuser>((res) => makeLogin(true, "", res)));
+			const signedIn = await new Promise<Specialuser>((res) => makeLogin(true, "", res));
+			thisUser = new Localuser(signedIn);
+			if (!isAccountStored(signedIn.uid)) markAccountSessionNotified();
 		} else {
 			// Before the gateway connects: the exchange ends the header session, and the server
 			// would drop a socket identified with it (SB_SESSION_REMOVE). A record whose instance

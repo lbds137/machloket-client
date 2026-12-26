@@ -72,7 +72,7 @@ test("signing in with localStorage full boots for the session with one dialog, a
 	expect(uncaught).toEqual([]);
 });
 
-test("a session-only account the app can't start is used up without its Dialog, so a reload signs out", async ({
+test("a session-only account the app can't start shows no Dialog, and a reload drops the hand-off and signs out", async ({
 	page,
 	mockInstance,
 }) => {
@@ -125,7 +125,6 @@ test("a session-only account the app can't start is used up without its Dialog, 
 
 	await page.goto("/channels/@me");
 	await expect(page.locator("#load-desc")).toHaveText("Account unable to start");
-	expect(await page.evaluate((key) => sessionStorage.getItem(key), HANDOFF_KEY)).toBeNull();
 	// The account never started, so "signed in for this session only" would be untrue.
 	await drain(page);
 	await expect(page.locator(".dialogModal")).toHaveCount(0);
@@ -136,6 +135,7 @@ test("a session-only account the app can't start is used up without its Dialog, 
 			has: page.getByRole("button", {name: "Login", exact: true}),
 		}),
 	).toBeVisible();
+	expect(await page.evaluate((key) => sessionStorage.getItem(key), HANDOFF_KEY)).toBeNull();
 });
 
 test("booting a stored account from a hand-off that also carries a session-only one shows no session-only Dialog", async ({
@@ -159,10 +159,22 @@ test("booting a stored account from a hand-off that also carries a session-only 
 		};
 		sessionStorage.setItem(key, JSON.stringify(info));
 	}, HANDOFF_KEY);
+	await page.addInitScript(() => {
+		const realSetItem = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key: string, value: string) {
+			if (this === window.localStorage) {
+				throw new DOMException(`Quota exceeded writing ${key}`, "QuotaExceededError");
+			}
+			return realSetItem.call(this, key, value);
+		};
+	});
 
 	await page.goto("/channels/@me");
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
-	expect(await page.evaluate((key) => sessionStorage.getItem(key), HANDOFF_KEY)).toBeNull();
+	// The hand-off stays in sessionStorage across boot so Back/Forward keeps the session-only account.
+	expect(await page.evaluate((key) => sessionStorage.getItem(key), HANDOFF_KEY)).toContain(
+		"sessiononly@example.test",
+	);
 	await drain(page);
 	await expect(page.locator(".dialogModal")).toHaveCount(0);
 });
@@ -373,50 +385,65 @@ test("TASK-130: Back from /channels/@me keeps a session-only account, Forward re
 	expect(uncaught).toEqual([]);
 });
 
-test("TASK-130: bfcache restore after a reload dropped the hand-off does not resurrect dropped session-only accounts", async ({
-	page,
-	mockInstance,
-}) => {
-	void mockInstance;
-	await landOnLoginWithHandoff(page);
-	expect(await readHandoff(page)).toContain("sessiononly@example.test");
+test.describe("TASK-130 bfcache desktop viewport", () => {
+	// Desktop width from navigation start so the dock sits in the sidebar without a mid-test
+	// resize/scroll that fires Contextmenu's window.scroll closeIfOutside listener.
+	test.use({viewport: {width: 1280, height: 800}});
 
-	// Playwright launches Chromium with --disable-back-forward-cache by default (observed in the
-	// browser launch flags and confirmed by persistedShows === null on goBack()). Simulate the
-	// exact bfcache sequence on the live /login.html document: another page's reload drops the
-	// hand-off from sessionStorage, then the browser restores this document with a persisted
-	// pageshow event.
-	await page.evaluate((key) => {
-		sessionStorage.removeItem(key);
-		window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
-	}, HANDOFF_KEY);
-	expect(await readHandoff(page)).toBeNull();
+	test("TASK-130: bfcache restore after a reload dropped the hand-off does not resurrect dropped session-only accounts", async ({
+		page,
+		mockInstance,
+	}) => {
+		void mockInstance;
+		await landOnLoginWithHandoff(page);
+		expect(await readHandoff(page)).toContain("sessiononly@example.test");
 
-	// Signing in as a new account on the restored page must not carry the dropped
-	// sessiononly@example.test record back into sessionStorage.
-	await page.setViewportSize({width: 1280, height: 800});
-	const form = loginForm(page);
-	const submit = form.getByRole("button", {name: "Login", exact: true});
-	await expect(submit).toBeEnabled();
-	await form
-		.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
-		.locator("input")
-		.fill("testuser@example.test");
-	await form
-		.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
-		.locator("input")
-		.fill("e2e-mock-password");
-	await submit.click();
+		// Playwright launches Chromium with --disable-back-forward-cache by default (observed in the
+		// browser launch flags and confirmed by persistedShows === null on goBack()). Simulate the
+		// exact bfcache sequence on the live /login.html document: another page's reload drops the
+		// hand-off from sessionStorage, then the browser restores this document with a persisted
+		// pageshow event.
+		await page.evaluate((key) => {
+			sessionStorage.removeItem(key);
+			window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+		}, HANDOFF_KEY);
+		expect(await readHandoff(page)).toBeNull();
 
-	await expect(page).toHaveURL(/\/channels\/@me$/);
-	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
-	await drain(page);
-	if ((await page.locator(".dialogModal").count()) > 0) {
+		// Signing in as a new account on the restored page must not carry the dropped
+		// sessiononly@example.test record back into sessionStorage.
+		const form = loginForm(page);
+		const submit = form.getByRole("button", {name: "Login", exact: true});
+		await expect(submit).toBeEnabled();
+		await form
+			.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
+			.locator("input")
+			.fill("testuser@example.test");
+		await form
+			.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
+			.locator("input")
+			.fill("e2e-mock-password");
+		await submit.click();
+
+		await expect(page).toHaveURL(/\/channels\/@me$/);
+		await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+		await drain(page);
+		await expect(page.locator(".dialogModal")).toHaveCount(1);
 		await page.keyboard.press("Escape");
 		await expect(page.locator(".dialogModal")).toHaveCount(0);
-	}
-	// Verify via the account switcher that only testuser@example.test is present.
-	await page.locator("#switchaccounts").click();
-	await expect(page.locator(".accountSwitcher")).toBeVisible();
-	await expect(page.locator(".accountSwitcher")).not.toContainText("sessiononly@example.test");
+		// Verify via the account switcher that only testuser@example.test is present.
+		// Open via keyboard ContextMenu on #userinfo so Playwright does not scroll the window and
+		// trigger Contextmenu's window.scroll closeIfOutside listener.
+		await page.locator("#userinfo").focus();
+		await page.keyboard.press("ContextMenu");
+		const menu = page.locator(".contextmenu:not(.removeElm)");
+		await expect(menu).toBeVisible();
+		const switchBtn = menu.getByRole("button", {name: "Switch accounts"});
+		await switchBtn.focus();
+		await page.keyboard.press("Enter");
+		const switcher = page.locator(".accountSwitcher:not(.removeElm)");
+		await expect(switcher).toBeVisible();
+		const accountRows = switcher.locator(".switchtable", {has: page.locator(".userinfo")});
+		await expect(accountRows).toHaveCount(1);
+		await expect(switcher.getByRole("group", {name: "sessiononly@example.test"})).toHaveCount(0);
+	});
 });
