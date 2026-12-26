@@ -38,7 +38,10 @@ export default defineConfig({
 		// A red CI run uploads test-results/ — traces are what make the artifact useful.
 		trace: "retain-on-failure",
 	},
-	projects: [{name: "chromium-phone", use: {...devices["Pixel 7"]}}],
+	projects: [
+		{name: "chromium-phone", use: {...devices["Pixel 7"]}},
+		{name: "webkit-phone", use: {...devices["iPhone 15"]}},
+	],
 	// Baselines must be deterministic: entry animations fast-forwarded, caret hidden.
 	expect: {
 		toHaveScreenshot: {animations: "disabled", caret: "hide"},

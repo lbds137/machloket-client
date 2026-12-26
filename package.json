@@ -14,7 +14,8 @@
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"test": "vitest run --configLoader native",
-		"test:e2e": "playwright test",
+		"test:e2e": "playwright test --project=chromium-phone",
+		"test:e2e:webkit": "playwright test --project=webkit-phone",
 		"test:e2e:real": "playwright test --config playwright.real.config.ts"
 	},
 	"author": "Machloket contributors",
