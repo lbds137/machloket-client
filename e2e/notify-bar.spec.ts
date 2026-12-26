@@ -55,7 +55,13 @@ test("dismissing the bar sticks across a reload", async ({page, mockInstance}) =
 	await expect(page.locator("#notifyBanner")).toBeHidden();
 });
 
-test("with notifications granted, the bar never shows", async ({page, context, mockInstance}) => {
+test("with notifications granted, the bar never shows", async ({
+	page,
+	context,
+	mockInstance,
+	browserName,
+}) => {
+	test.skip(browserName !== "chromium", "requires Chromium notifications grantPermissions");
 	void mockInstance; // mount the mock's routes; the handle stays unread
 	await context.grantPermissions(["notifications"]);
 	await openMockChannel(page);

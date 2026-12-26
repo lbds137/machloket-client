@@ -75,7 +75,15 @@ test("Mute asks for a duration, mutes the guild icon; Unmute undoes it", async (
 	await expect(menuRow(page, "Unmute server")).toHaveCount(0);
 });
 
-test("Copy server info puts the guild's name and id on the clipboard", async ({page, context}) => {
+test("Copy server info puts the guild's name and id on the clipboard", async ({
+	page,
+	context,
+	browserName,
+}) => {
+	test.skip(
+		browserName !== "chromium",
+		"requires Chromium clipboard-read/clipboard-write grantPermissions",
+	);
 	await context.grantPermissions(["clipboard-read", "clipboard-write"], {
 		origin: MOCK_INSTANCE_ORIGIN,
 	});

@@ -108,7 +108,8 @@ async function pasteFile(page: Page, text?: string) {
 const openChannel = (page: Page, name: string) =>
 	page.locator("#channels button.channelbutton", {hasText: name}).click();
 
-test("a file dropped on the chat is attached", async ({page}) => {
+test("a file dropped on the chat is attached", async ({page, browserName}) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchDragEvent");
 	const drop = await dragFileOver(page, page.locator("#channelw"));
 	await expect(overlay(page)).toBeVisible();
 	await drop();
@@ -116,7 +117,8 @@ test("a file dropped on the chat is attached", async ({page}) => {
 	await expect(overlay(page)).toBeHidden();
 });
 
-test("a file dropped on a dialog isn't attached behind it", async ({page}) => {
+test("a file dropped on a dialog isn't attached behind it", async ({page, browserName}) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchDragEvent");
 	await page.locator("#settings").click();
 	const settings = page.locator(".background");
 	await expect(settings).toBeVisible();
@@ -129,7 +131,8 @@ test("a file dropped on a dialog isn't attached behind it", async ({page}) => {
 	expect(page.url()).toBe(url);
 });
 
-test("a file field in a dialog takes the file dropped on it", async ({page}) => {
+test("a file field in a dialog takes the file dropped on it", async ({page, browserName}) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchDragEvent");
 	await page.locator("#settings").click();
 	const settings = page.locator(".background");
 	await expect(settings).toBeVisible();
@@ -150,7 +153,8 @@ test("a file field in a dialog takes the file dropped on it", async ({page}) => 
 	await expect(thumbnails(page)).toHaveCount(0);
 });
 
-test("a command's file option takes the file dropped on it", async ({page}) => {
+test("a command's file option takes the file dropped on it", async ({page, browserName}) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchDragEvent");
 	const [command] = MOCK_COMMAND_INDEX.application_commands;
 	const option = {type: 11, name: "picture", description: "A file", required: true};
 	await page.route(/application-command-index/, (route) =>
@@ -289,7 +293,9 @@ test("files picked via the upload picker after command mode starts show the comm
 test("an open channel that turns NSFW locks its composer and refuses files until it turns back", async ({
 	page,
 	mockInstance,
+	browserName,
 }) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchDragEvent");
 	await expect(typebox(page)).toHaveAttribute("contenteditable", "plaintext-only");
 	await expect(page.locator("#upload")).toBeVisible();
 
@@ -334,7 +340,8 @@ const LOCKED = [
 	},
 ];
 for (const {what, name, arrived} of LOCKED) {
-	test(`no file is attached in ${what}`, async ({page}) => {
+	test(`no file is attached in ${what}`, async ({page, browserName}) => {
+		test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchDragEvent");
 		await openChannel(page, name);
 		await expect(page.locator("#channelname")).toContainText(name);
 		await arrived(page);
@@ -359,7 +366,8 @@ for (const {what, channel, polls} of [
 	{what: "you may send polls", channel: NO_FILES_CHANNEL, polls: true},
 	{what: "you may not send polls either", channel: TEXT_ONLY_CHANNEL, polls: false},
 ]) {
-	test(`no file is attached where you may only write, and ${what}`, async ({page}) => {
+	test(`no file is attached where you may only write, and ${what}`, async ({page, browserName}) => {
+		test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchDragEvent");
 		await openChannel(page, channel.name);
 		await expect(page.locator("#channelname")).toContainText(channel.name);
 		await expect(typebox(page)).toHaveAttribute("contenteditable", "plaintext-only");
@@ -419,7 +427,11 @@ test("the upload button lists uploads where files are taken", async ({page}) => 
 	await expect(page.getByText("Upload files")).toBeVisible();
 });
 
-test("a file held over a server or channel row is not that row's to take", async ({page}) => {
+test("a file held over a server or channel row is not that row's to take", async ({
+	page,
+	browserName,
+}) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchDragEvent");
 	await openChannel(page, READ_ONLY_CHANNEL.name);
 	await expect(typebox(page)).toHaveAttribute("contenteditable", "false");
 	const url = page.url();
@@ -469,7 +481,12 @@ test("typing with the chat focused goes to the message box, unless it's locked",
 	expect(await box.evaluate((box) => box.contains(getSelection()!.anchorNode))).toBe(false);
 });
 
-test("no file is attached while a voice channel's chat is hidden", async ({page, mockInstance}) => {
+test("no file is attached while a voice channel's chat is hidden", async ({
+	page,
+	mockInstance,
+	browserName,
+}) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchDragEvent");
 	// A voice channel opens as voice only once READY_SUPPLEMENTAL says voice is on here.
 	mockInstance.sendGatewayEvent({
 		op: 0,

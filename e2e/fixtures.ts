@@ -265,6 +265,14 @@ export async function pinShot(locator: Locator, name: string): Promise<void> {
 		console.log(`pinShot skipped under CI: ${name}`);
 		return;
 	}
+	if (base.info().project.name !== "chromium-phone") {
+		base.info().annotations.push({
+			type: "pinShot",
+			description: `skipped on ${base.info().project.name}: ${name}`,
+		});
+		console.log(`pinShot skipped on ${base.info().project.name}: ${name}`);
+		return;
+	}
 	await expect(locator).toHaveScreenshot(name);
 }
 

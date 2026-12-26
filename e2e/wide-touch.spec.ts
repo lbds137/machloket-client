@@ -119,13 +119,18 @@ async function swipeRight(page: Page) {
 	return dragged;
 }
 
-test("in a wide window a right swipe leaves the chat where it is", async ({page}) => {
+test("in a wide window a right swipe leaves the chat where it is", async ({page, browserName}) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchTouchEvent");
 	await open(page, WIDE);
 	expect(await swipeRight(page)).toBe("");
 	await expect(page.locator("#maintoggle")).toBeChecked();
 });
 
-test("a chat put away on a phone takes taps again once the window is wide", async ({page}) => {
+test("a chat put away on a phone takes taps again once the window is wide", async ({
+	page,
+	browserName,
+}) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.dispatchTouchEvent");
 	await open(page, PHONE);
 	expect(await swipeRight(page)).not.toBe("");
 	await expect(page.locator("#maintoggle")).not.toBeChecked();

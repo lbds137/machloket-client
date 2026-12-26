@@ -311,7 +311,11 @@ test.describe("a message that came while the channel list was showing", () => {
 		},
 	});
 	for (const [name, back] of waysBack) {
-		test(`is read once ${name} shows the chat`, async ({page, mockInstance}) => {
+		test(`is read once ${name} shows the chat`, async ({page, mockInstance, browserName}) => {
+			test.skip(
+				back === swipeLeft && browserName !== "chromium",
+				"requires Chromium CDP Input.dispatchTouchEvent",
+			);
 			await openMockChannel(page);
 			await page.locator("#maintoggleicon").click();
 			await expect(page.locator("#typebox")).not.toBeInViewport();

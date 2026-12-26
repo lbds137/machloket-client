@@ -42,6 +42,10 @@ const SOURCE_MESSAGE: messagejson = {
 };
 
 test.use({...DESKTOP, mockInstanceOptions: {messages: [SOURCE_MESSAGE, ...MOCK_MESSAGES]}});
+test.skip(
+	({browserName}) => browserName !== "chromium",
+	"requires Chromium clipboard-read/clipboard-write grantPermissions",
+);
 
 test.beforeEach(({mockInstance}) => {
 	// mount the mock's routes; the handle stays unread

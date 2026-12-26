@@ -7,6 +7,10 @@ import {DESKTOP, openMockChannel, authedTest as test} from "./fixtures";
 // gives them, over CDP.
 
 test.use(DESKTOP);
+test.skip(
+	({browserName}) => browserName !== "chromium",
+	"requires Chromium CDP IME composition events",
+);
 
 const KEY_CODES = {Enter: 13, Escape: 27};
 type EndKey = keyof typeof KEY_CODES;

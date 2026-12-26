@@ -81,7 +81,9 @@ test("a tap on it leaves the phone's keyboard as it was: up while the box has fo
 test("a tap while a word is being composed sends it whole, and the box is empty for the next", async ({
 	page,
 	mockInstance,
+	browserName,
 }) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.imeSetComposition");
 	await openMockChannel(page);
 	const contents = () =>
 		mockInstance.capturedRequests
@@ -118,7 +120,9 @@ test("a tap while a word is being composed sends it whole, and the box is empty 
 test("one short word can be sent while the keyboard is still composing it", async ({
 	page,
 	mockInstance,
+	browserName,
 }) => {
+	test.skip(browserName !== "chromium", "requires Chromium CDP Input.imeSetComposition");
 	await openMockChannel(page);
 	const typebox = page.locator("#typebox");
 	const cdp = await page.context().newCDPSession(page);
