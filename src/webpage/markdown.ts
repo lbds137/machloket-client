@@ -855,6 +855,7 @@ class MarkDown {
 							a.classList.add("mentionMD");
 						}
 						a.target = "_blank";
+						a.rel = "noopener noreferrer";
 					}
 
 					i = j - 1;
@@ -1031,6 +1032,7 @@ class MarkDown {
 										a.classList.add("mentionMD");
 									}
 									a.target = "_blank";
+									a.rel = "noopener noreferrer";
 								}
 								span.appendChild(a);
 							}
@@ -1739,6 +1741,7 @@ class MarkDown {
 			if (elm instanceof HTMLAnchorElement && trusted) {
 				elm.href = url;
 				elm.target = "_blank";
+				elm.rel = "noopener noreferrer";
 				elm.onclick = (e) => {
 					if (!MarkDown.isLiveClick(elm, e)) {
 						e.preventDefault();

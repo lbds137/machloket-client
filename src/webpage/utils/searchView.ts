@@ -188,7 +188,7 @@ onPhoneLayoutChange((phone) => {
  * navigation has pushed above the marker, the entry is no longer ours and the marker stays buried —
  * transparent to both via consumeSearchPop's skip rule. */
 function consumeOwnEntry() {
-	if (!backEntryIsOurs()) return;
+	if (suppressPop || !backEntryIsOurs()) return;
 	suppressPop = true;
 	history.back();
 }
@@ -239,7 +239,7 @@ function setSearchOpen(open: boolean, focus = true) {
 		// is the backstop for any adjacency that still slips through.
 		if (tookMembersEntry) {
 			history.replaceState({machloketSearchView: true}, "", location.href);
-		} else if (!backEntryIsOurs()) {
+		} else if (!suppressPop && !backEntryIsOurs()) {
 			history.pushState({machloketSearchView: true}, "", location.href);
 		}
 		page.classList.add("mobileSearchOpen");
@@ -267,6 +267,12 @@ function setSearchOpen(open: boolean, focus = true) {
 export function consumeSearchPop(): boolean {
 	if (suppressPop) {
 		suppressPop = false;
+		// Reopened while the prior close's history.back() was still in flight: re-seat our
+		// marker above the landed channel entry so Android back closes the view cleanly
+		// without stepping past that channel entry.
+		if (searchOpen() && !backEntryIsOurs()) {
+			history.pushState({machloketSearchView: true}, "", location.href);
+		}
 		return true;
 	}
 	if (skipLanding) {

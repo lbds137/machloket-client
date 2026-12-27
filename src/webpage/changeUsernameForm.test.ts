@@ -132,4 +132,61 @@ describe("change-username form", () => {
 			expect(returned).toHaveBeenCalledTimes(1);
 		});
 	}
+
+	it("wires mfaRetry on change-username and change-discriminator and adopts rotated token on change-email", async () => {
+		stubUserSettings();
+		const user = makeSettingsUser(true, "mfa-wired");
+		const mfaRetrySpy = vi.spyOn(user, "mfaRetry");
+		const adoptSpy = vi.spyOn(user, "adoptRotatedToken");
+		const subForms: Array<{
+			title: string;
+			form: SubForm;
+			opts?: {mfaRetry?: unknown};
+		}> = [];
+		const addSubForm = Options.prototype.addSubForm;
+		vi.spyOn(Options.prototype, "addSubForm").mockImplementation(function (
+			this: InstanceType<typeof Options>,
+			title,
+			onSubmit,
+			opts,
+		) {
+			const sub = addSubForm.call(this, title, onSubmit, opts);
+			subForms.push({title, form: sub as unknown as SubForm, opts});
+			return sub;
+		});
+
+		await user.showusersettings();
+		[...document.querySelectorAll<HTMLButtonElement>(".SettingsButton")]
+			.find((b) => b.textContent === I18n.localuser.accountSettings())!
+			.click();
+
+		for (const label of [
+			I18n.localuser.changeUsername(),
+			I18n.localuser.changeDiscriminator(),
+			I18n.localuser.changeEmail(),
+		]) {
+			const before = mfaRetrySpy.mock.calls.length;
+			[...document.querySelectorAll<HTMLButtonElement>("button")]
+				.find((b) => b.textContent === label)!
+				.click();
+			const entry = subForms.at(-1)!;
+			expect(entry.title).toBe(label);
+			expect(entry.opts?.mfaRetry, `${label} must wire mfaRetry`).toBeTypeOf("function");
+			expect(mfaRetrySpy.mock.calls.length).toBeGreaterThan(before);
+			entry.form.owner.returnFromSub();
+		}
+
+		// Verify change-email adopts a rotated token from the PATCH /users/@me/ response.
+		captureRequests(API + "/users/@me/", () =>
+			Response.json({id: "me", email: "after@example.test", newToken: "rotated-email-tok"}),
+		);
+		[...document.querySelectorAll<HTMLButtonElement>("button")]
+			.find((b) => b.textContent === I18n.localuser.changeEmail())!
+			.click();
+		const emailForm = subForms.at(-1)!.form;
+		emailForm.names.get("password")!.value = "pw-123";
+		emailForm.names.get("email")!.value = "after@example.test";
+		await emailForm.submit();
+		expect(adoptSpy).toHaveBeenCalledWith("rotated-email-tok");
+	});
 });

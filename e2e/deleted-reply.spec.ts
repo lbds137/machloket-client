@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {MOCK_CHANNEL_ID, MOCK_GUILD_ID, openMockChannel, authedTest as test} from "./fixtures";
+import {EN, MOCK_CHANNEL_ID, MOCK_GUILD_ID, openMockChannel, authedTest as test} from "./fixtures";
 import {MOCK_MEMBER, MOCK_PUBLIC_USER} from "./mock";
 import type {messagejson} from "../src/webpage/jsontypes";
 
@@ -135,7 +135,7 @@ test.describe("reply whose target is deleted while the channel is open", () => {
 		},
 	});
 
-	test("tapping the reply chip after the target is deleted keeps the channel messages intact", async ({
+	test("live MESSAGE_DELETE updates the reply chip to the deleted placeholder and keeps channel messages intact", async ({
 		page,
 		mockInstance,
 	}) => {
@@ -156,12 +156,6 @@ test.describe("reply whose target is deleted while the channel is open", () => {
 		await expect(replyChip).toContainText("Target message before deletion");
 
 		// Simulate the server deleting the referenced message while the user is viewing the channel.
-		const missingTargetUrl = new RegExp(
-			`/api/v9/channels/${MOCK_CHANNEL_ID}/messages/${LIVE_TARGET_ID}$`,
-		);
-		await page.route(missingTargetUrl, (route) =>
-			route.fulfill({status: 404, json: {code: 10008, message: "Unknown Message"}}),
-		);
 		mockInstance.sendGatewayEvent({
 			op: 0,
 			t: "MESSAGE_DELETE",
@@ -171,17 +165,15 @@ test.describe("reply whose target is deleted while the channel is open", () => {
 			page.locator(".messagediv .commentrow", {hasText: "Target message before deletion"}),
 		).toHaveCount(0);
 
-		// Tapping the reply chip now targets a deleted message: focus must bail out cleanly
-		// without clearing the scroller, removing the existing DOM nodes, or logging "<id> not found".
-		await replyMessage.evaluate((el) => el.setAttribute("data-kept", "1"));
-		const missingGet = page.waitForResponse(
-			(res) => missingTargetUrl.test(res.url()) && res.status() === 404,
-		);
-		await replyChip.tap();
-		await missingGet;
-		// Let the microtask continuation after the 404 response settle.
-		await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
+		// The reply chip must immediately switch to the deleted placeholder instead of showing
+		// stale deleted content until reload.
+		const replyLine = replyMessage.locator(".replyflex");
+		await expect(replyLine).toHaveText(EN.message.deleted);
+		await expect(replyMessage.locator(".replytext")).toHaveCount(0);
+		await expect(replyMessage.locator(".replypfp")).toHaveCount(0);
 
+		await replyMessage.evaluate((el) => el.setAttribute("data-kept", "1"));
+		await replyLine.tap();
 		await expect(
 			page.locator(".messagediv", {hasText: "Neighbor message that must stay visible"}),
 		).toBeVisible();

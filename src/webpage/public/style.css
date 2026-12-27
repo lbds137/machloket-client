@@ -5677,6 +5677,7 @@ img.bigembedimg {
 #page:has(#memberlisttoggle:checked) #sideContainDiv {
 	padding: 16px 16px 8px 8px;
 	min-width: 250px;
+	overflow: visible;
 	visibility: visible;
 	opacity: 1;
 	transform: translateX(0);
@@ -5687,6 +5688,7 @@ img.bigembedimg {
 		display: flex;
 		width: max(30vw, 400px);
 		padding: 0;
+		overflow: visible;
 		visibility: visible;
 		opacity: 1;
 		transform: translateX(0);

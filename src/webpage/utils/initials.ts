@@ -17,13 +17,14 @@ function firstGrapheme(text: string): string {
  */
 export function guildInitials(name: string | null | undefined): string {
 	if (typeof name !== "string" || !name) return "";
-	return name
+	const initials = name
 		.replace(/['\u2019]s(?=\s|$)/g, " ")
 		.trim()
 		.split(/\s+/)
 		.filter(Boolean)
 		.map(firstGrapheme)
 		.join("");
+	return initials || firstGrapheme(name.trim());
 }
 
 /**
