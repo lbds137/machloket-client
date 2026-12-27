@@ -3,10 +3,10 @@ id: TASK-369
 title: >-
   Review lows: test harness and e2e helpers (PRs #463, #474, #482, #483, #484,
   #488)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-26T20:56:12Z'
-updated_date: '2026-12-27T04:07:11Z'
+updated_date: '2026-12-27T04:53:18Z'
 labels:
   - review-lows
   - e2e
@@ -49,4 +49,6 @@ Split from TASK-350 (verified open on main; shipped PR #463/#484 items dropped, 
 2026-12-26 (PR #502, TASK-364 round-1 review lows):
 - In src/webpage/utils/sessionOnlyNavigation.test.ts reset(), call resetSettingOverlayForTests() before vi.useRealTimers() so any pending fake carry cleanup timer is cleared on the fake clock.
 - In the non-own persisted-pageshow adopt test in src/webpage/utils/sessionOnlyNavigation.test.ts, explicitly set or remove ACCOUNT_HANDOFF_BASE_KEY instead of leaving this page's own base key in place.
+
+2026-12-26: Shipped in PR #503 (merged 51604065; round 1 BLOCK 1H/7L, round 2 PASS 0M/3L; cloud-test r1 & r2 green; CI unit, hosting, e2e chromium 1/2, e2e webkit 1/2, gate all green). Informational sticker-picker.spec.ts touchmove note is already documented in-file (lines 160-166, 210-214). Standalone real-bfcache e2e item split to a new card; PR #503 round-2 review lows logged on a new testing review-lows card.
 <!-- SECTION:NOTES:END -->
