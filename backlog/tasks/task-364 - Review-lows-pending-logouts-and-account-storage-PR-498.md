@@ -1,10 +1,10 @@
 ---
 id: TASK-364
 title: 'Review lows: pending logouts and account storage (PR #498)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-26T20:56:08Z'
-updated_date: '2026-12-26T23:15:31Z'
+updated_date: '2026-12-27T04:07:12Z'
 labels:
   - review-lows
   - accounts
@@ -37,4 +37,6 @@ Split from TASK-350 (PR #498, all verified open on main):
 - resetSettingOverlayForTests skips ACCOUNT_HANDOFF_AT_KEY (note: tests call pageNav.go -> resetSettingOverlayForTests -> loadAccountHandoff, so clearing AT/HANDOFF keys there breaks simulated navigation; fix via separate helper or explicit reset in tests).
 - Mock performance.timeOrigin explicitly in sessionOnlyNavigation.test.ts TTL unit test (currently relies on real timeOrigin > mocked 2023 Date.now).
 - Add persisted-pageshow unit tests for a stamped fresh non-own hand-off (adopted) and a stamped stale non-own hand-off (dropped).
+
+2026-12-26: Shipped in PR #502 (merged f28ca975). Part A (PR #498 lows) and Part B (PR #499 lows) all landed; tab discard/freeze note filed as a new Low accounts card; PR #502 review lows (PASS, 0M/5L) logged on new accounts review-lows card and TASK-369.
 <!-- SECTION:NOTES:END -->

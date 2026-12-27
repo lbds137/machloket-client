@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:12Z'
-updated_date: '2026-12-27T03:20:53Z'
+updated_date: '2026-12-27T04:07:11Z'
 labels:
   - review-lows
   - e2e
@@ -45,4 +45,8 @@ Split from TASK-350 (verified open on main; shipped PR #463/#484 items dropped, 
 
 2026-12-26 (PR #501, TASK-323 round-1 review low):
 - Add a one-line comment on MOCK_LOGIN_RESPONSE in e2e/mock/index.ts explaining why it carries both partial user_settings and full settings (which login.ts reads vs what the contract requires) so future readers don't deduplicate them.
+
+2026-12-26 (PR #502, TASK-364 round-1 review lows):
+- In src/webpage/utils/sessionOnlyNavigation.test.ts reset(), call resetSettingOverlayForTests() before vi.useRealTimers() so any pending fake carry cleanup timer is cleared on the fake clock.
+- In the non-own persisted-pageshow adopt test in src/webpage/utils/sessionOnlyNavigation.test.ts, explicitly set or remove ACCOUNT_HANDOFF_BASE_KEY instead of leaving this page's own base key in place.
 <!-- SECTION:NOTES:END -->
