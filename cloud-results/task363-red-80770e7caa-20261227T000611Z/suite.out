@@ -1,0 +1,204 @@
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=80770e7c
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |chromium| utils/menuKey.test.ts (4 tests | 2 failed) 720ms
+   × synthesizes a centered contextmenu event on ContextMenu keydown+keyup when the browser emits none 643ms
+   × synthesizes contextmenu for Shift+F10 even when Shift is released before F10 or repeats 73ms
+ ❯ |chromium| utils/voiceChatResize.test.ts (2 tests | 2 failed) 727ms
+   × hides the resize handle immediately when chatArea starts display: none 627ms
+   × keeps handle.hidden in sync when chatArea display toggles off, on, and off again 98ms
+ ❯ |chromium| typingRedirect.test.ts (4 tests | 3 failed) 470ms
+   × places caret at the end of a non-empty box when selection has no ranges and offset is Infinity 214ms
+   × places caret inside an empty box when selection has no ranges and offset is Infinity 150ms
+   × restores a computedLength when selection has no ranges 104ms
+ ❯ |chromium| utils/directoryHome.test.ts (2 tests | 1 failed) 133ms
+   × lazily opens OPFS, clears cache on rejection, and caches success 131ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| typingRedirect.test.ts > places caret at the end of a non-empty box when selection has no ranges and offset is Infinity
+AssertionError: expected undefined to be type of 'function'
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/typingRedirect.test.ts/chromium-places-caret-at-the-end-of-a-non-empty-box-when-selection-has-no-ranges-and-offset-is-Infinity.png
+
+Expected: [32m"[7mf[27mun[7mction[27m"[39m
+Received: [31m"un[7mdefined[27m"[39m
+
+ ❯ typingRedirect.test.ts:27:18
+     25|
+     26|  const restore = saveCaretPosition(el, Infinity);
+     27|  expect(restore).toBeTypeOf("function");
+       |                  ^
+     28|  restore!();
+     29|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  |chromium| typingRedirect.test.ts > places caret inside an empty box when selection has no ranges and offset is Infinity
+AssertionError: expected undefined to be type of 'function'
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/typingRedirect.test.ts/chromium-places-caret-inside-an-empty-box-when-selection-has-no-ranges-and-offset-is-Infinity.png
+
+Expected: [32m"[7mf[27mun[7mction[27m"[39m
+Received: [31m"un[7mdefined[27m"[39m
+
+ ❯ typingRedirect.test.ts:41:18
+     39|
+     40|  const restore = saveCaretPosition(el, Infinity);
+     41|  expect(restore).toBeTypeOf("function");
+       |                  ^
+     42|  restore!();
+     43|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  |chromium| typingRedirect.test.ts > restores a computedLength when selection has no ranges
+AssertionError: expected undefined to be type of 'function'
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/typingRedirect.test.ts/chromium-restores-a-computedLength-when-selection-has-no-ranges.png
+
+Expected: [32m"[7mf[27mun[7mction[27m"[39m
+Received: [31m"un[7mdefined[27m"[39m
+
+ ❯ typingRedirect.test.ts:53:18
+     51|  const el = makeBox("hello");
+     52|  const restore = saveCaretPosition(el, 0, undefined, 2);
+     53|  expect(restore).toBeTypeOf("function");
+       |                  ^
+     54|  restore!();
+     55|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  |chromium| utils/directoryHome.test.ts > lazily opens OPFS, clears cache on rejection, and caches success
+AssertionError: promise resolved "Directory{ handle: {}, …(2) }" instead of rejecting
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/directoryHome.test.ts/chromium-lazily-opens-OPFS--clears-cache-on-rejection--and-caches-success.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ Directory {[39m
+[31m+   "handle": {},[39m
+[31m+   "wMap": Map {},[39m
+[31m+   "writeWorker": undefined,[39m
+[2m  }[22m
+
+ ❯ utils/directoryHome.test.ts:25:30
+     23|  getDirectory.mockRejectedValueOnce(new DOMException("ephemeral", "Unk…
+     24|
+     25|  await expect(Directory.home).rejects.toThrow("ephemeral");
+       |                              ^
+     26|  expect(getDirectory).toHaveBeenCalledTimes(1);
+     27|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  |chromium| utils/menuKey.test.ts > synthesizes a centered contextmenu event on ContextMenu keydown+keyup when the browser emits none
+AssertionError: expected [] to deeply equal [ { button: -1, clientX: 80, …(2) } ]
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/menuKey.test.ts/chromium-synthesizes-a-centered-contextmenu-event-on-ContextMenu-keydown-keyup-when-the-browser-emits-none.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [[39m
+[32m-   {[39m
+[32m-     "button": -1,[39m
+[32m-     "byKey": true,[39m
+[32m-     "clientX": 80,[39m
+[32m-     "clientY": 75,[39m
+[32m-   },[39m
+[32m- ][39m
+[31m+ [][39m
+
+ ❯ utils/menuKey.test.ts:45:15
+     43|
+     44|  const rect = target.getBoundingClientRect();
+     45|  expect(seen).toEqual([
+       |               ^
+     46|   {
+     47|    button: -1,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  |chromium| utils/menuKey.test.ts > synthesizes contextmenu for Shift+F10 even when Shift is released before F10 or repeats
+AssertionError: expected +0 to be 1 // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/menuKey.test.ts/chromium-synthesizes-contextmenu-for-Shift-F10-even-when-Shift-is-released-before-F10-or-repeats.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1[39m
+[31m+ 0[39m
+
+ ❯ utils/menuKey.test.ts:71:16
+     69|  await flushTask();
+     70|
+     71|  expect(count).toBe(1);
+       |                ^
+     72|  expect(byKey).toBe(true);
+     73| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  |chromium| utils/voiceChatResize.test.ts > hides the resize handle immediately when chatArea starts display: none
+AssertionError: expected false to be true // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/voiceChatResize.test.ts/chromium-hides-the-resize-handle-immediately-when-chatArea-starts-display--none.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+ ❯ utils/voiceChatResize.test.ts:33:24
+     31|  chatArea.style.setProperty("display", "none");
+     32|  installVoiceChatResize(handle, chatArea, "Resize chat");
+     33|  expect(handle.hidden).toBe(true);
+       |                        ^
+     34| });
+     35|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  |chromium| utils/voiceChatResize.test.ts > keeps handle.hidden in sync when chatArea display toggles off, on, and off again
+AssertionError: expected false to be true // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/voiceChatResize.test.ts/chromium-keeps-handle-hidden-in-sync-when-chatArea-display-toggles-off--on--and-off-again.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+ ❯ utils/voiceChatResize.test.ts:39:24
+     37|  chatArea.style.setProperty("display", "none");
+     38|  installVoiceChatResize(handle, chatArea, "Resize chat");
+     39|  expect(handle.hidden).toBe(true);
+       |                        ^
+     40|
+     41|  chatArea.style.removeProperty("display");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  8 failed | 4 passed (12)
+   Start at  00:06:56
+   Duration  2.29s (tests 47%, worker 33%, import 19%, setup 1%)
+
