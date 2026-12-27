@@ -16,7 +16,14 @@ const {
 	setVerifyEmailRequiredHandler,
 } = await import("./utils/apiFetch");
 const {FakeWebSocket, gatewayUser} = await import("./test/gateway");
+const {setCovered} = await import("./utils/covers");
+// @ts-expect-error Vite's ?inline CSS import isn't typed in tsconfig
+const {default: styleCss} = await import("./public/style.css?inline");
 await I18n.done;
+
+const sheet = document.createElement("style");
+sheet.textContent = styleCss;
+document.head.append(sheet);
 
 const API = "http://verify-email.test/api/v9";
 const SAVED_USERINFOS = localStorage.getItem("userinfos");
@@ -276,6 +283,67 @@ describe("VerifyEmailScreen", () => {
 		expect(document.getElementById("verifyEmailStatus")!.textContent).toBe(
 			I18n.verifyEmail.logoutFailed(),
 		);
+	});
+
+	it("resend 400 re-checks GET /users/@me and dismisses when the account is already verified", async () => {
+		recordRequests(API + "/auth/verify/resend", () => new Response(null, {status: 400}));
+		const meReqs = recordRequests(API + "/users/@me", () => Response.json({verified: true}));
+		const {deps} = makeDeps();
+		const screen = new VerifyEmailScreen(deps);
+		screen.applyReady(REQUIRE_VERIFIED_EMAIL);
+
+		const btn = document.getElementById("verifyEmailResend") as HTMLButtonElement;
+		btn.click();
+		await vi.waitUntil(() => document.getElementById("verifyEmailScreen")!.hidden, {timeout: 2000});
+
+		expect(meReqs).toHaveLength(1);
+		expect(document.getElementById("page")!.inert).toBe(false);
+	});
+
+	it("makes siblings outside #page inert via setCovered and uses CSS stacking token for Change Email", () => {
+		const banner = document.createElement("div");
+		banner.id = "recoveryBanner";
+		banner.innerHTML = `<button id="recoveryBannerCancel">Cancel</button>`;
+		const existingModal = document.createElement("div");
+		existingModal.classList.add("background");
+		document.body.append(banner, existingModal);
+
+		const {deps} = makeDeps();
+		const screen = new VerifyEmailScreen(deps);
+		const el = document.getElementById("verifyEmailScreen")!;
+		const page = document.getElementById("page")!;
+
+		screen.applyReady(REQUIRE_VERIFIED_EMAIL, "user@verify-email.test");
+		expect(page.inert).toBe(true);
+		expect(banner.inert).toBe(true);
+		expect(existingModal.inert).toBe(true);
+
+		// Opening Change Email uses a shared CSS stacking class instead of inline zIndex = "200",
+		// sits above #verifyEmailScreen, and stays interactive if show() is called again.
+		(document.getElementById("verifyEmailChange") as HTMLButtonElement).click();
+		const changeBg = [...document.querySelectorAll<HTMLElement>(".background")].find(
+			(node) => node !== existingModal,
+		)!;
+		expect(changeBg).toBeDefined();
+		expect(changeBg.classList.contains("aboveOverlay")).toBe(true);
+		expect(changeBg.style.zIndex).toBe("");
+		expect(Number(getComputedStyle(changeBg).zIndex)).toBeGreaterThan(
+			Number(getComputedStyle(el).zIndex),
+		);
+		screen.show();
+		expect(changeBg.inert).toBe(false);
+
+		// Routing through setCovered preserves other covers on #page when VerifyEmailScreen hides.
+		setCovered("other-cover", "#page", true);
+		try {
+			screen.hide();
+			expect(banner.inert).toBe(false);
+			expect(existingModal.inert).toBe(false);
+			expect(page.inert).toBe(true);
+		} finally {
+			setCovered("other-cover", "#page", false);
+		}
+		expect(page.inert).toBe(false);
 	});
 });
 

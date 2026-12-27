@@ -141,6 +141,45 @@ it("setServerHeader tracks aria-expanded while the server menu is open", () => {
 	expect(header.getAttribute("aria-expanded")).toBeNull();
 });
 
+it("a late close from a previous setServerHeader arming does not reset aria-expanded", () => {
+	const host = mount(`<div id="servertd">Guild</div>`);
+	const header = host.firstElementChild as HTMLElement;
+	const menus: HTMLDivElement[] = [];
+	const makeOpen =
+		(keepPrev = false) =>
+		() => {
+			const m = document.createElement("div");
+			document.body.append(m);
+			menus.push(m);
+			Contextmenu.declareMenu(m, keepPrev);
+			return m;
+		};
+	onTestFinished(() => {
+		while (Contextmenu.currentmenu) Contextmenu.declareMenu();
+		for (const m of menus) m.remove();
+		setServerHeader();
+	});
+
+	// Arming 1 opens menu1, then arming 2 replaces the header handler and opens menu2 while menu1
+	// is still open (stacked). Closing menu1 late must not reset aria-expanded for menu2.
+	setServerHeader(makeOpen(false));
+	header.click();
+	const menu1 = menus[0];
+	expect(header.getAttribute("aria-expanded")).toBe("true");
+
+	setServerHeader(makeOpen(true));
+	expect(header.getAttribute("aria-expanded")).toBe("false");
+	header.click();
+	const menu2 = menus[1];
+	expect(header.getAttribute("aria-expanded")).toBe("true");
+
+	Contextmenu.closeMenu(menu1);
+	expect(header.getAttribute("aria-expanded")).toBe("true");
+
+	Contextmenu.closeMenu(menu2);
+	expect(header.getAttribute("aria-expanded")).toBe("false");
+});
+
 it("namePanel switches cleanly between aria-label and aria-labelledby", () => {
 	const host = mount(`<div></div>`);
 	const panel = host.firstElementChild as HTMLElement;
