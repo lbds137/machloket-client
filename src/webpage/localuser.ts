@@ -2144,7 +2144,10 @@ class Localuser {
 				case "RELATIONSHIP_UPDATE":
 				case "RELATIONSHIP_ADD": {
 					(async () => {
-						const user = temp.d.user ? new User(temp.d.user, this) : await this.getUser(temp.d.id);
+						const user =
+							"user" in temp.d && temp.d.user
+								? new User(temp.d.user, this)
+								: await this.getUser(temp.d.id);
 						user.handleRelationship(temp.d);
 						this.relationshipsUpdate();
 						const me = this.guildids.get("@me");

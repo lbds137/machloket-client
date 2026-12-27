@@ -11,7 +11,7 @@ import {
 	highMemberJSON,
 	presencejson,
 	PublicConnectedAccount,
-	relationJson,
+	relationEventJson,
 	userjson,
 	webhookInfo,
 } from "./jsontypes.js";
@@ -1470,7 +1470,7 @@ class User extends SnowFlake {
 		if (!Array.isArray(payload.connected_accounts)) payload.connected_accounts = [];
 		return payload;
 	}
-	handleRelationship(relation: relationJson) {
+	handleRelationship(relation: relationEventJson) {
 		const nickChange = this.nickname !== relation.nickname;
 		this.nickname = relation.nickname;
 		this.relationshipType = relation.type;

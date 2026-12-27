@@ -1143,10 +1143,15 @@ export type pollUpdateJson = {
 	s: number;
 	t: "MESSAGE_POLL_VOTE_ADD" | "MESSAGE_POLL_VOTE_REMOVE";
 };
-export interface relationJson {
+export interface relationEventJson {
 	id: string;
 	type: 0 | 1 | 2 | 3 | 4;
 	nickname: string | null;
+	user_ignored?: boolean;
+	since?: string | null;
+	stranger_request?: boolean;
+}
+export interface relationJson extends relationEventJson {
 	/** The server sends a partial user: no bio, pronouns, theme colours or badges. */
 	user: Pick<userjson, "id" | "username" | "discriminator" | "avatar"> & Partial<userjson>;
 }
@@ -1324,13 +1329,13 @@ type wsjson =
 	| {
 			op: 0;
 			t: "RELATIONSHIP_REMOVE";
-			d: relationJson;
+			d: relationEventJson;
 			s: number;
 	  }
 	| {
 			op: 0;
 			t: "RELATIONSHIP_UPDATE";
-			d: relationJson;
+			d: relationEventJson;
 			s: number;
 	  }
 	| {
