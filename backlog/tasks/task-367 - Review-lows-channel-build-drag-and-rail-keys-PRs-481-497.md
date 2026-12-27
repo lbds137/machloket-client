@@ -4,7 +4,7 @@ title: 'Review lows: channel build, drag and rail-keys (PRs #481, #497)'
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:10Z'
-updated_date: '2026-12-27T06:05:20Z'
+updated_date: '2026-12-27T07:41:36Z'
 labels:
   - review-lows
   - channels
@@ -30,4 +30,12 @@ Split from TASK-350 (verified open on main):
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-27: PR #505 (2913c1e5) folded the two src/webpage/channel.ts lows (Channel.focus() opts JSDoc and private isCurrentBuild(gid) helper). Remaining items: channelBuild.test.ts, rail-keys.spec.ts, channelDrag.test.ts.
+
+PR #508 (TASK-378, gateway THREAD_LIST_SYNC) round-2 review lows (all low):
+- (low) Guild.createChannelpac (src/webpage/guild.ts:3013): decide whether orphaned threads (parent arrives later) should be re-parented now that they no longer fall back to headchannels.
+- (low) Synced forum posts call archivedPostLeft(false) (no newly_created) and bump archiveLosses; skip for sync-created posts if archiveLosses drives costly work.
+- (low) Optional: drop redundant early channelids.delete in delChannel or note why it stays.
+- (low) Optional: preserve Direct headchannels === channels alias in detachChannels.
+- (low) Localuser.createChannel redraws channel list on every repeat create (consistent with updateChannel; keep an eye on frequency).
+- (low) Add a test for deleting a known thread through delChannel/detachChannels.
 <!-- SECTION:NOTES:END -->
