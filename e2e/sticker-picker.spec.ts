@@ -144,6 +144,7 @@ test.describe("populated guild stickers", () => {
 	test("closing without a pick settles cleanly with no unhandled rejection and the composer still works", async ({
 		page,
 		mockInstance,
+		browserName,
 	}) => {
 		const pageErrors: Error[] = [];
 		page.on("pageerror", (err) => pageErrors.push(err));
@@ -156,12 +157,17 @@ test.describe("populated guild stickers", () => {
 		await expect(picker).toBeVisible();
 
 		// Close the picker with a WHEEL event over the message list: closeIfOutside listens
-		// for document click/wheel/scroll (contextmenu.ts:300-314), but message-area clicks
+		// for document click/wheel/scroll/touchmove (contextmenu.ts), but message-area clicks
 		// stopPropagation (never reach document) and layered openers like the channel header
-		// REPLACE the menu instead of closing it. Wheel closes with no side effects. The
-		// picker held focus (search.focus); re-focus the typebox for typing.
-		await page.mouse.move(200, 300);
-		await page.mouse.wheel(0, 100);
+		// REPLACE the menu instead of closing it. Playwright mobile WebKit does not support
+		// mouse.wheel, so dispatch touchmove there instead. The picker held focus
+		// (search.focus); re-focus the typebox for typing.
+		if (browserName === "webkit") {
+			await page.locator("#scrollWrap").dispatchEvent("touchmove");
+		} else {
+			await page.mouse.move(200, 300);
+			await page.mouse.wheel(0, 100);
+		}
 		await expect(picker).toBeHidden();
 		await page.locator("#typebox").click();
 
@@ -186,6 +192,7 @@ test.describe("populated guild stickers", () => {
 test("empty-sticker mount (default MOCK_GUILD.stickers: []) shows no-stickers title, closes cleanly, and settles", async ({
 	page,
 	mockInstance,
+	browserName,
 }) => {
 	const pageErrors: Error[] = [];
 	page.on("pageerror", (err) => pageErrors.push(err));
@@ -200,11 +207,15 @@ test("empty-sticker mount (default MOCK_GUILD.stickers: []) shows no-stickers ti
 		"That's unfortunate, there are no stickers for you to use!",
 	);
 
-	// Close with a wheel event over the message list (closeIfOutside's document wheel
-	// listener — clicks in the message area stopPropagation, header clicks replace the
-	// menu), then re-focus the typebox for the composer-send pin.
-	await page.mouse.move(200, 300);
-	await page.mouse.wheel(0, 100);
+	// Close with a wheel event over the message list (or touchmove on mobile WebKit, which
+	// does not support mouse.wheel — closeIfOutside listens to both), then re-focus the
+	// typebox for the composer-send pin.
+	if (browserName === "webkit") {
+		await page.locator("#scrollWrap").dispatchEvent("touchmove");
+	} else {
+		await page.mouse.move(200, 300);
+		await page.mouse.wheel(0, 100);
+	}
 	await expect(picker).toBeHidden();
 	await page.locator("#typebox").click();
 
