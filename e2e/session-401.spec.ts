@@ -535,30 +535,50 @@ test("switcher probe: delayed guild.memberReady landing while switcher is open",
 	await page.reload();
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
 	await page.evaluate(() => {
+		const dumpOverflow = () => {
+			const over: string[] = [];
+			for (const el of document.querySelectorAll("*")) {
+				const r = el.getBoundingClientRect();
+				if (r.height > 0 && r.bottom > window.innerHeight + 1) {
+					const cs = getComputedStyle(el);
+					over.push(
+						`${el.tagName}#${el.id}.${String(el.className).replace(/\s+/g, ".")}[top=${Math.round(r.top)},bot=${Math.round(r.bottom)},h=${Math.round(r.height)},pos=${cs.position},ov=${cs.overflowY}]`,
+					);
+				}
+			}
+			return over.slice(0, 12).join(" ; ");
+		};
 		const log = (tag: string, extra = "") => {
 			const de = document.documentElement;
+			const act = document.activeElement as Element | null;
 			console.log(
-				`[TASK301-MEMBER] ${tag} scroll=${window.scrollX},${window.scrollY} doc=${de.scrollWidth}x${de.scrollHeight} switcher=${Boolean(document.querySelector(".accountSwitcher"))} ${extra}`,
+				`[TASK301-MEMBER] ${tag} scroll=${window.scrollX},${window.scrollY} doc=${de.scrollWidth}x${de.scrollHeight} inner=${window.innerWidth}x${window.innerHeight} appH=${getComputedStyle(de).getPropertyValue("--app-height")} active=${act?.tagName}#${act?.id}.${act?.className} switcher=${Boolean(document.querySelector(".accountSwitcher"))} ${extra} OVER=[${dumpOverflow()}]`,
 			);
 		};
+		log("after-doneloading");
 		const origRemove = Element.prototype.remove;
 		Element.prototype.remove = function (this: Element) {
 			if (this.classList?.contains("accountSwitcher") || this.classList?.contains("switchtable")) {
-				log("REMOVE", `class=${this.className} stack=${new Error().stack?.replace(/\n/g, " | ")}`);
+				log("REMOVE", `class=${this.className}`);
 			}
 			return origRemove.call(this);
 		};
 		window.addEventListener("scroll", () => log("WINDOW-SCROLL"), {capture: true, passive: true});
+		(window as unknown as {__log301?: (t: string) => void}).__log301 = log;
 	});
 
 	await page.locator("#userinfo").click();
+	await page.evaluate(() => (window as unknown as {__log301?: (t: string) => void}).__log301?.("after-userinfo-click"));
 	const profile = page.locator(".profile");
 	await expect(profile).toBeVisible();
+	await page.evaluate(() => (window as unknown as {__log301?: (t: string) => void}).__log301?.("profile-visible"));
 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+	await page.evaluate(() => (window as unknown as {__log301?: (t: string) => void}).__log301?.("after-switch-click"));
 	const switcher = page.locator(".accountSwitcher");
 	await expect(switcher).toBeVisible();
 	releaseMember();
 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
 	await page.waitForTimeout(300);
+	await page.evaluate(() => (window as unknown as {__log301?: (t: string) => void}).__log301?.("after-release"));
 	expect(await switcher.count()).toBe(1);
 });
