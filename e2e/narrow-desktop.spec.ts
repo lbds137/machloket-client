@@ -170,13 +170,18 @@ test("the search view opens and closes from the keyboard", async ({page}) => {
 
 test("Tab doesn't stop at what a view covers", async ({page}) => {
 	await openMockChannel(page);
+	const targets = ["typebox", "channelname", "searchBox", "channels"];
 	/** Where 40 presses of Tab stop. */
 	const stops = async () => {
 		const found = new Set<string>();
 		for (let i = 0; i < 40; i++) {
 			await page.keyboard.press("Tab");
-			for (const id of ["typebox", "channelname", "searchBox", "channels"])
-				if (await inside(page, "#" + id)) found.add(id);
+			// Batch all 4 containment checks into one IPC round-trip so WebKit stays well under 30 s (TASK-371).
+			const hits = await page.evaluate(
+				(ids) => ids.filter((id) => !!document.activeElement?.closest("#" + id)),
+				targets,
+			);
+			for (const id of hits) found.add(id);
 		}
 		return [...found].sort();
 	};
