@@ -270,6 +270,49 @@ it("the wiring: a userinfos storage event scrubs this tab's list; other keys and
 	expect(Object.hasOwn(Localuser.users.users, UID_A)).toBe(true);
 });
 
+it("the page's one storage listener runs the re-key follower, then the logout handler, then what joined later", async () => {
+	const {dispatchStorageEvent, onStorageAfterRekeyFollower} = await import("./utils/utils");
+	const order: string[] = [];
+	const realGetItem = Storage.prototype.getItem;
+	vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+		// The re-key follower reads the account store fresh on an event, before anything is ended.
+		if (this === localStorage && key === "userinfos" && !order.length)
+			order.push("re-key follower");
+		return realGetItem.call(this, key);
+	});
+	Localuser.users.users[UID_A].endSession = () => order.push("logout handler");
+	Localuser.users.currentuser = UID_B;
+	const leave = onStorageAfterRekeyFollower(() => order.push("joined later"));
+	const after = storeValue({[UID_B]: storedUser("bob@xtab.test")}, UID_B);
+	localStorage.setItem("userinfos", after);
+	try {
+		dispatchStorageEvent(new StorageEvent("storage", {key: "userinfos", newValue: after}));
+	} finally {
+		leave();
+	}
+	expect(order).toEqual(["re-key follower", "logout handler", "joined later"]);
+	expect(Object.hasOwn(Localuser.users.users, UID_A)).toBe(false);
+});
+
+it("a follower that throws doesn't keep the event from the ones after it", async () => {
+	const {dispatchStorageEvent, onStorageAfterRekeyFollower} = await import("./utils/utils");
+	const failure = new Error("follower failed");
+	const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+	const reached = vi.fn();
+	const leaveFirst = onStorageAfterRekeyFollower(() => {
+		throw failure;
+	});
+	const leaveSecond = onStorageAfterRekeyFollower(reached);
+	try {
+		dispatchStorageEvent(new StorageEvent("storage", {key: "theme", newValue: "x"}));
+	} finally {
+		leaveFirst();
+		leaveSecond();
+	}
+	expect(reached).toHaveBeenCalledTimes(1);
+	expect(logged).toHaveBeenCalledWith(failure);
+});
+
 it("removal survives a malformed sibling: the stored default skips junk records", async () => {
 	seedStore(
 		{
