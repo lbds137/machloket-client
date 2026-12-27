@@ -1,0 +1,86 @@
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=702194ac
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=702194ac
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=702194ac
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+stdout | verifyEmailScreen.test.ts > Localuser gateway wiring for verifyEmailScreen > passes own USER_UPDATE verified=true to verifyEmailScreenState and stops on unload
+WebSocket connected
+ ❯ |unit (chromium)| verifyEmailScreen.test.ts (12 tests | 2 failed) 780ms
+   ❯ VerifyEmailScreen (10)
+     × change email submits PATCH /users/@me/, rotates token, updates address, and closes dialog 169ms
+   ❯ Localuser gateway wiring for verifyEmailScreen (1)
+     × passes own USER_UPDATE verified=true to verifyEmailScreenState and stops on unload 78ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| verifyEmailScreen.test.ts > VerifyEmailScreen > change email submits PATCH /users/@me/, rotates token, updates address, and closes dialog
+AssertionError: expected [] to deeply equal [ { password: 'my-secret', …(1) } ]
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/verifyEmailScreen.test.ts/unit--chromium--VerifyEmailScreen---change-email-submits-PATCH--users--me---rotates-token--updates-address--and-closes-dialog.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [[39m
+[32m-   {[39m
+[32m-     "email": "fixed@verify-email.test",[39m
+[32m-     "password": "my-secret",[39m
+[32m-   },[39m
+[32m- ][39m
+[31m+ [][39m
+
+ ❯ verifyEmailScreen.test.ts:224:19
+    222|   await forms[0].submit();
+    223|
+    224|   expect(patches).toEqual([{password: "my-secret", email: "fixed@verif…
+       |                   ^
+    225|   expect(adoptRotatedToken).toHaveBeenCalledWith("rotated-tok");
+    226|   expect(document.getElementById("verifyEmailAddress")!.textContent).t…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |unit (chromium)| verifyEmailScreen.test.ts > Localuser gateway wiring for verifyEmailScreen > passes own USER_UPDATE verified=true to verifyEmailScreenState and stops on unload
+AssertionError: expected "vi.fn()" to be called with arguments: [ { id: 'me-1', verified: true } ][90m
+
+Number of calls: [1m0[22m
+[39m
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/verifyEmailScreen.test.ts/unit--chromium--Localuser-gateway-wiring-for-verifyEmailScreen---passes-own-USER_UPDATE-verified-true-to-verifyEmailScreenState-and-stops-on-unload.png
+
+ ❯ verifyEmailScreen.test.ts:336:56
+    334|    });
+    335|    await Promise.resolve();
+    336|    expect(user.verifyEmailScreenState.applyUserUpdate).toHaveBeenCalle…
+       |                                                        ^
+    337|     id: "me-1",
+    338|     verified: true,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 365 passed (366)
+      Tests  2 failed | 4629 passed (4631)
+   Start at  07:49:44
+   Duration  101.55s (tests 86%, import 7%, worker 7%, setup 1%)
+
+rc=1
