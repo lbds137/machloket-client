@@ -10302,7 +10302,9 @@ textarea.interactionModalInput {
 		padding-left: 8px;
 	}
 
-	.automodBtn {
+	.automodBtn,
+	.automodSwitchLabel,
+	.automodCheckRow {
 		min-height: 44px;
 	}
 }

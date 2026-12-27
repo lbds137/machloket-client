@@ -195,6 +195,7 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 		| {mode: "edit"; rule: automodRuleJson; returnFocusRuleId: string};
 
 	let editor: EditorState | null = null;
+	let editorEnabledSync: ((ruleId: string, nextEnabled: boolean) => void) | null = null;
 
 	const restoreFocusAfterClose = (
 		target: {kind: "add-keyword" | "add-mention"} | {kind: "rule"; id: string} | null,
@@ -215,7 +216,7 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 		const gen = ++loadGen;
 		loading = true;
 		loadError = null;
-		render();
+		if (!editor) render();
 		const res = await apiFetch(rulesUrl, {headers: guild.headers}).catch(() => undefined);
 		if (gen !== loadGen) return;
 		const json = res?.ok
@@ -228,20 +229,20 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 		if (!res?.ok || !Array.isArray(json)) {
 			loading = false;
 			loadError = await refusalText(res);
-			render();
+			if (!editor) render();
 			return;
 		}
 		rules = (json as automodRuleJson[]).map(normalizeRule);
 		loading = false;
 		loadError = null;
-		render();
+		if (!editor) render();
 	};
 
 	const toggleRuleEnabled = async (rule: automodRuleJson, nextEnabled: boolean) => {
 		if (toggling.has(rule.id)) return;
 		toggling.add(rule.id);
 		bannerError = null;
-		render({focusToggleRuleId: rule.id});
+		if (!editor) render({focusToggleRuleId: rule.id});
 		// Contract: sending exactly { "enabled": false } works for every rule, even when its
 		// alert channel was deleted or the editor lacks MODERATE_MEMBERS.
 		const payload = nextEnabled ? {enabled: true} : {enabled: false};
@@ -265,14 +266,21 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 			} else {
 				bannerError = await refusalText(res);
 			}
-			render({focusToggleRuleId: rule.id});
+			if (!editor) render({focusToggleRuleId: rule.id});
 			return;
 		}
 		const updated = await res.json().catch(() => null);
-		if (updated && typeof updated === "object" && typeof updated.id === "string") {
-			rules = rules.map((r) => (r.id === rule.id ? normalizeRule(updated as automodRuleJson) : r));
-		} else {
-			rules = rules.map((r) => (r.id === rule.id ? {...r, enabled: nextEnabled} : r));
+		const normalized: automodRuleJson =
+			updated && typeof updated === "object" && typeof updated.id === "string"
+				? normalizeRule(updated as automodRuleJson)
+				: {...rule, enabled: nextEnabled};
+		rules = rules.map((r) => (r.id === rule.id ? normalized : r));
+		if (editor) {
+			if (editor.mode === "edit" && editor.rule.id === rule.id) {
+				editor.rule = normalized;
+			}
+			editorEnabledSync?.(rule.id, normalized.enabled);
+			return;
 		}
 		render({focusToggleRuleId: rule.id});
 	};
@@ -591,6 +599,17 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 		const enabledCheck = document.createElement("input");
 		enabledCheck.type = "checkbox";
 		enabledCheck.checked = existing ? existing.enabled : true;
+		let enabledTouched = false;
+		enabledCheck.addEventListener("change", () => {
+			enabledTouched = true;
+		});
+		editorEnabledSync = isEdit
+			? (ruleId, nextEnabled) => {
+					if (ruleId === state.rule.id && !enabledTouched) {
+						enabledCheck.checked = nextEnabled;
+					}
+				}
+			: null;
 		const enabledSpan = document.createElement("span");
 		enabledSpan.textContent = I18n.automod.enabledLabel();
 		enabledWrap.append(enabledCheck, enabledSpan);
@@ -1224,6 +1243,7 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 		if (editor) {
 			renderEditor(editor);
 		} else {
+			editorEnabledSync = null;
 			renderList(opts);
 		}
 	};
