@@ -1,0 +1,193 @@
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=2b54927f
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=2b54927f
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=2b54927f
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+stderr | automod.test.ts > Guild AutoMod settings UI > is hidden without MANAGE_GUILD and lazy-loaded under Moderation with MANAGE_GUILD
+machloket: list load stopped: [Error: request not ok: HTTP 404]
+stderr | automod.test.ts > Guild AutoMod settings UI > is hidden without MANAGE_GUILD and lazy-loaded under Moderation with MANAGE_GUILD
+machloket: list load stopped: [Error: request not ok: HTTP 404]
+ ❯ |unit (chromium)| interactionStates.test.ts (15 tests | 2 failed) 461ms
+   ❯ interaction-state UX standard enforcement (TASK-220) (15)
+     × every non-scrollbar :hover selector in style.css has :focus-visible or :has(:focus-visible) parity 276ms
+     × no ad-hoc hover/active choreography, layout jumps, or un-tokenised press/disabled values 118ms
+ ❯ |unit (chromium)| automod.test.ts (11 tests | 5 failed) 906ms
+   ❯ Guild AutoMod settings UI (6)
+     × is hidden without MANAGE_GUILD and lazy-loaded under Moderation with MANAGE_GUILD 324ms
+     × creates a blocked words rule with explicit enabled, alert text/news channels only, and wildcard help 87ms
+     × creates a mention limit rule without mention_raid_protection_enabled and enforces 6/1 caps 166ms
+     × sends exactly {enabled: false} when toggling a rule off, shows 'does nothing yet' for empty actions, and recovers from deleted alert channel 400 162ms
+     × shows clear 50013 error when saving a timeout rule without MODERATE_MEMBERS and deletes a rule after confirmation 135ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| automod.test.ts > Guild AutoMod settings UI > is hidden without MANAGE_GUILD and lazy-loaded under Moderation with MANAGE_GUILD
+AssertionError: expected [ { …(3) } ] to have a length of +0 but got 1
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/automod.test.ts/unit--chromium--Guild-AutoMod-settings-UI---is-hidden-without-MANAGE_GUILD-and-lazy-loaded-under-Moderation-with-MANAGE_GUILD.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1[39m
+
+ ❯ automod.test.ts:307:72
+    305|
+    306|   // Opening Server Settings lands on General; AutoMod has not fetched…
+    307|   expect(hits.filter((h) => h.url.endsWith("/auto-moderation/rules")))…
+       |                                                                        ^
+    308|
+    309|   const tab = [...document.querySelectorAll<HTMLButtonElement>(".Setti…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  |unit (chromium)| automod.test.ts > Guild AutoMod settings UI > creates a blocked words rule with explicit enabled, alert text/news channels only, and wildcard help
+AssertionError: expected 'The server owner, bots, and members w…' to contain 'word*'
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/automod.test.ts/unit--chromium--Guild-AutoMod-settings-UI---creates-a-blocked-words-rule-with-explicit-enabled--alert-text-news-channels-only--and-wildcard-help.png
+
+Expected: [32m"word*"[39m
+Received: [31m"The server owner, bots, and members with Administrator or Manage Server are always exempt from AutoMod rules.Add blocked words rule (0/6)Add mention limit rule (0/1)Loading AutoMod rules…"[39m
+
+ ❯ automod.test.ts:339:28
+    337|
+    338|   addButtons[0].click();
+    339|   expect(root.textContent).toContain("word*");
+       |                            ^
+    340|   expect(root.textContent).toContain("*word*");
+    341|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  |unit (chromium)| automod.test.ts > Guild AutoMod settings UI > creates a mention limit rule without mention_raid_protection_enabled and enforces 6/1 caps
+TypeError: Cannot read properties of null (reading 'disabled')
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/automod.test.ts/unit--chromium--Guild-AutoMod-settings-UI---creates-a-mention-limit-rule-without-mention_raid_protection_enabled-and-enforces-6-1-caps.png
+
+ ❯ automod.test.ts:455:80
+    453|   // Mention cap (1/1) is now reached.
+    454|   expect(
+    455|    root.querySelector<HTMLButtonElement>('[data-automod-action="add-me…
+       |                                                                                ^
+    456|   ).toBe(true);
+    457|  });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  |unit (chromium)| automod.test.ts > Guild AutoMod settings UI > sends exactly {enabled: false} when toggling a rule off, shows 'does nothing yet' for empty actions, and recovers from deleted alert channel 400
+AssertionError: expected 'Back to rulesEdit rule: \u2068Alert r…' to contain 'That alert channel was deleted. Pick …'
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/automod.test.ts/unit--chromium--Guild-AutoMod-settings-UI---sends-exactly--enabled--false--when-toggling-a-rule-off--shows--does-nothing-yet--for-empty-actions--and-recovers-from-deleted-alert-channel-400.png
+
+Expected: [32m"[7mThat alert channel was deleted. Pick ano[27mthe[7mr[27m text [7mor announcement channel and save again.[27m"[39m
+Received: [31m"[7mBack to rulesEdit rule: ⁨Alert rule⁩Rule nameRule enabledBlocked words (one per line)Case does not matter: word matches the whole word, word* matches a word that starts with it, *word matches a word that ends with it, and *word* matches anywhere. Each entry is 1 to 60 characters and cannot be only * or spaces.1 / 1000 blocked entriesAllowed words (optional, one per line)An allow list entry lets through [27mthe text [7mit covers.0 / 100 allowed entriesActionsBlock messageCustom message shown to sender (optional)Up to 150 characters, shown as plain text when a message is blocked.Send an alert to a channelAlert channel#general#announcementsExemptionsThe server owner, bots, and members with Administrator or Manage Server are always exempt from AutoMod rules.Exempt rolesModeratorsVIPExempt channels#general#announcements#lobbyInfoSaving…Cancel[27m"[39m
+
+ ❯ automod.test.ts:556:28
+    554|   root.querySelector<HTMLButtonElement>('button[type="submit"]')!.clic…
+    555|   await vi.waitFor(() => expect(alertPatches).toHaveLength(1));
+    556|   expect(root.textContent).toContain(I18n.automod.actionAlertChannelDe…
+       |                            ^
+    557|
+    558|   const select = root.querySelector<HTMLSelectElement>("select")!;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  |unit (chromium)| automod.test.ts > Guild AutoMod settings UI > shows clear 50013 error when saving a timeout rule without MODERATE_MEMBERS and deletes a rule after confirmation
+AssertionError: expected '' to be 'You need the Moderate Members permiss…' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/automod.test.ts/unit--chromium--Guild-AutoMod-settings-UI---shows-clear-50013-error-when-saving-a-timeout-rule-without-MODERATE_MEMBERS-and-deletes-a-rule-after-confirmation.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- You need the Moderate Members permission to save a rule with a timeout action.[39m
+
+ ❯ automod.test.ts:607:61
+    605|   root.querySelector<HTMLButtonElement>('button[type="submit"]')!.clic…
+    606|   await vi.waitFor(() => expect(ruleHits).toHaveLength(1));
+    607|   expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+       |                                                             ^
+    608|    I18n.automod.errModerateMembers(),
+    609|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  |unit (chromium)| interactionStates.test.ts > interaction-state UX standard enforcement (TASK-220) > every non-scrollbar :hover selector in style.css has :focus-visible or :has(:focus-visible) parity
+AssertionError: Every :hover rule must pair with :focus-visible or :has(:focus-visible) (docs/design/interaction-states.md): expected [ Array(1) ] to deeply equal []
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/interactionStates.test.ts/unit--chromium--interaction-state-UX-standard-enforcement--TASK-220----every-non-scrollbar--hover-selector-in-style-css-has--focus-visible-or--has--focus-visible--parity.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "L10075: .automodBtn:hover:not(:disabled)",[39m
+[31m+ ][39m
+
+ ❯ interactionStates.test.ts:412:5
+    410|    findMissingHoverParity(styleRules),
+    411|    "Every :hover rule must pair with :focus-visible or :has(:focus-vis…
+    412|   ).toEqual([]);
+       |     ^
+    413|   // :focus-within is intentionally NOT accepted as parity (PR #324(7)…
+    414|   // trigger :focus-within on buttons and leave rows stuck highlighted.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  |unit (chromium)| interactionStates.test.ts > interaction-state UX standard enforcement (TASK-220) > no ad-hoc hover/active choreography, layout jumps, or un-tokenised press/disabled values
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/interactionStates.test.ts/unit--chromium--interaction-state-UX-standard-enforcement--TASK-220----no-ad-hoc-hover-active-choreography--layout-jumps--or-un-tokenised-press-disabled-values.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "L10084 (.automodBtn:disabled): :disabled opacity must use var(--disabled-opacity) — got 0.55",[39m
+[31m+ ][39m
+
+ ❯ interactionStates.test.ts:550:22
+    548|    }
+    549|   }
+    550|   expect(violations).toEqual([]);
+       |                      ^
+    551|  });
+    552|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  2 failed | 371 passed (373)
+      Tests  7 failed | 4701 passed (4708)
+   Start at  17:50:40
+   Duration  110.22s (tests 83%, import 9%, worker 7%, setup 1%)
+
+rc=1
