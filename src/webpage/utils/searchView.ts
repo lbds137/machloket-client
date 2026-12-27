@@ -10,7 +10,7 @@ import {I18n} from "../i18n.js";
 import {handOffMembersView, setBeforeMembersOpen} from "./membersView.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
 import {passMarker} from "./historyMove.js";
-import {setCovered} from "./covers.js";
+import {setCovered, setSidePanelOpen} from "./covers.js";
 import {chatInFront, inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
 import {actAsButton, closeOnEscape, focusOpenChannel, fromKeyboard} from "./viewKeys.js";
 
@@ -92,7 +92,7 @@ function backEntryIsOurs() {
 	return (history.state as {machloketSearchView?: boolean} | null)?.machloketSearchView === true;
 }
 
-/** Ends an in-flight slide-out immediately, dropping its animation classes and inert cover. */
+/** Ends an in-flight slide-out immediately, dropping its animation classes. */
 export function finishSearchClose() {
 	if (!closeTimer) return;
 	clearTimeout(closeTimer);
@@ -101,7 +101,6 @@ export function finishSearchClose() {
 	const sideContainDiv = document.getElementById("sideContainDiv");
 	sideContainDiv?.classList.remove("searchViewClosing");
 	sideContainDiv?.classList.remove("hideSearchDiv");
-	setCovered("searchClosing", "#sideContainDiv", false);
 }
 
 /** The view's DOM, resting: the input back in the channel header, the row gone, the panel slid
@@ -135,8 +134,9 @@ function teardown() {
 	// panel sat revealed over the header (the review's blocker, round 2: reorder alone
 	// couldn't beat the async strip). searchViewClosing just fails the reveal selector.
 	sideContainDiv?.classList.add("searchViewClosing");
-	// Keep Tab out of the sliding-out panel during the 300 ms visibility transition (TASK-383).
-	setCovered("searchClosing", "#sideContainDiv", true);
+	// Keep Tab out of the closed side panel in phone layout (through and beyond the 300 ms
+	// CSS visibility transition, which can outlive closeTimer in WebKit).
+	setSidePanelOpen("search", false);
 	// Only after the panel has slid out does the fixed-overlay geometry (and the class the
 	// rest of the app keys on) go; until then the transition plays on the same properties.
 	closeTimer = setTimeout(finishSearchClose, CLOSE_MS);
@@ -173,6 +173,7 @@ onPhoneLayoutChange((phone) => {
 			consumeOwnEntry();
 			viewOpen = false;
 			setCovered("search", COVERED, false);
+			setSidePanelOpen("search", false);
 			page?.classList.remove("mobileSearchOpen");
 			boxToHeader(searchBox);
 			const unfolded = typing || !!searchBox.textContent;
@@ -188,7 +189,7 @@ onPhoneLayoutChange((phone) => {
  * navigation has pushed above the marker, the entry is no longer ours and the marker stays buried —
  * transparent to both via consumeSearchPop's skip rule. */
 function consumeOwnEntry() {
-	if (!backEntryIsOurs()) return;
+	if (suppressPop || !backEntryIsOurs()) return;
 	suppressPop = true;
 	history.back();
 }
@@ -239,12 +240,13 @@ function setSearchOpen(open: boolean, focus = true) {
 		// is the backstop for any adjacency that still slips through.
 		if (tookMembersEntry) {
 			history.replaceState({machloketSearchView: true}, "", location.href);
-		} else if (!backEntryIsOurs()) {
+		} else if (!suppressPop && !backEntryIsOurs()) {
 			history.pushState({machloketSearchView: true}, "", location.href);
 		}
 		page.classList.add("mobileSearchOpen");
 		viewOpen = true;
 		setCovered("search", COVERED, true);
+		setSidePanelOpen("search", true);
 		updateMagnifier();
 		// Discord's app opens the keyboard with the search; the input is the point of the view.
 		if (focus) searchBox.focus();
@@ -267,6 +269,12 @@ function setSearchOpen(open: boolean, focus = true) {
 export function consumeSearchPop(): boolean {
 	if (suppressPop) {
 		suppressPop = false;
+		// Reopened while the prior close's history.back() was still in flight: re-seat our
+		// marker above the landed channel entry so Android back closes the view cleanly
+		// without stepping past that channel entry.
+		if (searchOpen() && !backEntryIsOurs()) {
+			history.pushState({machloketSearchView: true}, "", location.href);
+		}
 		return true;
 	}
 	if (skipLanding) {
@@ -317,6 +325,7 @@ export function installSearchView(pageEl: HTMLElement, viewDeps: SearchViewDeps)
 	// Installing re-derives the rested state (the #page class is animation state and may
 	// linger; the logical state must not).
 	viewOpen = false;
+	setSidePanelOpen("search", false);
 	updateMagnifier();
 
 	// The header magnifier opens the view instead of expanding an input over the channel

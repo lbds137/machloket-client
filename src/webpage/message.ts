@@ -45,6 +45,24 @@ export interface ForwardSnapshot {
 	edited_timestamp?: string | null;
 }
 
+/** Switches a rendered reply chip to the deleted-target placeholder (idempotent).
+ * Replaces the username span so bound profile/nickname listeners on the deleted target detach. */
+function markReplyDeleted(replyline: HTMLElement) {
+	replyline.dataset.replyDeleted = "1";
+	replyline.querySelector(".replypfp")?.remove();
+	const reply = replyline.querySelector<HTMLElement>(".replytext");
+	if (reply) {
+		reply.onclick = null;
+		reply.remove();
+	}
+	const username = replyline.querySelector<HTMLElement>("span");
+	if (username) {
+		const deleted = document.createElement("span");
+		deleted.textContent = I18n.message.deleted();
+		username.replaceWith(deleted);
+	}
+}
+
 /** Whether a message's text is a link that its own image or GIF embed stands in for: Discord
  * then shows the media alone. Any other card (video, article, link) keeps the link's text. */
 function embedReplacesText(embeds: Embed[], text: string) {
@@ -1393,6 +1411,13 @@ class Message extends SnowFlake {
 		const next = this.channel.idToNext.get(this.id);
 
 		this.channel.messages.delete(this.id);
+		// Refresh rendered reply chips in this channel whose target was just deleted so they
+		// show the deleted placeholder immediately instead of stale target text.
+		for (const msg of this.channel.messages.values()) {
+			if (msg.message_reference?.message_id !== this.id || !msg.div) continue;
+			const replyline = msg.div.querySelector<HTMLElement>(".replyflex");
+			if (replyline) markReplyDeleted(replyline);
+		}
 		if (this.channel.idToPrev.has(this.id) && this.channel.idToNext.has(this.id)) {
 			if (next) this.channel.idToPrev.set(next, prev);
 			if (prev) this.channel.idToNext.set(prev, next);
@@ -1692,15 +1717,15 @@ class Message extends SnowFlake {
 			replyline.appendChild(reply);
 
 			replyline.classList.add("flexltr", "replyflex");
+			const targetId = this.message_reference.message_id;
+			if (targetId) replyline.dataset.replyTarget = targetId;
 			// TODO: Fix this
 			this.channel
-				.getmessage(this.message_reference.message_id as string)
+				.getmessage(targetId as string)
 				.then((message) => {
+					if (replyline.dataset.replyDeleted === "1") return;
 					if (!message) {
-						minipfp.remove();
-						reply.remove();
-						username.textContent = I18n.message.deleted();
-						username.classList.remove("username");
+						markReplyDeleted(replyline);
 						return;
 					}
 					if (message.author.relationshipType === 2) {
@@ -1722,6 +1747,7 @@ class Message extends SnowFlake {
 					username.textContent = author.name;
 					author.bind(username, this.guild);
 					Member.resolveMember(author, this.guild).then((member) => {
+						if (replyline.dataset.replyDeleted === "1") return;
 						if (member) {
 							username.textContent = member.name;
 							minipfp.src = member.getpfpsrc();
@@ -1732,14 +1758,12 @@ class Message extends SnowFlake {
 					});
 				})
 				.catch((err) => {
+					if (replyline.dataset.replyDeleted === "1") return;
 					console.error("[Message] failed to load reply target", err);
-					minipfp.remove();
-					reply.remove();
-					username.textContent = I18n.message.deleted();
-					username.classList.remove("username");
+					markReplyDeleted(replyline);
 				});
 			reply.onclick = (_) => {
-				if (!this.message_reference) return;
+				if (!this.message_reference || replyline.dataset.replyDeleted === "1") return;
 				// TODO: FIX this
 				this.channel.focus(this.message_reference.message_id as string);
 			};

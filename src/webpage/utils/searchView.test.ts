@@ -63,7 +63,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	expect(searchShown(), "test left search view open").toBe(false);
-	expect(document.querySelector("[inert]"), "still covered").toBeNull();
+	expect(document.querySelector("[inert]:not(#sideContainDiv)"), "still covered").toBeNull();
 	expect(page.classList.contains("mobileMembersOpen"), "test left members view open").toBe(false);
 	expect(
 		(history.state as {machloketSearchView?: boolean} | null)?.machloketSearchView,
@@ -388,32 +388,57 @@ describe("tapping a search result", () => {
 		).not.toBe(true);
 	});
 
-	it("a reuse-open over the just-closed view's pending back() leaves a clean stack", async () => {
+	it("reopening over the just-closed view's pending back() re-seats the marker once back() lands", async () => {
 		install();
+		history.pushState({nav: "search-reopen-base"}, "", location.href);
 
 		searchX.click(); // push the marker
+		const settled = new Promise<void>((resolve) =>
+			window.addEventListener("popstate", () => resolve(), {once: true}),
+		);
 		(panel.querySelector(".searchBack") as HTMLElement)!.click(); // close: back() queued
 		searchX.click(); // reopen in the same tick: traversal pending, marker still current
 
 		expect(searchShown()).toBe(true);
-		// The queued traversal lands on the base entry; the close's suppressPop eats it.
-		await vi.waitFor(
-			() =>
-				expect(
-					(history.state as {machloketSearchView?: boolean} | null)?.machloketSearchView,
-				).toBeUndefined(),
-			{timeout: 5000},
+		// Once the queued back() lands on search-reopen-base, consumeSearchPop re-seats the
+		// marker above it so Android back closes the view and lands on search-reopen-base.
+		await settled;
+		expect(searchShown()).toBe(true);
+		expect((history.state as {machloketSearchView?: boolean} | null)?.machloketSearchView).toBe(
+			true,
 		);
 
-		// The view is open with NO marker anywhere: Android back must close it (the guard's
-		// open-but-not-ours branch) and navigation must stand down. The class drops 300ms
-		// after teardown — wait the window out (probe-verified interleaving, review round 2).
 		history.back();
-		// The pop closes the view and the class drops after the slide-out's window: wait on
-		// the observable, not a fixed pair of timers.
 		await vi.waitFor(() => expect(searchShown()).toBe(false), {timeout: 5000});
-
+		await vi.waitFor(
+			() => expect((history.state as {nav?: string} | null)?.nav).toBe("search-reopen-base"),
+			{timeout: 5000},
+		);
 		expect(navStates).toHaveLength(0);
+	});
+
+	it("close -> reopen -> close before the pending back() settles issues only one history.back()", async () => {
+		install();
+		history.pushState({nav: "search-triple-base"}, "", location.href);
+
+		const backSpy = vi.spyOn(history, "back");
+		try {
+			searchX.click(); // open
+			const settled = new Promise<void>((resolve) =>
+				window.addEventListener("popstate", () => resolve(), {once: true}),
+			);
+			(panel.querySelector(".searchBack") as HTMLElement)!.click(); // close: queues back()
+			searchX.click(); // reopen before popstate
+			(panel.querySelector(".searchBack") as HTMLElement)!.click(); // close again before popstate
+
+			expect(backSpy).toHaveBeenCalledTimes(1);
+			await settled;
+			await afterCloseWindow();
+			expect(searchShown()).toBe(false);
+			expect((history.state as {nav?: string} | null)?.nav).toBe("search-triple-base");
+		} finally {
+			backSpy.mockRestore();
+		}
 	});
 });
 
@@ -551,10 +576,12 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		expect(mSearch).toHaveBeenCalledWith("");
 	});
 
-	it("marks #sideContainDiv inert during the 300ms slide-out and clears it after, on reopen, on members open, and on widening (TASK-383)", async () => {
+	it("keeps #sideContainDiv inert whenever closed in phone layout (including through and after slide-out) and clears it on open, members open, and widening (TASK-383)", async () => {
 		installAll();
+		expect(panel.inert).toBe(true);
 
-		// Closing marks #sideContainDiv inert during the slide-out, then clears it once closed.
+		// Opening search clears inert; closing marks #sideContainDiv inert immediately and keeps
+		// it inert after the 300 ms close window so a slower CSS visibility transition can't leak Tab.
 		let pop = popArmed();
 		searchX.click();
 		expect(panel.inert).toBe(false);
@@ -562,7 +589,7 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		expect(panel.inert).toBe(true);
 		await pop;
 		await afterCloseWindow();
-		expect(panel.inert).toBe(false);
+		expect(panel.inert).toBe(true);
 
 		// Reopening search mid-slide clears inert immediately.
 		pop = popArmed();
@@ -573,8 +600,10 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		searchX.click();
 		expect(panel.inert).toBe(false);
 		await closeAndWait();
+		expect(panel.inert).toBe(true);
 
-		// Opening the members view mid-slide clears search's closing state and inert immediately.
+		// Opening the members view mid-slide clears search's closing state and inert immediately;
+		// closing members re-inerts #sideContainDiv immediately too.
 		pop = popArmed();
 		searchX.click();
 		document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
@@ -587,6 +616,7 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		expect(panel.inert).toBe(false);
 		const membersPop = popArmed();
 		document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+		expect(panel.inert).toBe(true);
 		await membersPop;
 
 		// Widening out of phone layout mid-slide clears inert and mobileSearchOpen immediately.
@@ -629,7 +659,7 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		expect(document.activeElement).toBe(typebox);
 
 		await afterCloseWindow();
-		expect(panel.inert).toBe(false);
+		expect(panel.inert).toBe(true);
 		// Clean up the left-on-top search marker so afterEach history stays tidy.
 		const pop = popArmed();
 		history.back();

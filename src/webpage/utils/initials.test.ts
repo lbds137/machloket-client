@@ -13,8 +13,10 @@ describe("guildInitials", () => {
 		expect(guildInitials("Bob 's")).toBe("B");
 		expect(guildInitials("Bob \u2019s")).toBe("B");
 		expect(guildInitials("O'sullivan")).toBe("O");
-		expect(guildInitials("'s")).toBe("");
-		expect(guildInitials("\u2019s")).toBe("");
+		// Names that reduce to empty after possessive stripping fall back to the first grapheme
+		// so a server icon in the rail is never rendered blank.
+		expect(guildInitials("'s")).toBe("'");
+		expect(guildInitials("\u2019s")).toBe("\u2019");
 		expect(guildInitials("   Spaced   Out   ")).toBe("SO");
 		// Punctuation stays attached to its whitespace-separated word (shared across guild rail,
 		// emoji picker, sticker picker, and invite page).

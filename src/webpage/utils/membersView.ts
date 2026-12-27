@@ -8,7 +8,7 @@
 import {I18n} from "../i18n.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
 import {passMarker} from "./historyMove.js";
-import {setCovered} from "./covers.js";
+import {setCovered, setSidePanelOpen} from "./covers.js";
 import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
 import {actAsButton, closeOnEscape, fromKeyboard} from "./viewKeys.js";
 
@@ -38,6 +38,7 @@ function backEntryIsOurs() {
 function showMembers(open: boolean) {
 	page?.classList.toggle("mobileMembersOpen", open);
 	setCovered("members", "#callAndChat", open);
+	setSidePanelOpen("members", open);
 	updateTitle();
 }
 
@@ -61,14 +62,13 @@ function setMembersOpen(open: boolean) {
 		document.getElementById("sideContainDiv")?.classList.remove("hideSearchDiv");
 		// Android back then closes the view instead of leaving the channel (the entry below
 		// is the channel view already on screen, so popping to it changes nothing) — unless
-		// a stale marker is already current, which is reused (replaceState) rather than
-		// stacking a second adjacent marker.
-		if (backEntryIsOurs()) {
-			history.replaceState({machloketMembersView: true}, "", location.href);
-		} else {
+		// a stale marker is already current (reused without stacking a second adjacent marker)
+		// or a prior close's history.back() is still in flight (consumeMembersPop re-seats a
+		// fresh marker once that traversal lands).
+		if (!suppressPop && !backEntryIsOurs()) {
 			history.pushState({machloketMembersView: true}, "", location.href);
 		}
-	} else if (backEntryIsOurs()) {
+	} else if (!suppressPop && backEntryIsOurs()) {
 		// Consume our own entry; the popstate it triggers is swallowed in consumeMembersPop.
 		suppressPop = true;
 		history.back();
@@ -88,6 +88,12 @@ function setMembersOpen(open: boolean) {
 export function consumeMembersPop(): boolean {
 	if (suppressPop) {
 		suppressPop = false;
+		// Reopened while the prior close's history.back() was still in flight: re-seat our
+		// marker above the landed channel entry so Android back closes the view cleanly
+		// without stepping past that channel entry.
+		if (membersOpen() && !backEntryIsOurs()) {
+			history.pushState({machloketMembersView: true}, "", location.href);
+		}
 		return true;
 	}
 	if (skipLanding) {
@@ -152,6 +158,7 @@ closeOnEscape(membersOpen, () => {
 export function installMembersView(pageEl: HTMLElement) {
 	page = pageEl;
 	installed = true;
+	setSidePanelOpen("members", false);
 	updateTitle();
 
 	const channelTitle = document.getElementById("channelTitle");
