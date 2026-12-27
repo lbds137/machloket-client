@@ -193,7 +193,41 @@ test("Tab doesn't stop at what a view covers", async ({page}) => {
 	await page.locator("#searchX").click();
 	expect(await stops()).toEqual(["searchBox"]);
 	await page.keyboard.press("Escape");
-	expect(await stops()).toEqual(["channelname", "typebox"]);
+	const trace: string[] = [];
+	const found = new Set<string>();
+	for (let i = 0; i < 40; i++) {
+		await page.keyboard.press("Tab");
+		const step = await page.evaluate((ids) => {
+			const a = document.activeElement as HTMLElement | null;
+			const hits = ids.filter((id) => !!a?.closest("#" + id));
+			const side = document.getElementById("sideContainDiv");
+			const pageEl = document.getElementById("page");
+			const cn = document.getElementById("channelname");
+			return {
+				hits,
+				tag: a?.tagName ?? "null",
+				id: a?.id ?? "",
+				cls: a?.className ?? "",
+				inSide: !!a?.closest("#sideContainDiv"),
+				sideVis: side ? getComputedStyle(side).visibility : "",
+				sideCls: side?.className ?? "",
+				pageCls: pageEl?.className ?? "",
+				cnInert: !!cn?.closest("[inert]"),
+				cnTab: cn?.getAttribute("tabindex") ?? "",
+			};
+		}, targets);
+		for (const id of step.hits) found.add(id);
+		trace.push(
+			`${i}:${step.tag}#${step.id}.${String(step.cls).slice(0, 20)}[side=${step.inSide}/${step.sideVis}/${step.sideCls}][page=${step.pageCls}][cn=${step.cnInert}/${step.cnTab}]`,
+		);
+	}
+	const result = [...found].sort();
+	if (JSON.stringify(result) !== JSON.stringify(["channelname", "typebox"])) {
+		console.log("TASK383_FAIL_TRACE:\n" + trace.join("\n"));
+	} else {
+		console.log("TASK383_PASS_SAMPLE:\n" + trace.join("\n"));
+	}
+	expect(result).toEqual(["channelname", "typebox"]);
 });
 
 test("Escape with a view open keeps the reply the composer holds", async ({page}) => {
