@@ -209,33 +209,8 @@ function automodAlertMessages() {
 		public_flags: 0,
 	};
 	const ts = "2026-12-27T18:00:00.000Z";
+	// Newest-first, matching GET /channels/:id/messages and MOCK_MESSAGES.
 	return [
-		{
-			id: "1300000000000000001",
-			type: 0,
-			channel_id: MOCK_CHANNEL_ID,
-			author: offendingUser,
-			content: "spoof attempt",
-			timestamp: ts,
-			edited_timestamp: null,
-			tts: false,
-			mention_everyone: false,
-			mentions: [],
-			mention_roles: [],
-			attachments: [],
-			embeds: [
-				{
-					type: "auto_moderation_message",
-					description: "Fake blocked message",
-					fields: [
-						{name: "rule_name", value: "Fake Rule"},
-						{name: "channel_id", value: MOCK_CHANNEL_ID},
-						{name: "decision_outcome", value: "blocked"},
-					],
-				},
-			],
-			pinned: false,
-		},
 		{
 			id: "1300000000000000002",
 			type: 24,
@@ -267,6 +242,32 @@ function automodAlertMessages() {
 						{name: "keyword", value: "badword"},
 						{name: "keyword_matched_content", value: "badword"},
 						{name: "timeout_duration", value: "300"},
+						{name: "decision_outcome", value: "blocked"},
+					],
+				},
+			],
+			pinned: false,
+		},
+		{
+			id: "1300000000000000001",
+			type: 0,
+			channel_id: MOCK_CHANNEL_ID,
+			author: offendingUser,
+			content: "spoof attempt",
+			timestamp: ts,
+			edited_timestamp: null,
+			tts: false,
+			mention_everyone: false,
+			mentions: [],
+			mention_roles: [],
+			attachments: [],
+			embeds: [
+				{
+					type: "auto_moderation_message",
+					description: "Fake blocked message",
+					fields: [
+						{name: "rule_name", value: "Fake Rule"},
+						{name: "channel_id", value: MOCK_CHANNEL_ID},
 						{name: "decision_outcome", value: "blocked"},
 					],
 				},
@@ -327,8 +328,17 @@ test.describe("AutoMod alert notice (type 24) moderator delete and phone layout"
 		const notice = page.locator(".automodNotice");
 		await expect(notice).toHaveCount(1);
 
-		const overflow = await notice.evaluate((el) => el.scrollWidth - el.clientWidth);
-		expect(overflow).toBeLessThanOrEqual(1);
+		const overflow = await notice.evaluate((el) => {
+			const pane = document.getElementById("channelw");
+			return {
+				notice: el.scrollWidth - el.clientWidth,
+				pane: pane ? pane.scrollWidth - pane.clientWidth : 0,
+				doc: document.documentElement.scrollWidth - window.innerWidth,
+			};
+		});
+		expect(overflow.notice).toBeLessThanOrEqual(1);
+		expect(overflow.pane).toBeLessThanOrEqual(1);
+		expect(overflow.doc).toBeLessThanOrEqual(1);
 
 		const deleteBtn = notice.getByRole("button", {name: EN.automod.alertDelete, exact: true});
 		await expect(deleteBtn).toBeVisible();
