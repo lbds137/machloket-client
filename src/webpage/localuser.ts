@@ -5283,14 +5283,12 @@ class Localuser {
 							api: this.info.api,
 							headers: this.headers,
 							method: "PATCH",
+							mfaRetry: this.mfaRetry(),
 						},
 					);
 					form.addTextInput(I18n.localuser["password:"](), "password", {
 						password: true,
 					});
-					if (this.mfa_enabled) {
-						form.addTextInput(I18n.localuser["2faCode:"](), "code");
-					}
 					form.addTextInput(I18n.localuser["newEmail:"](), "email");
 				});
 				addToGrid(I18n.localuser.changeUsername(), () => {
@@ -5329,14 +5327,12 @@ class Localuser {
 							api: this.info.api,
 							headers: this.headers,
 							method: "PATCH",
+							mfaRetry: this.mfaRetry(),
 						},
 					);
 					form.addTextInput(I18n.localuser["oldPassword:"](), "password", {
 						password: true,
 					});
-					if (this.mfa_enabled) {
-						form.addTextInput(I18n.localuser["2faCode:"](), "code");
-					}
 					let in1 = "";
 					let in2 = "";
 					form
@@ -6497,6 +6493,7 @@ class Localuser {
 				headers: this.headers,
 				traditionalSubmit: true,
 				onlyChanged: true,
+				mfaRetry: this.mfaRetry(),
 			},
 		);
 		form.addTextInput(I18n.localuser.appName(), "name", {initText: json.name});
