@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-24T20:45:00Z'
-updated_date: '2026-12-27T07:03:17Z'
+updated_date: '2026-12-27T14:45:06Z'
 labels:
   - security
   - csp
@@ -25,4 +25,6 @@ PR #210 (TASK-135) allows only js.hcaptcha.com (script-src + allowedScriptURL in
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-27: Checked official hCaptcha CSP documentation: hCaptcha requires https://hcaptcha.com and https://*.hcaptcha.com in script-src, frame-src, style-src, and connect-src, and explicitly warns against hard-coding specific asset subdomains like newassets.hcaptcha.com (asset hosts vary by region and change over time). Current policy (src/webpage/utils/contentSecurityPolicy.ts + trustedTypes.ts) allows only js.hcaptcha.com (script-src) and newassets.hcaptcha.com (frame-src), and allows no external hCaptcha stylesheets in style-src. Waits on Lila's security call on widening script-src/frame-src/style-src and allowedScriptURL to hCaptcha's documented hosts.
+
+2026-12-27: Owner approved allowing https://hcaptcha.com and https://*.hcaptcha.com in the client's CSP (script-src, style-src, frame-src; connect-src already permits https:) and Trusted Types default policy, with nothing wider opened. Implemented in PR #521.
 <!-- SECTION:NOTES:END -->
