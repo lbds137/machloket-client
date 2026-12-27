@@ -308,9 +308,17 @@ describe("the server a sign-in goes to", () => {
 
 	it("login names an unlisted server in plain view and warns above the fields", async () => {
 		addInstance("http://picked.test", 0);
-		makeLogin(false, "", () => {});
-		await pickInstance("http://picked.test");
-		await new Promise((r) => setTimeout(r, 3100));
+		// The check message clears on a 3 s timer: on a faked clock, so the test doesn't sit it out.
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+		try {
+			makeLogin(false, "", () => {});
+			await pickInstance("http://picked.test");
+			expect(newest<HTMLElement>(".verify").textContent).toBe(I18n.login.allGood());
+			await vi.advanceTimersByTimeAsync(3100);
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(newest<HTMLElement>(".verify").textContent).toBe("");
 
 		const line = newest<HTMLElement>(".instanceServer");
 		expect(line?.textContent).toContain("picked.test");
