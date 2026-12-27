@@ -1487,7 +1487,13 @@ class Localuser {
 	 * session on the moved URLs in every shape it comes: cross-wellknown (identity and all)
 	 * and same-wellknown alike (api/gateway moved behind an unchanged wellknown, so the uid
 	 * never moved to compare against); only the store write is deferred, and the next reload
-	 * re-walks recovery from the old-key record. */
+	 * re-walks recovery from the old-key record.
+	 * Rediscovery keeps the well-known the account signed in on (adoptRediscovered), so the URLs
+	 * that arrive here carry the stored one: a reconnect no longer moves an account to another
+	 * well-known, and the cross-wellknown outcome above is reached from here only when
+	 * normalising rewrites the stored well-known's text (a trailing slash), which changes the
+	 * uid built from it. adoptMovedInstanceUrls keeps its re-key half for that and for following
+	 * a move already recorded in the store's ledger. */
 	private adoptMovedUrls(newurls: Specialuser["serverurls"]) {
 		const prev = this.info;
 		const prevUrls = this.userinfo.serverurls;
