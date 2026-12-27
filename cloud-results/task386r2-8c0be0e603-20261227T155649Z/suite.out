@@ -1,0 +1,146 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=8c0be0e6
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=8c0be0e6
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=8c0be0e6
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+stderr | verificationLevel.test.ts > guild verification level picker > offers only levels 0..3 (never phone), explains role/owner/bot exemption, and only sends when changed
+machloket: list load stopped: [TypeError: Failed to fetch]
+stderr | verificationLevel.test.ts > guild verification level picker > offers only levels 0..3 (never phone), explains role/owner/bot exemption, and only sends when changed
+machloket: list load stopped: [TypeError: Failed to fetch]
+stderr | verificationLevel.test.ts > guild verification level picker > offers only levels 0..3 (never phone), explains role/owner/bot exemption, and only sends when changed
+[TypeError: Failed to fetch]
+stderr | verificationLevel.test.ts > guild verification level picker > shows an old stored level 4 as 3 and sends nothing unless changed
+machloket: list load stopped: [TypeError: Failed to fetch]
+stderr | verificationLevel.test.ts > guild verification level picker > shows an old stored level 4 as 3 and sends nothing unless changed
+[TypeError: Failed to fetch]
+ ❯ |unit (chromium)| verificationLevel.test.ts (8 tests | 4 failed) 436ms
+   ❯ guild verification level picker (3)
+     × offers only levels 0..3 (never phone), explains role/owner/bot exemption, and only sends when changed 178ms
+     × shows an old stored level 4 as 3 and sends nothing unless changed 107ms
+   ❯ 50009 refusal handling across user actions (3)
+     × shows plain verification copy when adding a reaction is refused with 50009 71ms
+     × shows plain verification copy directly on a 50009 slash command refusal 72ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| verificationLevel.test.ts > guild verification level picker > offers only levels 0..3 (never phone), explains role/owner/bot exemption, and only sends when changed
+AssertionError: expected [] to deeply equal [ { verification_level: 2 } ]
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/verificationLevel.test.ts/unit--chromium--guild-verification-level-picker---offers-only-levels-0--3--never-phone---explains-role-owner-bot-exemption--and-only-sends-when-changed.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [[39m
+[32m-   {[39m
+[32m-     "verification_level": 2,[39m
+[32m-   },[39m
+[32m- ][39m
+[31m+ [][39m
+
+ ❯ verificationLevel.test.ts:155:16
+    153|   (verificationForm.names.get("verification_level") as unknown as {ind…
+    154|   await verificationForm.submit();
+    155|   expect(sent).toEqual([{verification_level: 2}]);
+       |                ^
+    156|   expect(guild.properties.verification_level).toBe(2);
+    157|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  |unit (chromium)| verificationLevel.test.ts > guild verification level picker > shows an old stored level 4 as 3 and sends nothing unless changed
+AssertionError: expected [] to deeply equal [ { verification_level: 1 } ]
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/verificationLevel.test.ts/unit--chromium--guild-verification-level-picker---shows-an-old-stored-level-4-as-3-and-sends-nothing-unless-changed.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [[39m
+[32m-   {[39m
+[32m-     "verification_level": 1,[39m
+[32m-   },[39m
+[32m- ][39m
+[31m+ [][39m
+
+ ❯ verificationLevel.test.ts:181:16
+    179|   select.index = 1;
+    180|   await verificationForm.submit();
+    181|   expect(sent).toEqual([{verification_level: 1}]);
+       |                ^
+    182|  });
+    183| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  |unit (chromium)| verificationLevel.test.ts > 50009 refusal handling across user actions > shows plain verification copy when adding a reaction is refused with 50009
+TypeError: Cannot set property channel of #<Message> which has only a getter
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/verificationLevel.test.ts/unit--chromium--50009-refusal-handling-across-user-actions---shows-plain-verification-copy-when-adding-a-reaction-is-refused-with-50009.png
+
+ ❯ verificationLevel.test.ts:247:26
+    245|    headers: {},
+    246|   }) as InstanceType<typeof Channel>;
+    247|   const message = Object.assign(Object.create(Message.prototype), {
+       |                          ^
+    248|    id: "m1",
+    249|    channel,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  |unit (chromium)| verificationLevel.test.ts > 50009 refusal handling across user actions > shows plain verification copy directly on a 50009 slash command refusal
+AssertionError: expected 'Failed to fetch' to be 'You need a confirmed email address an…' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/verificationLevel.test.ts/unit--chromium--50009-refusal-handling-across-user-actions---shows-plain-verification-copy-directly-on-a-50009-slash-command-refusal.png
+
+Expected: [32m"You need a confirmed email address and an account at least 5 minutes old to do that in this server, or a role from a moderator."[39m
+Received: [31m"Failed to fetch"[39m
+
+ ❯ verificationLevel.test.ts:298:62
+    296|   const ok = await cmd.submit(cmdEl, channel);
+    297|   expect(ok).toBe(false);
+    298|   expect(parent.querySelector(".commandError")?.textContent).toBe(
+       |                                                              ^
+    299|    I18n.guild.verificationBlocked2(),
+    300|   );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed | 370 passed (371)
+      Tests  4 failed | 4689 passed (4693)
+   Start at  15:57:52
+   Duration  105.08s (tests 86%, import 7%, worker 6%, setup 1%)
+
