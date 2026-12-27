@@ -75,6 +75,7 @@ import {resolveTypedMentions} from "./utils/typedMentions.js";
 import {setXhrAccountHeaders} from "./utils/accountHeaders.js";
 import {inUpperHalf} from "./utils/dragPosition.js";
 import {isolate} from "./utils/bidi.js";
+import {AUTOMOD_ALERT_MESSAGE_TYPE} from "./utils/automodAlert.js";
 import {holdPlace} from "./utils/holdPlace.js";
 import {chatInFront, inPhoneLayout, showChat} from "./utils/phoneLayout.js";
 import {ignoreHeldKey} from "./utils/heldKey.js";
@@ -5921,9 +5922,9 @@ class Channel extends SnowFlake {
 		this.notify(messagez);
 	}
 	notititle(message: Message): string {
-		return [message.author.username, this.guild.properties.name, this.name]
-			.map(isolate)
-			.join(" > ");
+		const sender =
+			message.type === AUTOMOD_ALERT_MESSAGE_TYPE ? I18n.automod.title() : message.author.username;
+		return [sender, this.guild.properties.name, this.name].map(isolate).join(" > ");
 	}
 	/** The notification gates: channel/guild mute, DND, the per-channel setting, blocked author. */
 	notiGates(message: Message): boolean {
@@ -5934,6 +5935,7 @@ class Channel extends SnowFlake {
 		if (this.trueNotiValue === "mentions" && !message.mentionsuser(this.localuser.user)) {
 			return false;
 		}
+		if (message.type === AUTOMOD_ALERT_MESSAGE_TYPE) return true;
 		return message.author.relationshipType != 2;
 	}
 	/** One in-flight browser prompt however many messages burst in while unset. */
