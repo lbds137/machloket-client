@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T07:45:16Z'
+updated_date: '2026-12-27T08:06:59Z'
 labels:
   - review-lows
   - ui
@@ -47,4 +47,9 @@ PR #509 (TASK-377, MFA form retry on password/email/app-edit) review lows (all l
 - (low) Move duplicated capturePrompts and stubUserSettings into a shared src/webpage/test/ helper and add HTTP method to RecordedRequest in test/setup.ts so mfaFormRetry.test.ts can drop spyFetchMeta/captureWithMeta.
 - (low) Find new-password inputs in fillPasswordChange (mfaFormRetry.test.ts) by a stable handle instead of options.slice(-2).
 - (low) Run opt-in real-server tier (npm run test:e2e:real) once with a TOTP account on change-password and change-email.
+
+PR #511 (TASK-379, remove inline 2FA code input on change-username) round-1 review lows (all low):
+- (low) Optional: pass mfaRetry on change-username and change-discriminator forms too when server enforces MFA there.
+- (low) Deduplicate makeSettingsUser/stubUserSettings helpers between changeUsernameForm.test.ts and mfaFormRetry.test.ts.
+- (low) Optional cleanup on mfa_enabled=false label-span assertion in changeUsernameForm.test.ts.
 <!-- SECTION:NOTES:END -->
