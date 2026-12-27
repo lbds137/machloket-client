@@ -7697,7 +7697,8 @@ fieldset input[type="radio"] {
 }
 
 /* An empty SettingsText (e.g. a cleared notice or idle status line) collapses its row so
-   its flex-column margin does not leave a blank vertical gap. */
+   its flex-column margin does not leave a blank vertical gap. Relies on
+   SettingsText.generateHTML() rendering a single <span> directly inside .optionElement. */
 .optionElement:has(> span:only-child[hidden]) {
 	display: none;
 }

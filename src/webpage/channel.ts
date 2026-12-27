@@ -2013,12 +2013,12 @@ class Channel extends SnowFlake {
 		}
 
 		if (!openIfClosed && !stillCurrent()) return;
-		// A deleted or unreadable target must not clear the scroller to jump to an empty slot.
-		if (!this.messages.has(id)) return;
 
 		if (this.localuser.channelfocus !== this) {
 			await this.getHTML(true);
 		}
+		// A deleted or unreadable target must not clear the scroller to jump to an empty slot;
+		// if we just opened another channel above, its latest messages are already rendered.
 		if (!this.messages.has(id)) return;
 
 		try {

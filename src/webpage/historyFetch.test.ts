@@ -404,6 +404,38 @@ describe("jumping to a message the instance won't give", () => {
 
 		expect(loading.classList.contains("loading")).toBe(false);
 	});
+
+	it("skips infinite.focus when the target is missing in the already-open channel", async () => {
+		const channel = channelWith(["9"]);
+		const infiniteFocus = vi.fn();
+		const getHTML = vi.spyOn(channel, "getHTML").mockResolvedValue(undefined);
+		Object.assign(channel, {infinite: {focus: infiniteFocus}});
+		(channel.guild.localuser as unknown as {channelfocus: unknown}).channelfocus = channel;
+		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+			Response.json({code: 10008, message: "Unknown Message"}, {status: 404}),
+		);
+
+		await channel.focus("missing");
+
+		expect(getHTML).not.toHaveBeenCalled();
+		expect(infiniteFocus).not.toHaveBeenCalled();
+	});
+
+	it("still opens another channel when jumping to a missing message, without calling infinite.focus", async () => {
+		const channel = channelWith(["9"]);
+		const infiniteFocus = vi.fn();
+		const getHTML = vi.spyOn(channel, "getHTML").mockResolvedValue(undefined);
+		Object.assign(channel, {infinite: {focus: infiniteFocus}});
+		(channel.guild.localuser as unknown as {channelfocus: unknown}).channelfocus = null;
+		vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+			Response.json({code: 10008, message: "Unknown Message"}, {status: 404}),
+		);
+
+		await channel.focus("missing");
+
+		expect(getHTML).toHaveBeenCalledWith(true);
+		expect(infiniteFocus).not.toHaveBeenCalled();
+	});
 });
 
 describe("a history page that throws part-way through building", () => {

@@ -33,6 +33,15 @@ function makeMessage(overrides: Partial<messagejson> & {id: string; content: str
 	};
 }
 
+// WebKit logs a console error for the Chromium-only viewport meta key `interactive-widget`
+// (same filter as e2e/full-storage-boot.spec.ts).
+function isIgnoredConsoleError(text: string): boolean {
+	return (
+		text.includes("Failed to load resource") ||
+		text === 'Viewport argument key "interactive-widget" not recognized and ignored.'
+	);
+}
+
 test.describe("reply to an already-deleted message", () => {
 	test.use({
 		mockInstanceOptions: {
@@ -66,7 +75,7 @@ test.describe("reply to an already-deleted message", () => {
 		const errors: string[] = [];
 		page.on("pageerror", (err) => errors.push(err.message));
 		page.on("console", (msg) => {
-			if (msg.type() === "error" && !msg.text().includes("Failed to load resource")) {
+			if (msg.type() === "error" && !isIgnoredConsoleError(msg.text())) {
 				errors.push(msg.text());
 			}
 		});
@@ -79,8 +88,8 @@ test.describe("reply to an already-deleted message", () => {
 		await expect(replyHeader).toContainText("Deleted message");
 		await expect(replyHeader).not.toContainText("Neighbor content");
 
-		// Tapping the deleted-reply header must stay a no-op: no crash, no neighbor takeover,
-		// and all visible messages remain rendered.
+		// For an already-deleted target, .replytext is detached so tapping .replyflex is a
+		// rendering/no-op check (the live-delete test below exercises Channel.focus()).
 		await replyHeader.tap();
 		await expect(replyHeader).toContainText("Deleted message");
 		await expect(replyHeader).not.toContainText("Neighbor content");
@@ -133,7 +142,7 @@ test.describe("reply whose target is deleted while the channel is open", () => {
 		const errors: string[] = [];
 		page.on("pageerror", (err) => errors.push(err.message));
 		page.on("console", (msg) => {
-			if (msg.type() === "error" && !msg.text().includes("Failed to load resource")) {
+			if (msg.type() === "error" && !isIgnoredConsoleError(msg.text())) {
 				errors.push(msg.text());
 			}
 		});
@@ -147,9 +156,11 @@ test.describe("reply whose target is deleted while the channel is open", () => {
 		await expect(replyChip).toContainText("Target message before deletion");
 
 		// Simulate the server deleting the referenced message while the user is viewing the channel.
-		await page.route(
-			new RegExp(`/api/v9/channels/${MOCK_CHANNEL_ID}/messages/${LIVE_TARGET_ID}$`),
-			(route) => route.fulfill({status: 404, json: {code: 10008, message: "Unknown Message"}}),
+		const missingTargetUrl = new RegExp(
+			`/api/v9/channels/${MOCK_CHANNEL_ID}/messages/${LIVE_TARGET_ID}$`,
+		);
+		await page.route(missingTargetUrl, (route) =>
+			route.fulfill({status: 404, json: {code: 10008, message: "Unknown Message"}}),
 		);
 		mockInstance.sendGatewayEvent({
 			op: 0,
@@ -163,9 +174,13 @@ test.describe("reply whose target is deleted while the channel is open", () => {
 		// Tapping the reply chip now targets a deleted message: focus must bail out cleanly
 		// without clearing the scroller, removing the existing DOM nodes, or logging "<id> not found".
 		await replyMessage.evaluate((el) => el.setAttribute("data-kept", "1"));
+		const missingGet = page.waitForResponse(
+			(res) => missingTargetUrl.test(res.url()) && res.status() === 404,
+		);
 		await replyChip.tap();
-		// Give the async focus() / GET 404 round-trip time to settle.
-		await page.waitForTimeout(400);
+		await missingGet;
+		// Let the microtask continuation after the 404 response settle.
+		await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
 
 		await expect(
 			page.locator(".messagediv", {hasText: "Neighbor message that must stay visible"}),

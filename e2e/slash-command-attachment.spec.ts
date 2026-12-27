@@ -11,6 +11,7 @@ const SAMPLE_PNG = Buffer.from(
 test("a slash command with an attachment option uploads the file and pairs it in POST /interactions", async ({
 	page,
 	mockInstance,
+	browserName,
 }) => {
 	const [command] = MOCK_COMMAND_INDEX.application_commands;
 	const option = {type: 11, name: "picture", description: "A file", required: true};
@@ -44,9 +45,13 @@ test("a slash command with an attachment option uploads the file and pairs it in
 		});
 	});
 
-	let uploadedByteLength = 0;
+	const putRequests: {method: string; bodyLength: number | null}[] = [];
 	await page.route(`${MOCK_INSTANCE_ORIGIN}/up/0`, (route) => {
-		uploadedByteLength = route.request().postDataBuffer()?.byteLength ?? 0;
+		const req = route.request();
+		putRequests.push({
+			method: req.method(),
+			bodyLength: req.postDataBuffer()?.byteLength ?? null,
+		});
 		return route.fulfill({status: 200, body: ""});
 	});
 
@@ -78,7 +83,13 @@ test("a slash command with an attachment option uploads the file and pairs it in
 	expect(slotRequests[0].files).toEqual([
 		{filename: "shot.png", file_size: SAMPLE_PNG.byteLength, id: uploadedRefId},
 	]);
-	expect(uploadedByteLength).toBe(SAMPLE_PNG.byteLength);
+	expect(putRequests).toHaveLength(1);
+	expect(putRequests[0].method).toBe("PUT");
+	// Playwright WebKit returns null for postDataBuffer() on fetch() PUT with a File body;
+	// verify the exact uploaded byte count on Chromium.
+	if (browserName !== "webkit") {
+		expect(putRequests[0].bodyLength).toBe(SAMPLE_PNG.byteLength);
+	}
 
 	// On phone, Enter inserts a newline and #mobileSend submits the active command.
 	const sendButton = page.locator("#mobileSend");
