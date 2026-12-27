@@ -3,7 +3,11 @@ import {MOCK_CHANNEL, drain, loginAndOpenChannel, test} from "./fixtures";
 
 // A browser whose localStorage quota is used up refuses every setItem. The app must still
 // boot a signed-in account from what it can read; it just can't save anything new.
-test("a signed-in reload boots with localStorage full", async ({page, mockInstance}) => {
+test("a signed-in reload boots with localStorage full", async ({
+	page,
+	mockInstance,
+	browserName,
+}) => {
 	void mockInstance;
 	await loginAndOpenChannel(page);
 
@@ -56,8 +60,15 @@ test("a signed-in reload boots with localStorage full", async ({page, mockInstan
 	// Network failures log too (the mock answers the recovery-codes probe 404); they aren't throws.
 	const isNetwork = (text: string) =>
 		text.startsWith("Failed to load resource: the server responded with a status of 404");
+	// WebKit logs a console error for the Chromium-only viewport meta key `interactive-widget`.
+	const isWebKitViewportNotice = (text: string) =>
+		browserName === "webkit" &&
+		text === 'Viewport argument key "interactive-widget" not recognized and ignored.';
 	expect(
-		consoleErrors.filter((text) => !text.startsWith("QuotaExceededError") && !isNetwork(text)),
+		consoleErrors.filter(
+			(text) =>
+				!text.startsWith("QuotaExceededError") && !isNetwork(text) && !isWebKitViewportNotice(text),
+		),
 	).toEqual([]);
 });
 
