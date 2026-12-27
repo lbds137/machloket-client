@@ -2500,6 +2500,10 @@ function promptLoginCode(
 			},
 		);
 		form.addTitle(title);
+		// This dialog covers the card that named the server: say again where the code goes.
+		const server = new ServerLine();
+		server.showApi(api);
+		form.addHTMLArea(server.elm);
 		if (hint) {
 			form.addText(hint);
 		}

@@ -5,13 +5,18 @@ import type {Guild} from "./guild.js";
 import {I18n} from "./i18n.js";
 import {Dialog} from "./settings.js";
 import {Contextmenu} from "./contextmenu.js";
-import {externalUrl} from "./utils/netUtils.js";
+import {externalUrl, isLoopback} from "./utils/netUtils.js";
 import {fieldAt} from "./utils/inputTarget.js";
 import {showChatOnOpen} from "./utils/phoneLayout.js";
 import {readItem, saveSetting} from "./utils/storage/settingOverlay.js";
 import {TLDS} from "./utils/tlds.js";
-import {instanceAddress} from "./utils/instanceLabel.js";
-import {getDefaultInstanceUrl, getStringURLMap, isDefaultInstance} from "./utils/utils.js";
+import {instanceAddress, instanceLabel} from "./utils/instanceLabel.js";
+import {
+	getDefaultInstanceUrl,
+	getStringURLMap,
+	isDefaultInstance,
+	pickedInstance,
+} from "./utils/utils.js";
 
 // The trusted-hosts default before owner ruling 11-10 (TASK-18): the upstream short-link host.
 const OLD_SHORT_LINK_DEFAULT = "*.sbar.fyi";
@@ -1644,18 +1649,38 @@ class MarkDown {
 	 * The server an own-site page link is set to use, as a host fit to show: its ?instance=
 	 * (a URL, a bare host as the lookup reads one, or a listed name), else the default instance.
 	 * Undefined when the value is none of those: it's the link writer's text, not an address.
+	 * `api`: the host what's typed there goes to, when known and not the server's own host.
 	 */
-	static ownSiteServer(Url: URL): string | undefined {
-		const asked = Url.searchParams.get("instance")?.trim();
+	static ownSiteServer(Url: URL): {name: string; api?: string} | undefined {
 		const names = getStringURLMap();
-		if (!asked) {
-			const fallback = getDefaultInstanceUrl();
-			return fallback ? instanceAddress(fallback, names) : undefined;
+		const fallback = () => {
+			const url = getDefaultInstanceUrl();
+			const name = url ? instanceAddress(url, names) : undefined;
+			return name ? {name} : undefined;
+		};
+		// A /reset link: the server that page is set to use, the one last used on this origin's
+		// login page (whose store only that origin can read), else the default.
+		if (Url.pathname.startsWith("/reset")) {
+			if (Url.origin !== location.origin) return undefined;
+			const picked = pickedInstance();
+			if (!picked) return fallback();
+			// As the reset page's own server line: the address people know, and the API host
+			// (where the reset is sent) too when the well-known put it elsewhere.
+			const apiHost = instanceLabel(picked.api, names);
+			const wellHost = picked.wellknown ? instanceLabel(picked.wellknown, names) : undefined;
+			const name =
+				(picked.wellknown ? instanceAddress(picked.wellknown, names) : undefined) ?? apiHost;
+			if (!name) return undefined;
+			return apiHost && wellHost && apiHost !== wellHost ? {name, api: apiHost} : {name};
 		}
+		const asked = Url.searchParams.get("instance")?.trim();
+		if (!asked) return fallback();
 		const label = instanceAddress(asked, names);
-		if (label) return label;
+		if (label) return {name: label};
 		// A bare host ("evil.example" or "evil.example:8443") is looked up as https://<it>.
-		return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i.test(asked) ? asked.toLowerCase() : undefined;
+		return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i.test(asked)
+			? {name: asked.toLowerCase()}
+			: undefined;
 	}
 	/**
 	 * Whether an own-site page link opens on this deployment's default server: any page but
@@ -1773,8 +1798,16 @@ class MarkDown {
 			// install has this host stored). A /channels/ link carrying ?instance= counts too: with
 			// no account yet, the app's login card reads it. A page on the default server is the
 			// exception (see opensOnDefaultServer): it opens like any other link to this client.
+			// This client by any other loopback name (localhost, 127.x, [::1], *.localhost; same
+			// scheme and port) is this machine on this client's port: asked about as this client.
+			const ownHost =
+				Url.host === location.host ||
+				(Url.protocol === location.protocol &&
+					Url.port === location.port &&
+					isLoopback(Url.href) &&
+					isLoopback(location.href));
 			const ownSitePage =
-				Url.host === location.host &&
+				ownHost &&
 				(root !== "channels" || Url.searchParams.has("instance")) &&
 				!MarkDown.opensOnDefaultServer(Url);
 			const trusted = !masked && !ownSitePage && this.isTrustedHost(Url.host);
@@ -1840,7 +1873,11 @@ class MarkDown {
 					full.options.addTitle(I18n.ownSiteLink());
 					const server = MarkDown.ownSiteServer(Url);
 					full.options.addText(
-						server ? I18n.ownSiteLinkServer(server) : I18n.ownSiteLinkUnknownServer(),
+						!server
+							? I18n.ownSiteLinkUnknownServer()
+							: server.api
+								? I18n.ownSiteLinkServerWithApi(server.name, server.api)
+								: I18n.ownSiteLinkServer(server.name),
 					);
 					// No "trust" choice: trusting this host would skip the question for every
 					// ?instance= after it.

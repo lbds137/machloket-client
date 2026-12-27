@@ -48,4 +48,14 @@ export class ServerLine {
 		this.warning.hidden = !!value && isListedInstance(value);
 		this.elm.hidden = false;
 	}
+	/**
+	 * Names the API host `api` only, without the unlisted warning: for a later step (a login
+	 * code) that covers the card where the warning was already shown, and knows only the API.
+	 */
+	showApi(api: string) {
+		++this.shows;
+		this.name.textContent = I18n.login.server(instanceLabel(api, new Map()) ?? "?");
+		this.warning.hidden = true;
+		this.elm.hidden = false;
+	}
 }

@@ -739,6 +739,28 @@ describe("login 2FA and backup code entry", () => {
 		expect(await settled(submit2)).toBe("settled");
 	});
 
+	it("the code prompt names the server the code goes to (it covers the card that named it)", async () => {
+		captureRequests(TOTP_LOGIN_URL, () =>
+			Response.json({token: null, mfa: true, totp: true, ticket: "t-host"}),
+		);
+		const form = new Dialog("").options.addForm("", vi.fn(), {
+			fetchURL: TOTP_LOGIN_URL,
+			api: TOTP_API,
+			method: "POST",
+		});
+		form.addTextInput("Login", "login", {initText: "nyx@example.invalid"});
+
+		const submit = form.submit();
+		const prompt = await vi.waitFor(() => {
+			const p = [...document.querySelectorAll<HTMLElement>(".background")].at(-1);
+			expect(p?.textContent).toContain("2FA code:");
+			return p!;
+		});
+		await vi.waitFor(() => expect(prompt.textContent).toContain(I18n.login.server("tfa.test")));
+		prompt.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"}));
+		expect(await settled(submit)).toBe("settled");
+	});
+
 	it("normalizes login codes by stripping whitespace and dashes and lowercasing, while 6-digit TOTP passes through", async () => {
 		captureRequests(TOTP_LOGIN_URL, () =>
 			Response.json({token: null, mfa: true, totp: true, ticket: "t-norm", backup: true}),
@@ -821,6 +843,8 @@ describe("login 2FA and backup code entry", () => {
 				return p!;
 			});
 			expect(prompt.textContent).toContain(I18n.backupCodes.keyPromptHint());
+			// The fallback prompt covers the card too: it names where the code goes.
+			expect(prompt.textContent).toContain(I18n.login.server("key.test"));
 			enterAndSubmitCode(prompt, "DEAD-BEEF");
 			await submit;
 
