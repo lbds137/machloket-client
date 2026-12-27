@@ -568,6 +568,9 @@ class User extends SnowFlake {
 
 		this.contextmenu.addSeperator();
 
+		const canManageRoles = (member: Member | undefined) =>
+			member?.guild.member?.hasPermission("MANAGE_ROLES") ?? false;
+
 		this.contextmenu.addButton(
 			() => I18n.user.addRole(),
 			async function (this: User, member: Member | undefined, e) {
@@ -587,11 +590,7 @@ class User extends SnowFlake {
 				}
 			},
 			{
-				visible: (member) => {
-					if (!member) return false;
-					const us = member.guild.member;
-					return us?.hasPermission("MANAGE_ROLES") ?? false;
-				},
+				visible: canManageRoles,
 			},
 		);
 		this.contextmenu.addButton(
@@ -614,11 +613,7 @@ class User extends SnowFlake {
 				}
 			},
 			{
-				visible: (member) => {
-					if (!member) return false;
-					const us = member.guild.member;
-					return us?.hasPermission("MANAGE_ROLES") ?? false;
-				},
+				visible: canManageRoles,
 			},
 		);
 
@@ -1947,6 +1942,8 @@ class User extends SnowFlake {
 				hover.addEvent(badge);
 				if (badgeLink && badge instanceof HTMLAnchorElement) {
 					badge.href = badgeLink.href;
+					badge.target = "_blank";
+					badge.rel = "noopener noreferrer";
 				}
 				badgediv.append(badge);
 			}
@@ -2357,6 +2354,8 @@ class User extends SnowFlake {
 				hover.addEvent(badge);
 				if (badgeLink && badge instanceof HTMLAnchorElement) {
 					badge.href = badgeLink.href;
+					badge.target = "_blank";
+					badge.rel = "noopener noreferrer";
 				}
 				badgediv.append(badge);
 			}

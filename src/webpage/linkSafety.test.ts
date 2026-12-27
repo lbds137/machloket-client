@@ -1,4 +1,8 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+// @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
+import indexHtml from "./index.html?raw";
+// @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
+import notFoundHtml from "./404.html?raw";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -917,4 +921,27 @@ describe("an invite embed", () => {
 			await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
 		}
 	});
+});
+
+describe("static HTML external links open in a new tab", () => {
+	it.each([
+		{name: "index.html", html: indexHtml, minCount: 8},
+		{name: "404.html", html: notFoundHtml, minCount: 1},
+	])(
+		"$name sets target=_blank and rel=noopener noreferrer on every external link",
+		({html, minCount}) => {
+			const doc = new DOMParser().parseFromString(html, "text/html");
+			const external = Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]")).filter((a) =>
+				/^https?:\/\//i.test(a.getAttribute("href") ?? ""),
+			);
+			expect(external.length).toBeGreaterThanOrEqual(minCount);
+			for (const a of external) {
+				const href = a.getAttribute("href");
+				expect(a.getAttribute("target"), `${href} target`).toBe("_blank");
+				const relTokens = new Set((a.getAttribute("rel") ?? "").split(/\s+/).filter(Boolean));
+				expect(relTokens.has("noopener"), `${href} rel includes noopener`).toBe(true);
+				expect(relTokens.has("noreferrer"), `${href} rel includes noreferrer`).toBe(true);
+			}
+		},
+	);
 });

@@ -793,9 +793,10 @@ it("hostile badge entries and member {toString: 0} fields do not break fullProfi
 	const bg = await user.fullProfile(hostileMember as never);
 	await vi.waitFor(() => expect(bg.querySelectorAll(".badges .badge").length).toBe(2));
 	expect(bg.querySelector("h2")?.textContent).toBe("BobNick");
-	expect(bg.querySelector<HTMLAnchorElement>(".badges a.badge")?.href).toBe(
-		"https://example.test/",
-	);
+	const badgeAnchor = bg.querySelector<HTMLAnchorElement>(".badges a.badge");
+	expect(badgeAnchor?.href).toBe("https://example.test/");
+	expect(badgeAnchor?.target).toBe("_blank");
+	expect(badgeAnchor?.rel).toBe("noopener noreferrer");
 	expect(unhandled).not.toHaveBeenCalled();
 });
 

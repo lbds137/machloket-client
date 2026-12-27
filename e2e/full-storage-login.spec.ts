@@ -373,6 +373,59 @@ test("TASK-130: Back from /channels/@me keeps a session-only account, Forward re
 	expect(uncaught).toEqual([]);
 });
 
+test("TASK-126: plain same-tab links on 404.html and index.html preserve a session-only account", async ({
+	page,
+	mockInstance,
+}) => {
+	void mockInstance;
+	const uncaught: string[] = [];
+	page.on("pageerror", (error) => uncaught.push(String(error.stack ?? error)));
+
+	await stubFullLocalStorage(page);
+	await page.goto("/login.html");
+
+	const form = loginForm(page);
+	const submit = form.getByRole("button", {name: "Login", exact: true});
+	await expect(submit).toBeEnabled();
+	await form
+		.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
+		.locator("input")
+		.fill("testuser@example.test");
+	await form
+		.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
+		.locator("input")
+		.fill("e2e-mock-password");
+	await submit.click();
+
+	await expect(page).toHaveURL(/\/channels\/@me$/);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await drain(page);
+	await expect(page.locator(".dialogModal")).toHaveCount(1);
+
+	// Navigate to 404.html, then follow plain <a href="/"> and <a href="/channels/@me"> links
+	// (neither goes through pageNav.go; settingOverlay's pagehide carries the overlay).
+	await page.goto("/404.html");
+	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toContain("testuser@example.test");
+
+	await page.locator('a[href="/"]').click();
+	await expect(page).toHaveURL(/\/$/);
+	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toContain("testuser@example.test");
+
+	await page.locator("#openClient").click();
+	await expect(page).toHaveURL(/\/channels\/@me$/);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await expect(
+		page.locator("#servers img.servericon").filter({visible: true}).first(),
+	).toBeVisible();
+	await drain(page);
+	await expect(page.locator(".dialogModal")).toHaveCount(0);
+	expect(await readHandoff(page)).toBeNull();
+	expect(await readLiveOverlay(page)).toContain("testuser@example.test");
+	expect(uncaught).toEqual([]);
+});
+
 test.describe("TASK-130 bfcache desktop viewport", () => {
 	// Desktop width from navigation start so the dock sits in the sidebar without a mid-test
 	// resize/scroll that fires Contextmenu's window.scroll closeIfOutside listener.
