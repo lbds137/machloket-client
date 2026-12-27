@@ -271,7 +271,7 @@ export class VerifyEmailScreen {
 			pageNav.go(Object.keys(info.users).length > 0 ? "/channels/@me" : "/login");
 		} catch {
 			if (stops === this.stops && this.shown) {
-				this.setStatus(I18n.verifyEmail.failed());
+				this.setStatus(I18n.verifyEmail.logoutFailed());
 			}
 		} finally {
 			this.loggingOut = false;

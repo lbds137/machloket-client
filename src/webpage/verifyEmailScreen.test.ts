@@ -274,7 +274,7 @@ describe("VerifyEmailScreen", () => {
 		btn.click();
 		await vi.waitUntil(() => !btn.hasAttribute("aria-busy"), {timeout: 2000});
 		expect(document.getElementById("verifyEmailStatus")!.textContent).toBe(
-			I18n.verifyEmail.failed(),
+			I18n.verifyEmail.logoutFailed(),
 		);
 	});
 });
@@ -340,8 +340,9 @@ describe("apiFetch 403 email-verification refusal", () => {
 
 describe("Localuser gateway wiring for verifyEmailScreen", () => {
 	it("passes own USER_UPDATE verified=true to verifyEmailScreenState and stops on unload", async () => {
+		const realWebSocket = globalThis.WebSocket;
 		FakeWebSocket.sockets = [];
-		vi.stubGlobal("WebSocket", FakeWebSocket);
+		globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
 		try {
 			const user = gatewayUser();
 			user.initialized = true;
@@ -384,7 +385,7 @@ describe("Localuser gateway wiring for verifyEmailScreen", () => {
 			user.unload();
 			expect(user.verifyEmailScreenState.stop).toHaveBeenCalledTimes(1);
 		} finally {
-			vi.unstubAllGlobals();
+			globalThis.WebSocket = realWebSocket;
 		}
 	});
 
