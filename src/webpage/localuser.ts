@@ -8743,13 +8743,15 @@ function dropRemovedAccount(specialUser: Specialuser, uid: string): void {
 
 /** The wiring around handleExternalAccountChange: only the account store's own key and area
  * count, and a removal that took this tab's account moves the page. (The navigation handoff
- * writes sessionStorage; a sessionStorage-area event never means an account left.) */
+ * writes sessionStorage; a sessionStorage-area event never means an account left.) An event
+ * with no key is the whole area cleared in another tab (`localStorage.clear()`, or the browser
+ * clearing the site's data): the account store went with it, so it reads as removed. */
 export function handleStorageEvent(
 	e: StorageEvent,
 ): {ended: string[]; navigateTo: string | null} | null {
-	if (e.key !== "userinfos") return null;
+	if (e.key !== null && e.key !== "userinfos") return null;
 	if (e.storageArea && e.storageArea !== localStorage) return null;
-	return handleExternalAccountChange(Localuser.users.users, e.newValue);
+	return handleExternalAccountChange(Localuser.users.users, e.key === null ? null : e.newValue);
 }
 
 // Joins the page's one storage listener (utils.ts), behind the re-key follower. That listener
