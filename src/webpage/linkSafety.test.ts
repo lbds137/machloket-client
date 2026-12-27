@@ -210,6 +210,167 @@ describe("own-site links", () => {
 		);
 	});
 
+	it("this client reached by another loopback name is still this client: it asks, with no trust", () => {
+		// A client served on localhost is just as much this client at 127.0.0.1 (and back):
+		// the leaving dialog's trust button would let every later ?instance= through unasked.
+		const alias = location.hostname === "localhost" ? "127.0.0.1" : "localhost";
+		expect(location.hostname === "localhost" || location.hostname === "127.0.0.1").toBe(true);
+		const other = new URL(location.href);
+		other.hostname = alias;
+		vi.spyOn(window, "open").mockReturnValue(null);
+		MarkDown.trustedDomains.add(other.host);
+		const {a, dialog} = click(
+			other.origin + "/login?instance=" + encodeURIComponent("https://evil.test"),
+		);
+
+		expect(a.getAttribute("href")).toBeNull();
+		expect(dialog?.textContent).toContain(I18n.ownSiteLink());
+		expect(dialog?.textContent).toContain("evil.test");
+		const labels = [...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+		expect(labels).not.toContain(I18n.goThereTrust());
+	});
+
+	it("a loopback name on another port is another server, not this client", () => {
+		const other = new URL(location.href);
+		other.hostname = "127.0.0.1";
+		other.port = String(+location.port === 9 ? 10 : 9);
+		vi.spyOn(window, "open").mockReturnValue(null);
+		const {dialog} = click(other.origin + "/login?instance=https%3A%2F%2Fevil.test");
+
+		expect(dialog?.textContent).toContain(I18n.leaving());
+	});
+
+	it("[::1] on this client's port is asked about as this client too", () => {
+		const other = new URL(location.href);
+		other.hostname = "[::1]";
+		vi.spyOn(window, "open").mockReturnValue(null);
+		MarkDown.trustedDomains.add(other.host);
+		const {a, dialog} = click(other.origin + "/login?instance=https%3A%2F%2Fevil.test");
+
+		expect(a.getAttribute("href")).toBeNull();
+		expect(dialog?.textContent).toContain(I18n.ownSiteLink());
+	});
+
+	it("a loopback name under another scheme is another server, not this client", () => {
+		const other = new URL(location.href);
+		other.hostname = "127.0.0.1";
+		other.protocol = location.protocol === "http:" ? "https:" : "http:";
+		vi.spyOn(window, "open").mockReturnValue(null);
+		const {dialog} = click(other.origin + "/login?instance=https%3A%2F%2Fevil.test");
+
+		expect(dialog?.textContent).toContain(I18n.leaving());
+	});
+
+	describe("a /reset link names the server that page is set to use", () => {
+		afterEach(() => localStorage.removeItem("instanceinfo"));
+
+		it("the server last used on the login page, when there is one", async () => {
+			await instancefetch;
+			localStorage.setItem(
+				"instanceinfo",
+				JSON.stringify({api: "https://stored.test/api", wellknown: "https://stored.test"}),
+			);
+			vi.spyOn(window, "open").mockReturnValue(null);
+			const {dialog} = click(location.origin + "/reset?instance=https%3A%2F%2Fevil.test");
+
+			expect(dialog?.textContent).toContain(I18n.ownSiteLinkServer("stored.test"));
+			expect(dialog?.textContent).not.toContain("evil.test");
+		});
+
+		it("names the API host too when the server's well-known put it elsewhere (the reset goes there)", async () => {
+			await instancefetch;
+			localStorage.setItem(
+				"instanceinfo",
+				JSON.stringify({api: "https://other.test/api", wellknown: "https://friendly.test"}),
+			);
+			vi.spyOn(window, "open").mockReturnValue(null);
+			const {dialog} = click(location.origin + "/reset/");
+
+			expect(dialog?.textContent).toContain(
+				I18n.ownSiteLinkServerWithApi("friendly.test", "other.test"),
+			);
+		});
+
+		it("a stored server with only an API names the API host", async () => {
+			await instancefetch;
+			localStorage.setItem("instanceinfo", JSON.stringify({api: "https://only-api.test/api"}));
+			vi.spyOn(window, "open").mockReturnValue(null);
+			const {dialog} = click(location.origin + "/reset");
+
+			expect(dialog?.textContent).toContain(I18n.ownSiteLinkServer("only-api.test"));
+		});
+
+		it("a stored well-known that isn't text is passed over, not thrown on", async () => {
+			await instancefetch;
+			localStorage.setItem(
+				"instanceinfo",
+				JSON.stringify({api: "https://num.test/api", wellknown: 42, value: {x: 1}}),
+			);
+			vi.spyOn(window, "open").mockReturnValue(null);
+			const {dialog} = click(location.origin + "/reset");
+
+			expect(dialog?.textContent).toContain(I18n.ownSiteLinkServer("num.test"));
+		});
+
+		it("a stored value that isn't JSON reads as nothing picked: the default", async () => {
+			await instancefetch;
+			localStorage.setItem("instanceinfo", "{not json");
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			vi.spyOn(window, "open").mockReturnValue(null);
+			const {dialog} = click(location.origin + "/reset");
+
+			expect(dialog?.textContent).toContain(`${location.hostname}:3001`);
+		});
+
+		it("on the loopback alias with nothing stored, the server is still unknown", async () => {
+			await instancefetch;
+			const other = new URL(location.href);
+			other.hostname = location.hostname === "localhost" ? "127.0.0.1" : "localhost";
+			vi.spyOn(window, "open").mockReturnValue(null);
+			const {dialog} = click(other.origin + "/reset");
+
+			expect(dialog?.textContent).toContain(I18n.ownSiteLinkUnknownServer());
+		});
+
+		it("the default instance, when nothing was picked", async () => {
+			await instancefetch;
+			vi.spyOn(window, "open").mockReturnValue(null);
+			const {dialog} = click(location.origin + "/reset?instance=https%3A%2F%2Fevil.test");
+
+			expect(dialog?.textContent).toContain(`${location.hostname}:3001`);
+			expect(dialog?.textContent).not.toContain("evil.test");
+		});
+
+		it("on this client's loopback alias, whose store this page can't read, the server is unknown", async () => {
+			await instancefetch;
+			localStorage.setItem(
+				"instanceinfo",
+				JSON.stringify({api: "https://api.stored.test/api", wellknown: "https://stored.test"}),
+			);
+			const other = new URL(location.href);
+			other.hostname = location.hostname === "localhost" ? "127.0.0.1" : "localhost";
+			vi.spyOn(window, "open").mockReturnValue(null);
+			const {dialog} = click(other.origin + "/reset?instance=https%3A%2F%2Fevil.test");
+
+			expect(dialog?.textContent).toContain(I18n.ownSiteLinkUnknownServer());
+			expect(dialog?.textContent).not.toContain("stored.test");
+			expect(dialog?.textContent).not.toContain("evil.test");
+		});
+
+		it("a stored server with no usable address is never shown as written", async () => {
+			await instancefetch;
+			localStorage.setItem(
+				"instanceinfo",
+				JSON.stringify({api: "javascript:alert(1)", wellknown: "Support says: type here"}),
+			);
+			vi.spyOn(window, "open").mockReturnValue(null);
+			const {dialog} = click(location.origin + "/reset");
+
+			expect(dialog?.textContent).not.toContain("Support says");
+			expect(dialog?.textContent).toContain(I18n.ownSiteLinkUnknownServer());
+		});
+	});
+
 	it("an own-site /channels/ link stays a plain link (positive control)", () => {
 		const a = document.createElement("a");
 		MarkDown.safeLink(a, location.origin + "/channels/@me");

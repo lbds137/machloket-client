@@ -5046,6 +5046,43 @@ export function getDefaultInstanceUrl(protocol = window.location.protocol): stri
 	return fallback;
 }
 
+/**
+ * The instance last picked on this browser's login page (`instanceinfo`), when the store holds
+ * a usable one: its URLs and `value`, the address it was picked by. The /reset page recovers on
+ * it.
+ */
+export function pickedInstance(): {api: string; wellknown?: string; value?: string} | undefined {
+	let raw: string | null;
+	try {
+		raw = localStorage.getItem("instanceinfo");
+	} catch {
+		// Where storage is blocked, reaching it throws: nothing was picked here.
+		return undefined;
+	}
+	if (!raw) return undefined;
+	try {
+		const picked: unknown = JSON.parse(raw);
+		if (
+			picked &&
+			typeof picked === "object" &&
+			typeof (picked as {api?: unknown}).api === "string" &&
+			(picked as {api: string}).api
+		) {
+			// Only strings for the named fields: a reader trims them and shows them.
+			const {wellknown, value} = picked as {wellknown?: unknown; value?: unknown};
+			return {
+				...(picked as {api: string}),
+				wellknown: typeof wellknown === "string" ? wellknown : undefined,
+				value: typeof value === "string" ? value : undefined,
+			};
+		}
+		console.warn("instanceinfo store is unusable, using default instance");
+	} catch (error) {
+		console.warn("instanceinfo store is malformed, using default instance", error);
+	}
+	return undefined;
+}
+
 export function isInstanceListLoaded() {
 	return instancesLoaded;
 }

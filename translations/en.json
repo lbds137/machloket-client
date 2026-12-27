@@ -630,6 +630,7 @@
 	"listUnreadable": "The server sent this list in a form Machloket can't read.",
 	"ownSiteLink": "Open this page of the app?",
 	"ownSiteLinkServer": "This link opens a sign-in or invite page set to use the server $1. Only sign in there if you trust that server.",
+	"ownSiteLinkServerWithApi": "This link opens a sign-in or invite page set to use the server $1, which sends what you type there to $2. Only sign in there if you trust both.",
 	"ownSiteLinkUnknownServer": "This link opens a sign-in or invite page set to use a server whose address can't be shown. Only sign in there if you trust the link's sender.",
 	"loaded": "Loaded",
 	"loading": "Loading…",

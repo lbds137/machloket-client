@@ -2,7 +2,7 @@ import {I18n} from "./i18n.js";
 import {pageNav} from "./utils/netUtils.js";
 import {Dialog, FormError} from "./settings.js";
 import {ServerLine} from "./utils/serverLine.js";
-import {getapiurls, getDefaultInstanceUrl, instancefetch} from "./utils/utils.js";
+import {getapiurls, getDefaultInstanceUrl, instancefetch, pickedInstance} from "./utils/utils.js";
 /**
  * A reset link's token (`#token=…`), taken out of the address bar. It works like a password
  * until it's used: it must not stay in history, bookmarks or anything that shows the URL.
@@ -22,23 +22,8 @@ type RecoveryInstance = {api: string; wellknown?: string; value?: string};
 /** The instance to recover on: the one last picked on the login page, else the list's default
  * (a reset link opened on a fresh browser has no picked instance). */
 export async function recoveryInstance(): Promise<RecoveryInstance | null> {
-	const raw = localStorage.getItem("instanceinfo");
-	if (raw) {
-		try {
-			const picked: unknown = JSON.parse(raw);
-			if (
-				picked &&
-				typeof picked === "object" &&
-				typeof (picked as {api?: unknown}).api === "string" &&
-				(picked as {api: string}).api
-			) {
-				return picked as RecoveryInstance;
-			}
-			console.warn("instanceinfo store is unusable, using default instance");
-		} catch (error) {
-			console.warn("instanceinfo store is malformed, using default instance", error);
-		}
-	}
+	const picked = pickedInstance();
+	if (picked) return picked;
 	await instancefetch;
 	const url = getDefaultInstanceUrl();
 	const urls = url ? await getapiurls(url) : null;
