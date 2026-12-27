@@ -4508,6 +4508,9 @@ class Channel extends SnowFlake {
 		if (json.thread_metadata !== undefined) {
 			this.threadData = json.thread_metadata;
 		}
+		if (json.member !== undefined) {
+			this.member = json.member;
+		}
 		// Pills drawn before the flip carry its look (.reactionClosed). The map is the client's
 		// one, every channel's messages in it.
 		if (wasArchived !== !!this.threadData?.archived) {
