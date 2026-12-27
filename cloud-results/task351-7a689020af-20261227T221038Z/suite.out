@@ -1,0 +1,77 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=7a689020
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=7a689020
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=7a689020
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |unit (chromium)| scrollAnchor.test.ts (37 tests | 2 failed) 30427ms
+   × without scroll anchoring, an image growing a row cut off by the top edge is made up for 1511ms
+   × a jump that has nowhere to scroll leaves the view following the newest message 1470ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| scrollAnchor.test.ts > without scroll anchoring, an image growing a row cut off by the top edge is made up for
+AssertionError: expected 300 to be close to +0, received difference is 300, but expected 0.5
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/scrollAnchor.test.ts/unit--chromium--without-scroll-anchoring--an-image-growing-a-row-cut-off-by-the-top-edge-is-made-up-for.png
+
+ ❯ scrollAnchor.test.ts:369:38
+    367|  grow(msgs, "114", 300);
+    368|  await settle();
+    369|  expect(topOf(msgs, "115") - before).toBeCloseTo(0, 0);
+       |                                      ^
+    370| });
+    371|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |unit (chromium)| scrollAnchor.test.ts > a jump that has nowhere to scroll leaves the view following the newest message
+AssertionError: expected 300 to be less than 4
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/scrollAnchor.test.ts/unit--chromium--a-jump-that-has-nowhere-to-scroll-leaves-the-view-following-the-newest-message.png
+
+ ❯ scrollAnchor.test.ts:409:27
+    407|  grow(msgs, "117", 300);
+    408|  await settle();
+    409|  expect(fromBottom(root)).toBeLessThan(4);
+       |                           ^
+    410| });
+    411|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 378 passed (379)
+      Tests  2 failed | 4870 passed (4872)
+   Start at  22:11:42
+   Duration  163.76s (tests 84%, import 8%, worker 7%, setup 1%)
+
