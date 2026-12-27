@@ -6,9 +6,12 @@ import {addInstance, captureRequests, recordRequests} from "./test/setup";
 await import("./localuser");
 const {I18n} = await import("./i18n");
 const {makeRegister} = await import("./register");
+const {pageNav} = await import("./utils/netUtils");
 await I18n.done;
 
 const INITIAL_URL = window.location.pathname + window.location.search + window.location.hash;
+const SAVED_USERINFOS = localStorage.getItem("userinfos");
+const SAVED_ACTIVE_USER = sessionStorage.getItem("activeuser");
 
 function storedInstance() {
 	return JSON.parse(localStorage.getItem("instanceinfo") ?? "null") as {api: string} | null;
@@ -49,10 +52,16 @@ function submitRegister() {
 
 beforeEach(() => {
 	localStorage.removeItem("instanceinfo");
+	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
+	sessionStorage.removeItem("activeuser");
 });
 
 afterEach(() => {
 	window.history.replaceState(null, "", INITIAL_URL);
+	if (SAVED_USERINFOS === null) localStorage.removeItem("userinfos");
+	else localStorage.setItem("userinfos", SAVED_USERINFOS);
+	if (SAVED_ACTIVE_USER === null) sessionStorage.removeItem("activeuser");
+	else sessionStorage.setItem("activeuser", SAVED_ACTIVE_USER);
 	vi.restoreAllMocks();
 	document.body.replaceChildren();
 });
@@ -270,4 +279,61 @@ it("keeps the field hidden on non-OK config without ?token= and visible across c
 	await pickInstance("http://closed2.test");
 	await vi.waitUntil(() => signupCodeInput()?.checkVisibility() === true, {timeout: 2000});
 	expect(signupCodeInput()?.checkVisibility()).toBe(true);
+});
+
+it("sends both Referrer token and body.invite on /register?token=...&invite=... and lands on /channels/@me", async () => {
+	window.history.replaceState(
+		null,
+		"",
+		"/register?token=SIGNUP77&invite=INVITE88&goback=%2Fchannels%2F1%2F2",
+	);
+	addInstance("http://combo-reg.test", 0);
+	captureRequests("http://combo-reg.test/api/v9/policies/instance/config", () =>
+		Response.json({
+			register_allowNewRegistration: false,
+			register_disabled: false,
+			register_requireInvite: true,
+		}),
+	);
+	const regs = recordRequests("http://combo-reg.test/api/v9/auth/register", () =>
+		Response.json({token: "tok-combined"}),
+	);
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+
+	makeRegister(false, "");
+	await pickInstance("http://combo-reg.test");
+
+	const input = signupCodeInput();
+	expect(input).toBeDefined();
+	expect(input!.checkVisibility()).toBe(true);
+	expect(input!.value).toBe("SIGNUP77");
+
+	submitRegister();
+	await vi.waitUntil(() => go.mock.calls.length > 0, {timeout: 2000});
+	expect(regs).toHaveLength(1);
+	expect(regs[0].headers.get("Referrer")).toBe(`${window.location.origin}/register?token=SIGNUP77`);
+	const body = regs[0].body as {invite?: unknown};
+	expect(body.invite).toBe("INVITE88");
+	expect(Object.values(body)).not.toContain("SIGNUP77");
+	expect(go).toHaveBeenCalledWith("/channels/@me");
+});
+
+it("preserves body.invite when ?token= is cleared on a combined /register?token=...&invite=... link", async () => {
+	window.history.replaceState(null, "", "/register?token=ORIGTOK&invite=INVITE99");
+	addInstance("http://combo-clear.test", 0);
+	const regs = recordRequests("http://combo-clear.test/api/v9/auth/register", () => {
+		return new Promise<Response>(() => {});
+	});
+
+	makeRegister(false, "", () => {});
+	await pickInstance("http://combo-clear.test");
+
+	const input = signupCodeInput();
+	expect(input).toBeDefined();
+	setInputValue(input!, "   ");
+
+	submitRegister();
+	await vi.waitUntil(() => regs.length > 0, {timeout: 2000});
+	expect(regs[0].headers.get("Referrer")).toBeNull();
+	expect((regs[0].body as {invite?: unknown}).invite).toBe("INVITE99");
 });
