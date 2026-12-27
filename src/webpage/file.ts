@@ -8,6 +8,7 @@ import {createGifPauseButton} from "./utils/gifPlayback.js";
 import {attachmentUrl, CDN_LINK_MARGIN_MS} from "./utils/netUtils.js";
 import {getSensitiveContentSync} from "./utils/sensitiveContent.js";
 import {gateMedia, isDirectMedia, loadPrompt, type MediaHosts} from "./utils/mediaGate.js";
+import {hasKlipyProvider} from "./utils/klipy.js";
 /** The picture in each drawn box that has no cover, or one that was lifted. Kept by box and not by
  * file: the pins and a report's preview draw the chat's own files again, with covers of their own. */
 const uncovered = new WeakMap<Element, File>();
@@ -30,13 +31,20 @@ class File {
 	private readonly hosts: MediaHosts | undefined;
 	/** Set once a tap loaded this file's media from another host: a re-render shows it. */
 	private mediaLoaded = false;
+	/** The account's own hosts (and whether its server offers KLIPY) for the media gate. */
+	private get mediaHosts(): MediaHosts | undefined {
+		const info = this.owner?.info ?? this.hosts;
+		const klipy = this.owner?.localuser
+			? hasKlipyProvider(this.owner.localuser.gifProviders)
+			: Boolean(this.hosts?.klipy);
+		if (!info) return klipy ? {klipy: true} : undefined;
+		return klipy ? {...info, klipy: true} : info;
+	}
 	/** Whether drawing this file would fetch from a host other than the account's own unasked. */
 	heldForTap() {
 		const playable = ["image/", "video/", "audio/"].some((t) => this.content_type.startsWith(t));
 		return (
-			playable &&
-			!this.mediaLoaded &&
-			!isDirectMedia(this.proxy_url || this.url, this.owner?.info ?? this.hosts)
+			playable && !this.mediaLoaded && !isDirectMedia(this.proxy_url || this.url, this.mediaHosts)
 		);
 	}
 	/** The user asked for this file's media (a Load tap, or tapping it open in the viewer). */
@@ -131,7 +139,7 @@ class File {
 		// A picture, video or sound on another host (a bot's component media, say) waits for a
 		// Load tap. The upload preview's blob: is own; the viewer asks through heldForTap itself.
 		if (this.heldForTap()) {
-			return gateMedia(src, this.owner?.info ?? this.hosts, () => {
+			return gateMedia(src, this.mediaHosts, () => {
 				this.allowLoad();
 				return this.getHTML(temp, fullScreen);
 			});

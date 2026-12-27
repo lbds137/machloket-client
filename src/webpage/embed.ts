@@ -14,7 +14,7 @@ import {apiFetch} from "./utils/apiFetch.js";
 import {DEFAULT_ANIMATE_GIFS, getPreferences} from "./utils/storage/userPreferences.js";
 import {createGifPauseButton, effectiveAnimateMode} from "./utils/gifPlayback.js";
 import {gateMediaAll, MediaGate, type LoadedOrigins, type MediaHosts} from "./utils/mediaGate.js";
-import {isKlipyMediaUrl} from "./utils/klipy.js";
+import {hasKlipyProvider, isKlipyMediaUrl} from "./utils/klipy.js";
 
 /** The hosts that serve YouTube's embeddable player. */
 const YOUTUBE_PLAYER_HOSTS = new Set([
@@ -288,7 +288,8 @@ class Embed {
 	get picture() {
 		for (const pic of [this.json.thumbnail, this.json.image]) {
 			const direct = httpSrc(pic?.url);
-			const src = isKlipyMediaUrl(direct) ? direct : (httpSrc(pic?.proxy_url) ?? direct);
+			const src =
+				this.klipyEnabled && isKlipyMediaUrl(direct) ? direct : (httpSrc(pic?.proxy_url) ?? direct);
 			if (pic && src) return {...pic, src};
 		}
 		return undefined;
@@ -301,7 +302,9 @@ class Embed {
 	get gifvVideoSrc() {
 		const video = this.json.video;
 		const direct = httpSrc(video?.url);
-		return isKlipyMediaUrl(direct) ? direct : (httpSrc(video?.proxy_url) ?? direct);
+		return this.klipyEnabled && isKlipyMediaUrl(direct)
+			? direct
+			: (httpSrc(video?.proxy_url) ?? direct);
 	}
 	get message() {
 		return this.owner;
@@ -315,12 +318,23 @@ class Embed {
 	get localuser() {
 		return this.guild.localuser;
 	}
+	/** Whether the account's instance offers KLIPY in its GIF providers. */
+	private get klipyEnabled(): boolean {
+		const providers =
+			this.message?.channel?.guild?.localuser?.gifProviders ??
+			this.message?.channel?.localuser?.gifProviders;
+		return hasKlipyProvider(providers);
+	}
 	/** The account's own hosts for the media gate; none known (a bare owner) means none is own. */
 	private get mediaHosts(): MediaHosts | undefined {
-		return this.message?.channel?.guild?.localuser?.info ?? this.message?.channel?.localuser?.info;
+		const info =
+			this.message?.channel?.guild?.localuser?.info ?? this.message?.channel?.localuser?.info;
+		if (!info) return this.klipyEnabled ? {klipy: true} : undefined;
+		return this.klipyEnabled ? {...info, klipy: true} : info;
 	}
-	/** `build()` at once when every address in `urls` is own or KLIPY media, or from an origin
-	 * this embed's Load already allowed; otherwise behind one Load row naming the other hosts. */
+	/** `build()` at once when every address in `urls` is own or instance-enabled KLIPY media, or
+	 * from an origin this embed's Load already allowed; otherwise behind one Load row naming the
+	 * other hosts. */
 	private gated(urls: (string | undefined)[], build: () => HTMLElement): HTMLElement {
 		return gateMediaAll(urls, this.mediaHosts, build, this.loadedOrigins);
 	}
@@ -332,7 +346,7 @@ class Embed {
 		gate?: MediaGate,
 	) {
 		const directSrc = httpSrc(target[urlKey]);
-		const useDirect = isKlipyMediaUrl(directSrc);
+		const useDirect = this.klipyEnabled && isKlipyMediaUrl(directSrc);
 		const proxySrc = useDirect ? undefined : httpSrc(target[proxyKey]);
 		const src = useDirect ? directSrc : (proxySrc ?? directSrc);
 		if (!src) return false;
@@ -540,6 +554,7 @@ class Embed {
 						content_type: "image/",
 					},
 					null,
+					this.mediaHosts,
 				),
 			]);
 			full.show();
@@ -627,10 +642,14 @@ class Embed {
 			if (thumbnail && (httpSrc(thumbnail.proxy_url) ?? httpSrc(thumbnail.url))) {
 				const img = document.createElement("img");
 				img.classList.add("embedimg");
-				img.onclick = function () {
+				img.onclick = () => {
 					if (!img.src) return;
 					const full = new ImagesDisplay([
-						new File({id: "", filename: "", url: img.src, size: -1, content_type: "image/"}, null),
+						new File(
+							{id: "", filename: "", url: img.src, size: -1, content_type: "image/"},
+							null,
+							this.mediaHosts,
+						),
 					]);
 					full.show();
 				};
@@ -996,7 +1015,11 @@ class Embed {
 				img.onclick = async () => {
 					if (!img.src) return;
 					const full = new ImagesDisplay([
-						new File({id: "", filename: "", url: img.src, size: -1, content_type: "image/"}, null),
+						new File(
+							{id: "", filename: "", url: img.src, size: -1, content_type: "image/"},
+							null,
+							this.mediaHosts,
+						),
 					]);
 					full.show();
 				};

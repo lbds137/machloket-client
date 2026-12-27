@@ -5234,21 +5234,6 @@ export function isDefaultInstance(value: string): boolean {
 	return !!own && asked !== undefined && comparableInstanceUrl(own) === asked;
 }
 
-export function debounce<T extends (...args: any[]) => any>(
-	func: T,
-	wait: number = 350,
-): (...args: Parameters<T>) => void {
-	let timeout: ReturnType<typeof setTimeout>;
-	return function executedFunction(...args: Parameters<T>) {
-		const later = () => {
-			clearTimeout(timeout);
-			func(...args);
-		};
-		clearTimeout(timeout);
-		timeout = setTimeout(later, wait);
-	};
-}
-
 const laterStorageFollowers: ((event: StorageEvent) => void)[] = [];
 /** Adds `follower` to the page's one storage listener, after the D3 re-key follower and after
  * the followers added before it. Returns what takes it off again. An account that moved is
