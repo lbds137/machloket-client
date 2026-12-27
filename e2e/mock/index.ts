@@ -25,6 +25,7 @@
  * - GET  /api/v9/users/@me/settings-proto/2/json    -> MOCK_SETTINGS_PROTO (empty favoriteGifs proto)
  * - PATCH /api/v9/users/@me/settings-proto/2/json   -> MOCK_SETTINGS_PROTO
  * - GET  /_spacebar/api/v1/integrations/gif         -> MOCK_GIF_INTEGRATIONS (empty GIF providers)
+ * - GET  /_spacebar/api/v1/integrations/gif/klipy   -> 404 (unconfigured by default; specs opt in)
  * - GET  /api/v9/guilds/:guildId/welcome-screen     -> MOCK_WELCOME_SCREEN (enabled: false)
  * - GET  /api/v9/guilds/:guildId/application-command-index -> MOCK_COMMAND_INDEX (3 chat-input
  *                                                      commands: visible / admins-only / denied)
@@ -1766,12 +1767,15 @@ export async function mountMockInstance(
 				return fulfillJson([]);
 			}
 
-			// 7. GIF provider discovery (src/webpage/localuser.ts)
+			// 7. GIF provider discovery + KLIPY key route (src/webpage/localuser.ts)
 			if (method === "GET" && pathname === "/_spacebar/api/v1/integrations/gif") {
 				const close = closeAfterReady;
 				closeAfterReady = undefined;
 				close?.();
 				return fulfillJson(MOCK_GIF_INTEGRATIONS);
+			}
+			if (method === "GET" && pathname === "/_spacebar/api/v1/integrations/gif/klipy") {
+				return fulfillJson({message: "KLIPY not configured"}, 404);
 			}
 
 			// 8. Custom badges (src/webpage/user.ts)

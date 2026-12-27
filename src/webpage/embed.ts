@@ -14,6 +14,7 @@ import {apiFetch} from "./utils/apiFetch.js";
 import {DEFAULT_ANIMATE_GIFS, getPreferences} from "./utils/storage/userPreferences.js";
 import {createGifPauseButton, effectiveAnimateMode} from "./utils/gifPlayback.js";
 import {gateMediaAll, MediaGate, type LoadedOrigins, type MediaHosts} from "./utils/mediaGate.js";
+import {isKlipyMediaUrl} from "./utils/klipy.js";
 
 /** The hosts that serve YouTube's embeddable player. */
 const YOUTUBE_PLAYER_HOSTS = new Set([
@@ -286,7 +287,8 @@ class Embed {
 	 * http(s) url. */
 	get picture() {
 		for (const pic of [this.json.thumbnail, this.json.image]) {
-			const src = httpSrc(pic?.proxy_url) ?? httpSrc(pic?.url);
+			const direct = httpSrc(pic?.url);
+			const src = isKlipyMediaUrl(direct) ? direct : (httpSrc(pic?.proxy_url) ?? direct);
 			if (pic && src) return {...pic, src};
 		}
 		return undefined;
@@ -298,7 +300,8 @@ class Embed {
 	/** A GIF embed's looping video, when it has an http(s) one. */
 	get gifvVideoSrc() {
 		const video = this.json.video;
-		return httpSrc(video?.proxy_url) ?? httpSrc(video?.url);
+		const direct = httpSrc(video?.url);
+		return isKlipyMediaUrl(direct) ? direct : (httpSrc(video?.proxy_url) ?? direct);
 	}
 	get message() {
 		return this.owner;
@@ -316,8 +319,8 @@ class Embed {
 	private get mediaHosts(): MediaHosts | undefined {
 		return this.message?.channel?.guild?.localuser?.info ?? this.message?.channel?.localuser?.info;
 	}
-	/** `build()` at once when every address in `urls` is own media or from a host this embed's
-	 * Load already allowed; otherwise behind one Load row naming the other hosts. */
+	/** `build()` at once when every address in `urls` is own or KLIPY media, or from an origin
+	 * this embed's Load already allowed; otherwise behind one Load row naming the other hosts. */
 	private gated(urls: (string | undefined)[], build: () => HTMLElement): HTMLElement {
 		return gateMediaAll(urls, this.mediaHosts, build, this.loadedOrigins);
 	}
@@ -328,8 +331,10 @@ class Embed {
 		urlKey: string,
 		gate?: MediaGate,
 	) {
-		const proxySrc = httpSrc(target[proxyKey]);
-		const src = proxySrc ?? httpSrc(target[urlKey]);
+		const directSrc = httpSrc(target[urlKey]);
+		const useDirect = isKlipyMediaUrl(directSrc);
+		const proxySrc = useDirect ? undefined : httpSrc(target[proxyKey]);
+		const src = useDirect ? directSrc : (proxySrc ?? directSrc);
 		if (!src) return false;
 		const key = proxySrc ? proxyKey : urlKey;
 		const start = () => {

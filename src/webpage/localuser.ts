@@ -39,7 +39,6 @@ import {
 	setTheme,
 	Specialuser,
 	parseStoredAccounts,
-	debounce,
 	pingResponse,
 	rekeyStoredUsers,
 	serialiseForStore,
@@ -55,6 +54,12 @@ import {
 import {assignableKey} from "./utils/assignableKey.js";
 import {isValidTemplateCode} from "./utils/templateCode.js";
 import {CDN_LINK_MARGIN_MS, cssUrl} from "./utils/netUtils.js";
+import {
+	fetchKlipyCategories,
+	fetchKlipySearch,
+	fetchKlipyTrending,
+	isKlipyMediaUrl,
+} from "./utils/klipy.js";
 import {
 	channeljson,
 	creatPollJSON,
@@ -6864,6 +6869,14 @@ class Localuser {
 			height: number;
 			preview: string;
 		}
+		type PickerCategory = {name: string; query?: string; src: string};
+		type PickerGif = {
+			src: string;
+			preview?: string;
+			width: number;
+			height: number;
+			title?: string;
+		};
 		const menu = document.createElement("div");
 		menu.classList.add("flexttb", "gifmenu");
 		menu.style.bottom = getViewportHeight() - rect.top + 15 + "px";
@@ -6872,21 +6885,125 @@ class Localuser {
 		Contextmenu.keepOnScreen(menu);
 		Contextmenu.declareMenu(menu);
 
+		let closed = false;
+		let searchTimer: ReturnType<typeof setTimeout> | undefined;
+		let providerAbort: AbortController | undefined;
+		let searchAbort: AbortController | undefined;
+		const cancelPendingSearch = () => {
+			if (searchTimer !== undefined) {
+				clearTimeout(searchTimer);
+				searchTimer = undefined;
+			}
+		};
+		const abortProvider = () => {
+			providerAbort?.abort();
+			providerAbort = undefined;
+		};
+		const abortSearch = () => {
+			searchAbort?.abort();
+			searchAbort = undefined;
+		};
+		Contextmenu.onClose(menu, () => {
+			closed = true;
+			cancelPendingSearch();
+			abortProvider();
+			abortSearch();
+		});
+		const isAlive = () => !closed && menu.isConnected && !menu.classList.contains("removeElm");
+		const safeRefreshUrl = async (url: string): Promise<string> => {
+			if (isKlipyMediaUrl(url) || typeof this.refreshIfNeeded !== "function") return url;
+			try {
+				return await this.refreshIfNeeded(url);
+			} catch {
+				return url;
+			}
+		};
+
 		const providers = this.gifProviders.length ? this.gifProviders : ["klipy"];
 		let selectedProvider = providers[0];
+		const isKlipy = (provider: string) => provider.toLowerCase() === "klipy";
 
-		const showGifError = () => {
-			menu.textContent = "";
+		let tabBar: HTMLDivElement | undefined;
+		const tabButtons: HTMLButtonElement[] = [];
+		const markPicked = (btn: HTMLButtonElement, picked: boolean) => {
+			btn.classList.toggle("active", picked);
+			btn.setAttribute("aria-pressed", String(picked));
+		};
+
+		const makeErrorDiv = (unavailable: boolean) => {
 			const errDiv = document.createElement("div");
 			errDiv.style.margin = "auto";
 			errDiv.style.padding = "16px";
 			errDiv.style.textAlign = "center";
 			const msg = document.createElement("p");
-			msg.textContent = I18n.failedToLoadGifs();
+			msg.textContent = unavailable ? I18n.gifsUnavailable() : I18n.failedToLoadGifs();
 			errDiv.appendChild(msg);
-			menu.appendChild(errDiv);
+			return errDiv;
 		};
-		const fetchTrending = async (provider: string) => {
+
+		const clearBody = () => {
+			for (const child of [...menu.children]) {
+				if (child !== tabBar) child.remove();
+			}
+		};
+
+		let klipyKeyNotConfigured = false;
+		let klipyKeyPromise: Promise<string | null> | undefined;
+		const getKlipyKey = async (): Promise<string | null> => {
+			if (klipyKeyNotConfigured) return null;
+			if (klipyKeyPromise) return klipyKeyPromise;
+			let keyUrl: string;
+			try {
+				keyUrl = new URL("/_spacebar/api/v1/integrations/gif/klipy", this.info.api).href;
+			} catch {
+				return null;
+			}
+			const pending = (async (): Promise<string | null> => {
+				try {
+					const res = await apiFetch(keyUrl, {headers: this.headers});
+					if (res.status === 404) {
+						klipyKeyNotConfigured = true;
+						klipyKeyPromise = undefined;
+						return null;
+					}
+					if (!res.ok) {
+						klipyKeyPromise = undefined;
+						return null;
+					}
+					const data = (await res.json()) as {api_key?: unknown};
+					const key =
+						typeof data?.api_key === "string" && data.api_key.trim() ? data.api_key.trim() : null;
+					if (!key) {
+						klipyKeyPromise = undefined;
+					}
+					return key;
+				} catch {
+					klipyKeyPromise = undefined;
+					return null;
+				}
+			})();
+			klipyKeyPromise = pending;
+			return pending;
+		};
+
+		const fetchTrending = async (
+			provider: string,
+			signal: AbortSignal,
+		): Promise<{categories: PickerCategory[]; gifs: PickerGif[]} | undefined> => {
+			if (isKlipy(provider)) {
+				try {
+					const key = await getKlipyKey();
+					if (!key || signal.aborted) return undefined;
+					const [categories, trendingGifs] = await Promise.all([
+						fetchKlipyCategories(key, I18n.lang, signal),
+						fetchKlipyTrending(key, I18n.lang, 24, signal),
+					]);
+					if (!categories || !trendingGifs) return undefined;
+					return {categories, gifs: trendingGifs};
+				} catch {
+					return undefined;
+				}
+			}
 			try {
 				const res = await apiFetch(
 					this.info.api +
@@ -6895,47 +7012,62 @@ class Localuser {
 							["locale", I18n.lang],
 							["provider", provider],
 						]),
-					{headers: this.headers},
+					{headers: this.headers, signal},
 				);
-				if (!res.ok) {
-					showGifError();
-					return undefined;
-				}
-				return (await res.json()) as {
-					categories: {name: string; src: string}[];
-					gifs: [fullgif];
+				if (!res.ok) return undefined;
+				const data = (await res.json()) as {
+					categories?: {name: string; src: string}[];
+					gifs?: fullgif[];
+				};
+				if (!data || typeof data !== "object") return undefined;
+				return {
+					categories: Array.isArray(data.categories) ? data.categories : [],
+					gifs: Array.isArray(data.gifs)
+						? data.gifs.map((gif) => ({
+								src: gif.gif_src,
+								width: gif.width,
+								height: gif.height,
+								title: gif.title,
+							}))
+						: [],
 				};
 			} catch {
-				showGifError();
-				return;
+				return undefined;
 			}
 		};
-		let trending = await fetchTrending(selectedProvider);
-		if (!trending) return;
+
 		const gifbox = document.createElement("div");
 		gifbox.classList.add("gifbox");
 		const search = document.createElement("input");
-		let gifs = gifbox;
-		const placeGifs = (
-			gifs: HTMLDivElement,
-			gifReturns: {src: string; width: number; height: number; title?: string}[],
-		) => {
+		search.classList.add("searchGifBar");
+		const setSearchLabel = (provider: string) => {
+			const label = I18n.searchGifs(isKlipy(provider) ? "KLIPY" : provider);
+			search.placeholder = label;
+			search.setAttribute("aria-label", label);
+		};
+		setSearchLabel(selectedProvider);
+
+		let gifs: HTMLDivElement = gifbox;
+		const placeGifs = (target: HTMLDivElement, gifReturns: PickerGif[]) => {
 			const width = menu.getBoundingClientRect().width;
 			let left = 0;
 			let right = width < 370 ? Infinity : 0;
 			for (const gif of gifReturns) {
 				const div = document.createElement("div");
 				div.classList.add("gifBox");
-				const img = createImg(gif.src);
-				this.refreshIfNeeded(gif.src).then((url) => {
-					if (url === gif.src) return;
+				const previewSrc = gif.preview ?? gif.src;
+				const img = createImg(previewSrc);
+				void safeRefreshUrl(previewSrc).then((url) => {
+					if (url === previewSrc || !img.isConnected || !isAlive()) return;
 					img.setSrcs(url);
 				});
 				if (gif.title) img.alt = gif.title;
-				const scale = gif.width / 196;
+				const gifWidth = gif.width > 0 ? gif.width : 196;
+				const gifHeight = gif.height > 0 ? gif.height : 196;
+				const scale = gifWidth / 196;
 
-				img.width = gif.width / scale;
-				img.height = gif.height / scale;
+				img.width = gifWidth / scale;
+				img.height = gifHeight / scale;
 				div.append(img);
 
 				const star = document.createElement("span");
@@ -6954,8 +7086,8 @@ class Localuser {
 						star.classList.add("favorited");
 						this.favorites.favoriteGif(gif.src, {
 							src: gif.src,
-							width: gif.width,
-							height: gif.height,
+							width: gifWidth,
+							height: gifHeight,
 						});
 					}
 				};
@@ -6970,7 +7102,7 @@ class Localuser {
 					div.style.left = "210px";
 				}
 
-				gifs.append(div);
+				target.append(div);
 
 				div.onclick = () => {
 					if (this.channelfocus) {
@@ -6980,14 +7112,30 @@ class Localuser {
 							sticker_ids: [],
 							replyingto: this.channelfocus.replyingto,
 						});
-						menu.remove();
+						closed = true;
+						cancelPendingSearch();
+						abortProvider();
+						abortSearch();
+						if (Contextmenu.currentmenu === menu) {
+							Contextmenu.declareMenu();
+						} else {
+							menu.remove();
+						}
 						this.channelfocus.replyingto = null;
 					}
 				};
 			}
-			gifs.style.height = (right == Infinity ? left : Math.max(left, right)) + "px";
+			target.style.height = (right == Infinity ? left : Math.max(left, right)) + "px";
 		};
+
+		let providerSeq = 0;
+		let searchSeq = 0;
+
 		const searchBox = async (provider: string) => {
+			cancelPendingSearch();
+			abortSearch();
+			if (!isAlive() || provider !== selectedProvider) return;
+			const reqSeq = ++searchSeq;
 			gifs.remove();
 			if (search.value === "") {
 				menu.append(gifbox);
@@ -6998,62 +7146,155 @@ class Localuser {
 			gifs.classList.add("gifbox");
 			menu.append(gifs);
 			const sValue = search.value;
-			let gifReturns: fullgif[];
-			try {
-				const res = await apiFetch(
-					this.info.api +
-						"/gifs/search?" +
-						new URLSearchParams([
-							["locale", I18n.lang],
-							["q", sValue],
-							["limit", "500"],
-							["provider", provider],
-						]),
-					{headers: this.headers},
-				);
-				if (!res.ok) {
-					showGifError();
-					return;
+			const target = gifs;
+			const controller = new AbortController();
+			searchAbort = controller;
+			let results: PickerGif[] | null;
+			if (isKlipy(provider)) {
+				try {
+					const key = await getKlipyKey();
+					results =
+						key && !controller.signal.aborted
+							? await fetchKlipySearch(key, sValue, I18n.lang, 50, controller.signal)
+							: null;
+				} catch {
+					results = null;
 				}
-				gifReturns = (await res.json()) as fullgif[];
-			} catch {
-				showGifError();
+			} else {
+				try {
+					const res = await apiFetch(
+						this.info.api +
+							"/gifs/search?" +
+							new URLSearchParams([
+								["locale", I18n.lang],
+								["q", sValue],
+								["limit", "500"],
+								["provider", provider],
+							]),
+						{headers: this.headers, signal: controller.signal},
+					);
+					if (!res.ok) {
+						results = null;
+					} else {
+						const raw = (await res.json()) as fullgif[];
+						results = Array.isArray(raw)
+							? raw.map((gif) => ({
+									src: gif.gif_src,
+									width: gif.width,
+									height: gif.height,
+									title: gif.title,
+								}))
+							: null;
+					}
+				} catch {
+					results = null;
+				}
+			}
+			if (
+				reqSeq !== searchSeq ||
+				sValue !== search.value ||
+				provider !== selectedProvider ||
+				!isAlive()
+			) {
 				return;
 			}
-			if (sValue !== search.value) {
+			if (!results) {
+				target.append(makeErrorDiv(isKlipy(provider)));
 				return;
 			}
-			placeGifs(
-				gifs,
-				gifReturns.map((gif) => {
-					return {src: gif.gif_src, width: gif.width, height: gif.height, title: gif.title};
-				}),
-			);
+			placeGifs(target, results);
 		};
-		const debouncedSearch = debounce(() => searchBox(selectedProvider), 350);
-		search.oninput = () => {
-			debouncedSearch();
-		};
-		search.classList.add("searchGifBar");
-		search.placeholder = I18n.searchGifs(selectedProvider);
 
-		let tabBar: HTMLDivElement | undefined;
-		const tabButtons: HTMLButtonElement[] = [];
-		const markPicked = (btn: HTMLButtonElement, picked: boolean) => {
-			btn.classList.toggle("active", picked);
-			btn.setAttribute("aria-pressed", String(picked));
+		search.oninput = () => {
+			cancelPendingSearch();
+			if (!isAlive()) return;
+			searchTimer = setTimeout(() => {
+				searchTimer = undefined;
+				if (!isAlive() || !search.isConnected) return;
+				void searchBox(selectedProvider);
+			}, 350);
 		};
-		const switchProvider = async (provider: string) => {
-			selectedProvider = provider;
-			tabButtons.forEach((btn, i) => {
-				markPicked(btn, providers[i] === provider);
-			});
-			search.placeholder = I18n.searchGifs(provider);
-			const newTrending = await fetchTrending(provider);
-			if (!newTrending) return;
-			trending = newTrending;
-			gifbox.textContent = "";
-			for (const category of trending!.categories) {
+
+		const openCollection = (titleText: string, items: PickerGif[]) => {
+			cancelPendingSearch();
+			abortSearch();
+			++searchSeq;
+			search.remove();
+			gifs.remove();
+			gifs = document.createElement("div");
+			gifs.classList.add("gifbox");
+
+			const titleDiv = document.createElement("div");
+			titleDiv.classList.add("flexltr", "title");
+
+			const back = document.createElement("span");
+			back.classList.add("svg-leftArrow");
+			back.setAttribute("aria-label", I18n.search.back());
+			actAsButton(back);
+			back.onclick = (e) => {
+				e.stopImmediatePropagation();
+				titleDiv.remove();
+				gifs.remove();
+				search.value = "";
+				gifs = gifbox;
+				menu.append(search, gifbox);
+				search.focus();
+			};
+
+			const heading = document.createElement("h3");
+			heading.textContent = titleText;
+			titleDiv.append(back, heading);
+
+			menu.append(titleDiv, gifs);
+			placeGifs(gifs, items);
+		};
+
+		const populateGifbox = async (
+			provider: string,
+			data: {categories: PickerCategory[]; gifs: PickerGif[]},
+			isCurrent: () => boolean,
+		) => {
+			const frag = document.createDocumentFragment();
+			const favs = this.favorites.favoriteGifs();
+			if (favs.length) {
+				for (const fav of favs) {
+					void safeRefreshUrl(fav.src).then((refreshed) => {
+						fav.src = refreshed;
+					});
+				}
+				const firstFavSrc = await safeRefreshUrl(favs[0].src);
+				if (!isCurrent()) return false;
+
+				const div = document.createElement("div");
+				div.classList.add("gifPreviewBox");
+				const img = document.createElement("img");
+				img.src = firstFavSrc;
+				const title = document.createElement("span");
+				title.textContent = I18n.favoriteGifs();
+				div.append(img, title);
+				frag.append(div);
+				div.onclick = (e) => {
+					e.stopImmediatePropagation();
+					if (!isCurrent()) return;
+					openCollection(I18n.favoriteGifs(), favs);
+				};
+			}
+			if (data.gifs.length) {
+				const div = document.createElement("div");
+				div.classList.add("gifPreviewBox");
+				const img = document.createElement("img");
+				img.src = data.gifs[0].preview ?? data.gifs[0].src;
+				const title = document.createElement("span");
+				title.textContent = I18n.trendingGifs();
+				div.append(img, title);
+				frag.append(div);
+				div.onclick = (e) => {
+					e.stopImmediatePropagation();
+					if (!isCurrent()) return;
+					openCollection(I18n.trendingGifs(), data.gifs);
+				};
+			}
+			for (const category of data.categories) {
 				const div = document.createElement("div");
 				div.classList.add("gifPreviewBox");
 				const img = document.createElement("img");
@@ -7061,88 +7302,75 @@ class Localuser {
 				const title = document.createElement("span");
 				title.textContent = category.name;
 				div.append(img, title);
-				gifbox.append(div);
+				frag.append(div);
 				div.onclick = (e) => {
 					e.stopImmediatePropagation();
-					search.value = category.name;
-					searchBox(provider);
+					if (provider !== selectedProvider || !isCurrent()) return;
+					cancelPendingSearch();
+					search.value = category.query ?? category.name;
+					void searchBox(provider);
 				};
 			}
+			if (!isCurrent()) return false;
+			gifbox.replaceChildren(frag);
+			return true;
+		};
+
+		const loadProvider = async (provider: string, focusSearch = false) => {
+			cancelPendingSearch();
+			abortProvider();
+			abortSearch();
+			clearBody();
+			const seq = ++providerSeq;
+			++searchSeq;
+			const controller = new AbortController();
+			providerAbort = controller;
+			const isCurrent = () => seq === providerSeq && isAlive();
+			const data = await fetchTrending(provider, controller.signal);
+			if (!isCurrent()) return;
+			if (!data) {
+				clearBody();
+				menu.append(makeErrorDiv(isKlipy(provider)));
+				return;
+			}
+			setSearchLabel(provider);
+			const populated = await populateGifbox(provider, data, isCurrent);
+			if (!populated || !isCurrent()) return;
+			clearBody();
+			gifs = gifbox;
+			menu.append(search, gifbox);
 			if (search.value !== "") {
-				searchBox(provider);
+				void searchBox(provider);
+			} else if (focusSearch) {
+				search.focus();
 			}
 		};
+
+		const switchProvider = (provider: string) => {
+			selectedProvider = provider;
+			tabButtons.forEach((btn, i) => {
+				markPicked(btn, providers[i] === provider);
+			});
+			setSearchLabel(provider);
+			void loadProvider(provider);
+		};
+
 		if (providers.length > 1) {
 			tabBar = document.createElement("div");
 			tabBar.classList.add("gifProviderTabs");
 			for (const provider of providers) {
 				const btn = document.createElement("button");
+				btn.type = "button";
 				btn.textContent = provider;
 				markPicked(btn, provider === selectedProvider);
 				btn.onclick = () => switchProvider(provider);
 				tabBar.append(btn);
 				tabButtons.push(btn);
 			}
+			menu.append(tabBar);
 		}
 
-		const favs = this.favorites.favoriteGifs();
-		if (favs.length) {
-			favs.forEach(async (_) => (_.src = await this.refreshIfNeeded(_.src)));
-
-			const div = document.createElement("div");
-			div.classList.add("gifPreviewBox");
-			const img = document.createElement("img");
-			img.src = favs[0].src;
-			img.src = await this.refreshIfNeeded(img.src);
-			const title = document.createElement("span");
-			title.textContent = I18n.favoriteGifs();
-			div.append(img, title);
-			gifbox.append(div);
-			div.onclick = (e) => {
-				e.stopImmediatePropagation();
-				search.remove();
-				gifs.remove();
-				gifs = document.createElement("div");
-				gifs.classList.add("gifbox");
-
-				const div = document.createElement("div");
-				div.classList.add("flexltr", "title");
-
-				const back = document.createElement("span");
-				back.classList.add("svg-leftArrow");
-				back.onclick = (e) => {
-					e.stopImmediatePropagation();
-					div.remove();
-					gifs.remove();
-					gifs = gifbox;
-					menu.append(search, gifbox);
-				};
-
-				const title = document.createElement("h3");
-				title.textContent = I18n.favoriteGifs();
-				div.append(back, title);
-
-				menu.append(div, gifs);
-				placeGifs(gifs, favs);
-			};
-		}
-		for (const category of trending!.categories) {
-			const div = document.createElement("div");
-			div.classList.add("gifPreviewBox");
-			const img = document.createElement("img");
-			img.src = category.src;
-			const title = document.createElement("span");
-			title.textContent = category.name;
-			div.append(img, title);
-			gifbox.append(div);
-			div.onclick = (e) => {
-				e.stopImmediatePropagation();
-				search.value = category.name;
-				searchBox(selectedProvider);
-			};
-		}
-		menu.append(...(tabBar ? [tabBar] : []), search, gifbox);
-		search.focus();
+		await loadProvider(selectedProvider, true);
 	}
 	async TBEmojiMenu(rect: DOMRect) {
 		const typebox = document.getElementById("typebox") as CustomHTMLDivElement;

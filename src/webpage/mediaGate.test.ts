@@ -526,6 +526,18 @@ describe("a Load tap on an embed is remembered while the message keeps that embe
 		expect(gate(again)?.textContent).toContain(I18n.media.otherHost("images.example"));
 	});
 
+	it("the tap is for the port too: the same host on another port asks again", async () => {
+		const json = structuredClone(RICH) as typeof RICH & {footer?: object};
+		const rich = embedOf(json);
+		loadButton(rich.generateHTML())!.click();
+		rich.json.footer = {text: "f", icon_url: "https://images.example:8443/icon.png"} as never;
+
+		const again = rich.generateHTML();
+		await vi.waitFor(() => expect(requested(again)).toHaveLength(2));
+		expect(requested(again).some((url) => url.includes(":8443"))).toBe(false);
+		expect(gate(again)?.textContent).toContain(I18n.media.otherHost("images.example:8443"));
+	});
+
 	it("a gifv embed asks again for a video that moved to plain http on the host it loaded from", () => {
 		const gifv = embedOf({
 			type: "gifv",

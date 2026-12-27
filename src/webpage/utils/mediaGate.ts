@@ -1,4 +1,5 @@
 import {I18n} from "../i18n.js";
+import {isKlipyMediaUrl} from "./klipy.js";
 
 /** The account's own server, as this client knows it: where its media may load from unasked. */
 export type MediaHosts = {cdn?: string; api?: string};
@@ -34,6 +35,15 @@ export function isOwnMedia(url: string | undefined, hosts: MediaHosts | undefine
 	if (parsed.origin === location.origin) return true;
 	const own = [originOf(hosts?.cdn), originOf(hosts?.api)].filter((o) => o !== undefined);
 	return own.includes(parsed.origin);
+}
+
+/**
+ * Whether loading `url` without a Load tap is permitted: either the account's own server /
+ * this client (`isOwnMedia`), or one of KLIPY's documented HTTPS media hosts (`isKlipyMediaUrl`),
+ * whose GIFs and videos load directly from the browser per KLIPY's integration requirements.
+ */
+export function isDirectMedia(url: string | undefined, hosts: MediaHosts | undefined): boolean {
+	return isOwnMedia(url, hosts) || isKlipyMediaUrl(url);
 }
 
 /** The host a placeholder names for `url`. */
@@ -118,7 +128,7 @@ export class MediaGate {
 	/** Runs `load` now for own or already loaded media; otherwise keeps it (and hides `elm`)
 	 * until Load. */
 	add(url: string | undefined, load: () => void, elm?: HTMLElement) {
-		if (isOwnMedia(url, this.hosts) || this.loaded?.has(loadedKey(url))) {
+		if (isDirectMedia(url, this.hosts) || this.loaded?.has(loadedKey(url))) {
 			load();
 			return;
 		}
@@ -180,7 +190,7 @@ export function gateMediaAll(
 	const foreign = new Set<string>();
 	const keys = new Set<string>();
 	for (const url of urls) {
-		if (url === undefined || isOwnMedia(url, hosts)) continue;
+		if (url === undefined || isDirectMedia(url, hosts)) continue;
 		const key = loadedKey(url);
 		if (loaded?.has(key)) continue;
 		foreign.add(shownHost(url));
