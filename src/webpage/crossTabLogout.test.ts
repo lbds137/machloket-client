@@ -160,6 +160,37 @@ it("a tab running the stored default leaves too when its account is removed", as
 	expect(result.navigateTo).toBe("/channels/@me");
 });
 
+it("a tab running its own pick stays when the stored default is removed elsewhere", async () => {
+	const {handleExternalAccountChange} = await import("./localuser");
+	// The tab booted its own pick; its list's default is still the store's as the page loaded it.
+	sessionStorage.setItem("currentuser", UID_B);
+	Localuser.users.currentuser = UID_A;
+	const endB = vi.fn();
+	Localuser.users.users[UID_B].endSession = endB;
+	const result = handleExternalAccountChange(
+		Localuser.users.users,
+		storeValue({[UID_B]: storedUser("bob@xtab.test")}, UID_B),
+	);
+	expect(result.ended).toEqual([UID_A]);
+	expect(result.navigateTo).toBeNull();
+	expect(sessionStorage.getItem("currentuser")).toBe(UID_B);
+	expect(endB).not.toHaveBeenCalled();
+	expect(Localuser.users.currentuser).toBe(UID_B);
+});
+
+it("a pick that names no account in this tab's list doesn't decide: the tab ran the stored default", async () => {
+	const {handleExternalAccountChange} = await import("./localuser");
+	// Boot falls back to the stored default when the pick names no account it has.
+	sessionStorage.setItem("currentuser", UID_CARA);
+	Localuser.users.currentuser = UID_A;
+	const result = handleExternalAccountChange(
+		Localuser.users.users,
+		storeValue({[UID_B]: storedUser("bob@xtab.test")}, UID_B),
+	);
+	expect(result.ended).toEqual([UID_A]);
+	expect(result.navigateTo).toBe("/channels/@me");
+});
+
 it("a session-only account survives another tab's ordinary store writes", async () => {
 	const {writeAccounts} = await import("./utils/storage/settingOverlay");
 	const {quota, restore} = refuseUserinfosWrites();

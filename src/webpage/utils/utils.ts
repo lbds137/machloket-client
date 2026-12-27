@@ -3866,6 +3866,17 @@ export function bootAccountId(info: {currentuser?: string | null; users: Record<
 	// account" to the login page off null (index.ts), so a raw id says nothing null doesn't.
 	return null;
 }
+/** The account a booted tab runs, of the list it holds: its own pick while the list has that
+ * account, else the list's default. The two differ in a tab that booted its pick: the list's
+ * default is the stored one as the page loaded it, and only an account switch changes it. */
+export function runningAccountId(info: {
+	currentuser?: string | null;
+	users: Record<string, unknown>;
+}): string | null {
+	const pick = sessionStorage.getItem("currentuser");
+	if (pick && Object.hasOwn(info.users, pick)) return pick;
+	return info.currentuser ?? null;
+}
 function requestStoragePersistence(): void {
 	// Best-effort persistence hint; Safari/WebKit ephemeral contexts can reject or omit persist().
 	try {
