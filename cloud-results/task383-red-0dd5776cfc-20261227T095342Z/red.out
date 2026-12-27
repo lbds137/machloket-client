@@ -1,0 +1,117 @@
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=0dd5776c
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=0dd5776c
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=0dd5776c
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |unit (chromium)| utils/searchView.test.ts (22 tests | 1 failed) 7949ms
+   ❯ a window that changes between the phone layout and a wide one (4)
+     × marks #sideContainDiv inert during the 300ms slide-out and clears it after, on reopen, on members open, and on widening (TASK-383) 158ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| utils/searchView.test.ts > a window that changes between the phone layout and a wide one > marks #sideContainDiv inert during the 300ms slide-out and clears it after, on reopen, on members open, and on widening (TASK-383)
+AssertionError: expected false to be true // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/searchView.test.ts/unit--chromium--a-window-that-changes-between-the-phone-layout-and-a-wide-one---marks--sideContainDiv-inert-during-the-300ms-slide-out-and-clears-it-after--on-reopen--on-members-open--and-on-widening--TASK-383-.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+ ❯ utils/searchView.test.ts:560:23
+    558|   expect(panel.inert).toBe(false);
+    559|   document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", …
+    560|   expect(panel.inert).toBe(true);
+       |                       ^
+    561|   await pop;
+    562|   await afterCloseWindow();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |unit (chromium)| utils/searchView.test.ts > a window that changes between the phone layout and a wide one > marks #sideContainDiv inert during the 300ms slide-out and clears it after, on reopen, on members open, and on widening (TASK-383)
+AssertionError: test left search view open: expected true to be false // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/searchView.test.ts/unit--chromium--a-window-that-changes-between-the-phone-layout-and-a-wide-one---marks--sideContainDiv-inert-during-the-300ms-slide-out-and-clears-it-after--on-reopen--on-members-open--and-on-widening--TASK-383-.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+ ❯ utils/searchView.test.ts:63:54
+     61|
+     62| afterEach(() => {
+     63|  expect(searchShown(), "test left search view open").toBe(false);
+       |                                                      ^
+     64|  expect(document.querySelector("[inert]"), "still covered").toBeNull();
+     65|  expect(page.classList.contains("mobileMembersOpen"), "test left membe…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 21 passed (22)
+   Start at  09:54:20
+   Duration  9.27s (tests 91%, import 5%, worker 4%)
+
+e2e: tree=/home/cloudtest/cloud/repo branch=(detached) sha=0dd5776c
+[WebServer] [plugin builtin:vite-reporter] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/guild.ts, src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[WebServer] 
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium-phone] › e2e/narrow-desktop.spec.ts:172:1 › Tab doesn't stop at what a view covers (2.4s)
+
+
+  1) [chromium-phone] › e2e/narrow-desktop.spec.ts:172:1 › Tab doesn't stop at what a view covers ──
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 0
+    + Received  + 1
+
+      Array [
+        "channelname",
+    +   "sideDiv",
+        "typebox",
+      ]
+
+      185 | 	// Closing search leaves #sideContainDiv sliding out for 300 ms; it must be inert right away
+      186 | 	// so Tab cannot walk into the closing panel (TASK-383).
+    > 187 | 	expect(await stops(["channelname", "channels", "searchBox", "sideDiv", "typebox"])).toEqual([
+          | 	                                                                                    ^
+      188 | 		"channelname",
+      189 | 		"typebox",
+      190 | 	]);
+        at /home/cloudtest/cloud/repo/e2e/narrow-desktop.spec.ts:187:86
+
+    Error Context: test-results/narrow-desktop-Tab-doesn-t-stop-at-what-a-view-covers-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/narrow-desktop-Tab-doesn-t-stop-at-what-a-view-covers-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/narrow-desktop-Tab-doesn-t-stop-at-what-a-view-covers-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium-phone] › e2e/narrow-desktop.spec.ts:172:1 › Tab doesn't stop at what a view covers ───
+rc1=1 rc2=1
