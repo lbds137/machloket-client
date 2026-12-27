@@ -17,7 +17,7 @@ NotificationSoundManager.preload().catch((e) => {
 });
 
 if (window.location.pathname === "/" || window.location.pathname.startsWith("/index")) {
-	const serverbox = document.getElementById("instancebox") as HTMLDivElement;
+	const serverbox = document.getElementById("instancebox") as HTMLDivElement | null;
 	const observer = new IntersectionObserver(
 		(entries) => {
 			for (const entry of entries) {
@@ -41,7 +41,7 @@ if (window.location.pathname === "/" || window.location.pathname.startsWith("/in
 	})();
 
 	const hosted = applyHostedHomeLayout();
-	if (!hosted) {
+	if (!hosted && serverbox) {
 		const SKELETON_COUNT = 6;
 		for (let i = 0; i < SKELETON_COUNT; i++) {
 			const skeleton = document.createElement("div");
