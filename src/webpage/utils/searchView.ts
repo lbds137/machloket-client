@@ -7,7 +7,7 @@
 // closes the other.
 
 import {I18n} from "../i18n.js";
-import {handOffMembersView} from "./membersView.js";
+import {handOffMembersView, setBeforeMembersOpen} from "./membersView.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
 import {passMarker} from "./historyMove.js";
 import {setCovered} from "./covers.js";
@@ -116,6 +116,8 @@ function teardown() {
 	viewOpen = false;
 	setCovered("search", COVERED, false);
 	updateMagnifier();
+	// Clear any earlier timer inline rather than calling finishSearchClose(), which would drop
+	// mobileSearchOpen and un-inert #sideContainDiv instead of starting this slide-out.
 	if (closeTimer) {
 		clearTimeout(closeTimer);
 		closeTimer = undefined;
@@ -305,6 +307,7 @@ export function closeSearchOnNavigation() {
 }
 
 closeOnEscape(searchOpen, closeFromKeyboard);
+setBeforeMembersOpen(finishSearchClose);
 
 export function installSearchView(pageEl: HTMLElement, viewDeps: SearchViewDeps) {
 	finishSearchClose();

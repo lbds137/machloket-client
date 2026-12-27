@@ -393,6 +393,12 @@ class Guild extends SnowFlake {
 	members = new Set<Member>();
 	static contextmenu = new Contextmenu<Guild, undefined>("guild menu");
 	static setupcontextmenu() {
+		// A server's icon is drawn anew on icon updates or broken-image fallback; return focus to
+		// the rebuilt .servericon while the guild stays in the rail.
+		this.contextmenu.findRebuilt = (_, guild) =>
+			guild.HTMLicon?.isConnected
+				? (guild.HTMLicon.querySelector<HTMLElement>(".servericon") ?? undefined)
+				: undefined;
 		Guild.contextmenu.addButton(
 			() => I18n.guild.markRead(),
 			function (this: Guild) {

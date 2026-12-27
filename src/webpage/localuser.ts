@@ -117,6 +117,7 @@ import {
 	focusStillIn,
 	leavePanel,
 	namePanel,
+	notePanelOpener,
 } from "./utils/panelFocus.js";
 import {actAsButton, actAsRow, fromKeyboard} from "./utils/viewKeys.js";
 import {setServerHeader} from "./utils/serverHeader.js";
@@ -4269,6 +4270,7 @@ class Localuser {
 		this.inboxMenu = menu;
 		namePanel(menu, I18n.inbox.name());
 		if (opener) enterPanel(menu, () => opener);
+		else notePanelOpener(menu, () => document.getElementById("inboxMDiv"));
 		this.renderInboxMenu(this.inboxTab, menu);
 	}
 	/** `keepVisible`: a refresh leaves the current list up until the new one is built, so rows

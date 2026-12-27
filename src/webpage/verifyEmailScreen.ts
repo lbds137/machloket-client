@@ -1,10 +1,13 @@
 import {I18n} from "./i18n.js";
 import {Dialog, type MfaRetry} from "./settings.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {setCovered} from "./utils/covers.js";
 import {pageNav} from "./utils/netUtils.js";
 import {getBulkInfo} from "./utils/utils.js";
 
 export const REQUIRE_VERIFIED_EMAIL = "REQUIRE_VERIFIED_EMAIL";
+const VERIFY_EMAIL_COVERED =
+	"body > :not(#verifyEmailScreen):not(.aboveOverlay):not(script):not(style)";
 
 export interface VerifyEmailDeps {
 	api: () => string;
@@ -23,6 +26,7 @@ export interface VerifyEmailDeps {
 export class VerifyEmailScreen {
 	private readonly deps: VerifyEmailDeps;
 	private shown = false;
+	private covering = false;
 	private resendInFlight = false;
 	private loggingOut = false;
 	private currentEmail = "";
@@ -106,8 +110,8 @@ export class VerifyEmailScreen {
 		}
 
 		screen.hidden = false;
-		const page = document.getElementById("page");
-		if (page) page.inert = true;
+		this.covering = true;
+		setCovered("verifyEmail", VERIFY_EMAIL_COVERED, true);
 		if (freshShow) titleEl?.focus();
 	}
 
@@ -133,8 +137,10 @@ export class VerifyEmailScreen {
 		const logoutBtn = document.getElementById("verifyEmailLogout") as HTMLButtonElement | null;
 		if (logoutBtn) logoutBtn.removeAttribute("aria-busy");
 
-		const page = document.getElementById("page");
-		if (page) page.inert = false;
+		if (this.covering) {
+			this.covering = false;
+			setCovered("verifyEmail", VERIFY_EMAIL_COVERED, false);
+		}
 	}
 
 	stop(): void {
@@ -182,6 +188,29 @@ export class VerifyEmailScreen {
 			res = undefined;
 		}
 		if (stops !== this.stops) return;
+
+		if (res?.status === 400) {
+			// A 400 resend can mean the account is already verified (e.g. verified in another tab
+			// or triggered by a non-email 40002). Re-check /users/@me so verified accounts can exit.
+			let verified = false;
+			try {
+				const meRes = await apiFetch(this.deps.api() + "/users/@me", {
+					headers: this.deps.noJsonHeaders(),
+				});
+				if (stops !== this.stops) return;
+				if (meRes.ok) {
+					const me = (await meRes.json()) as {verified?: unknown} | null;
+					if (stops !== this.stops) return;
+					verified = me?.verified === true;
+				}
+			} catch {
+				if (stops !== this.stops) return;
+			}
+			if (verified) {
+				if (this.shown) this.hide();
+				return;
+			}
+		}
 
 		this.resendInFlight = false;
 		if (!this.shown) return;
@@ -255,7 +284,7 @@ export class VerifyEmailScreen {
 		form.addTextInput(I18n.localuser["password:"](), "password", {password: true});
 		form.addTextInput(I18n.localuser["newEmail:"](), "email");
 		const background = dialog.show(true).parentElement;
-		if (background) background.style.zIndex = "200";
+		if (background) background.classList.add("aboveOverlay");
 	}
 
 	private async logOut(): Promise<void> {
