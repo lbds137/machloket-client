@@ -3736,14 +3736,27 @@ export function bootAccountId(info: {currentuser?: string | null; users: Record<
 	return null;
 }
 class Directory {
-	static home = this.createHome();
+	private static _home?: Promise<Directory>;
+	static get home(): Promise<Directory> {
+		if (!this._home) {
+			const pending = this.createHome().catch((err) => {
+				if (this._home === pending) this._home = undefined;
+				throw err;
+			});
+			this._home = pending;
+		}
+		return this._home;
+	}
 	handle: FileSystemDirectoryHandle;
 	writeWorker?: Worker;
 	private constructor(handle: FileSystemDirectoryHandle) {
 		this.handle = handle;
 	}
 	static async createHome(): Promise<Directory> {
-		navigator.storage.persist();
+		// Best-effort persistence hint; Safari/WebKit ephemeral contexts can reject or omit persist().
+		try {
+			void navigator.storage?.persist?.().catch(() => {});
+		} catch {}
 		const home = new Directory(await navigator.storage.getDirectory());
 		return home;
 	}

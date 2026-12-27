@@ -15,11 +15,21 @@ function chatLimits(rowWidth: number) {
 
 /**
  * Lets the edge between a call and its chat be moved, by dragging `handle` or with the arrow,
- * Home and End keys while it has focus. The chat's width is remembered. When the handle shows
- * is up to the stylesheet: only while a call and its chat are both on screen.
+ * Home and End keys while it has focus. The chat's width is remembered. Visibility combines CSS
+ * (`#voiceArea:empty + #voiceChatResize`) with `handle.hidden` mirrored from `#chatArea`'s inline
+ * `display: none` (WebKit doesn't reliably re-evaluate `:has(+ #chatArea[style*=...])` on toggle).
  */
 export function installVoiceChatResize(handle: HTMLElement, chatArea: HTMLElement, label: string) {
 	const row = handle.parentElement!;
+
+	const syncHidden = () => {
+		handle.hidden = chatArea.style.display === "none";
+	};
+	syncHidden();
+	new MutationObserver(syncHidden).observe(chatArea, {
+		attributes: true,
+		attributeFilter: ["style"],
+	});
 
 	const setWidth = (width: number) => {
 		row.style.setProperty("--voice-chat-width", `${width}px`);
