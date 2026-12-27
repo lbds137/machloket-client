@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T03:20:54Z'
+updated_date: '2026-12-27T05:19:15Z'
 labels:
   - review-lows
   - ui
@@ -39,4 +39,6 @@ Split from TASK-350 (verified open on main; PR #481 role.ts vsmaller and PR #487
 - Log instead of silently swallowing Member.new rejections in src/webpage/message.ts:giveData (e.g. console.error('[Message] failed to hydrate member', err)).
 - Update the message member hydration regression test in src/webpage/memberLookup.test.ts to use vi.waitFor instead of two Promise.resolve() ticks and spy on console.error once the catch logs instead of the ineffective unhandledrejection check.
 - Type guildjson.presences as presencejson[] instead of unknown[] in src/webpage/jsontypes.ts.
+
+2026-12-27 (PR #504, 1a07b032): Completed src/webpage/user.ts:949-951 failedSrcs comment split (PR #496 low). Added PR #504 round-1 review lows: (1) extend e2e/member-menu.spec.ts rendered-menu slice to start at start - 1 and assert the leading '---' divider before Add roles; (2) optionally factor the duplicated MANAGE_ROLES visible predicate in src/webpage/user.ts User.setUpContextMenu into a shared helper.
 <!-- SECTION:NOTES:END -->
