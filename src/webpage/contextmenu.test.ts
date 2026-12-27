@@ -1,9 +1,13 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {userEvent} from "vitest/browser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("./localuser");
+const {Channel} = await import("./channel");
 const {Contextmenu} = await import("./contextmenu");
+const {Guild} = await import("./guild");
+const {Settings} = await import("./settings");
 const {enterPanel} = await import("./utils/panelFocus");
 
 const at = (target: HTMLElement, x: number, y: number) =>
@@ -458,5 +462,151 @@ describe("a menu opened by the menu key", () => {
 		row.replaceWith(next);
 		key("Escape");
 		expect(document.activeElement).toBe(next);
+	});
+
+	it("returns focus to a rebuilt server icon when Guild.contextmenu closes on Escape", async () => {
+		const host = document.createElement("div");
+		document.body.append(host);
+		const makeIcon = (label: string) => {
+			const wrap = document.createElement("div");
+			const icon = document.createElement("div");
+			icon.classList.add("blankserver", "servericon");
+			icon.setAttribute("role", "button");
+			icon.tabIndex = 0;
+			icon.setAttribute("aria-label", label);
+			wrap.append(icon);
+			return {wrap, icon};
+		};
+		const first = makeIcon("Book club");
+		host.append(first.wrap);
+		const guild = Object.assign(Object.create(Guild.prototype), {
+			id: "guild-rebuilt-1",
+			properties: {name: "Book club"},
+			HTMLicon: first.wrap,
+			member: {hasPermission: () => false},
+			owner: {
+				user: {id: "me"},
+				lookingguild: null,
+				headers: {},
+				info: {api: "http://rebuilt.test/api/v9"},
+				perminfo: {},
+			},
+			muted: false,
+			channels: [],
+			roles: [],
+			owner_id: "other",
+			hasPermission: () => false,
+		});
+		Guild.contextmenu.bindContextmenu(first.icon, guild, undefined);
+		try {
+			await openByKey(first.icon);
+			const second = makeIcon("Book club renamed");
+			first.wrap.replaceWith(second.wrap);
+			guild.HTMLicon = second.wrap;
+			key("Escape");
+			expect(document.activeElement).toBe(second.icon);
+		} finally {
+			while (Contextmenu.currentmenu) Contextmenu.declareMenu();
+			host.remove();
+		}
+	});
+
+	it("Channel.contextmenu.findRebuilt restores focus to the active control or rebuilt forum post", async () => {
+		const host = document.createElement("div");
+		document.body.append(host);
+		const makeChannelRow = (container: HTMLElement) => {
+			container.innerHTML = "";
+			const openBtn = document.createElement("button");
+			openBtn.classList.add("channelbutton");
+			openBtn.textContent = "general";
+			const editBtn = document.createElement("button");
+			editBtn.classList.add("channelAction");
+			editBtn.setAttribute("aria-label", "Edit channel");
+			editBtn.textContent = "Edit";
+			const threads = document.createElement("div");
+			threads.classList.add("threads");
+			const childBtn = document.createElement("button");
+			childBtn.classList.add("channelbutton");
+			childBtn.textContent = "sub-thread";
+			threads.append(childBtn);
+			container.append(openBtn, editBtn, threads);
+			return {openBtn, editBtn, childBtn};
+		};
+		const rowDiv = document.createElement("div");
+		rowDiv.classList.add("channel");
+		host.append(rowDiv);
+		const firstControls = makeChannelRow(rowDiv);
+		const channel = Object.assign(Object.create(Channel.prototype), {
+			id: "chan-rebuilt-1",
+			type: 0,
+			name: "general",
+			html: new WeakRef(rowDiv),
+			guild: {id: "g1", member: {hasPermission: () => false}},
+			localuser: {headers: {}, info: {api: "http://rebuilt.test/api/v9"}},
+			hasPermission: () => false,
+			isThread: () => false,
+			isForum: () => false,
+			muted: false,
+		});
+		Channel.contextmenu.bindContextmenu(rowDiv, channel, undefined);
+		try {
+			// Opening on the secondary button should return focus to that rebuilt button, not .channelbutton.
+			await openByKey(firstControls.editBtn);
+			const rebuiltControls = makeChannelRow(rowDiv);
+			key("Escape");
+			expect(document.activeElement).toBe(rebuiltControls.editBtn);
+
+			// Opening on a rebuilt forum post row should return focus to the rebuilt post, not sidebar html.
+			const post1 = document.createElement("div");
+			post1.classList.add("forumPostBody");
+			post1.dataset.post = channel.id;
+			post1.tabIndex = 0;
+			post1.textContent = "Post title";
+			host.append(post1);
+			Channel.contextmenu.bindContextmenu(post1, channel, undefined);
+			await openByKey(post1);
+			const post2 = document.createElement("div");
+			post2.classList.add("forumPostBody");
+			post2.dataset.post = channel.id;
+			post2.tabIndex = 0;
+			post2.textContent = "Post title updated";
+			post1.replaceWith(post2);
+			key("Escape");
+			expect(document.activeElement).toBe(post2);
+		} finally {
+			while (Contextmenu.currentmenu) Contextmenu.declareMenu();
+			host.remove();
+		}
+	});
+
+	it("Escape closes a profile panel opened over Settings before closing Settings", async () => {
+		const settings = new Settings("User Settings");
+		settings.addButton("Profile");
+		settings.show();
+		const settingsBg = settings.html!;
+		const trigger = document.createElement("button");
+		trigger.textContent = "Alice";
+		settingsBg.append(trigger);
+		const profile = document.createElement("div");
+		profile.classList.add("profile");
+		document.body.append(profile);
+		try {
+			trigger.focus();
+			Contextmenu.declareMenu(profile);
+			enterPanel(profile, () => trigger);
+			expect(document.activeElement).toBe(profile);
+
+			await userEvent.keyboard("{Escape}");
+			expect(profile.matches(".removeElm")).toBe(true);
+			expect(document.activeElement).toBe(trigger);
+			expect(settingsBg.matches(".bgRemove")).toBe(false);
+
+			await userEvent.keyboard("{Escape}");
+			expect(settingsBg.matches(".bgRemove")).toBe(true);
+		} finally {
+			while (Contextmenu.currentmenu) Contextmenu.declareMenu();
+			profile.remove();
+			settingsBg.remove();
+		}
 	});
 });

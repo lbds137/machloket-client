@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {page as browserPage} from "vitest/browser";
+import {page as browserPage, userEvent} from "vitest/browser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -10,6 +10,8 @@ const {phoneLayoutQuery} = await import("./phoneLayout");
 const {installMembersView, consumeMembersPop} = await import("./membersView");
 const {installSearchView, consumeSearchPop, closeSearchOnNavigation, SEARCH_RESULT_CLASS} =
 	await import("./searchView");
+const {focusMessageBox} = await import("./panelFocus");
+const {actAsRow, fromKeyboard} = await import("./viewKeys");
 
 await I18n.done;
 
@@ -581,6 +583,7 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		page.querySelector<HTMLElement>("#channelTitle")!.click();
 		expect(page.classList.contains("mobileMembersOpen")).toBe(true);
 		expect(searchShown()).toBe(false);
+		expect(panel.classList.contains("searchViewClosing")).toBe(false);
 		expect(panel.inert).toBe(false);
 		const membersPop = popArmed();
 		document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
@@ -595,5 +598,41 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		await layout(WIDE);
 		expect(searchShown()).toBe(false);
 		expect(panel.inert).toBe(false);
+	});
+
+	it("activating a search result with Enter marks #sideContainDiv inert and moves focus to #typebox", async () => {
+		install();
+		const callAndChat = page.querySelector<HTMLElement>("#callAndChat")!;
+		const typebox = document.createElement("div");
+		typebox.id = "typebox";
+		typebox.contentEditable = "true";
+		callAndChat.append(typebox);
+
+		const sideDiv = page.querySelector<HTMLElement>("#sideDiv")!;
+		const result = sideDiv.querySelector<HTMLElement>("." + SEARCH_RESULT_CLASS)!;
+		actAsRow(result, "article", "a search result");
+		const jumped = vi.fn();
+		result.addEventListener("click", (event) => {
+			jumped();
+			if (fromKeyboard(event)) focusMessageBox(sideDiv, "searchBox", "searchX");
+		});
+
+		searchX.click();
+		expect(searchShown()).toBe(true);
+
+		result.focus();
+		expect(document.activeElement).toBe(result);
+		await userEvent.keyboard("{Enter}");
+
+		expect(jumped).toHaveBeenCalledTimes(1);
+		expect(panel.inert).toBe(true);
+		expect(document.activeElement).toBe(typebox);
+
+		await afterCloseWindow();
+		expect(panel.inert).toBe(false);
+		// Clean up the left-on-top search marker so afterEach history stays tidy.
+		const pop = popArmed();
+		history.back();
+		await pop;
 	});
 });
