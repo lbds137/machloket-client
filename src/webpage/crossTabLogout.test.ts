@@ -369,6 +369,30 @@ it("an unconstructible stored account is kept aside, not dropped", () => {
 	expect(kept.users[UID_BAD]).toEqual({email: "bad@xtab.test", token: "tok"});
 });
 
+// The list is read often (every switcher draw, every save): the copy is written when it would
+// change, not on each read that meets the same record.
+it("the kept-aside copy is written once for a record, and again only when the record changes", () => {
+	const junk = (token: string) => ({
+		[UID_A]: storedUser("ann@xtab.test"),
+		[UID_BAD]: {email: "bad@xtab.test", token},
+	});
+	const writes = () => setItem.mock.calls.filter(([key]) => key === "userinfos.unreadable").length;
+	seedStore(junk("tok"), UID_A);
+	const setItem = vi.spyOn(Storage.prototype, "setItem");
+	getBulkUsers();
+	expect(writes()).toBe(1);
+	getBulkUsers();
+	getBulkUsers();
+	expect(writes()).toBe(1);
+
+	seedStore(junk("tok-2"), UID_A);
+	getBulkUsers();
+	expect(writes()).toBe(2);
+	expect(JSON.parse(localStorage.getItem("userinfos.unreadable")!).users[UID_BAD].token).toBe(
+		"tok-2",
+	);
+});
+
 it("a quarantined account leaves with its account", async () => {
 	localStorage.setItem(
 		"userinfos.unreadable",

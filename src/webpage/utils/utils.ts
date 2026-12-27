@@ -14,7 +14,6 @@ import {
 	overlayShadowsRemovedAccount,
 	peekAccountOverlay,
 	readAccounts,
-	readItem,
 	restoreAccountOverlay,
 	saveAccounts,
 	writeAccounts,
@@ -2831,6 +2830,13 @@ function keepUnreadableAccounts(raw: string): void {
 	trySetItem(UNREADABLE_ACCOUNTS_KEY, raw);
 }
 
+/** The kept-aside copy, read where it is written: the store itself (`trySetItem`). It is a
+ * copy for the device, so a refused write is not kept for the session, and nothing puts this
+ * key in the session overlay. A blocked store throws here; both callers catch it. */
+function readUnreadableAccounts(): string | null {
+	return localStorage.getItem(UNREADABLE_ACCOUNTS_KEY);
+}
+
 /** Adds a stored account the page couldn't construct to the kept-aside copy, so the only copy
  * of it on the device isn't dropped silently. A `__proto__`/`constructor` key never becomes a
  * prototype write; the store's own entry stays as it is (a later sign-in over it replaces
@@ -2838,7 +2844,7 @@ function keepUnreadableAccounts(raw: string): void {
 function quarantineUnreadableAccount(uid: string, entry: unknown): void {
 	if (uid === "__proto__" || uid === "constructor") return;
 	try {
-		const copyRaw = readItem(UNREADABLE_ACCOUNTS_KEY);
+		const copyRaw = readUnreadableAccounts();
 		let copy: {users?: unknown} | null = null;
 		if (copyRaw) {
 			const parsed: unknown = JSON.parse(copyRaw);
@@ -2852,7 +2858,9 @@ function quarantineUnreadableAccount(uid: string, entry: unknown): void {
 				? (stored as Record<string, unknown>)
 				: {};
 		users[uid] = entry;
-		trySetItem(UNREADABLE_ACCOUNTS_KEY, JSON.stringify({...copy, users}));
+		// The list is read often and meets the same record each time: write only a change.
+		const next = JSON.stringify({...copy, users});
+		if (next !== copyRaw) trySetItem(UNREADABLE_ACCOUNTS_KEY, next);
 	} catch (error) {
 		// A copy that can't be merged keeps what it had; the store's entry stays too.
 		console.warn("Could not keep an unreadable stored account aside:", error);
@@ -2863,7 +2871,7 @@ function quarantineUnreadableAccount(uid: string, entry: unknown): void {
  * good copy over the junk. */
 function forgetQuarantined(uid: string): void {
 	try {
-		const copyRaw = readItem(UNREADABLE_ACCOUNTS_KEY);
+		const copyRaw = readUnreadableAccounts();
 		if (!copyRaw) return;
 		const copy: unknown = JSON.parse(copyRaw);
 		const users = (copy as {users?: Record<string, unknown>} | null)?.users;
