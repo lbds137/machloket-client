@@ -20,6 +20,7 @@ body {
 #page {
 	height: var(--page-height);
 	min-height: var(--page-height);
+	overflow: clip;
 	background: var(--primary-bg);
 }
 
@@ -2360,7 +2361,8 @@ textarea:focus,
 }
 
 .inboxTab {
-	padding: 6px 10px;
+	--tab-pad-x: 10px;
+	padding: 6px var(--tab-pad-x);
 	border: 0;
 	border-radius: 6px;
 	font-weight: 700;
@@ -4319,6 +4321,11 @@ span.instanceStatus {
 	}
 }
 
+.friendTab {
+	--tab-pad-x: 10px;
+	padding-inline: var(--tab-pad-x);
+}
+
 /* The bar is a border in the label's colour, as forced colours drop backgrounds. */
 .friendTab[aria-current="true"],
 .inboxTab[aria-current="true"] {
@@ -4329,7 +4336,7 @@ span.instanceStatus {
 	&::after {
 		content: "";
 		position: absolute;
-		inset-inline: 10px;
+		inset-inline: var(--tab-pad-x, 10px);
 		inset-block-end: 2px;
 		border-block-end: 2px solid currentColor;
 	}
@@ -5643,6 +5650,7 @@ img.bigembedimg {
 	width: 0;
 	min-width: 0;
 	padding: 0;
+	overflow: clip;
 	background: var(--sidebar-bg);
 	/* Out of the tab order too, while nothing below shows it. */
 	visibility: hidden;
@@ -6897,6 +6905,7 @@ fieldset input[type="radio"] {
 
 #typediv[style*="hidden"] {
 	height: 0;
+	overflow: clip;
 }
 
 .guildy {
@@ -9384,7 +9393,14 @@ img.error::after {
 	& {
 		width: 48px;
 		height: 48px;
+		border-radius: 50%;
 		background: transparent;
+		transition: border-radius 0.2s;
+	}
+
+	&:hover,
+	&:focus-visible {
+		border-radius: 30%;
 	}
 
 	img {
