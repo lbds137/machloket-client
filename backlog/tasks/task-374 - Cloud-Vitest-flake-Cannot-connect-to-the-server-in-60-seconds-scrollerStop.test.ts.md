@@ -3,9 +3,10 @@ id: TASK-374
 title: >-
   Cloud Vitest flake: Cannot connect to the server in 60 seconds
   (scrollerStop.test.ts)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-27T04:08:29Z'
+updated_date: '2026-12-27T06:05:19Z'
 labels:
   - testing
   - flake
@@ -24,3 +25,9 @@ Observed in cloud-test run task364-d5191e1fb0-20261227T032954Z (head d5191e1fb0)
 - Passed cleanly on immediate rerun task364-r2-d5191e1fb0-20261227T034333Z on the exact same commit.
 - Tracked separately from TASK-371 (Playwright WebKit IPC timeout) as a Vitest browser-mode orchestrator connection flake on cloud VMs.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-27: Fixed in PR #505 (2913c1e5). Shared root cause with TASK-71: root-scoped /service.js registered during parallel Vitest runs intercepted sibling iframe HTML (/?sessionId=...) via /index.html cache. Isolated service.test.ts and notificationHandler.test.ts into a later single-worker Vitest project (service-worker, groupOrder 1) via src/webpage/utils/vitestProjects.ts + vite.config.js.
+<!-- SECTION:NOTES:END -->

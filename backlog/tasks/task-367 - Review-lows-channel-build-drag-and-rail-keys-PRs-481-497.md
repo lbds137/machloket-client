@@ -4,6 +4,7 @@ title: 'Review lows: channel build, drag and rail-keys (PRs #481, #497)'
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:10Z'
+updated_date: '2026-12-27T06:05:20Z'
 labels:
   - review-lows
   - channels
@@ -24,3 +25,9 @@ Split from TASK-350 (verified open on main):
 - (Optional) Give await sawAfter in e2e/rail-keys.spec.ts a bounded wait with a clear failure message.
 - (Optional) Guard unknown permission names or share bits() in src/webpage/channelDrag.test.ts manager(g).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-27: PR #505 (2913c1e5) folded the two src/webpage/channel.ts lows (Channel.focus() opts JSDoc and private isCurrentBuild(gid) helper). Remaining items: channelBuild.test.ts, rail-keys.spec.ts, channelDrag.test.ts.
+<!-- SECTION:NOTES:END -->

@@ -4,6 +4,7 @@ title: 'Review lows: Playwright CLI project matching and source-scan guards (PR 
 status: To Do
 assignee: []
 created_date: '2026-12-27T04:53:16Z'
+updated_date: '2026-12-27T06:05:20Z'
 labels:
   - review-lows
   - e2e
@@ -23,3 +24,9 @@ From PR #503 (TASK-369) claude-review round 2 (PASS, 0M/3L; item 2 confirmed gre
 - Mention nested template literals inside ${...} in src/webpage/testOnlyExportsGuard.test.ts header comment as a known scanning limitation.
 - (Placement note) Consider extracting a shared source-scan glob helper in src/webpage/test/ for navigationGuard, rawFetch, hardcodedText, ownLinks, and testOnlyExportsGuard.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-27 (PR #505 review lows, test harness): (1) Raise 250 ms hung timeout in src/webpage/messageSend.test.ts rAF-stalled test (or switch to vi.waitFor); (2) clear those race setTimeout handles on settle; (3) add a comment or source-scan guard ensuring any new test registering /service.js is added to SERVICE_WORKER_TEST_FILES (src/webpage/utils/vitestProjects.ts); (4) optional: consider moving Node-side build/test config helpers out of src/webpage/utils/ if more accumulate.
+<!-- SECTION:NOTES:END -->
