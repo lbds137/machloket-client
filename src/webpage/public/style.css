@@ -6243,6 +6243,8 @@ img.bigembedimg {
 	display: flex;
 	align-items: center;
 	gap: 4px;
+	max-width: 100%;
+	box-sizing: border-box;
 	padding: 4px 6px;
 	border: 1px solid var(--black);
 	border-radius: 4px;
@@ -6303,6 +6305,7 @@ ul {
 }
 
 .colorrolediv {
+	flex-shrink: 0;
 	width: 12px;
 	height: 12px;
 	border-radius: 50%;
@@ -7691,6 +7694,12 @@ fieldset input[type="radio"] {
 	margin: 16px 16px 0 16px;
 	overflow: hidden;
 	word-break: break-word;
+}
+
+/* An empty SettingsText (e.g. a cleared notice or idle status line) collapses its row so
+   its flex-column margin does not leave a blank vertical gap. */
+.optionElement:has(> span:only-child[hidden]) {
+	display: none;
 }
 
 /* A button or a checkbox shows its focus around itself, so its row and a group of rows don't clip. */
