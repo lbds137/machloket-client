@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T18:56:28Z'
+updated_date: '2026-12-27T21:13:45Z'
 labels:
   - review-lows
   - ui
@@ -68,4 +68,6 @@ PR #515 (TASK-126, r1 PASS 0M/4L, merged 01c2c46a — folded PR #504 user.ts MAN
 2026-12-27 (PR #524, TASK-386 r1 PASS 0M/6L): (1) consider moving normalizeVerificationLevel out of utils/refusalText.ts into a neutral module; (2) optionally share the 50009 short-circuit in commands.ts with refusalText; (3) note generic Form errors (settings.ts:3552) show generic 50009 copy when no verificationLevel context is passed; (4) decide whether a stored level 4 should count as changed when saving High to migrate it to 3; (5) add unit tests for thread-from-message onErrorBody, forum post create, poll vote/expire, and context-command 50009 paths (item 6 server role-exemption/voice-gate claims already confirmed against server PR #683 contract).
 
 2026-12-27 (PR #526 TASK-387 r2 PASS 0M/8L): (1) disable Save or Edit while a rule's toggle PATCH is in flight so Save cannot overtake an in-flight toggle; (2) show toggle failure in open editor or clear stale bannerError on editor close; (3) client-side rule name length limit if server adds one; (4) client-side exempt role/channel count caps if server adds them; (5) confirm/comment UTF-16 vs code-point counting for custom_message; (6) soften deleted-alert-channel copy/summary for non-deletion channel_id errors or non-alertable channels; (7) use isolate(rule.name) in toggle aria-label; (8) run MACHLOKET_SERVER_CONTRACT check for GET auto-moderation/rules mock.
+
+2026-12-27 (PR #528 TASK-390 r3 PASS 0M/3L, merged e63213b3): (1) optionally move the 429 message-edit / thread-rename tests out of automodAlerts.test.ts next to existing edit/channel-settings tests; (2) start the AutoMod notice author button and aria-label from this.member?.name ?? this.author.name on first paint (matching reply chip and notification); (3) make the e2e #channelw overflow check fail loudly if #channelw is missing instead of returning 0.
 <!-- SECTION:NOTES:END -->

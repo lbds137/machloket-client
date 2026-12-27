@@ -3,10 +3,10 @@ id: TASK-388
 title: >-
   e2e/full-storage-login.spec.ts:413 WebKit race reading handoff before index
   boots
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27T15:56:01Z'
-updated_date: '2026-12-27T17:28:29Z'
+updated_date: '2026-12-27T21:13:49Z'
 labels:
   - tests
 dependencies: []
