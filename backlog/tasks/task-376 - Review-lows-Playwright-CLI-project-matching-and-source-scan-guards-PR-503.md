@@ -4,7 +4,7 @@ title: 'Review lows: Playwright CLI project matching and source-scan guards (PR 
 status: To Do
 assignee: []
 created_date: '2026-12-27T04:53:16Z'
-updated_date: '2026-12-27T07:50:39Z'
+updated_date: '2026-12-27T10:22:22Z'
 labels:
   - review-lows
   - e2e
@@ -35,4 +35,6 @@ From PR #503 (TASK-369) claude-review round 2 (PASS, 0M/3L; item 2 confirmed gre
 2026-12-27 (PR #507 review lows, .claude/cloud/setup.sh + setup.probe.sh): (1) Pin real playwright-core --dry-run output format with a captured fixture; (2) limit root-installed packages to expected shape or locked nativeDeps list; (3) set DEBIAN_FRONTEND=noninteractive on root apt-get install and check 300s timeout; (4) merge pw_apt_update with existing apt-update retry loop; (5) move second pkill -KILL before root apt calls and check probe ordering against last runuser; (6) widen git config scrub or switch to allowlist; (7) prune objects reachable only from deleted refs or clone instead of copying .git; (8) add probe cases for dry-run failure with no header, count mismatch, apt install/update failure, and unsafe first-position token.
 
 2026-12-27 PR #510 (TASK-382, 4L): (1) registerSignupCode.test.ts beforeEach resets userinfos/activeuser but in-memory cookieModeHosts is not reset; (2) e2e/register-signup-code.spec.ts does not assert /channels/@me navigation (mock returns 204); (3) optional captureRegister / signup-code locator helper in e2e/register-signup-code.spec.ts; (4) optional JSON.stringify(body) leak check instead of top-level Object.values.
+
+2026-12-27: PR #516 (1ce491da) folded both PR #506 e2e lows (shared tabStops(page, ids, presses) in e2e/fixtures.ts for narrow-desktop.spec.ts and tab-order.spec.ts, and updated narrow-desktop stops() comment).
 <!-- SECTION:NOTES:END -->
