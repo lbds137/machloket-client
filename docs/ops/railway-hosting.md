@@ -23,7 +23,7 @@ Machloket Client deploys as a standalone static-site container (`Dockerfile` + `
 
 ## Build-time variables
 
-Set these as Railway service variables on the `client` service. Because they are consumed during `npm run build` (declared as `ARG` in `Dockerfile`), changing any of them requires a rebuild (`railway-ops redeploy <env> client --rebuild --yes`), not an image-reusing redeploy.
+Set these as Railway service variables on the `client` service. Because they are consumed during `npm run build` (declared as `ARG` in `Dockerfile`), changing any of them requires a rebuild (`railway-ops redeploy dev client --rebuild --yes` for `dev`, or `railway-ops redeploy prod client --rebuild --confirm-protected prod --yes` for `prod`, since `.railway-ops.json` marks `prod` protected), not an image-reusing redeploy. Run `railway-ops` from a checkout linked to the `machloket` Railway project (the server checkout already holds the link; in a standalone client checkout, run `railway link` first).
 
 | Variable                                 | Example (`production`)       | Purpose                                                                                                      |
 | ---------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------ |

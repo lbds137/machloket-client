@@ -1,0 +1,69 @@
+name: Merge Freeze
+
+# Dated opening-day merge freeze for main (2027-01-10 through 2027-01-12 America/New_York).
+# Production deploys automatically from main, and automerge in claude-code-review.yml merges
+# green Dependabot PRs (scheduled Mondays at 09:00 America/New_York, including Monday 2027-01-11,
+# plus ad-hoc security updates) without review. Because automerge requires every pull_request
+# workflow on head_sha to pass, failing this check during the freeze window holds both
+# Dependabot and routine owner PRs.
+#
+# To override for an approved emergency PR during the freeze, the repository owner adds the
+# `freeze-override` label to their own PR (Dependabot PRs can never bypass via label) and
+# re-runs automerge or merges by hand.
+#
+# Easy removal: delete this file after 2027-01-12 (it passes automatically from 2027-01-13 on).
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FREEZE_START: "2027-01-10"
+  FREEZE_END: "2027-01-12"
+  FREEZE_TZ: "America/New_York"
+
+jobs:
+  freeze-window:
+    name: Check opening-day merge freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enforce dated merge freeze
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          HAS_OVERRIDE: ${{ contains(github.event.pull_request.labels.*.name, 'freeze-override') }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+
+          date_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+          if [[ ! "$FREEZE_START" =~ $date_re || ! "$FREEZE_END" =~ $date_re || "$FREEZE_START" > "$FREEZE_END" ]]; then
+            echo "::error::Invalid freeze window configuration ($FREEZE_START .. $FREEZE_END)."
+            exit 1
+          fi
+
+          now_tz=$(TZ="$FREEZE_TZ" date '+%Y-%m-%d %H:%M %Z')
+          today=${now_tz%% *}
+          echo "Time in $FREEZE_TZ: $now_tz (freeze window: $FREEZE_START through $FREEZE_END inclusive)"
+
+          if [[ ! "$today" < "$FREEZE_START" && ! "$today" > "$FREEZE_END" ]]; then
+            if [[ "$EVENT_NAME" == "pull_request" && "$PR_AUTHOR" == "$REPO_OWNER" && "$HAS_OVERRIDE" == "true" ]]; then
+              echo "Freeze window active, but owner PR carries the freeze-override label; allowing."
+              exit 0
+            fi
+            echo "::error::Merge freeze is active ($FREEZE_START through $FREEZE_END $FREEZE_TZ): holding merges to main (including Dependabot auto-merge)."
+            exit 1
+          fi
+
+          echo "Outside freeze window; allowing."
