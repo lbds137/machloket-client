@@ -1,0 +1,224 @@
+
+> machloket@0.2.0 check:e2e
+> npx tsc -p tsconfig.e2e.json --noEmit
+
+e2e: tree=/home/cloudtest/cloud/repo branch=(detached) sha=ee126180
+[WebServer] [plugin builtin:vite-reporter] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/guild.ts, src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[WebServer] 
+
+Running 7 tests using 1 worker
+
+  ✘  1 [chromium-phone] › e2e/bot-app-intents.spec.ts:32:1 › saving a bot app whose intents were unreadable leaves no blank gap where the notice was (30.2s)
+  ✘  2 [chromium-phone] › e2e/deleted-reply.spec.ts:61:2 › reply to an already-deleted message › renders Deleted message instead of a neighbor and tapping it does not crash or replace it (882ms)
+  ✘  3 [chromium-phone] › e2e/deleted-reply.spec.ts:127:2 › reply whose target is deleted while the channel is open › tapping the reply chip after the target is deleted keeps the channel messages intact (1.4s)
+  ✓  4 [chromium-phone] › e2e/slash-command-attachment.spec.ts:11:1 › a slash command with an attachment option uploads the file and pairs it in POST /interactions (1.1s)
+  ✓  5 [chromium-phone] › e2e/user-popout.spec.ts:61:1 › the popout is a bottom sheet spanning a phone, wherever the avatar was (1.3s)
+  ✓  6 [chromium-phone] › e2e/user-popout.spec.ts:82:1 › a member's bio shows its role mention as @RoleName, and the nick is the name shown (922ms)
+  ✘  7 [chromium-phone] › e2e/user-popout.spec.ts:152:2 › many role chips and badges at phone width › role chips and badges wrap inside the phone popout without horizontal overflow (6.1s)
+
+
+  1) [chromium-phone] › e2e/bot-app-intents.spec.ts:32:1 › saving a bot app whose intents were unreadable leaves no blank gap where the notice was 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Browser logs:
+
+    <launching> /home/cloudtest/cloud/pw-browsers/chromium_headless_shell-1259/chrome-headless-shell-linux64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,SuppressFullscreenFromUnfocusedView,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --optimization-guide-performance-class=8 --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/tmp/playwright_chromiumdev_profile-b4vDFC --remote-debugging-pipe --no-startup-window
+    <launched> pid=11689
+    [pid=11689][err] [1227/111328.237022:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+    [pid=11689][err] [1227/111328.237080:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=11689][err] [1227/111328.237987:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+    [pid=11689][err] [1227/111328.238023:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+    [pid=11689][err] [1227/111328.240106:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=11689][err] [1227/111328.240124:WARNING:dbus/object_proxy.cc:439] Failed to connect to NameOwnerChanged signal for object: /org/freedesktop/portal/desktop
+    [pid=11689][err] [1227/111328.240131:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=11689][err] [1227/111328.240137:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=11689][err] [1227/111328.245199:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+    [pid=11689][err] [1227/111328.245248:WARNING:device/bluetooth/dbus/bluez_dbus_manager.cc:209] Floss manager service not available, cannot set Floss enable/disable.
+    [pid=11689][err] [1227/111328.245587:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=11689][err] [1227/111328.248060:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+    [pid=11689][err] [1227/111328.260348:WARNING:media/gpu/vaapi/vaapi_wrapper.cc:1651] drmGetDevices2() has not found any devices
+    [pid=11689][err] [1227/111328.261727:WARNING:sandbox/policy/linux/sandbox_linux.cc:406] InitializeSandbox() called with multiple threads in process gpu-process.
+    [pid=11689][err] [1227/111328.343396:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111328.375873:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111328.376092:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111328.379682:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111328.379885:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111328.382782:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111328.504064:WARNING:media/audio/linux/audio_manager_linux.cc:53] Falling back to ALSA for audio output. PulseAudio is not available or could not be initialized.
+    [pid=11689][err] [1227/111328.508076:INFO:CONSOLE:155] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-CboNfpD1.js (155)
+    [pid=11689][err] [1227/111329.490317:INFO:CONSOLE:144] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-CboNfpD1.js (144)
+    [pid=11689][err] [1227/111329.490421:INFO:CONSOLE:144] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-CboNfpD1.js (144)
+    [pid=11689][err] [1227/111329.752489:INFO:CONSOLE:144] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-CboNfpD1.js (144)
+    [pid=11689][err] [1227/111329.752570:INFO:CONSOLE:144] "Attempting to fetch .well-known's for http://localhost:4173", source: http://localhost:4173/assets/localuser-CboNfpD1.js (144)
+    [pid=11689][err] [1227/111329.752601:INFO:CONSOLE:144] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-CboNfpD1.js (144)
+    [pid=11689][err] [1227/111329.752641:INFO:CONSOLE:144] "Checking if we already know http://localhost:4173 in our instance lists: [object Object]", source: http://localhost:4173/assets/localuser-CboNfpD1.js (144)
+    [pid=11689][err] [1227/111330.174036:INFO:CONSOLE:155] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-CboNfpD1.js (155)
+    [pid=11689][err] [1227/111330.217967:INFO:CONSOLE:206] "WebSocket connected", source: http://localhost:4173/assets/localuser-CboNfpD1.js (206)
+    [pid=11689][err] [1227/111330.425760:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111330.441995:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111330.452618:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111330.454376:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111330.454784:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111330.455007:ERROR:net/socket/socket_posix.cc:121] CreatePlatformSocket() failed: Address family not supported by protocol (97)
+    [pid=11689][err] [1227/111330.552114:INFO:CONSOLE:155] "Preloading notification sounds: Default,Waves,Meeo", source: http://localhost:4173/assets/localuser-CboNfpD1.js (155)
+    [pid=11689][err] [1227/111330.596629:INFO:CONSOLE:206] "WebSocket connected", source: http://localhost:4173/assets/localuser-CboNfpD1.js (206)
+    [pid=11689] <gracefully close start>
+    Call log:
+      - waiting for locator('#settings')
+        - locator resolved to <span id="settings" class="svgicon svg-settings"></span>
+      - attempting click action
+        2 × waiting for element to be visible, enabled and stable
+          - element is inert
+        - retrying click action
+        - waiting 20ms
+        2 × waiting for element to be visible, enabled and stable
+          - element is inert
+        - retrying click action
+          - waiting 100ms
+        57 × waiting for element to be visible, enabled and stable
+           - element is inert
+         - retrying click action
+           - waiting 500ms
+        - waiting for element to be visible, enabled and stable
+
+
+      11 |
+      12 | async function openDeveloperPortal(page: Page) {
+    > 13 | 	await page.locator("#settings").click();
+         | 	                                ^
+      14 | 	const nav = page.locator(".settingbuttons");
+      15 | 	await expect(nav).toBeVisible();
+      16 | 	const devPortalRow = nav.getByText("Developer portal", {exact: true});
+        at openDeveloperPortal (/home/cloudtest/cloud/repo/e2e/bot-app-intents.spec.ts:13:34)
+        at /home/cloudtest/cloud/repo/e2e/bot-app-intents.spec.ts:94:8
+
+    Error Context: test-results/bot-app-intents-saving-a-b-42266-nk-gap-where-the-notice-was-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/bot-app-intents-saving-a-b-42266-nk-gap-where-the-notice-was-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/bot-app-intents-saving-a-b-42266-nk-gap-where-the-notice-was-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium-phone] › e2e/deleted-reply.spec.ts:61:2 › reply to an already-deleted message › renders Deleted message instead of a neighbor and tapping it does not crash or replace it 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 4
+
+    - Array []
+    + Array [
+    +   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    +   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    + ]
+
+      89 | 		).toBeVisible();
+      90 | 		await expect(replyMessage).toBeVisible();
+    > 91 | 		expect(errors).toEqual([]);
+         | 		               ^
+      92 | 	});
+      93 | });
+      94 |
+        at /home/cloudtest/cloud/repo/e2e/deleted-reply.spec.ts:91:18
+
+    Error Context: test-results/deleted-reply-reply-to-an--1c84e-oes-not-crash-or-replace-it-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/deleted-reply-reply-to-an--1c84e-oes-not-crash-or-replace-it-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/deleted-reply-reply-to-an--1c84e-oes-not-crash-or-replace-it-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium-phone] › e2e/deleted-reply.spec.ts:127:2 › reply whose target is deleted while the channel is open › tapping the reply chip after the target is deleted keeps the channel messages intact 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 6
+
+    - Array []
+    + Array [
+    +   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    +   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    +   "1300000000000000010 not found",
+    +   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    + ]
+
+      167 | 		).toBeVisible();
+      168 | 		await expect(replyMessage).toBeVisible();
+    > 169 | 		expect(errors).toEqual([]);
+          | 		               ^
+      170 | 	});
+      171 | });
+      172 |
+        at /home/cloudtest/cloud/repo/e2e/deleted-reply.spec.ts:169:18
+
+    Error Context: test-results/deleted-reply-reply-whose--74a2d-the-channel-messages-intact-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/deleted-reply-reply-whose--74a2d-the-channel-messages-intact-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/deleted-reply-reply-whose--74a2d-the-channel-messages-intact-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [chromium-phone] › e2e/user-popout.spec.ts:152:2 › many role chips and badges at phone width › role chips and badges wrap inside the phone popout without horizontal overflow 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('.profile').locator('.badges .badge')
+    Expected: 20
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('.profile').locator('.badges .badge') with timeout 5000ms
+      - waiting for locator('.profile').locator('.badges .badge')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      177 |
+      178 | 		const badges = popout.locator(".badges .badge");
+    > 179 | 		await expect(badges).toHaveCount(TWENTY_BADGE_IDS.length);
+          | 		                     ^
+      180 | 		const chips = popout.locator(".rolesbox .rolediv");
+      181 | 		await expect(chips).toHaveCount(OVERFLOW_ROLES.length);
+      182 |
+        at /home/cloudtest/cloud/repo/e2e/user-popout.spec.ts:179:24
+
+    Error Context: test-results/user-popout-many-role-chip-3bd52-without-horizontal-overflow-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/user-popout-many-role-chip-3bd52-without-horizontal-overflow-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/user-popout-many-role-chip-3bd52-without-horizontal-overflow-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4 failed
+    [chromium-phone] › e2e/bot-app-intents.spec.ts:32:1 › saving a bot app whose intents were unreadable leaves no blank gap where the notice was 
+    [chromium-phone] › e2e/deleted-reply.spec.ts:61:2 › reply to an already-deleted message › renders Deleted message instead of a neighbor and tapping it does not crash or replace it 
+    [chromium-phone] › e2e/deleted-reply.spec.ts:127:2 › reply whose target is deleted while the channel is open › tapping the reply chip after the target is deleted keeps the channel messages intact 
+    [chromium-phone] › e2e/user-popout.spec.ts:152:2 › many role chips and badges at phone width › role chips and badges wrap inside the phone popout without horizontal overflow 
+  3 passed (54.9s)
