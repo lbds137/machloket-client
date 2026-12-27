@@ -3,6 +3,7 @@
 // Node >=24: use `import.meta.dirname` (not `__dirname`) and explicit `.ts` imports of
 // type-strippable modules (no TS-only syntax that requires bundling).
 import {defineConfig} from "vite";
+import {configDefaults} from "vitest/config";
 import {playwright} from "@vitest/browser-playwright";
 import {resolve} from "path";
 import {
@@ -30,6 +31,7 @@ import {
 	SECURITY_HEADERS,
 } from "./src/webpage/utils/contentSecurityPolicy.ts";
 import {caddyServerPagesFile} from "./src/webpage/utils/serverPages.ts";
+import {buildTestProjects} from "./src/webpage/utils/vitestProjects.ts";
 
 // Dev and build load this config too, and neither is a test run.
 if (process.env.VITEST) printTestTree("vitest");
@@ -724,7 +726,6 @@ export default defineConfig({
 	// Tests run in headless Chromium: the app's modules import each other in cycles that only
 	// evaluate correctly under native browser ESM.
 	test: {
-		include: ["**/*.test.ts"],
 		setupFiles: [resolve(import.meta.dirname, "src/webpage/test/setup.ts")],
 		browser: {
 			enabled: true,
@@ -732,5 +733,6 @@ export default defineConfig({
 			headless: true,
 			instances: [{browser: "chromium"}],
 		},
+		projects: buildTestProjects(configDefaults.exclude),
 	},
 });
