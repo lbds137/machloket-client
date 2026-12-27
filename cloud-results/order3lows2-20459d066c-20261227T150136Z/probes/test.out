@@ -1,0 +1,65 @@
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=20459d06
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=20459d06
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=20459d06
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |unit (chromium)| changeUsernameForm.test.ts (3 tests | 1 failed) 589ms
+   ❯ change-username form (3)
+     × wires mfaRetry on change-username and change-discriminator and adopts rotated token on change-email 510ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| changeUsernameForm.test.ts > change-username form > wires mfaRetry on change-username and change-discriminator and adopts rotated token on change-email
+AssertionError: expected "adoptRotatedToken" to be called with arguments: [ 'rotated-email-tok' ][90m
+
+Received:
+
+[1m  1st adoptRotatedToken call:
+
+[22m[2m  [[22m
+[32m-   "rotated-email-tok",[90m
+[31m+   undefined,[90m
+[2m  ][22m
+[39m[90m
+
+Number of calls: [1m1[22m
+[39m
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/changeUsernameForm.test.ts/unit--chromium--change-username-form---wires-mfaRetry-on-change-username-and-change-discriminator-and-adopts-rotated-token-on-change-email.png
+
+ ❯ changeUsernameForm.test.ts:196:20
+    194|   emailForm.names.get("email")!.value = "after@example.test";
+    195|   await emailForm.submit();
+    196|   expect(adoptSpy).toHaveBeenCalledWith("rotated-email-tok");
+       |                    ^
+    197|  });
+    198| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 369 passed (370)
+      Tests  1 failed | 4684 passed (4685)
+   Start at  15:14:32
+   Duration  112.23s (tests 83%, import 9%, worker 8%, setup 1%)
+
+rc=1
