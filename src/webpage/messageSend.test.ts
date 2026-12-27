@@ -98,6 +98,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("a message the server refuses", () => {
 	it("(slowmode (a JSON error body)) removes its bubble once, with no retry left on a removed bubble", async () => {
+		// Pause rAF (models a background tab or throttled browser iframe under full-suite load):
+		// sendMessage must not block xhr.send() on a paint frame (TASK-184).
+		vi.stubGlobal("requestAnimationFrame", () => 0);
 		vi.stubGlobal("XMLHttpRequest", fakeXHR(429, {code: 20016, message: "Slowmode"}));
 		const {channel, bubble} = sendingChannel();
 		const answers: string[] = [];
@@ -107,6 +110,39 @@ describe("a message the server refuses", () => {
 
 		expect(bubble.void).toHaveBeenCalledTimes(1);
 		expect(bubble.failed).not.toHaveBeenCalled();
+	});
+
+	it("sends text and attachment messages even when requestAnimationFrame never fires (TASK-184)", async () => {
+		vi.stubGlobal("requestAnimationFrame", () => 0);
+		const {XHR, sent} = fakeXHRSequence([
+			{status: 200, response: {id: "m1"}},
+			{status: 200, response: {id: "m2"}},
+		]);
+		vi.stubGlobal("XMLHttpRequest", XHR);
+		const {channel} = sendingChannel();
+		const answers: string[] = [];
+
+		const textOutcome = await Promise.race([
+			channel
+				.sendMessage("hi", {nonce: "n-raf-text"}, (r) => void answers.push("text:" + r))
+				.then(() => "settled"),
+			new Promise<string>((res) => setTimeout(() => res("hung"), 250)),
+		]);
+		expect(textOutcome).toBe("settled");
+
+		const attOutcome = await Promise.race([
+			channel
+				.sendMessage(
+					"with file",
+					{nonce: "n-raf-att", attachments: [new Blob(["x"], {type: "text/plain"})]},
+					(r) => void answers.push("att:" + r),
+				)
+				.then(() => "settled"),
+			new Promise<string>((res) => setTimeout(() => res("hung"), 250)),
+		]);
+		expect(attOutcome).toBe("settled");
+		expect(sent).toHaveLength(2);
+		expect(answers).toEqual(["text:Ok", "att:Ok"]);
 	});
 
 	// MODIFY: a 429 whose body isn't JSON used to answer NotOk at once; it now waits the 5 s
