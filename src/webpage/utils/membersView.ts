@@ -10,7 +10,6 @@ import {installOverlaySwipe} from "./drawerSwipe.js";
 import {passMarker} from "./historyMove.js";
 import {setCovered} from "./covers.js";
 import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
-import {finishSearchClose} from "./searchView.js";
 import {actAsButton, closeOnEscape, fromKeyboard} from "./viewKeys.js";
 
 let installed = false;
@@ -18,6 +17,13 @@ let suppressPop = false;
 /** A marker entry is being skipped: the pop landing past it is real navigation. */
 let skipLanding = false;
 let page: HTMLElement | null = null;
+let beforeMembersOpen: (() => void) | undefined;
+
+/** Registers a hook run just before the members view opens (e.g. ending an in-flight search
+ * slide-out on the shared panel) without introducing a membersView <-> searchView import cycle. */
+export function setBeforeMembersOpen(fn: () => void) {
+	beforeMembersOpen = fn;
+}
 
 function membersOpen() {
 	return page?.classList.contains("mobileMembersOpen") ?? false;
@@ -49,7 +55,7 @@ function setMembersOpen(open: boolean) {
 	if (open) {
 		// Finish any in-flight search slide-out so its closing class and inert cover don't linger
 		// over the shared panel.
-		finishSearchClose();
+		beforeMembersOpen?.();
 		// Search-panel residue on the shared container would keep the slide-in selector
 		// (`:not(.hideSearchDiv)`) from matching; opening the view explicitly clears it.
 		document.getElementById("sideContainDiv")?.classList.remove("hideSearchDiv");

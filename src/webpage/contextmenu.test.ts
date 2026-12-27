@@ -543,7 +543,7 @@ describe("a menu opened by the menu key", () => {
 			owner: {
 				id: "g1",
 				member: {hasPermission: () => false},
-				localuser: {headers: {}, info: {api: "http://rebuilt.test/api/v9"}},
+				localuser: {user: {id: "me"}, headers: {}, info: {api: "http://rebuilt.test/api/v9"}},
 				info: {api: "http://rebuilt.test/api/v9"},
 			},
 			hasPermission: () => false,
@@ -553,7 +553,8 @@ describe("a menu opened by the menu key", () => {
 		Channel.contextmenu.bindContextmenu(rowDiv, channel, undefined);
 		try {
 			// Opening on the secondary button should return focus to that rebuilt button, not .channelbutton.
-			await openByKey(firstControls.editBtn);
+			const menu1 = await openByKey(firstControls.editBtn);
+			expect(document.activeElement).toBe(menu1);
 			const rebuiltControls = makeChannelRow(rowDiv);
 			key("Escape");
 			expect(document.activeElement).toBe(rebuiltControls.editBtn);
@@ -566,7 +567,8 @@ describe("a menu opened by the menu key", () => {
 			post1.textContent = "Post title";
 			host.append(post1);
 			Channel.contextmenu.bindContextmenu(post1, channel, undefined);
-			await openByKey(post1);
+			const menu2 = await openByKey(post1);
+			expect(document.activeElement).toBe(menu2);
 			const post2 = document.createElement("div");
 			post2.classList.add("forumPostBody");
 			post2.dataset.post = channel.id;

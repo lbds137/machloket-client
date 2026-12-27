@@ -1579,7 +1579,10 @@ class Dialog {
 	show(hideOnClick = true) {
 		const background = document.createElement("div");
 		background.classList.add("background");
-		if (this.above) background.style.zIndex = "200";
+		if (this.above) {
+			background.classList.add("aboveOverlay");
+			background.style.zIndex = "200";
+		}
 		if (!hideOnClick) background.classList.add("solidBackground");
 		const center = this.float.generateHTML();
 		center.classList.add("centeritem", "nonimagecenter", "dialogModal");
@@ -2413,7 +2416,7 @@ class Captcha implements OptionsElement<string> {
 		if (cancelled?.aborted) return undefined;
 		const onCancel = () => dismissed.abort();
 		cancelled?.addEventListener("abort", onCancel, {once: true});
-		float.show().parentElement!.style.zIndex = "200";
+		float.show().parentElement!.classList.add("aboveOverlay");
 		try {
 			return await cap.makeCaptcha(json, dismissed.signal);
 		} finally {
@@ -2503,7 +2506,7 @@ function promptLoginCode(
 		};
 		// Dismissed (outside tap, Escape): no second factor.
 		better.onhide = () => settle(false);
-		better.show().parentElement!.style.zIndex = "200";
+		better.show().parentElement!.classList.add("aboveOverlay");
 		detach = closeWhenCancelled(better, form, cancelled);
 	});
 }
@@ -2848,7 +2851,7 @@ async function handleMfa(
 		};
 		// Dismissed (outside tap, Escape): no second factor.
 		better.onhide = () => settle(null);
-		better.show().parentElement!.style.zIndex = "200";
+		better.show().parentElement!.classList.add("aboveOverlay");
 		detach = closeWhenCancelled(better, form, cancelled);
 	});
 }

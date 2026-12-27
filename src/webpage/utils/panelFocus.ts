@@ -102,6 +102,12 @@ export function enterMenu(
 	enterFromTrigger(menu, from, rebuilt, otherwise);
 }
 
+/** Records what opened a panel that didn't take focus on open (e.g. a mouse click), so a menu
+ * opened by key inside it still has somewhere to return focus once the panel closes. */
+export function notePanelOpener(panel: HTMLElement, opener: () => HTMLElement | null | undefined) {
+	openers.set(panel, opener);
+}
+
 /** Detaches a panel's Escape keydown listener without moving focus. */
 export function stopPanel(panel: HTMLElement) {
 	cleanups.get(panel)?.();

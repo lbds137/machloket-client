@@ -84,6 +84,7 @@ import {
 	focusMessageBox,
 	focusStillIn,
 	namePanel,
+	notePanelOpener,
 } from "./utils/panelFocus.js";
 import {actAsButton, actAsRow, fromKeyboard, plusButton} from "./utils/viewKeys.js";
 
@@ -297,11 +298,49 @@ class Channel extends SnowFlake {
 		this.mute_config = settings.mute_config;
 	}
 	static setupcontextmenu() {
-		// A change to the channel draws its row anew. The row's first button opens the channel, or
-		// folds the category.
-		this.contextmenu.findRebuilt = (_, channel) =>
-			channel.html?.deref()?.querySelector<HTMLElement>(".channelbutton, [role=button]") ??
-			undefined;
+		// A change to the channel draws its row anew. Match the control `from` was on rather than
+		// always returning the row's first button, and stay out of child channel/thread lists.
+		this.contextmenu.findRebuilt = (from, channel) => {
+			if (from.matches(".forumPostBody")) {
+				return (
+					document.querySelector<HTMLElement>(
+						`.forumPostBody[data-post="${CSS.escape(channel.id)}"]`,
+					) ?? undefined
+				);
+			}
+			const row = channel.html?.deref();
+			if (!row?.isConnected) return undefined;
+			if (from.matches(".channelbutton")) {
+				return row.querySelector<HTMLElement>(":scope > .channelbutton") ?? undefined;
+			}
+			if (from.matches("[role=button]") && from.closest(".capsflex")) {
+				return row.querySelector<HTMLElement>(":scope > .capsflex > [role=button]") ?? undefined;
+			}
+			const parentList = row.closest(".channels, .threads");
+			const ownControls = [...row.querySelectorAll<HTMLElement>("button, [role=button]")].filter(
+				(el) => el.closest(".channels, .threads") === parentList,
+			);
+			const label = from.getAttribute("aria-label");
+			if (label) {
+				const byLabel = ownControls.find((el) => el.getAttribute("aria-label") === label);
+				if (byLabel) return byLabel;
+			}
+			if (from.id) {
+				const byId = ownControls.find((el) => el.id === from.id);
+				if (byId) return byId;
+			}
+			if (from.className) {
+				const byClass = ownControls.find(
+					(el) => el.tagName === from.tagName && el.className === from.className,
+				);
+				if (byClass) return byClass;
+			}
+			return (
+				row.querySelector<HTMLElement>(
+					":scope > .channelbutton, :scope > .capsflex > [role=button]",
+				) ?? undefined
+			);
+		};
 		this.contextmenu.addButton(
 			() => I18n.channel.markRead(),
 			function (this: Channel) {
@@ -1135,6 +1174,7 @@ class Channel extends SnowFlake {
 		Contextmenu.declareMenu(div);
 		namePanel(div, I18n.pins.open());
 		if (opener) enterPanel(div, () => opener);
+		else notePanelOpener(div, () => document.getElementById("pinnedMDiv"));
 		this.last_pin_timestamp = this.lastpin;
 		const l = (e: MouseEvent) => {
 			if (e.target instanceof HTMLElement && div.contains(e.target)) {

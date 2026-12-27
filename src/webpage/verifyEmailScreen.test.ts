@@ -150,6 +150,9 @@ describe("VerifyEmailScreen", () => {
 		["500 server error", 500, () => I18n.verifyEmail.failed()],
 	] as const) {
 		it(`resend calls POST /auth/verify/resend without Content-Type JSON and handles ${label}`, async () => {
+			if (status === 400) {
+				recordRequests(API + "/users/@me", () => Response.json({verified: false}));
+			}
 			let resolveRes!: (res: Response) => void;
 			const reqs = recordRequests(
 				API + "/auth/verify/resend",
