@@ -536,7 +536,7 @@ it("an id-less (pre-READY) mover heals through the token fallback", () => {
 	expect(storedRekeys()[oldUid]).toMatchObject({to: newUid, token: "pre-ready-token"});
 });
 
-it("a logged-out mover's armed heal cannot be re-armed by a stale tab's re-add", () => {
+it("a logged-out mover's armed heal cannot be re-armed by a stale tab's re-add", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	const email = "disarm@example.test";
@@ -561,7 +561,7 @@ it("a logged-out mover's armed heal cannot be re-armed by a stale tab's re-add",
 
 	// The same tab logs the account out: the writer never receives its own storage event,
 	// so the both-absent spend never runs for it — remove() itself must disarm the memory.
-	mover.remove();
+	await mover.remove();
 	expect(storedUsers()).toEqual({});
 
 	// The stale tab's re-add (D7's accepted semantics): the old-key record back, same
@@ -2535,7 +2535,7 @@ it("this tab's own logout of a cookie account ends its same-tab twins too: no ro
 	const twin = new Specialuser({...record, loggedin: true});
 	noteActiveAccount(key);
 
-	remover.remove();
+	await remover.remove();
 	expect(twin.tryUpdateLocal()).toBe(false);
 	await new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -2710,7 +2710,7 @@ it("remove() of a cookie instance at B does not pre-mark a live refused-window c
 	const instY = new Specialuser({...recB, loggedin: true});
 
 	// Removing Y at B must not pre-mark live instX (whose store key is A).
-	instY.remove();
+	await instY.remove();
 
 	// Later, another tab logs X out at A: instX must still take the ended-elsewhere outcome.
 	localStorage.setItem(
@@ -2771,7 +2771,7 @@ it("remove() with a null token does not pre-mark an unrelated non-cookie instanc
 		loggedin: true,
 	});
 
-	remover.remove();
+	await remover.remove();
 	noteActiveAccount(keyA);
 	drive();
 

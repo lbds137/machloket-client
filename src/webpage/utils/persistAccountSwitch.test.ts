@@ -1097,7 +1097,7 @@ it("refuses a switch for an already-ended picked Specialuser even after another 
 		token: "ended-token",
 	});
 	// End the picked instance in this tab (registers it in endedInstances).
-	picked.remove();
+	await picked.remove();
 	// Another tab then re-logs in at the same uid: a live record stands in the store with no
 	// tombstone, yet the caller still holds the dead `picked` instance.
 	const reloginBlob = JSON.stringify({

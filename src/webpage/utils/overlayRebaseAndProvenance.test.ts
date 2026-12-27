@@ -289,7 +289,7 @@ it("TASK-223: a foreign site-data wipe drops the stale overlay instead of resurr
 // TASK-224: Stale tab's save must not overwrite a re-login of the same uid
 // ---------------------------------------------------------------------------
 
-it("TASK-224: stale tab's save does not overwrite a logout + re-login of the same uid", () => {
+it("TASK-224: stale tab's save does not overwrite a logout + re-login of the same uid", async () => {
 	vi.spyOn(console, "info").mockImplementation(() => {});
 	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
 
@@ -300,7 +300,7 @@ it("TASK-224: stale tab's save does not overwrite a logout + re-login of the sam
 	const staleTabB = getBulkUsers().users[login1.uid] as InstanceType<typeof Specialuser>;
 
 	// Tab A logs out login 1 and logs back in at the exact same uid (login 2).
-	login1.remove();
+	await login1.remove();
 	adduser(accountRecord("alice@relogin.test", "chat.test", "fresh-token-2", {id: "42"}));
 
 	// Stale Tab B saves status, username, and localuserStore with its dead token.
@@ -352,7 +352,7 @@ it("TASK-224: same-session sibling tab READY token rotation is still allowed", (
 	expect(JSON.parse(localStorage.getItem("userinfos")!).users[login1.uid].token).toBe("tok-v3");
 });
 
-it("TASK-224: stale header tab cannot overwrite a cookie-mode re-login of the same uid", () => {
+it("TASK-224: stale header tab cannot overwrite a cookie-mode re-login of the same uid", async () => {
 	vi.spyOn(console, "info").mockImplementation(() => {});
 	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
 
@@ -361,7 +361,7 @@ it("TASK-224: stale header tab cannot overwrite a cookie-mode re-login of the sa
 	);
 	const staleHeaderTab = getBulkUsers().users[headerLogin.uid] as InstanceType<typeof Specialuser>;
 
-	headerLogin.remove();
+	await headerLogin.remove();
 	adduser({
 		serverurls: urls("chat.test"),
 		email: "cookie@relogin.test",
@@ -375,7 +375,7 @@ it("TASK-224: stale header tab cannot overwrite a cookie-mode re-login of the sa
 	expect(stored.token).toBeUndefined();
 });
 
-it("TASK-224: stale tab's adoptMovedInstanceUrls refuses when its key was superseded by a newer login", () => {
+it("TASK-224: stale tab's adoptMovedInstanceUrls refuses when its key was superseded by a newer login", async () => {
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	vi.spyOn(console, "info").mockImplementation(() => {});
 	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
@@ -385,7 +385,7 @@ it("TASK-224: stale tab's adoptMovedInstanceUrls refuses when its key was supers
 	);
 	const staleTab = getBulkUsers().users[login1.uid] as InstanceType<typeof Specialuser>;
 
-	login1.remove();
+	await login1.remove();
 	adduser(accountRecord("move@relogin.test", "old.move.test", "fresh-tok-2", {id: "99"}));
 
 	expect(staleTab.adoptMovedInstanceUrls(urls("new.move.test"))).toBe(false);
@@ -460,7 +460,7 @@ it("TASK-223: saveFieldsQuietly advances overlay base so in-memory localuserStor
 	expect(rebased.users[u1.uid]?.localuserStore).toEqual({big: huge});
 });
 
-it("TASK-224: near-full store partial fallback (saveFieldsQuietly) never overwrites a newer login_gen", () => {
+it("TASK-224: near-full store partial fallback (saveFieldsQuietly) never overwrites a newer login_gen", async () => {
 	vi.spyOn(console, "info").mockImplementation(() => {});
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
@@ -471,7 +471,7 @@ it("TASK-224: near-full store partial fallback (saveFieldsQuietly) never overwri
 	const staleTab = getBulkUsers().users[login1.uid] as InstanceType<typeof Specialuser>;
 
 	// Tab A logs out and re-logs in at the same uid with a fresh login_gen.
-	login1.remove();
+	await login1.remove();
 	adduser(accountRecord("quiet@relogin.test", "chat.test", "fresh-tok-2", {id: "102"}));
 
 	// Even when the store rejects large full saves, staleTab's tryUpdateLocal refuses via
@@ -557,7 +557,7 @@ it("TASK-223 / TASK-224 (H1): fresh session-only re-login in overlay beats a sta
 	expect(rebased.users[uid]?.login_gen).toBe(freshLogin.json.login_gen);
 });
 
-it("TASK-223 (H2): refused local logout + tombstone beats a stale tab's field update, but loses to a newer foreign re-login", () => {
+it("TASK-223 (H2): refused local logout + tombstone beats a stale tab's field update, but loses to a newer foreign re-login", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
 	const u = adduser(accountRecord("h2@rebase.test", "a.rebase.test", "tok-1", {id: "2"}));
@@ -567,7 +567,7 @@ it("TASK-223 (H2): refused local logout + tombstone beats a stale tab's field up
 	// Store fills up; user logs out u (refused -> overlay holds deletion + tombstone).
 	let full = true;
 	stubLocalStorageQuota(() => full);
-	u.remove();
+	await u.remove();
 	expect(readStoredAccounts()?.users[uid]).toBeUndefined();
 
 	// Stale tab writes a status update on the same old login_gen into localStorage.
@@ -821,7 +821,7 @@ it("TASK-223: direct writeAccounts honors drop when another tab wiped site data 
 	expect(localStorage.getItem("userinfos")).toBeNull();
 });
 
-it("TASK-224: proxySave skips the large-value rollback probe when the session is superseded", () => {
+it("TASK-224: proxySave skips the large-value rollback probe when the session is superseded", async () => {
 	vi.spyOn(console, "info").mockImplementation(() => {});
 	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
 
@@ -830,7 +830,7 @@ it("TASK-224: proxySave skips the large-value rollback probe when the session is
 	);
 	const staleTab = getBulkUsers().users[login1.uid] as InstanceType<typeof Specialuser>;
 
-	login1.remove();
+	await login1.remove();
 	adduser(accountRecord("proxy@superseded.test", "chat.test", "fresh-tok", {id: "1"}));
 
 	const updateSpy = vi.spyOn(staleTab, "updateLocal");

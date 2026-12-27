@@ -51,12 +51,12 @@ afterEach(() => {
 	resetInMemoryMovesForTests();
 });
 
-it("remove() tombstones the key it deletes, in the same write", () => {
+it("remove() tombstones the key it deletes, in the same write", async () => {
 	const email = "plain@remove.test";
 	const user = new Specialuser({serverurls: urls("plain.remove.test"), email, token: "t1"});
 	seed({[user.uid]: {serverurls: urls("plain.remove.test"), email, token: "t1"}});
 
-	user.remove();
+	await user.remove();
 
 	expect(storedUsers()[user.uid]).toBeUndefined();
 	expect(storedRemovals()[user.uid]).toMatchObject({at: expect.any(Number)});
@@ -99,11 +99,11 @@ function movedAccount(
 	return {email, oldUid, newUid, stale};
 }
 
-it("forward: a stale-keyed remover also removes the record its key moved to, tombstoning both", () => {
+it("forward: a stale-keyed remover also removes the record its key moved to, tombstoning both", async () => {
 	const {oldUid, newUid, stale} = movedAccount("fwd");
 	vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, {status: 204}));
 
-	stale.remove();
+	await stale.remove();
 
 	// Without the forward resolution the record at the moved-to key survives: the logout in
 	// this tab would leave the account live in every tab keyed at the new uid.
@@ -113,17 +113,17 @@ it("forward: a stale-keyed remover also removes the record its key moved to, tom
 	expect(storedRekeys()[oldUid]).toBeUndefined();
 });
 
-it("forward: a positive id mismatch at the entry leaves the moved-to record alone", () => {
+it("forward: a positive id mismatch at the entry leaves the moved-to record alone", async () => {
 	const {oldUid, newUid, stale} = movedAccount("fwdmismatch", {entryId: "other-id"});
 
-	stale.remove();
+	await stale.remove();
 
 	expect(storedUsers()[newUid]).toMatchObject({id: "same-id"});
 	expect(storedRemovals()[newUid]).toBeUndefined();
 	expect(storedRemovals()[oldUid]).toBeDefined();
 });
 
-it("forward: the moved-to cookie record's session is handed to pendingLogouts", () => {
+it("forward: the moved-to cookie record's session is handed to pendingLogouts", async () => {
 	const label = "fwdcookie";
 	const {newUid, stale} = movedAccount(label, {
 		toRecord: {
@@ -135,7 +135,7 @@ it("forward: the moved-to cookie record's session is handed to pendingLogouts", 
 		},
 	});
 
-	stale.remove();
+	await stale.remove();
 
 	expect(storedUsers()[newUid]).toBeUndefined();
 	// The header remover's own logout never reached the cookie on the moved-to host.
@@ -154,7 +154,7 @@ it("forward: a moved-to header record holding another token gets its own logout 
 		.spyOn(globalThis, "fetch")
 		.mockResolvedValue(new Response(null, {status: 204}));
 
-	stale.remove();
+	await stale.remove();
 
 	await vi.waitFor(() => {
 		const call = fetchSpy.mock.calls.find(([input]) =>
@@ -181,7 +181,7 @@ it("forward: a moved-to record holding the remover's own token sends no second l
 		.spyOn(globalThis, "fetch")
 		.mockResolvedValue(new Response(null, {status: 204}));
 
-	stale.remove();
+	await stale.remove();
 	await new Promise((r) => setTimeout(r, 50));
 
 	// The forward removal ran (so the no-fetch below is the same-token skip, not a skipped
@@ -220,14 +220,14 @@ function chainedAccount(label: string) {
 	return {a, b, c, at};
 }
 
-it("backward through a chain: the mover's logout tombstones every absent hop, so the head tab can't resurrect it", () => {
+it("backward through a chain: the mover's logout tombstones every absent hop, so the head tab can't resurrect it", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	const {a, b, at} = chainedAccount("bchain");
 	const mover = at("c", "c-token");
 	const stale = at("a", "a-token");
 
-	mover.remove();
+	await mover.remove();
 
 	expect(storedRemovals()[a]).toBeDefined();
 	expect(storedRekeys()[a]).toBeUndefined();
@@ -238,12 +238,12 @@ it("backward through a chain: the mover's logout tombstones every absent hop, so
 	expect(storedUsers()[b]).toBeUndefined();
 });
 
-it("forward through a chain: the head tab's logout ends the record at the chain's end", () => {
+it("forward through a chain: the head tab's logout ends the record at the chain's end", async () => {
 	vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, {status: 204}));
 	const {a, b, c, at} = chainedAccount("fchain");
 	const stale = at("a", "a-token");
 
-	stale.remove();
+	await stale.remove();
 
 	expect(storedUsers()[c]).toBeUndefined();
 	expect(storedRemovals()[c]).toBeDefined();
@@ -267,7 +267,7 @@ it("a forward-removed record's logout goes to its api with the trailing slash tr
 		.spyOn(globalThis, "fetch")
 		.mockResolvedValue(new Response(null, {status: 204}));
 
-	stale.remove();
+	await stale.remove();
 
 	await vi.waitFor(() => {
 		const sent = fetchSpy.mock.calls.map(([input]) => String(input));
@@ -296,7 +296,7 @@ it("an ended-elsewhere refusal writes nothing, not even the fields fallback past
 	expect(storedUsers()[user.uid].token).toBe("old");
 });
 
-it("backward: a remover at the moved-to key tombstones the absent old key", () => {
+it("backward: a remover at the moved-to key tombstones the absent old key", async () => {
 	const email = "back@backward.test";
 	const oldUid = uid(email, "https://old.back.test");
 	const mover = new Specialuser({
@@ -318,7 +318,7 @@ it("backward: a remover at the moved-to key tombstones the absent old key", () =
 		},
 	);
 
-	mover.remove();
+	await mover.remove();
 
 	// Without it, a stale tab at the old key reads users, rekeys and removals all absent there
 	// and re-adds the account the mover just logged out.
@@ -326,7 +326,7 @@ it("backward: a remover at the moved-to key tombstones the absent old key", () =
 	expect(storedRemovals()[mover.uid]).toBeDefined();
 });
 
-it("backward: an occupied old key is a live landing, never tombstoned (review r2 #3)", () => {
+it("backward: an occupied old key is a live landing, never tombstoned (review r2 #3)", async () => {
 	const email = "occ@backward.test";
 	const oldUid = uid(email, "https://old.occ.test");
 	const mover = new Specialuser({
@@ -351,13 +351,13 @@ it("backward: an occupied old key is a live landing, never tombstoned (review r2
 		},
 	);
 
-	mover.remove();
+	await mover.remove();
 
 	expect(storedUsers()[oldUid]).toMatchObject({token: "fresh-token"});
 	expect(storedRemovals()[oldUid]).toBeUndefined();
 });
 
-it("backward: an entry proving another account (id mismatch) tombstones nothing at its old key", () => {
+it("backward: an entry proving another account (id mismatch) tombstones nothing at its old key", async () => {
 	const email = "mis@backward.test";
 	const oldUid = uid(email, "https://old.mis.test");
 	const mover = new Specialuser({
@@ -379,7 +379,7 @@ it("backward: an entry proving another account (id mismatch) tombstones nothing 
 		},
 	);
 
-	mover.remove();
+	await mover.remove();
 
 	expect(storedRemovals()[oldUid]).toBeUndefined();
 });
@@ -616,7 +616,7 @@ it("after this tab's own remove(), a later save is refused quietly: no second lo
 	seed({[user.uid]: {serverurls: urls("own.remove.test"), email, token: "own"}});
 	const logouts = recordRequests("https://own.remove.test/v9/auth/logout");
 
-	user.remove();
+	await user.remove();
 	expect(user.tryUpdateLocal()).toBe(false);
 	await new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -628,7 +628,7 @@ it("after this tab's own remove(), a later save is refused quietly: no second lo
 	expect(storedUsers()[user.uid]).toBeUndefined();
 });
 
-it("forward: the moved-to key leaves the store's pointer and this tab's pick", () => {
+it("forward: the moved-to key leaves the store's pointer and this tab's pick", async () => {
 	vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, {status: 204}));
 	const {newUid, stale} = movedAccount("fwdpick");
 	const blob = stored();
@@ -637,7 +637,7 @@ it("forward: the moved-to key leaves the store's pointer and this tab's pick", (
 	sessionStorage.setItem("currentuser", newUid);
 
 	try {
-		stale.remove();
+		await stale.remove();
 
 		expect(stored().currentuser).toBeNull();
 		expect(sessionStorage.getItem("currentuser")).toBeNull();
@@ -646,7 +646,7 @@ it("forward: the moved-to key leaves the store's pointer and this tab's pick", (
 	}
 });
 
-it("forward: a removal through the ledger disarms the mover memory aimed at the forward key", () => {
+it("forward: a removal through the ledger disarms the mover memory aimed at the forward key", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, {status: 204}));
@@ -673,7 +673,7 @@ it("forward: a removal through the ledger disarms the mover memory aimed at the 
 	// A stale instance still at O logs out: forward resolution removes N, and the memory armed
 	// at X aims at N — not one of the remover's own keys.
 	const stale = new Specialuser({...record("o.disarmfwd.test"), token: "o-token"});
-	stale.remove();
+	await stale.remove();
 	expect(storedUsers()[n]).toBeUndefined();
 
 	// A stale tab's re-add at X: the interleave signature on its face.
@@ -697,7 +697,7 @@ it("this tab's own logout ends only the sessions it logged out: a same-tab insta
 	const staleLogouts = recordRequests("https://a.bmark.test/v9/auth/logout");
 	const moverLogouts = recordRequests("https://c.bmark.test/v9/auth/logout");
 
-	mover.remove();
+	await mover.remove();
 	expect(twin.tryUpdateLocal()).toBe(false);
 	expect(stale.tryUpdateLocal()).toBe(false);
 
@@ -710,7 +710,7 @@ it("this tab's own logout ends only the sessions it logged out: a same-tab insta
 	expect(staleLogouts[0].headers.get("Authorization")).toBe("a-token");
 });
 
-it("remove() eagerly disarms chained in-memory moves whose target was tombstoned backward (D8 slice-1 low 1)", () => {
+it("remove() eagerly disarms chained in-memory moves whose target was tombstoned backward (D8 slice-1 low 1)", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	const email = "disarmchain@example.test";
@@ -733,7 +733,7 @@ it("remove() eagerly disarms chained in-memory moves whose target was tombstoned
 	expect(moverBC.adoptMovedInstanceUrls({...urls("c.disarmchain.test")})).toBe(true);
 
 	// Logout at C tombstones C, A, and B backward; A → B must be disarmed alongside B → C.
-	moverBC.remove();
+	await moverBC.remove();
 	expect(storedUsers()[c]).toBeUndefined();
 	expect(stored().removals?.[a]).toBeDefined();
 	expect(stored().removals?.[b]).toBeDefined();
@@ -748,7 +748,7 @@ it("remove() eagerly disarms chained in-memory moves whose target was tombstoned
 	expect(storedUsers()).toEqual(reAdd.users);
 });
 
-it("backward fixed-point loop carries the chain-end record's anchor through absent intermediate hops (D8 slice-1 low 2)", () => {
+it("backward fixed-point loop carries the chain-end record's anchor through absent intermediate hops (D8 slice-1 low 2)", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	const email = "banchor@example.test";
@@ -792,7 +792,7 @@ it("backward fixed-point loop carries the chain-end record's anchor through abse
 		loggedin: true,
 	});
 
-	preReadyMover.remove();
+	await preReadyMover.remove();
 
 	// B matched C's real-id record and is tombstoned; A's entry proves stranger-id against C's
 	// propagated anchor and must NOT be tombstoned (falling back to pre-READY this.json would

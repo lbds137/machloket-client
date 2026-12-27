@@ -518,7 +518,7 @@ it("an ordinary save by another instance leaves the ledger intact (writer preser
 	expect(storedRekeys()[keeper.uid].serverurls).toEqual(urls("c.preserve.test"));
 });
 
-it("remove() prunes entries naming the removed uid, from or to; unrelated ones survive", () => {
+it("remove() prunes entries naming the removed uid, from or to; unrelated ones survive", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const user = new Specialuser({
 		serverurls: urls("from.prune.test"),
@@ -545,7 +545,7 @@ it("remove() prunes entries naming the removed uid, from or to; unrelated ones s
 		},
 	);
 
-	user.remove();
+	await user.remove();
 
 	expect(storedRekeys()[user.uid]).toBeUndefined();
 	expect(storedRekeys()[asTo]).toBeUndefined();
