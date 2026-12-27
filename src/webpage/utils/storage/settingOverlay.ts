@@ -35,7 +35,6 @@ function decodeHandoffBase(encoded: string | null): string | null | undefined {
 	if (encoded !== null && encoded.startsWith(HANDOFF_BASE_PREFIX)) {
 		return encoded.slice(HANDOFF_BASE_PREFIX.length);
 	}
-	if (encoded !== null && encoded.startsWith("{")) return encoded;
 	return undefined;
 }
 
