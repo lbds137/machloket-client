@@ -13,8 +13,9 @@
 // - connect-src, img-src and media-src are scheme-wide on purpose: the instances are the user's
 //   choice (any host, and a LAN instance is plain http), so this policy does NOT limit where a
 //   script that is already running could send data. Its job is stopping that script from running.
-//   Because connect-src already permits https:, hCaptcha's API requests are covered without
-//   repeating HCAPTCHA_HOSTS there.
+//   Because connect-src, img-src and media-src already permit https:, hCaptcha's API requests
+//   and direct browser KLIPY requests (`api.klipy.com` plus `static.klipy.com`,
+//   `static1.klipy.com`, `static2.klipy.com`) are covered without repeating those hosts there.
 // - style-src keeps 'unsafe-inline' (each page has a small inline <style>, theme sheets are
 //   injected as <style> elements, and markup carries style attributes) plus HCAPTCHA_HOSTS for
 //   hCaptcha's challenge stylesheets. Style injection can't run script.

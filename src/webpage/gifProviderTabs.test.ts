@@ -11,9 +11,22 @@ afterEach(() => {
 });
 
 it("says which GIF provider is picked, not only by its fill", async () => {
-	vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-		Response.json({categories: [], gifs: []}),
-	);
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+		const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+		if (url.endsWith("/_spacebar/api/v1/integrations/gif/klipy")) {
+			return Response.json({api_key: "tab-key"});
+		}
+		if (url.startsWith("https://api.klipy.com/api/v1/tab-key/gifs/categories")) {
+			return Response.json({result: true, data: {categories: []}});
+		}
+		if (url.startsWith("https://api.klipy.com/api/v1/tab-key/gifs/trending")) {
+			return Response.json({result: true, data: {data: []}});
+		}
+		return Response.json({
+			categories: [{name: "TenorCat", src: `${location.origin}/t.gif`}],
+			gifs: [],
+		});
+	});
 	await Localuser.prototype.makeGifBox.call(
 		{
 			gifProviders: ["klipy", "tenor"],
@@ -28,4 +41,8 @@ it("says which GIF provider is picked, not only by its fill", async () => {
 	expect(pressed()).toEqual(["klipy true", "tenor false"]);
 	tabs[1].click();
 	expect(pressed()).toEqual(["klipy false", "tenor true"]);
+	// Wait for the provider switch to finish rebuilding before teardown (L261).
+	await vi.waitFor(() =>
+		expect(document.querySelector<HTMLElement>(".gifmenu")?.textContent).toContain("TenorCat"),
+	);
 });

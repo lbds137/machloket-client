@@ -53,6 +53,16 @@ describe("Content-Security-Policy allowlist", () => {
 			["trusted-types", ["default"]],
 		]);
 	});
+
+	it("permits direct HTTPS KLIPY API calls and KLIPY media without widening script-src or frame-src", () => {
+		const directives = parseDirectives(CONTENT_SECURITY_POLICY);
+		// https://api.klipy.com + https://static{,1,2}.klipy.com are covered by https: in connect/img/media.
+		expect(directives.get("connect-src")).toContain("https:");
+		expect(directives.get("img-src")).toContain("https:");
+		expect(directives.get("media-src")).toContain("https:");
+		expect(directives.get("script-src")).not.toContain("https:");
+		expect(directives.get("frame-src")).not.toContain("https:");
+	});
 });
 
 describe("security header generation (Pages + Caddy parity)", () => {

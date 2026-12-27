@@ -206,6 +206,14 @@ const ALLOWED: Allowed[] = [
 		count: 2,
 		reason: "dead: inside a block comment",
 	},
+	// Direct third-party KLIPY GIF API leaf: omits credentials and bypasses apiFetch's Spacebar
+	// 401/403/429 session handlers (TASK-391).
+	{
+		file: "./utils/klipy.ts",
+		snippet: "fetch(url.href, {",
+		count: 1,
+		reason: "direct third-party KLIPY API leaf (credentials: omit, no Spacebar apiFetch handlers)",
+	},
 	// apiFetch's own internals.
 	{
 		file: "./utils/apiFetch.ts",

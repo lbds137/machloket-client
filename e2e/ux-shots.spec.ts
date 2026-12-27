@@ -101,17 +101,25 @@ test("capture: GIF picker (phone)", async ({page, mockInstance}) => {
 	await openMockChannel(page);
 	void mockInstance;
 
-	// The picker's server-proxied trending call has no mock answer; an empty
-	// categories payload is the documented state ("no providers configured"),
-	// rendered through the picker's normal success path. `[]` would crash it —
-	// fetchTrending only bails on a falsy body, then reads .categories.
-	await page.route("**/api/v9/gifs/trending*", (route) =>
+	// The mock returns 404 for the KLIPY key by default; answer the key route and
+	// api.klipy.com with empty results so the picker renders its search box for the shot.
+	await page.route("**/_spacebar/api/v1/integrations/gif/klipy", (route) =>
 		route.fulfill({
 			status: 200,
 			contentType: "application/json",
-			body: JSON.stringify({categories: [], gifs: []}),
+			body: JSON.stringify({api_key: "shot-klipy-key"}),
 		}),
 	);
+	await page.route("https://api.klipy.com/api/v1/**", (route) => {
+		const isCategories = route.request().url().includes("/gifs/categories");
+		return route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify(
+				isCategories ? {result: true, data: {categories: []}} : {result: true, data: {data: []}},
+			),
+		});
+	});
 
 	await page.locator("#gifTB").click();
 	// The search box is only added after trending parses — proving the picker

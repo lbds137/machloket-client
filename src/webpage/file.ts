@@ -7,7 +7,7 @@ import {createImg} from "./utils/utils.js";
 import {createGifPauseButton} from "./utils/gifPlayback.js";
 import {attachmentUrl, CDN_LINK_MARGIN_MS} from "./utils/netUtils.js";
 import {getSensitiveContentSync} from "./utils/sensitiveContent.js";
-import {gateMedia, isOwnMedia, loadPrompt, type MediaHosts} from "./utils/mediaGate.js";
+import {gateMedia, isDirectMedia, loadPrompt, type MediaHosts} from "./utils/mediaGate.js";
 /** The picture in each drawn box that has no cover, or one that was lifted. Kept by box and not by
  * file: the pins and a report's preview draw the chat's own files again, with covers of their own. */
 const uncovered = new WeakMap<Element, File>();
@@ -36,7 +36,7 @@ class File {
 		return (
 			playable &&
 			!this.mediaLoaded &&
-			!isOwnMedia(this.proxy_url || this.url, this.owner?.info ?? this.hosts)
+			!isDirectMedia(this.proxy_url || this.url, this.owner?.info ?? this.hosts)
 		);
 	}
 	/** The user asked for this file's media (a Load tap, or tapping it open in the viewer). */
