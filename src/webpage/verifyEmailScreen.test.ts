@@ -325,14 +325,19 @@ describe("Localuser gateway wiring for verifyEmailScreen", () => {
 					d: {id: "someone-else", verified: true},
 				}),
 			});
-			await Promise.resolve();
+			await new Promise((r) => setTimeout(r, 20));
 			expect(user.verifyEmailScreenState.applyUserUpdate).not.toHaveBeenCalled();
 
 			// Own USER_UPDATE passes through.
 			ws.emit("message", {
 				data: JSON.stringify({op: 0, t: "USER_UPDATE", s: 2, d: {id: "me-1", verified: true}}),
 			});
-			await Promise.resolve();
+			await vi.waitUntil(
+				() => user.verifyEmailScreenState.applyUserUpdate.mock.calls.length === 1,
+				{
+					timeout: 2000,
+				},
+			);
 			expect(user.verifyEmailScreenState.applyUserUpdate).toHaveBeenCalledWith({
 				id: "me-1",
 				verified: true,

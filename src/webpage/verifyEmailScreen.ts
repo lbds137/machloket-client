@@ -216,7 +216,7 @@ export class VerifyEmailScreen {
 		opt.addTitle(I18n.localuser.changeEmail());
 		const api = this.deps.api();
 		const form = opt.addForm(
-			api + "/users/@me/",
+			"",
 			(res, sent) => {
 				if (stops !== this.stops) return;
 				const body = res as {newToken?: unknown; token?: unknown; email?: unknown} | null;
@@ -243,6 +243,7 @@ export class VerifyEmailScreen {
 				}
 			},
 			{
+				fetchURL: api + "/users/@me/",
 				method: "PATCH",
 				api,
 				headers: this.deps.headers(),
