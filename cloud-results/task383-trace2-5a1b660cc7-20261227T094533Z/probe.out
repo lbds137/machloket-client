@@ -1,0 +1,65 @@
+
+> machloket@0.2.0 check:e2e
+> npx tsc -p tsconfig.e2e.json --noEmit
+
+e2e: tree=/home/cloudtest/cloud/repo branch=(detached) sha=5a1b660c
+[WebServer] [plugin builtin:vite-reporter] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/guild.ts, src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[WebServer] 
+
+Running 1 test using 1 worker
+
+TASK383_PASS_SAMPLE:
+0:BUTTON#inboxMDiv.headerIconBtn[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+1:BUTTON#.buttonPrimary interB[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+2:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+3:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+4:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+5:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+6:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+7:BUTTON#upload.composerIconBtn[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+8:DIV#typebox.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+9:BUTTON#gifTB.composerIconBtn[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+10:BUTTON#stickerTB.composerIconBtn[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+11:BUTTON#emojiTB.composerIconBtn[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+12:DIV#.flexltr liststyle me[side=true/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+13:DIV#.flexltr liststyle me[side=true/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+14:DIV#.flexltr liststyle me[side=true/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+15:BODY#.Onyx-theme[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+16:LABEL#maintoggleicon.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+17:SPAN#channelname.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+18:BUTTON#pinnedMDiv.headerIconBtn[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+19:SPAN#searchX.svgicon svg-search[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+20:BUTTON#inboxMDiv.headerIconBtn[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+21:BUTTON#.buttonPrimary interB[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+22:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+23:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+24:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+25:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+26:INPUT#.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+27:BUTTON#upload.composerIconBtn[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+28:DIV#typebox.[side=false/visible/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+29:BUTTON#gifTB.composerIconBtn[side=false/hidden/flexttb searchViewClosing][page=flexltr mobileMainOpen mobileSearchOpen][cn=false/0]
+30:BUTTON#stickerTB.composerIconBtn[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+31:BUTTON#emojiTB.composerIconBtn[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+32:BODY#.Onyx-theme[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+33:LABEL#maintoggleicon.[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+34:SPAN#channelname.[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+35:BUTTON#pinnedMDiv.headerIconBtn[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+36:SPAN#searchX.svgicon svg-search[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+37:BUTTON#inboxMDiv.headerIconBtn[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+38:BUTTON#.buttonPrimary interB[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+39:INPUT#.[side=false/hidden/flexttb][page=flexltr mobileMainOpen][cn=false/0]
+  ✓  1 [chromium-phone] › e2e/narrow-desktop.spec.ts:171:1 › Tab doesn't stop at what a view covers (2.0s)
+
+  1 passed (6.3s)
