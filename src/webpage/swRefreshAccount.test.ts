@@ -6,9 +6,11 @@ const {Localuser} = await import("./localuser");
 const {SW, Specialuser} = await import("./utils/utils");
 const {captureRequests, snapshotUserinfos} = await import("./test/setup");
 
-/** A signed-in account on the instance at `origin`. */
+/** A signed-in account on the instance at `origin`, stored as adduser leaves it: a session
+ * only ever runs on an account the store (or the overlay) holds, and a save refuses to store
+ * an account that isn't there. */
 function account(origin: string, token: string) {
-	return new Specialuser({
+	const json = {
 		serverurls: {
 			api: origin + "/api/v9",
 			cdn: origin,
@@ -17,7 +19,18 @@ function account(origin: string, token: string) {
 		},
 		email: "me@" + new URL(origin).host,
 		token,
-	});
+	};
+	const info = JSON.parse(localStorage.getItem("userinfos") ?? "{}") as {
+		currentuser?: string | null;
+		users?: Record<string, unknown>;
+	};
+	info.users ??= {};
+	info.users[json.email + json.serverurls.wellknown] = json;
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({currentuser: info.currentuser ?? null, users: info.users}),
+	);
+	return new Specialuser(json);
 }
 
 /** The page's elements an account writes into when it loads (hints) and unloads (lists). */
@@ -45,6 +58,7 @@ afterEach(() => {
 	for (const listener of listeners ?? []) {
 		if (!swRefreshBefore.has(listener)) listeners?.delete(listener);
 	}
+	localStorage.removeItem("userinfos");
 	for (const id of pageIds) document.getElementById(id)?.remove();
 	restoreUserinfos();
 });
