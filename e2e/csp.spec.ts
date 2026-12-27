@@ -17,7 +17,11 @@ const builtPolicy = () => {
 test("the preview serves the policy the build ships in _headers", async ({page}) => {
 	const response = await page.goto("/");
 	const policy = builtPolicy();
-	expect(policy).toContain("script-src 'self' https://js.hcaptcha.com;");
+	expect(policy).toContain("script-src 'self' https://hcaptcha.com https://*.hcaptcha.com;");
+	expect(policy).toContain(
+		"style-src 'self' 'unsafe-inline' https://hcaptcha.com https://*.hcaptcha.com;",
+	);
+	expect(policy).toContain("frame-src https://hcaptcha.com https://*.hcaptcha.com ");
 	expect(response?.headers()["content-security-policy"]).toBe(policy);
 });
 
@@ -129,32 +133,132 @@ test("the page can fetch a blob: and a data: URL it made", async ({page}) => {
 	expect(bodies).toEqual(["from a blob", "from data"]);
 });
 
-// An instance can ask for an hCaptcha (settings.ts, Captcha), whose script and challenge frame
-// come from hCaptcha's hosts. Answered here by a route: the real script ran with no violation
-// under this policy in a one-off probe (TASK-135, hCaptcha's public test sitekey).
-test("the hCaptcha script may load", async ({page}) => {
-	await page.route("https://js.hcaptcha.com/1/api.js", (route) =>
-		route.fulfill({contentType: "text/javascript", body: "window.__hcaptchaRan = true;"}),
+// An instance can ask for an hCaptcha on sign-up (register.ts + settings.ts, Captcha), whose
+// scripts, stylesheets, and challenge frames load from https://hcaptcha.com and
+// https://*.hcaptcha.com. Answered here by routes; cspViolations teardown asserts zero violations.
+test("the sign-up page loads hCaptcha script, subdomain asset, stylesheet, and frame without CSP refusal", async ({
+	page,
+	mockInstance,
+}) => {
+	void mockInstance;
+	let frameRequested = false;
+	await page.route("**/api/v9/auth/register", (route) =>
+		route.fulfill({
+			status: 400,
+			contentType: "application/json",
+			body: JSON.stringify({
+				captcha_service: "hcaptcha",
+				captcha_sitekey: "test-sitekey",
+			}),
+		}),
 	);
+	await page.route("https://js.hcaptcha.com/1/api.js", (route) =>
+		route.fulfill({
+			contentType: "text/javascript",
+			body: `
+				window.__hc = {api: true, apex: false, sub: false, style: false, frame: false};
+				const apex = document.createElement("script");
+				apex.src = "https://hcaptcha.com/1/apex.js";
+				document.head.append(apex);
+				const sub = document.createElement("script");
+				sub.src = "https://newassets.hcaptcha.com/c/test/hsw.js";
+				document.head.append(sub);
+				const link = document.createElement("link");
+				link.rel = "stylesheet";
+				link.href = "https://newassets.hcaptcha.com/c/test/widget.css";
+				link.onload = () => { window.__hc.style = true; };
+				document.head.append(link);
+				const iframe = document.createElement("iframe");
+				iframe.src = "https://assets.hcaptcha.com/captcha/v1/challenge.html";
+				iframe.onload = () => { window.__hc.frame = true; };
+				document.body.append(iframe);
+			`,
+		}),
+	);
+	await page.route("https://hcaptcha.com/1/apex.js", (route) =>
+		route.fulfill({
+			contentType: "text/javascript",
+			body: "window.__hc.apex = true;",
+		}),
+	);
+	await page.route("https://newassets.hcaptcha.com/c/test/hsw.js", (route) =>
+		route.fulfill({
+			contentType: "text/javascript",
+			body: "window.__hc.sub = true;",
+		}),
+	);
+	await page.route("https://newassets.hcaptcha.com/c/test/widget.css", (route) =>
+		route.fulfill({
+			contentType: "text/css",
+			body: ".h-captcha { outline: none; }",
+		}),
+	);
+	await page.route("https://assets.hcaptcha.com/captcha/v1/challenge.html", (route) => {
+		frameRequested = true;
+		return route.fulfill({
+			contentType: "text/html",
+			body: "<!doctype html><html><body>challenge</body></html>",
+		});
+	});
+
+	await page.goto("/register.html");
+	const registerForm = page.locator(".FormSettings", {
+		has: page.getByRole("button", {name: "Create account", exact: true}),
+	});
+	const submit = registerForm.getByRole("button", {name: "Create account", exact: true});
+	await expect(submit).toBeEnabled();
+	await registerForm
+		.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
+		.locator("input")
+		.fill("captcha-user@example.test");
+	await registerForm
+		.locator(".optionElement", {has: page.getByText("Username:", {exact: true})})
+		.locator("input")
+		.fill("captchauser");
+	await registerForm
+		.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
+		.locator("input")
+		.fill("e2e-mock-password");
+	await registerForm
+		.locator(".optionElement", {has: page.getByText("Enter password again:", {exact: true})})
+		.locator("input")
+		.fill("e2e-mock-password");
+	await registerForm.locator('input[type="date"]').fill("2000-01-01");
+	await registerForm.locator('input[type="checkbox"]').check();
+	await submit.click();
+
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() =>
+					(
+						window as {
+							__hc?: {api: boolean; apex: boolean; sub: boolean; style: boolean; frame: boolean};
+						}
+					).__hc,
+			),
+		)
+		.toEqual({api: true, apex: true, sub: true, style: true, frame: true});
+	expect(frameRequested).toBe(true);
+});
+
+test("a non-hCaptcha third-party script URL is still refused", async ({page, cspViolations}) => {
 	await page.goto("/");
 	await expect(page.locator("body")).toBeAttached();
-	const outcome = await page.evaluate(
-		() =>
-			new Promise<string>((done) => {
-				const script = document.createElement("script");
-				try {
-					script.src = "https://js.hcaptcha.com/1/api.js";
-				} catch (e) {
-					done(`refused: ${(e as Error).name}`);
-					return;
-				}
-				script.onload = () =>
-					done((window as {__hcaptchaRan?: boolean}).__hcaptchaRan ? "ran" : "loaded only");
-				script.onerror = () => done("blocked");
-				document.body.append(script);
-			}),
-	);
-	expect(outcome).toBe("ran");
+	const outcome = await page.evaluate(() => {
+		const script = document.createElement("script");
+		try {
+			script.src = "https://evil-hcaptcha.com/1/api.js";
+			return "assigned";
+		} catch (e) {
+			return `refused: ${(e as Error).name}`;
+		}
+	});
+	expect(outcome).toBe("refused: TypeError");
+	await expect
+		.poll(() => cspViolations.map((v) => v.directive))
+		.toContain("require-trusted-types-for");
+	cspViolations.length = 0;
 });
 
 // The service worker registers while the first shared chunk evaluates (utils/utils.ts, SW.start
