@@ -4,7 +4,7 @@ title: 'Review lows: Playwright CLI project matching and source-scan guards (PR 
 status: To Do
 assignee: []
 created_date: '2026-12-27T04:53:16Z'
-updated_date: '2026-12-27T17:28:28Z'
+updated_date: '2026-12-27T18:56:29Z'
 labels:
   - review-lows
   - e2e
@@ -39,4 +39,6 @@ From PR #503 (TASK-369) claude-review round 2 (PASS, 0M/3L; item 2 confirmed gre
 2026-12-27: PR #516 (1ce491da) folded both PR #506 e2e lows (shared tabStops(page, ids, presses) in e2e/fixtures.ts for narrow-desktop.spec.ts and tab-order.spec.ts, and updated narrow-desktop stops() comment).
 
 2026-12-27 (PR #523 public docs r2 PASS 0M/3L): (1) note in docs/hosting.md that MACHLOKET_DEFAULT_INSTANCE_URL takes precedence over docs/local/instances.json; (2) drop /healthz from the static-host no-store list or mark Caddy-only; (3) optionally add docs/ops/railway-hosting.md and howToStaticallyHost.md to docsConsistency.test.ts link checks (and check heading anchors).
+
+2026-12-27: PR #527 (0b3d3173) folded all three PR #523 public docs lows (docs/hosting.md precedence note, Caddy-only /healthz note, docsConsistency.test.ts link + heading-anchor coverage for railway-hosting.md and howToStaticallyHost.md). New PR #527 r1 PASS lows (0M/7L): (1) slug whitespace with single \s instead of \s+ to match GitHub em-dash double-hyphens; (2) keep underscore _ in heading slugs; (3) match fence kind/length and consider setext headings; (4) decodeURIComponent anchors before comparing; (5) check same-document #anchor links or document exclusion; (6) name POST /interactions in docs/driving-the-composer.md attachment recipe; (7) reword 'When both are set' in docs/hosting.md.
 <!-- SECTION:NOTES:END -->

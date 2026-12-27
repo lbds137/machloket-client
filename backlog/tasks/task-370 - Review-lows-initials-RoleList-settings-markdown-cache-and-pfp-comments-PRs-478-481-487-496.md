@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T17:28:26Z'
+updated_date: '2026-12-27T18:56:28Z'
 labels:
   - review-lows
   - ui
@@ -66,4 +66,6 @@ PR #515 (TASK-126, r1 PASS 0M/4L, merged 01c2c46a — folded PR #504 user.ts MAN
 2026-12-27 (PR #522, 2fa21ae3): Shipped backup-code regen confirmation dialog, mfaRetry on Change Username/Discriminator + rotated-token adoption on Change Email, live deleted-reply chip refresh (markReplyDeleted), rel=noopener noreferrer in markdown.ts, guildInitials fallback, and desktop open #sideContainDiv overflow: visible. Added PR #522 r1 PASS (0M/8L) lows: (1) share rotatedTokenOf helper across localuser.ts Change Email/Password and verifyEmailScreen.ts; (2) drop unused data-reply-target attribute in message.ts:1720 or use it in deleteEvent; (3) optional bulk-delete reverse index/single scan in message.ts:1414; (4) keep e2e coverage for channel.focus 404 when target was deleted without MESSAGE_DELETE; (6) check desktop #sideContainDiv overflow: visible slide-in spill in WebKit; (7) optional shared confirmDialog helper for backupCodes.ts and oauth2/authorizedApps.ts.
 
 2026-12-27 (PR #524, TASK-386 r1 PASS 0M/6L): (1) consider moving normalizeVerificationLevel out of utils/refusalText.ts into a neutral module; (2) optionally share the 50009 short-circuit in commands.ts with refusalText; (3) note generic Form errors (settings.ts:3552) show generic 50009 copy when no verificationLevel context is passed; (4) decide whether a stored level 4 should count as changed when saving High to migrate it to 3; (5) add unit tests for thread-from-message onErrorBody, forum post create, poll vote/expire, and context-command 50009 paths (item 6 server role-exemption/voice-gate claims already confirmed against server PR #683 contract).
+
+2026-12-27 (PR #526 TASK-387 r2 PASS 0M/8L): (1) disable Save or Edit while a rule's toggle PATCH is in flight so Save cannot overtake an in-flight toggle; (2) show toggle failure in open editor or clear stale bannerError on editor close; (3) client-side rule name length limit if server adds one; (4) client-side exempt role/channel count caps if server adds them; (5) confirm/comment UTF-16 vs code-point counting for custom_message; (6) soften deleted-alert-channel copy/summary for non-deletion channel_id errors or non-alertable channels; (7) use isolate(rule.name) in toggle aria-label; (8) run MACHLOKET_SERVER_CONTRACT check for GET auto-moderation/rules mock.
 <!-- SECTION:NOTES:END -->
