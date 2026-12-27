@@ -875,6 +875,7 @@
 		"alreadyOrMissing": "Your email is already verified, or no email address is set.",
 		"emailUpdated": "Email address updated. Check your inbox for the verification link.",
 		"failed": "Couldn't send the verification email. Try again in a moment.",
+		"logoutFailed": "Couldn't log out. Try again in a moment.",
 		"mailUnavailable": "Email sending isn't set up on this server right now. Contact an admin if you need help.",
 		"notice": "Please confirm your email address. Check your inbox for the verification link.",
 		"rateLimited": "Please wait a moment before asking for another email.",
