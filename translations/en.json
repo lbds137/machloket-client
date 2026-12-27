@@ -60,7 +60,13 @@
 	"dismiss": "Dismiss",
 	"UrlGen": "Bot invite generator",
 	"Voice": {
+		"camera": "Camera",
+		"chat": "Channel chat",
+		"chooseMic": "Choose microphone",
+		"join": "Join voice",
+		"leave": "Leave voice",
 		"resizeChat": "Resize call and chat",
+		"shareScreen": "Share screen",
 		"userVol": "User volume:",
 		"status": {
 			"badWS": "Bad response from WS",

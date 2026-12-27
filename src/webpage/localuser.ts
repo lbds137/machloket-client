@@ -2459,6 +2459,8 @@ class Localuser {
 		const clear = () => {
 			statuselm.textContent = "";
 			VoiceGuild.textContent = "";
+			VoiceGuild.onclick = null;
+			actAsButton(VoiceGuild, false);
 			VoiceButtons.innerHTML = "";
 		};
 		if (!this.isFeatureEnabled("voice_enabled")) {
@@ -2473,13 +2475,16 @@ class Localuser {
 		channelName.textContent = channel.name;
 		VoiceGuild.innerHTML = ``;
 		VoiceGuild.append(guildName, " / ", channelName);
+		actAsButton(VoiceGuild);
 		VoiceGuild.onclick = () => {
-			this.showChannel(channel.id);
+			void this.showChannel(channel.id).catch(console.error);
 		};
 
 		VoiceButtons.innerHTML = "";
 
-		const leave = document.createElement("div");
+		const leave = document.createElement("button");
+		leave.type = "button";
+		leave.setAttribute("aria-label", I18n.Voice.leave());
 		const leaveIcon = document.createElement("span");
 		leaveIcon.classList.add("svg-hangup");
 		leave.append(leaveIcon);
@@ -2489,18 +2494,18 @@ class Localuser {
 		};
 
 		const screenShareEnabled = this.isFeatureEnabled("voice_screenShare_enabled");
-		let screenShare: HTMLDivElement | undefined;
+		let screenShare: HTMLButtonElement | undefined;
 		let updateStreamIcon = () => {};
 		if (screenShareEnabled) {
-			screenShare = document.createElement("div");
+			screenShare = document.createElement("button");
+			screenShare.type = "button";
+			screenShare.setAttribute("aria-label", I18n.Voice.shareScreen());
 			const screenShareIcon = document.createElement("span");
 			updateStreamIcon = () => {
+				const live = Boolean(channel.voice?.isLive());
 				screenShareIcon.classList.remove("svg-stopstream", "svg-stream");
-				if (channel.voice?.isLive()) {
-					screenShareIcon.classList.add("svg-stopstream");
-				} else {
-					screenShareIcon.classList.add("svg-stream");
-				}
+				screenShareIcon.classList.add(live ? "svg-stopstream" : "svg-stream");
+				screenShare?.setAttribute("aria-pressed", String(live));
 			};
 			updateStreamIcon();
 
@@ -2518,15 +2523,15 @@ class Localuser {
 			};
 		}
 
-		const video = document.createElement("div");
+		const video = document.createElement("button");
+		video.type = "button";
+		video.setAttribute("aria-label", I18n.Voice.camera());
 		const videoIcon = document.createElement("span");
 		const updateVideoIconIcon = () => {
+			const on = Boolean(this.voiceFactory?.video);
 			videoIcon.classList.remove("svg-novideo", "svg-video");
-			if (this.voiceFactory?.video) {
-				videoIcon.classList.add("svg-video");
-			} else {
-				videoIcon.classList.add("svg-novideo");
-			}
+			videoIcon.classList.add(on ? "svg-video" : "svg-novideo");
+			video.setAttribute("aria-pressed", String(on));
 		};
 		updateVideoIconIcon();
 
