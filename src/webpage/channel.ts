@@ -2553,6 +2553,7 @@ class Channel extends SnowFlake {
 	files: Blob[] = [];
 	htmls = new WeakMap<Blob, HTMLElement>();
 	textSave = "";
+	/** Its key in the draft store; forgetDrafts relies on the shape. */
 	private get draftStorageId() {
 		return `${this.localuser.userinfo.uid}:${this.id}`;
 	}

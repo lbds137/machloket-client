@@ -50,7 +50,8 @@ export class AccountSwitcher {
 		return new Promise<Specialuser>((res) => {
 			for (const user of Object.values(Localuser.users.users)) {
 				const specialUser = user as Specialuser;
-				if (!this.filter(specialUser)) continue;
+				// The list was loaded with the page: an account logged out since is still in it.
+				if (specialUser.removed || !this.filter(specialUser)) continue;
 				const userInfo = document.createElement("div");
 
 				userInfo.classList.add("flexltr", "switchtable");
@@ -90,11 +91,17 @@ export class AccountSwitcher {
 					// Keep the button focusable (not disabled) so a cancelled failed-logout dialog returns focus to it.
 					logoutButton.setAttribute("aria-busy", "true");
 					try {
+						// Asked first: the logout clears this tab's pick. The tab boots its own pick
+						// before the stored default, and only an account switch updates
+						// `Localuser.users.currentuser`.
+						const inUse =
+							sessionStorage.getItem("currentuser") === specialUser.uid ||
+							specialUser.uid === Localuser.users.currentuser;
 						if (!(await specialUser.logout())) return;
 						loggedOut = true;
 						if (userInfo.contains(document.activeElement)) table.focus();
 						userInfo.remove();
-						if (specialUser.uid === Localuser.users.currentuser) {
+						if (inUse) {
 							const info = getBulkInfo();
 							if (Object.keys(info.users).length > 0) {
 								pageNav.go("/channels/@me");

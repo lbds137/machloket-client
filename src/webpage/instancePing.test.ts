@@ -296,3 +296,18 @@ it("sets the loading title before awaiting a stale ping refresh so a slow ping c
 	expect(user.instancePing.name).toBe("Renamed");
 	expect(user.pageTitle).not.toHaveBeenCalled();
 });
+
+it("an account removed while the ping is answered isn't stored again with the details", async () => {
+	const gone = {email: "gone@ping.test", token: "gone-token"};
+	localStorage.setItem("userinfos", JSON.stringify({users: {gone}, currentuser: null}));
+	captureRequests(API + "/ping", () => {
+		// Logged out (in this tab's switcher, or another tab) while the request is out.
+		localStorage.setItem("userinfos", JSON.stringify({users: {}, currentuser: null}));
+		return Response.json({instance: {name: "Home"}});
+	});
+
+	await localuser().pingEndpoint();
+
+	expect(cached()).toMatchObject({instance: {name: "Home"}});
+	expect(JSON.parse(localStorage.getItem("userinfos")!).users).toEqual({});
+});

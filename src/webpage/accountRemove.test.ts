@@ -18,7 +18,7 @@ const restoreUserinfos = snapshotUserinfos();
 afterEach(restoreUserinfos);
 
 describe("logging out of one of two accounts", () => {
-	it("switches to the remaining account instead of none", () => {
+	it("switches to the remaining account instead of none", async () => {
 		const a = new Specialuser(account("a@x"));
 		const b = new Specialuser(account("b@x"));
 		localStorage.setItem(
@@ -26,7 +26,7 @@ describe("logging out of one of two accounts", () => {
 			JSON.stringify({users: {[a.uid]: a.toJSON(), [b.uid]: b.toJSON()}, currentuser: a.uid}),
 		);
 
-		a.remove();
+		await a.remove();
 
 		expect(JSON.parse(localStorage.getItem("userinfos")!).currentuser).toBe(b.uid);
 	});
