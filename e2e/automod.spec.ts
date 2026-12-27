@@ -45,7 +45,7 @@ test.describe("desktop AutoMod settings and member 200000 blocking", () => {
 		},
 	});
 
-	test("creates, toggles off with {enabled: false}, recovers deleted alert channel, deletes, and handles 200000 plain text", async ({
+	test("creates, toggles off with {enabled: false}, deletes, and handles 200000 plain text", async ({
 		page,
 	}) => {
 		await stubGuildSettingsReads(page);

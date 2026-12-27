@@ -646,7 +646,68 @@ describe("Guild AutoMod settings UI", () => {
 		expect(ruleHits[1].method).toBe("DELETE");
 	});
 
-	it("meets WCAG AA (>= 4.5:1) contrast on AutoMod cards, badges, alerts, and buttons in Dark and Light themes", () => {
+	it("preserves unsaved editor input and syncs enabled when an in-flight toggle resolves while editing", async () => {
+		const rule = {
+			id: "r-race",
+			guild_id: "g1",
+			name: "Initial name",
+			event_type: 1,
+			trigger_type: AUTOMOD_TRIGGER_KEYWORD,
+			trigger_metadata: {keyword_filter: ["bad"], allow_list: []},
+			actions: [{type: AUTOMOD_ACTION_BLOCK}],
+			enabled: true,
+			exempt_roles: [],
+			exempt_channels: [],
+		};
+		const guild = makeGuild(["MANAGE_GUILD"]);
+		let resolveToggle!: (res: Response) => void;
+		const patches: unknown[] = [];
+
+		mockApiFetch((req) => {
+			if (req.method === "GET") return Response.json([rule]);
+			if (req.method === "PATCH") {
+				patches.push(req.json);
+				if (patches.length === 1) {
+					return new Promise<Response>((resolve) => {
+						resolveToggle = resolve;
+					});
+				}
+				return Response.json({...rule, ...(req.json as object)});
+			}
+			return Response.json({}, {status: 404});
+		});
+
+		const root = makeAutomodSettings(guild);
+		document.body.append(root);
+		await vi.waitFor(() => expect(root.querySelectorAll(".automodRuleCard")).toHaveLength(1));
+
+		// Start toggling the rule off, then open Edit and type a new name before PATCH resolves.
+		const toggle = root.querySelector<HTMLInputElement>('[data-automod-toggle="r-race"]')!;
+		toggle.checked = false;
+		toggle.dispatchEvent(new Event("change"));
+		await vi.waitFor(() => expect(patches).toHaveLength(1));
+
+		root.querySelector<HTMLButtonElement>('[data-automod-edit="r-race"]')!.click();
+		const nameInput = root.querySelector<HTMLInputElement>('input[type="text"]')!;
+		const enabledCheck = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+		nameInput.value = "Renamed while toggling";
+		expect(enabledCheck.checked).toBe(true);
+
+		// Resolve the in-flight toggle PATCH.
+		resolveToggle(Response.json({...rule, enabled: false}));
+		await vi.waitFor(() => expect(enabledCheck.checked).toBe(false));
+
+		// Editor was not rebuilt or wiped, and saving keeps enabled: false.
+		expect(root.querySelector<HTMLInputElement>('input[type="text"]')).toBe(nameInput);
+		expect(nameInput.value).toBe("Renamed while toggling");
+
+		root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+		await vi.waitFor(() => expect(patches).toHaveLength(2));
+		expect((patches[1] as {name: string; enabled: boolean}).name).toBe("Renamed while toggling");
+		expect((patches[1] as {name: string; enabled: boolean}).enabled).toBe(false);
+	});
+
+	it("meets WCAG AA (>= 4.5:1) contrast on AutoMod cards, soft text, badges, alerts, and buttons in Dark and Light themes", () => {
 		const style = document.createElement("style");
 		style.dataset.automodTest = "1";
 		style.textContent = `${themesCss}\n${styleCss}`;
@@ -658,8 +719,23 @@ describe("Guild AutoMod settings UI", () => {
 			card.className = "settingsCard";
 			const root = document.createElement("div");
 			root.className = "automodSettings";
+			const intro = document.createElement("p");
+			intro.className = "automodIntro";
+			intro.textContent = "Exempt notice";
+			const help = document.createElement("p");
+			help.className = "automodHelp";
+			help.textContent = "Wildcard help";
+			const counter = document.createElement("span");
+			counter.className = "automodCounter";
+			counter.textContent = "0 / 1000";
 			const ruleCard = document.createElement("div");
 			ruleCard.className = "automodRuleCard";
+			const summary = document.createElement("p");
+			summary.className = "automodSummary";
+			summary.textContent = "Summary";
+			const muted = document.createElement("p");
+			muted.className = "automodMuted";
+			muted.textContent = "Muted";
 			const badge = document.createElement("span");
 			badge.className = "automodBadge automodBadgeWarn";
 			badge.textContent = "Does nothing yet";
@@ -669,17 +745,24 @@ describe("Guild AutoMod settings UI", () => {
 			const btn = document.createElement("button");
 			btn.className = "automodBtn automodBtnDanger";
 			btn.textContent = "Delete";
-			ruleCard.append(badge, alert, btn);
-			root.append(ruleCard);
+			ruleCard.append(summary, muted, badge, alert, btn);
+			root.append(intro, help, counter, ruleCard);
 			card.append(root);
 			document.body.append(card);
 
-			for (const el of [badge, alert, btn]) {
-				const cs = getComputedStyle(el);
-				expect(
-					contrastRatio(cs.color, cs.backgroundColor),
-					`${theme} ${el.className}`,
-				).toBeGreaterThanOrEqual(4.5);
+			for (const [el, bgEl] of [
+				[badge, badge],
+				[alert, alert],
+				[btn, btn],
+				[intro, card],
+				[help, card],
+				[counter, card],
+				[summary, ruleCard],
+				[muted, ruleCard],
+			] as const) {
+				const fg = getComputedStyle(el).color;
+				const bg = getComputedStyle(bgEl).backgroundColor;
+				expect(contrastRatio(fg, bg), `${theme} ${el.className}`).toBeGreaterThanOrEqual(4.5);
 			}
 			card.remove();
 		}
