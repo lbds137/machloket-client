@@ -5,6 +5,7 @@ import {
 	MOCK_CHANNEL_ID,
 	MOCK_GUILD_ID,
 	openMockChannel,
+	tabStops,
 	authedTest as test,
 } from "./fixtures";
 
@@ -68,18 +69,7 @@ const PANES = [
 ];
 
 /** The panes that 60 presses of Tab stop in. */
-async function stops(page: Page) {
-	const found = new Set<string>();
-	for (let i = 0; i < 60; i++) {
-		await page.keyboard.press("Tab");
-		const inside = await page.evaluate(
-			(panes) => panes.filter((id) => document.activeElement?.closest("#" + id)),
-			PANES,
-		);
-		for (const id of inside) found.add(id);
-	}
-	return PANES.filter((id) => found.has(id));
-}
+const stops = (page: Page) => tabStops(page, PANES, 60);
 
 const members = (page: Page) => page.locator("#sideDiv .memberListStyle").first();
 const results = (page: Page) => page.locator("#sideDiv .searchViewResult").first();

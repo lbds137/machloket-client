@@ -6,6 +6,7 @@ import {
 	openMockChannel,
 	panelSettled,
 	drain,
+	tabStops,
 } from "./fixtures";
 import {MOCK_BOT_USER, MOCK_CHANNEL_ID, MOCK_GUILD_ID, type MockInstanceHandle} from "./mock";
 
@@ -170,21 +171,9 @@ test("the search view opens and closes from the keyboard", async ({page}) => {
 
 test("Tab doesn't stop at what a view covers", async ({page}) => {
 	await openMockChannel(page);
-	const targets = ["typebox", "channelname", "searchBox", "channels"];
-	/** Where 40 presses of Tab stop. */
-	const stops = async () => {
-		const found = new Set<string>();
-		for (let i = 0; i < 40; i++) {
-			await page.keyboard.press("Tab");
-			// Batch all 4 containment checks into one IPC round-trip so WebKit stays well under 30 s (TASK-371).
-			const hits = await page.evaluate(
-				(ids) => ids.filter((id) => !!document.activeElement?.closest("#" + id)),
-				targets,
-			);
-			for (const id of hits) found.add(id);
-		}
-		return [...found].sort();
-	};
+	const targets = ["channelname", "channels", "searchBox", "typebox"];
+	/** Where 40 presses of Tab stop (batched per press so WebKit stays well under 30 s, TASK-371). */
+	const stops = (ids: readonly string[] = targets) => tabStops(page, ids, 40);
 	// The search box has no width in the closed header, and the chat covers the channels.
 	expect(await stops()).toEqual(["channelname", "typebox"]);
 	await page.locator("#channelname").click();
@@ -193,7 +182,12 @@ test("Tab doesn't stop at what a view covers", async ({page}) => {
 	await page.locator("#searchX").click();
 	expect(await stops()).toEqual(["searchBox"]);
 	await page.keyboard.press("Escape");
-	expect(await stops()).toEqual(["channelname", "typebox"]);
+	// Closing search leaves #sideContainDiv sliding out for 300 ms; it must be inert right away
+	// so Tab cannot walk into the closing panel (TASK-383).
+	expect(await stops(["channelname", "channels", "searchBox", "sideDiv", "typebox"])).toEqual([
+		"channelname",
+		"typebox",
+	]);
 });
 
 test("Escape with a view open keeps the reply the composer holds", async ({page}) => {

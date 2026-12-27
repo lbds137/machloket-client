@@ -10,6 +10,7 @@ import {installOverlaySwipe} from "./drawerSwipe.js";
 import {passMarker} from "./historyMove.js";
 import {setCovered} from "./covers.js";
 import {inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
+import {finishSearchClose} from "./searchView.js";
 import {actAsButton, closeOnEscape, fromKeyboard} from "./viewKeys.js";
 
 let installed = false;
@@ -46,6 +47,9 @@ function updateTitle() {
 function setMembersOpen(open: boolean) {
 	if (!page || open === membersOpen()) return;
 	if (open) {
+		// Finish any in-flight search slide-out so its closing class and inert cover don't linger
+		// over the shared panel.
+		finishSearchClose();
 		// Search-panel residue on the shared container would keep the slide-in selector
 		// (`:not(.hideSearchDiv)`) from matching; opening the view explicitly clears it.
 		document.getElementById("sideContainDiv")?.classList.remove("hideSearchDiv");

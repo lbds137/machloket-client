@@ -462,4 +462,20 @@ export async function joinOtherServer(page: Page, mockInstance: MockInstanceHand
 	return icon;
 }
 
+/** Presses Tab `presses` times and returns which element ids from `ids` contained
+ * `document.activeElement` (in `ids` order). Batches all containment checks into one
+ * evaluate per Tab so WebKit stays well under 30 s. */
+export async function tabStops(page: Page, ids: readonly string[], presses: number) {
+	const found = new Set<string>();
+	for (let i = 0; i < presses; i++) {
+		await page.keyboard.press("Tab");
+		const hits = await page.evaluate(
+			(targets) => targets.filter((id) => !!document.activeElement?.closest("#" + id)),
+			ids,
+		);
+		for (const id of hits) found.add(id);
+	}
+	return ids.filter((id) => found.has(id));
+}
+
 export * from "./mock";
