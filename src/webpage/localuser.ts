@@ -2590,36 +2590,25 @@ class Localuser {
 			if (
 				typeof t?.id === "string" &&
 				(!t.guild_id || t.guild_id === guild.id) &&
-				(t.type === 10 || t.type === 11 || t.type === 12)
+				Channel.isThreadType(t.type)
 			) {
 				incomingIds.add(t.id);
 			}
 		}
 
-		const touchedParents = new Set<Channel>();
-		let focusedDropped = false;
-
 		// 1. Drop unarchived threads under the synced channels that are absent from `threads`
-		// (deleted or no longer visible). Keep archived threads, and do not record them as
-		// permanently deleted on the parent forum so they can reappear if visibility returns.
+		// (deleted or no longer visible). Keep archived threads, and detach without recording
+		// forum tombstones so they can reappear if visibility returns.
 		const toDrop: Channel[] = [];
+		let focusedDropped = false;
 		for (const ch of this.channelids.values()) {
 			if (ch.guild !== guild || !ch.isThread() || ch.threadData?.archived) continue;
 			if (channelIdSet && (!ch.parent_id || !channelIdSet.has(ch.parent_id))) continue;
 			if (incomingIds.has(ch.id)) continue;
+			if (this.channelfocus === ch) focusedDropped = true;
 			toDrop.push(ch);
 		}
-		for (const ch of toDrop) {
-			if (this.channelfocus === ch) focusedDropped = true;
-			this.channelids.delete(ch.id);
-			guild.channels = guild.channels.filter((c) => c !== ch);
-			guild.headchannels = guild.headchannels.filter((c) => c !== ch);
-			if (ch.parent) {
-				ch.parent.children = ch.parent.children.filter((c) => c !== ch);
-				touchedParents.add(ch.parent);
-			}
-			if (ch === guild.prevchannel) guild.prevchannel = undefined;
-		}
+		const touchedParents = guild.detachChannels(toDrop);
 
 		// 2. Index this user's own memberships from `members`.
 		const ownMembers = new Map<string, threadMember>();
@@ -2630,11 +2619,12 @@ class Localuser {
 		}
 
 		// 3. Create or update each synced thread, then apply this user's membership.
+		const handledIds = new Set<string>();
 		let syncedAny = false;
 		for (const raw of threads) {
 			if (!raw || typeof raw.id !== "string") continue;
 			if (raw.guild_id && raw.guild_id !== guild.id) continue;
-			if (raw.type !== 10 && raw.type !== 11 && raw.type !== 12) continue;
+			if (!Channel.isThreadType(raw.type)) continue;
 			const threadData: channeljson = raw.guild_id ? raw : {...raw, guild_id: guild.id};
 			let ch = this.channelids.get(threadData.id);
 			if (ch) {
@@ -2648,11 +2638,7 @@ class Localuser {
 					: undefined;
 				if (parent && parent.guild !== guild) continue;
 				if (parent?.wasDeleted(threadData.id)) continue;
-				ch = new Channel(threadData, guild);
-				this.channelids.set(ch.id, ch);
-				guild.channels.push(ch);
-				ch.resolveparent(guild);
-				if (!threadData.newly_created) ch.parent?.archivedPostLeft(false);
+				ch = guild.createChannelpac(threadData);
 			}
 			const embedded =
 				threadData.member &&
@@ -2661,11 +2647,13 @@ class Localuser {
 					: undefined;
 			ch.member = ownMembers.get(ch.id) ?? embedded;
 			if (ch.parent) touchedParents.add(ch.parent);
+			handledIds.add(ch.id);
 			syncedAny = true;
 		}
 
+		// Apply any remaining own memberships for archived/already-known threads in this guild.
 		for (const [id, m] of ownMembers) {
-			if (incomingIds.has(id)) continue;
+			if (handledIds.has(id)) continue;
 			const ch = this.channelids.get(id);
 			if (ch && ch.guild === guild && ch.isThread()) {
 				ch.member = m;

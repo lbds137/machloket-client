@@ -346,4 +346,53 @@ describe("THREAD_LIST_SYNC gateway event", () => {
 		expect(lu.channelids.get("t3")?.parent).toBe(c1);
 		expect(c2.children).toEqual([tArch]);
 	});
+
+	it("handles threads without guild_id, member-only updates for archived threads, unknown parents, and tombstoned forum posts", async () => {
+		const {lu, guild, addParent, addBootThread, send} = makeGuildSession();
+		const forum = addParent("f1", 15, "forum");
+		const tArch = addBootThread(
+			threadJson("t-arch", "f1", {
+				thread_metadata: {
+					archived: true,
+					auto_archive_duration: 1440,
+					archive_timestamp: "2026-12-26T00:00:00.000Z",
+					locked: false,
+				},
+			}),
+		);
+		// Tombstone a deleted post via THREAD_DELETE.
+		await send("THREAD_DELETE", {id: "t-dead", guild_id: "g1", parent_id: "f1", type: 11});
+		expect(forum.wasDeleted("t-dead")).toBe(true);
+
+		const noGuildThread = {...threadJson("t-noguild", "f1", {name: "no-guild"})};
+		delete (noGuildThread as {guild_id?: string}).guild_id;
+
+		await send("THREAD_LIST_SYNC", {
+			guild_id: "g1",
+			channel_ids: ["f1"],
+			threads: [
+				noGuildThread,
+				threadJson("t-orphan", "missing-parent", {name: "orphan"}),
+				threadJson("t-dead", "f1", {name: "resurrected"}),
+			],
+			members: [membership("t-arch", "me")],
+		});
+
+		// Thread without guild_id falls back to the event's guild_id.
+		const noGuild = lu.channelids.get("t-noguild");
+		expect(noGuild?.guild).toBe(guild);
+		expect(noGuild?.parent).toBe(forum);
+
+		// Member-only update applies to an already-known archived thread not in `threads`.
+		expect(tArch.member).toEqual(membership("t-arch", "me"));
+
+		// Thread whose parent is unknown is stored on the guild, never promoted to headchannels.
+		const orphan = lu.channelids.get("t-orphan");
+		expect(orphan).toBeDefined();
+		expect(orphan?.parent).toBeUndefined();
+		expect(guild.headchannels.includes(orphan!)).toBe(false);
+
+		// Tombstoned forum post is not re-created.
+		expect(lu.channelids.has("t-dead")).toBe(false);
+	});
 });
