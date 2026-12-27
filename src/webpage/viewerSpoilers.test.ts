@@ -21,7 +21,9 @@ afterEach(() => {
 
 function bot() {
 	const {channel, message} = dmMessage();
-	(channel.info as {cdn?: string}).cdn = "http://dm.test/cdn";
+	// The fixture account has no session to re-sign its own CDN links with.
+	message.localuser.refreshURL = async (url: string) => url;
+	(channel.info as {cdn?: string}).cdn = "http://dm.test/cdn"; // The media below is on it: other hosts wait for a tap (mediaGate.test.ts).
 	message.localuser.favorites = {hasGif: () => false} as never;
 	return message;
 }
@@ -32,7 +34,7 @@ const sources = {
 	"a forward's attachments": () => pictures(true),
 	"a bot's gallery": () => {
 		const item = (description: string, spoiler: boolean) => ({
-			media: {url: `https://origin.example/${description}.png`, content_type: "image/png"},
+			media: {url: `http://dm.test/cdn/${description}.png`, content_type: "image/png"},
 			description,
 			spoiler,
 		});
@@ -52,7 +54,7 @@ function pictures(forwarded: boolean) {
 	const owner = bot();
 	const files = ["first", "covered", "last"].map((description, i) => {
 		const filename = (description === "covered" ? "SPOILER_" : "") + description + ".png";
-		const url = `https://origin.example/${filename}`;
+		const url = `http://dm.test/cdn/${filename}`;
 		return new File(
 			{id: `${i}`, filename, content_type: "image/png", size: 1, url, description} as never,
 			owner,
@@ -137,7 +139,7 @@ for (const [name, make] of Object.entries(sources)) {
 describe("Tab, around a covered panel that holds a GIF", () => {
 	async function panel() {
 		vi.spyOn(animatePrefs, "getMode").mockResolvedValue("hover");
-		const media = {url: "https://origin.example/cat.gif", content_type: "image/gif"};
+		const media = {url: "http://dm.test/cdn/cat.gif", content_type: "image/gif"};
 		const html = new Components(
 			[
 				{

@@ -223,6 +223,7 @@ class MediaGallery extends compObj {
 						size: NaN,
 					},
 					this.message ?? null,
+					this.info,
 				);
 				file.spoiler = Boolean(elm.spoiler);
 				return file;
@@ -330,6 +331,7 @@ class Thumbnail extends SingleFile {
 					content_type: "image/",
 				},
 				this.message ?? null,
+				this.info,
 			);
 			this.file.spoiler = Boolean(comp.spoiler);
 			this.file.files = [this.file];

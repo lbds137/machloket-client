@@ -13,6 +13,7 @@ import {acceptInvite} from "./utils/acceptInvite.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {DEFAULT_ANIMATE_GIFS, getPreferences} from "./utils/storage/userPreferences.js";
 import {createGifPauseButton, effectiveAnimateMode} from "./utils/gifPlayback.js";
+import {gateMedia, gateMediaAll, MediaGate, type MediaHosts} from "./utils/mediaGate.js";
 
 /** The hosts that serve YouTube's embeddable player. */
 const YOUTUBE_PLAYER_HOSTS = new Set([
@@ -307,30 +308,39 @@ class Embed {
 	get localuser() {
 		return this.guild.localuser;
 	}
+	/** The account's own hosts for the media gate; none known (a bare owner) means none is own. */
+	private get mediaHosts(): MediaHosts | undefined {
+		return this.message?.channel?.guild?.localuser?.info ?? this.message?.channel?.localuser?.info;
+	}
 	private loadImageUrl(
 		img: HTMLImageElement,
 		target: Record<string, unknown>,
 		proxyKey: string,
 		urlKey: string,
+		gate?: MediaGate,
 	) {
 		const proxySrc = httpSrc(target[proxyKey]);
 		const src = proxySrc ?? httpSrc(target[urlKey]);
 		if (!src) return false;
 		const key = proxySrc ? proxyKey : urlKey;
-		const refresh = this.localuser?.refreshIfNeeded?.(src);
-		if (refresh) {
-			refresh
-				.then((url) => {
-					const resolved = httpSrc(url) ?? src;
-					target[key] = resolved;
-					img.src = resolved;
-				})
-				.catch(() => {
-					img.src = src;
-				});
-		} else {
-			img.src = src;
-		}
+		const start = () => {
+			const refresh = this.localuser?.refreshIfNeeded?.(src);
+			if (refresh) {
+				refresh
+					.then((url) => {
+						const resolved = httpSrc(url) ?? src;
+						target[key] = resolved;
+						img.src = resolved;
+					})
+					.catch(() => {
+						img.src = src;
+					});
+			} else {
+				img.src = src;
+			}
+		};
+		if (gate) gate.add(src, start, img);
+		else start();
 		return true;
 	}
 	generateRich() {
@@ -348,6 +358,8 @@ class Embed {
 		const embed = document.createElement("div");
 		embed.classList.add("embed");
 		div.append(embed);
+		// Media from any host but the account's own waits for one Load tap for the whole embed.
+		const gate = new MediaGate(this.mediaHosts);
 
 		// Discord's small image at the top right, the text flowing beside it.
 		const thumbnail = this.json.thumbnail;
@@ -355,7 +367,7 @@ class Embed {
 		if (thumbnail && hasThumbnail) {
 			const img = document.createElement("img");
 			img.classList.add("embedThumbnail");
-			this.loadImageUrl(img, thumbnail, "proxy_url", "url");
+			this.loadImageUrl(img, thumbnail, "proxy_url", "url", gate);
 			embed.append(img);
 		}
 		if (this.json.provider?.name) {
@@ -371,7 +383,7 @@ class Embed {
 				const img = document.createElement("img");
 				img.classList.add("authorEmbedImg");
 				// The instance's proxy copy, when the server made one, keeps viewers off the bot's host.
-				this.loadImageUrl(img, this.json.author, "proxy_icon_url", "icon_url");
+				this.loadImageUrl(img, this.json.author, "proxy_icon_url", "icon_url", gate);
 				authorline.append(img);
 			}
 			const a = this.json.author.url ? document.createElement("a") : document.createElement("span");
@@ -447,7 +459,7 @@ class Embed {
 			if (this.json.image.height) {
 				img.height = this.json.image.height;
 			}
-			this.loadImageUrl(img, this.json.image, "proxy_url", "url");
+			this.loadImageUrl(img, this.json.image, "proxy_url", "url", gate);
 			embed.append(img);
 		}
 		if (this.json.footer || this.json.timestamp) {
@@ -457,7 +469,7 @@ class Embed {
 				(httpSrc(this.json.footer.proxy_icon_url) ?? httpSrc(this.json.footer.icon_url))
 			) {
 				const img = document.createElement("img");
-				this.loadImageUrl(img, this.json.footer, "proxy_icon_url", "icon_url");
+				this.loadImageUrl(img, this.json.footer, "proxy_icon_url", "icon_url", gate);
 				img.classList.add("embedicon");
 				footer.append(img);
 			}
@@ -478,13 +490,23 @@ class Embed {
 			}
 			embed.append(footer);
 		}
+		const held = gate.placeholder();
+		if (held) embed.append(held);
 		return div;
 	}
 	generateImage() {
-		const div = document.createElement("div");
-		div.classList.add("messageimgdiv");
-		this.fillImage(div);
-		return div;
+		const pic = this.picture;
+		if (!pic) {
+			const div = document.createElement("div");
+			div.classList.add("messageimgdiv");
+			return div;
+		}
+		return gateMedia(pic.src, this.mediaHosts, () => {
+			const div = document.createElement("div");
+			div.classList.add("messageimgdiv");
+			this.fillImage(div);
+			return div;
+		});
 	}
 	private fillImage(div: HTMLDivElement, onBroken?: () => void) {
 		const pic = this.picture;
@@ -584,6 +606,7 @@ class Embed {
 			td.append(a);
 			trtop.append(td);
 		}
+		const gate = new MediaGate(this.mediaHosts);
 		{
 			const td = document.createElement("td");
 			const thumbnail = this.json.thumbnail;
@@ -597,10 +620,18 @@ class Embed {
 					]);
 					full.show();
 				};
-				this.loadImageUrl(img, thumbnail, "proxy_url", "url");
+				this.loadImageUrl(img, thumbnail, "proxy_url", "url", gate);
 				td.append(img);
 			}
 			trtop.append(td);
+		}
+		const held = gate.placeholder();
+		if (held) {
+			const tr = document.createElement("tr");
+			const td = document.createElement("td");
+			td.append(held);
+			tr.append(td);
+			table.append(tr);
 		}
 		const bottomtr = document.createElement("tr");
 		const td = document.createElement("td");
@@ -794,9 +825,7 @@ class Embed {
 	 * the link. Without an http(s) video — or if the video fails at the network — its still is
 	 * drawn instead, falling back to the link text when no usable media remains. */
 	generateGifv(onMediaFailed?: () => boolean) {
-		const div = document.createElement("div");
-		div.classList.add("messageimgdiv");
-		const fallbackToLink = () => {
+		const fallbackToLink = (div: HTMLDivElement) => {
 			if (onMediaFailed?.()) return;
 			const url = httpSrc(this.json.url);
 			if (url) {
@@ -809,65 +838,78 @@ class Embed {
 			}
 		};
 		const src = this.gifvVideoSrc;
-		if (!src) {
-			this.fillImage(div, fallbackToLink);
-			return div;
-		}
-		const video = document.createElement("video");
-		video.classList.add("gifvEmbed");
-		video.src = src;
-		video.muted = true;
-		video.loop = true;
-		video.playsInline = true;
-		video.setAttribute("aria-label", I18n.media.gif());
 		const pic = this.picture;
-		if (pic) video.poster = pic.src;
-		// With a poster to show, nothing loads until the GIF plays ("Play GIFs: never" fetches none).
-		video.preload = pic ? "none" : "metadata";
-		const width = fittedWidth(this.json.video) ?? fittedWidth(pic);
-		if (width) video.style.width = width + "px";
-		let tornDown = false;
-		let cleanupPlayback: (() => void) | undefined;
-		const teardown = () => {
-			tornDown = true;
-			cleanupPlayback?.();
-			cleanupPlayback = undefined;
-			gifVideoTeardowns.delete(video);
-		};
-		gifVideoTeardowns.set(video, teardown);
-		video.addEventListener(
-			"error",
-			() => {
-				if (tornDown) return;
-				teardown();
-				if (pic) {
-					div.replaceChildren();
-					this.fillImage(div, fallbackToLink);
-				} else {
-					fallbackToLink();
-				}
-			},
-			{once: true},
-		);
-		// A settings read that fails plays as the setting's default, rather than never wiring
-		// playback at all. Guarded on teardown and video still sitting in div in case it already
-		// failed or its message was removed before preferences resolved.
-		Embed.gifPlaybackMode()
-			.catch(() => DEFAULT_ANIMATE_GIFS)
-			.then((mode) => {
-				if (tornDown || video.parentNode !== div) return;
-				if (effectiveAnimateMode(mode) === "always") {
-					let handle: GifPlaybackHandle | undefined;
-					const pauseControl = createGifPauseButton((paused) => handle?.setPaused(paused));
-					handle = applyGifPlayback(video, mode, (paused) => pauseControl.setPaused(paused));
-					cleanupPlayback = handle.cleanup;
-					video.after(pauseControl.button);
-				} else {
-					cleanupPlayback = applyGifPlayback(video, mode).cleanup;
-				}
+		if (!src) {
+			if (!pic) {
+				const div = document.createElement("div");
+				div.classList.add("messageimgdiv");
+				return div;
+			}
+			return gateMedia(pic.src, this.mediaHosts, () => {
+				const div = document.createElement("div");
+				div.classList.add("messageimgdiv");
+				this.fillImage(div, () => fallbackToLink(div));
+				return div;
 			});
-		div.append(video);
-		return div;
+		}
+		return gateMediaAll(pic ? [src, pic.src] : [src], this.mediaHosts, () => {
+			const div = document.createElement("div");
+			div.classList.add("messageimgdiv");
+			const video = document.createElement("video");
+			video.classList.add("gifvEmbed");
+			video.src = src;
+			video.muted = true;
+			video.loop = true;
+			video.playsInline = true;
+			video.setAttribute("aria-label", I18n.media.gif());
+			if (pic) video.poster = pic.src;
+			// With a poster to show, nothing loads until the GIF plays ("Play GIFs: never" fetches none).
+			video.preload = pic ? "none" : "metadata";
+			const width = fittedWidth(this.json.video) ?? fittedWidth(pic);
+			if (width) video.style.width = width + "px";
+			let tornDown = false;
+			let cleanupPlayback: (() => void) | undefined;
+			const teardown = () => {
+				tornDown = true;
+				cleanupPlayback?.();
+				cleanupPlayback = undefined;
+				gifVideoTeardowns.delete(video);
+			};
+			gifVideoTeardowns.set(video, teardown);
+			video.addEventListener(
+				"error",
+				() => {
+					if (tornDown) return;
+					teardown();
+					if (pic) {
+						div.replaceChildren();
+						this.fillImage(div, () => fallbackToLink(div));
+					} else {
+						fallbackToLink(div);
+					}
+				},
+				{once: true},
+			);
+			// A settings read that fails plays as the setting's default, rather than never wiring
+			// playback at all. Guarded on teardown and video still sitting in div in case it already
+			// failed or its message was removed before preferences resolved.
+			Embed.gifPlaybackMode()
+				.catch(() => DEFAULT_ANIMATE_GIFS)
+				.then((mode) => {
+					if (tornDown || video.parentNode !== div) return;
+					if (effectiveAnimateMode(mode) === "always") {
+						let handle: GifPlaybackHandle | undefined;
+						const pauseControl = createGifPauseButton((paused) => handle?.setPaused(paused));
+						handle = applyGifPlayback(video, mode, (paused) => pauseControl.setPaused(paused));
+						cleanupPlayback = handle.cleanup;
+						video.after(pauseControl.button);
+					} else {
+						cleanupPlayback = applyGifPlayback(video, mode).cleanup;
+					}
+				});
+			div.append(video);
+			return div;
+		});
 	}
 	generateArticle() {
 		const colordiv = document.createElement("div");
@@ -945,8 +987,11 @@ class Embed {
 					full.show();
 				};
 			}
-			this.loadImageUrl(img, thumbnail, "proxy_url", "url");
+			const gate = new MediaGate(this.mediaHosts);
+			this.loadImageUrl(img, thumbnail, "proxy_url", "url", gate);
 			div.append(img);
+			const held = gate.placeholder();
+			if (held) div.append(held);
 		}
 		colordiv.append(div);
 		return colordiv;

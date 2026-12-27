@@ -1138,7 +1138,10 @@ describe("a rich embed's images", () => {
 		const {Embed} = await import("./embed");
 		type Args = ConstructorParameters<typeof Embed>;
 		const refreshIfNeeded = vi.fn(async (url: string) => url);
-		const owner = {channel: {guild: {localuser: {refreshIfNeeded}}}};
+		// cdn.test is the account's CDN, where the proxy copies live; media elsewhere waits for a
+		// Load tap (mediaGate.test.ts).
+		const info = {cdn: "https://cdn.test"};
+		const owner = {channel: {guild: {localuser: {refreshIfNeeded, info}}}};
 		const html = new Embed(
 			{type: "rich", ...json} as unknown as Args[0],
 			owner as unknown as Args[1],
@@ -1188,11 +1191,16 @@ describe("a rich embed's images", () => {
 	});
 
 	it("fall back to the embed's own url when the proxy is missing or empty", async () => {
-		const {srcs} = await render({
+		const {html, srcs: before} = await render({
 			author: {name: "bot", icon_url: "https://bot.example/a.png"},
 			image: {url: "https://bot.example/i.png", proxy_url: ""},
 			footer: {text: "f", icon_url: "https://bot.example/f.png", proxy_icon_url: ""},
 		});
+		// The originals are the bot's host: nothing loads until the reader taps Load.
+		expect(before).toEqual(["", "", ""]);
+		html.querySelector<HTMLButtonElement>(".mediaGate button")!.click();
+		await new Promise((res) => setTimeout(res, 0));
+		const srcs = Array.from(html.querySelectorAll("img")).map((img) => img.src);
 		expect(srcs).toEqual([
 			"https://bot.example/a.png",
 			"https://bot.example/i.png",

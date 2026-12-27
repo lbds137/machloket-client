@@ -4804,6 +4804,21 @@ img.animatedGif:focus-visible {
 	background: var(--spoiler-bg);
 }
 
+/* Media from another host, held until Load (utils/mediaGate.ts): a compact row naming the host,
+ * not media-sized — a rich embed holds all its pictures behind one. */
+.mediaGate {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	max-width: 400px;
+	margin-top: 4px;
+	padding: 8px 10px;
+	border-radius: 6px;
+	background: var(--secondary-bg);
+	overflow-wrap: anywhere;
+}
+
 .messageButtons,
 .controls {
 	position: absolute;

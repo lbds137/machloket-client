@@ -161,7 +161,11 @@ it("TASK-221: an animated image embed in 'always' mode renders a per-GIF pause/p
 		localuser: {
 			favorites: {hasGif: () => false, favoriteGif: vi.fn(), unfavoriteGif: vi.fn()},
 		},
-		channel: {guild: {localuser: {refreshIfNeeded: async (u: string) => u}}},
+		channel: {
+			guild: {
+				localuser: {refreshIfNeeded: async (u: string) => u, info: {cdn: "https://cdn.example"}},
+			},
+		},
 	};
 	const div = new Embed(
 		{
@@ -200,6 +204,7 @@ it("TASK-221: an animated file attachment in 'always' mode hides its pause butto
 			height: 150,
 		},
 		null,
+		{cdn: "https://cdn.example"},
 	);
 	const div = file.getHTML();
 	const btn = await vi.waitFor(() => {

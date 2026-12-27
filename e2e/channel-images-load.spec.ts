@@ -37,6 +37,12 @@ async function holdImage(page: Page) {
 		await route.fallback();
 	});
 	return async () => {
+		// The poster is on another host than the account's, so it is asked for only once its Load
+		// button is pressed (utils/mediaGate.ts). Pressed from script: a pointer would scroll to it
+		// first, and where the list sits is what these tests measure.
+		const gate = page.locator("div:has(> img.bigembedimg) > .mediaGate");
+		await gate.getByRole("button", {name: "Load"}).evaluate((b: HTMLButtonElement) => b.click());
+		await expect(gate).toHaveCount(0);
 		const before = (await view(page)).height;
 		release();
 		// Its embed says 480x360, and that room is held before it loads. The file is square, so

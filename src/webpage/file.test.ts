@@ -177,6 +177,8 @@ describe("a video attachment", () => {
 				height,
 			} as never,
 			null,
+			// The account's own CDN: a video from anywhere else waits for a tap (mediaGate.test.ts).
+			{cdn: "http://cdn.test"},
 		);
 		const html = file.getHTML(false, fullScreen);
 		return (html instanceof HTMLVideoElement ? html : html.querySelector("video"))!;
@@ -223,6 +225,8 @@ describe("what the sender says a picture or video shows", () => {
 				description,
 			} as never,
 			null,
+			// The account's own CDN: media from anywhere else waits for a tap (mediaGate.test.ts).
+			{cdn: "http://cdn.test"},
 		);
 
 	it("is the picture's alt text, in the chat and in the viewer", () => {
@@ -287,6 +291,7 @@ it("Tab passes a covered video by until it's revealed", async () => {
 			url: "http://cdn.test/clip.mp4",
 		} as never,
 		null,
+		{cdn: "http://cdn.test"},
 	).getHTML();
 	const before = document.createElement("button");
 	document.body.append(before, html);
@@ -435,6 +440,7 @@ describe("a spoiler-tagged attachment follows the sensitive-content setting", ()
 					url: "http://cdn.test/attachments/1/9/cat.gif",
 				} as never,
 				null,
+				{cdn: "http://cdn.test"},
 			);
 			const html = gif.getHTML();
 			const img = html.querySelector<HTMLImageElement>("img")!;

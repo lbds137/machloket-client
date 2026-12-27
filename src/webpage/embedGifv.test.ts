@@ -17,7 +17,9 @@ const LINK = "https://tenor.com/view/cat-dance-123";
 
 function embed(json: object) {
 	const refreshIfNeeded = vi.fn(async (url: string) => url);
-	const owner = {channel: {guild: {localuser: {refreshIfNeeded}}}};
+	const owner = {
+		channel: {guild: {localuser: {refreshIfNeeded, info: {cdn: "https://cdn.example"}}}},
+	};
 	return new Embed(json as unknown as Args[0], owner as unknown as Args[1]);
 }
 
@@ -181,7 +183,10 @@ it.each([
 ])("a favourite animated image is keyed by %s", async (_, image, key) => {
 	const favorites = {hasGif: vi.fn(() => false), favoriteGif: vi.fn(), unfavoriteGif: vi.fn()};
 	const refreshIfNeeded = vi.fn(async (url: string) => url);
-	const owner = {localuser: {favorites}, channel: {guild: {localuser: {refreshIfNeeded}}}};
+	const owner = {
+		localuser: {favorites},
+		channel: {guild: {localuser: {refreshIfNeeded, info: {cdn: "https://cdn.example"}}}},
+	};
 	const json = {type: "image", url: LINK, image: {...image, width: 200, height: 100}};
 	const div = new Embed(json as unknown as Args[0], owner as unknown as Args[1]).generateHTML();
 
@@ -217,18 +222,23 @@ it("a GIF with a poster loads nothing until it plays, and is labelled and inline
 
 it("a GIF's urls fall back past a bad proxy, and a bad size falls back to the still's", () => {
 	vi.spyOn(Embed, "gifPlaybackMode").mockResolvedValue("never");
-	const video = embed({
-		...gifv,
-		video: {
-			proxy_url: "javascript:alert(1)",
-			url: "https://media.tenor.com/a.mp4",
-			width: -10,
-			height: 5,
-		},
-		thumbnail: {...gifv.thumbnail, proxy_url: "data:image/png;base64,AAAA"},
-	})
-		.generateHTML()
-		.querySelector("video");
+	const host = document.createElement("div");
+	host.append(
+		embed({
+			...gifv,
+			video: {
+				proxy_url: "javascript:alert(1)",
+				url: "https://media.tenor.com/a.mp4",
+				width: -10,
+				height: 5,
+			},
+			thumbnail: {...gifv.thumbnail, proxy_url: "data:image/png;base64,AAAA"},
+		}).generateHTML(),
+	);
+	// Falling back past the bad proxy lands on a foreign host: waits for Load first.
+	expect(host.querySelector("video")).toBeNull();
+	host.querySelector<HTMLButtonElement>(".mediaGate button")!.click();
+	const video = host.querySelector("video");
 
 	expect(video?.src).toBe("https://media.tenor.com/a.mp4");
 	expect(video?.poster).toBe("https://media.tenor.com/abc/cat.png");
@@ -286,19 +296,25 @@ it("an embed hides the link's text exactly when it draws media", () => {
 	];
 	for (const json of cases) {
 		const e = embed(json);
-		const drawn = e.generateHTML().querySelector("video, img");
+		const el = e.generateHTML();
+		const drawn = el.matches(".mediaGate") ? el : el.querySelector("video, img, .mediaGate");
 		expect(e.replacesLinkText(LINK), JSON.stringify(json)).toBe(drawn !== null);
 	}
 });
 
 it("an image whose proxy url is empty loads its own url", async () => {
-	const img = embed({
-		type: "image",
-		url: LINK,
-		thumbnail: {proxy_url: "", url: "https://i.example/a.png", width: 10, height: 10},
-	})
-		.generateHTML()
-		.querySelector("img");
+	const host = document.createElement("div");
+	host.append(
+		embed({
+			type: "image",
+			url: LINK,
+			thumbnail: {proxy_url: "", url: "https://i.example/a.png", width: 10, height: 10},
+		}).generateHTML(),
+	);
+	// Foreign host waits for Load, then loads its own url.
+	expect(host.querySelector("img")).toBeNull();
+	host.querySelector<HTMLButtonElement>(".mediaGate button")!.click();
+	const img = host.querySelector("img");
 	await vi.waitFor(() => expect(img?.src).toBe("https://i.example/a.png"));
 });
 
@@ -339,7 +355,8 @@ function setupMessageChannel() {
 	(channel as any).idToNext = new Map();
 	(channel as any).getmessage = async () => null;
 	(channel as any).focus = () => {};
-	(channel.info as any).cdn = "http://dm.test/cdn";
+	(channel.info as any).cdn = "https://cdn.example";
+	(localuser as any).info = {...((localuser as any).info ?? {}), cdn: "https://cdn.example"};
 	const me = stubAuthor("me", "Me");
 	const author = stubAuthor("author-1", "Sender");
 	(localuser as any).user = me;
@@ -705,7 +722,11 @@ it("a link embed thumbnail falls back to its original url if refresh fails or re
 			title: "Example",
 			thumbnail: {url: "https://site.example/thumb.png"},
 		} as unknown as Args[0],
-		{channel: {guild: {localuser: {refreshIfNeeded: rejecting}}}} as unknown as Args[1],
+		{
+			channel: {
+				guild: {localuser: {refreshIfNeeded: rejecting, info: {cdn: "https://site.example"}}},
+			},
+		} as unknown as Args[1],
 	).generateHTML();
 	await vi.waitFor(() =>
 		expect(html1.querySelector<HTMLImageElement>("img")?.src).toBe(
@@ -721,7 +742,11 @@ it("a link embed thumbnail falls back to its original url if refresh fails or re
 			title: "Example",
 			thumbnail: {url: "https://site.example/thumb2.png"},
 		} as unknown as Args[0],
-		{channel: {guild: {localuser: {refreshIfNeeded: hostile}}}} as unknown as Args[1],
+		{
+			channel: {
+				guild: {localuser: {refreshIfNeeded: hostile, info: {cdn: "https://site.example"}}},
+			},
+		} as unknown as Args[1],
 	).generateHTML();
 	await vi.waitFor(() =>
 		expect(html2.querySelector<HTMLImageElement>("img")?.src).toBe(
@@ -767,7 +792,9 @@ it("a throwing embed that stood in for link-only text restores the hidden link t
 
 it("a link embed thumbnail without proxy_url refreshes and loads its url", async () => {
 	const refreshIfNeeded = vi.fn(async (url: string) => url + "?refreshed=1");
-	const owner = {channel: {guild: {localuser: {refreshIfNeeded}}}};
+	const owner = {
+		channel: {guild: {localuser: {refreshIfNeeded, info: {cdn: "https://site.example"}}}},
+	};
 	const html = new Embed(
 		{
 			type: "link",
@@ -1182,7 +1209,14 @@ it("focusable animated embed image has role=button and opens ImagesDisplay on En
 
 	const owner = {
 		localuser: {favorites: {hasGif: () => false}},
-		channel: {guild: {localuser: {refreshIfNeeded: vi.fn(async (url: string) => url)}}},
+		channel: {
+			guild: {
+				localuser: {
+					refreshIfNeeded: vi.fn(async (url: string) => url),
+					info: {cdn: "https://media.example"},
+				},
+			},
+		},
 	};
 	const div = new Embed(
 		{

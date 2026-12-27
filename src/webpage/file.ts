@@ -7,6 +7,7 @@ import {createImg} from "./utils/utils.js";
 import {createGifPauseButton} from "./utils/gifPlayback.js";
 import {attachmentUrl, CDN_LINK_MARGIN_MS} from "./utils/netUtils.js";
 import {getSensitiveContentSync} from "./utils/sensitiveContent.js";
+import {gateMedia, isOwnMedia, loadPrompt, type MediaHosts} from "./utils/mediaGate.js";
 /** The picture in each drawn box that has no cover, or one that was lifted. Kept by box and not by
  * file: the pins and a report's preview draw the chat's own files again, with covers of their own. */
 const uncovered = new WeakMap<Element, File>();
@@ -25,8 +26,33 @@ class File {
 	files?: File[];
 	/** Whether its sender marked it as a spoiler. An upload's name carries that; upHTML and bot components also set it. */
 	spoiler: boolean;
-	constructor(fileJSON: filejson, owner: Message | null) {
+	/** The account's own hosts, for a file with no message (a component in a channel's panel). */
+	private readonly hosts: MediaHosts | undefined;
+	/** Set once a tap loaded this file's media from another host: a re-render shows it. */
+	private mediaLoaded = false;
+	/** Whether drawing this file would fetch from a host other than the account's own unasked. */
+	heldForTap() {
+		const playable = ["image/", "video/", "audio/"].some((t) => this.content_type.startsWith(t));
+		return (
+			playable &&
+			!this.mediaLoaded &&
+			!isOwnMedia(this.proxy_url || this.url, this.owner?.info ?? this.hosts)
+		);
+	}
+	/** The user asked for this file's media (a Load tap, or tapping it open in the viewer). */
+	allowLoad() {
+		this.mediaLoaded = true;
+	}
+	/** The Load row for this file, for a view that redraws itself once `onLoad` runs. */
+	loadPrompt(onLoad: () => void) {
+		return loadPrompt(this.proxy_url || this.url, () => {
+			this.allowLoad();
+			onLoad();
+		});
+	}
+	constructor(fileJSON: filejson, owner: Message | null, hosts?: MediaHosts) {
 		this.owner = owner;
+		this.hosts = hosts;
 		this.id = fileJSON.id;
 		this.filename = typeof fileJSON.filename === "string" ? fileJSON.filename : "";
 		this.spoiler = this.filename.startsWith("SPOILER_");
@@ -102,6 +128,14 @@ class File {
 		}
 
 		const src = this.proxy_url || this.url;
+		// A picture, video or sound on another host (a bot's component media, say) waits for a
+		// Load tap. The upload preview's blob: is own; the viewer asks through heldForTap itself.
+		if (this.heldForTap()) {
+			return gateMedia(src, this.owner?.info ?? this.hosts, () => {
+				this.allowLoad();
+				return this.getHTML(temp, fullScreen);
+			});
+		}
 		const url = this.refreshURL();
 
 		let dispWidth = this.width;
@@ -286,6 +320,9 @@ class File {
 	}
 	refreshURL(url = this.proxy_url || this.url): Promise<string> | void {
 		if (!this.owner) return;
+		// A sender's address that doesn't parse on its own (a bot's relative media url) isn't a
+		// CDN link to refresh; throwing here would break the message's render on every redraw.
+		if (!URL.canParse(url)) return;
 		const urlObj = new URL(url);
 		if (urlObj.host === new URL(this.owner.info.cdn).host) {
 			if (

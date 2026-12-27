@@ -1020,3 +1020,25 @@ for (const [theme, accents] of themeAccents) {
 		expect(failures).toEqual([]);
 	});
 }
+
+for (const [theme, accents] of themeAccents) {
+	it(`a held media row's words and its Load button read at 4.5:1 on ${theme}, with 24px to tap`, async () => {
+		const {loadPrompt} = await import("./utils/mediaGate");
+		document.body.className = theme + "-theme";
+		const row = loadPrompt("https://media.example/a.png", () => {});
+		document.body.append(row);
+		const failures: string[] = [];
+		for (const accent of accents) {
+			document.documentElement.style.setProperty("--accent-color", accent);
+			for (const part of ["span", "button"]) {
+				const elm = row.querySelector(part)!;
+				const ratio = contrast(shownColor(elm), backdrop(elm));
+				if (ratio < 4.5) failures.push(`${part} at ${accent}: ${ratio.toFixed(2)}`);
+			}
+		}
+		const {width, height} = row.querySelector("button")!.getBoundingClientRect();
+		row.remove();
+		expect(failures).toEqual([]);
+		expect(Math.min(width, height)).toBeGreaterThanOrEqual(24);
+	});
+}
