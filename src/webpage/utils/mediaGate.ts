@@ -84,16 +84,27 @@ function placeholderFor(hosts: Iterable<string>, onLoad: (hadFocus: boolean) => 
 }
 
 /**
+ * The hosts a Load tap allowed for the thing that keeps this set (an embed): drawing that thing
+ * again shows media from them without asking again. Named as the Load row named them.
+ */
+export type LoadedHosts = Set<string>;
+
+/**
  * Holds one embed's media from other hosts behind a single Load tap; media on the account's
- * own server loads straight away.
+ * own server loads straight away, and so does media from a host in `loaded`. A tap adds the
+ * hosts its row named to `loaded`.
  */
 export class MediaGate {
 	private readonly held: {load: () => void; elm?: HTMLElement}[] = [];
 	private readonly hostsShown = new Set<string>();
-	constructor(private readonly hosts: MediaHosts | undefined) {}
-	/** Runs `load` now for own media; otherwise keeps it (and hides `elm`) until Load. */
+	constructor(
+		private readonly hosts: MediaHosts | undefined,
+		private readonly loaded?: LoadedHosts,
+	) {}
+	/** Runs `load` now for own or already loaded media; otherwise keeps it (and hides `elm`)
+	 * until Load. */
 	add(url: string | undefined, load: () => void, elm?: HTMLElement) {
-		if (isOwnMedia(url, this.hosts)) {
+		if (isOwnMedia(url, this.hosts) || this.loaded?.has(shownHost(url))) {
 			load();
 			return;
 		}
@@ -105,6 +116,7 @@ export class MediaGate {
 	placeholder(): HTMLElement | undefined {
 		if (!this.held.length) return undefined;
 		const div = placeholderFor(this.hostsShown, (hadFocus) => {
+			for (const host of this.hostsShown) this.loaded?.add(host);
 			const held = this.held.splice(0);
 			for (const {load, elm} of held) {
 				if (elm) elm.hidden = false;
@@ -140,20 +152,25 @@ export function gateMedia(
 
 /**
  * Like `gateMedia`, for a view (such as a GIF video + poster) whose load contacts more than one
- * address: runs `build()` straight away only when every defined address is own media; otherwise
- * shows one Load row naming each foreign host and swaps itself for `build()` on Load.
+ * address: runs `build()` straight away only when every defined address is own media or from a
+ * host in `loaded`; otherwise shows one Load row naming each other foreign host, and on Load adds
+ * those to `loaded` and swaps itself for `build()`.
  */
 export function gateMediaAll(
 	urls: (string | undefined)[],
 	hosts: MediaHosts | undefined,
 	build: () => HTMLElement,
+	loaded?: LoadedHosts,
 ): HTMLElement {
 	const foreign = new Set<string>();
 	for (const url of urls) {
-		if (url !== undefined && !isOwnMedia(url, hosts)) foreign.add(shownHost(url));
+		if (url === undefined || isOwnMedia(url, hosts)) continue;
+		const host = shownHost(url);
+		if (!loaded?.has(host)) foreign.add(host);
 	}
 	if (!foreign.size) return build();
 	const div = placeholderFor(foreign, (hadFocus) => {
+		for (const host of foreign) loaded?.add(host);
 		const built = build();
 		div.replaceWith(built);
 		if (hadFocus) takeFocus(built);
