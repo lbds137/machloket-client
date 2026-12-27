@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T11:04:07Z'
+updated_date: '2026-12-27T15:55:58Z'
 labels:
   - review-lows
   - ui
@@ -62,4 +62,6 @@ PR #514 (TASK-301, r1 0M/5L): (1) fold #sentdms .groupDmDiv:hover/:focus-visible
 PR #515 (TASK-126, r1 PASS 0M/4L, merged 01c2c46a — folded PR #504 user.ts MANAGE_ROLES helper + TASK-343 file.ts spoiler filename/comment lows): (1) optional small openInNewTab(a) helper in utils/ to unify target=_blank + rel=noopener noreferrer across ~6 sites (sourceOffer.ts:47, localuser.ts:6440); (2) add rel=noopener noreferrer to target=_blank anchors in markdown.ts (857, 1033, 1741); (3) use vi.waitFor instead of await Promise.resolve() in file.test.ts refreshed-URL attachment test; (4) cosmetic: shorten File.spoiler docstring.
 
 2026-12-27 (PR #517, 7b5a1069): Shipped PR #513 user-visible lows (1) 400 resend GET /users/@me verified re-check, (2) inert siblings outside #verifyEmailScreen + --z-verify-email/--z-overlay-dialog CSS tokens & .aboveOverlay, and (5) routing #page inert via setCovered. Added PR #517 r1 PASS (0M/6L) lows for this area: (1) drop redundant inline zIndex='200' in Dialog.show (after updating checkURLs.test.ts) and migrate backupCodes.ts/login.ts/register.ts to .aboveOverlay or document exclusions; (2) decide whether #loading (z 110) should be excluded from VERIFY_EMAIL_COVERED and comment that #recoveryBanner inertness is intentional; (3) propagate or comment on stale localuser.user.verified after 400 -> /users/@me re-check.
+
+2026-12-27 (PR #522, 2fa21ae3): Shipped backup-code regen confirmation dialog, mfaRetry on Change Username/Discriminator + rotated-token adoption on Change Email, live deleted-reply chip refresh (markReplyDeleted), rel=noopener noreferrer in markdown.ts, guildInitials fallback, and desktop open #sideContainDiv overflow: visible. Added PR #522 r1 PASS (0M/8L) lows: (1) share rotatedTokenOf helper across localuser.ts Change Email/Password and verifyEmailScreen.ts; (2) drop unused data-reply-target attribute in message.ts:1720 or use it in deleteEvent; (3) optional bulk-delete reverse index/single scan in message.ts:1414; (4) keep e2e coverage for channel.focus 404 when target was deleted without MESSAGE_DELETE; (6) check desktop #sideContainDiv overflow: visible slide-in spill in WebKit; (7) optional shared confirmDialog helper for backupCodes.ts and oauth2/authorizedApps.ts.
 <!-- SECTION:NOTES:END -->

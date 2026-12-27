@@ -1,10 +1,10 @@
 ---
 id: TASK-387
 title: Server automod settings page
-status: Deferred
+status: To Do
 assignee: []
 created_date: '2026-12-27T15:02:14Z'
-updated_date: '2026-12-27T15:02:36Z'
+updated_date: '2026-12-27T15:56:01Z'
 due_date: '2027-01-09'
 labels:
   - settings
@@ -12,7 +12,7 @@ labels:
   - server-bounded
   - deferred
 dependencies: []
-priority: medium
+priority: high
 ordinal: 311960
 ---
 
@@ -26,4 +26,6 @@ Build the server automod settings page over /guilds/:id/auto-moderation/rules (b
 
 <!-- SECTION:NOTES:BEGIN -->
 Deferred trigger: promote to To Do once the server merges the final automod API contract.
+
+2026-12-27: Trigger met — server merged PR #684 automod save contract (docs/local/from-server-task592.md); promoted from Deferred to High/To Do (due 2027-01-09).
 <!-- SECTION:NOTES:END -->
