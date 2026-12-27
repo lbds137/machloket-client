@@ -443,6 +443,15 @@ describe("AutoMod alert messages (type 24) — TASK-390", () => {
 		expect(alertDiv.querySelector(".automodNotice")).not.toBeNull();
 		expect(afterDiv.querySelector(".blocked")?.textContent).toBe(I18n.showBlockedMessages("1"));
 
+		// Under `ignoredblock: true`, `after` renders its own hide-toggle head (not grouped with
+		// `before` across `alert`), and hiding `before` leaves `alert` and revealed `after` alone.
+		after.generateMessage(alertMsg, true);
+		expect(afterDiv.querySelector(".blocked")?.textContent).toBe(I18n.hideBlockedMessages());
+		beforeDiv.querySelector<HTMLElement>(".blocked")?.click();
+		expect(beforeDiv.querySelector(".blocked")?.textContent).toBe(I18n.showBlockedMessages("1"));
+		expect(alertDiv.querySelector(".automodNotice")).not.toBeNull();
+		expect(afterDiv.querySelector(".blocked")?.textContent).toBe(I18n.hideBlockedMessages());
+
 		expect(Channel.prototype.notiGates.call(channel, alertMsg)).toBe(true);
 	});
 
