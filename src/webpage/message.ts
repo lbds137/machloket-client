@@ -32,6 +32,7 @@ import {BOT_HIDE_TAG, getBotConfigs} from "./utils/storage/botConfigs.js";
 import {drawerOwnsTouch} from "./utils/drawerSwipe.js";
 import {fetchRetryOnce} from "./utils/rateLimit.js";
 import {tooLongReason} from "./utils/messageLimit.js";
+import {isVerificationRefusal, verificationRefusalText} from "./utils/refusalText.js";
 import {showRefusal} from "./utils/showRefusal.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {assignableKey} from "./utils/assignableKey.js";
@@ -478,6 +479,13 @@ class Message extends SnowFlake {
 						headers: this.headers,
 					},
 				);
+				opt.onErrorBody = (body) => {
+					if (isVerificationRefusal(body)) {
+						opt.showPrimError(verificationRefusalText(this.guild?.properties?.verification_level));
+						return true;
+					}
+					return false;
+				};
 				opt.addTextInput(I18n.threads.name(), "name");
 				dio.show();
 			},
@@ -733,7 +741,8 @@ class Message extends SnowFlake {
 		)
 			.catch(() => undefined)
 			.finally(() => inFlight.delete(reactiontxt));
-		if (!res?.ok) return showRefusal(res);
+		if (!res?.ok)
+			return showRefusal(res, {verificationLevel: this.guild?.properties?.verification_level});
 		if (!remove) {
 			this.localuser.favorites.addReactEmoji(favKey);
 		}
@@ -2247,7 +2256,7 @@ class Message extends SnowFlake {
 					for (const answer of r.values()) answer.me_voted = held.get(answer.id) ?? false;
 					voted = [...r.values()].some((answer) => answer.me_voted);
 					genPoll();
-					await showRefusal(res);
+					await showRefusal(res, {verificationLevel: this.guild?.properties?.verification_level});
 				};
 				if (!this.poll.results) this.poll.results = {is_finalized: false, answer_counts: []};
 				const r = new Map((this.poll.results?.answer_counts ?? []).map((_) => [_.id, _] as const));
@@ -2590,7 +2599,8 @@ class Message extends SnowFlake {
 				},
 			).catch(() => undefined);
 			ending = false;
-			if (!res?.ok) return showRefusal(res);
+			if (!res?.ok)
+				return showRefusal(res, {verificationLevel: this.guild?.properties?.verification_level});
 			diaolog.hide();
 		});
 		options.addButtonInput("", I18n.no(), () => {
