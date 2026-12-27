@@ -233,3 +233,31 @@ describe("security-key second factor", () => {
 		expect(document.body.textContent).toContain(I18n.requestFailed("HTTP 200, bad body"));
 	});
 });
+
+describe("SettingsText hidden state", () => {
+	it("marks empty text spans hidden on render and toggles hidden in setText", () => {
+		const dialog = new Dialog("");
+		const emptyText = dialog.options.addText("");
+		const filledText = dialog.options.addText("Initial notice");
+		const center = dialog.show();
+		try {
+			const spans = [...center.querySelectorAll<HTMLSpanElement>(".optionElement > span")];
+			const emptySpan = emptyText.elm.deref()!;
+			const filledSpan = filledText.elm.deref()!;
+			expect(spans).toContain(emptySpan);
+			expect(spans).toContain(filledSpan);
+			expect(emptySpan.hidden).toBe(true);
+			expect(filledSpan.hidden).toBe(false);
+
+			emptyText.setText("Now visible");
+			expect(emptySpan.hidden).toBe(false);
+			expect(emptySpan.innerText).toBe("Now visible");
+
+			filledText.setText("");
+			expect(filledSpan.hidden).toBe(true);
+			expect(filledSpan.innerText).toBe("");
+		} finally {
+			void dialog.hide();
+		}
+	});
+});
