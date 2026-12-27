@@ -459,3 +459,97 @@ describe("gifv embeds", () => {
 		expect(video?.poster).toBe("https://thumbs.tenor.com/a.png");
 	});
 });
+
+describe("a Load tap on an embed is remembered while the message keeps that embed", () => {
+	function embedOf(json: object) {
+		const refreshIfNeeded = vi.fn(async (url: string) => url);
+		const owner = {channel: {guild: {localuser: {refreshIfNeeded, info: HOSTS}}}};
+		return new Embed(json as unknown as Args[0], owner as unknown as Args[1]);
+	}
+	const RICH = {
+		type: "rich",
+		title: "t",
+		thumbnail: {url: FOREIGN},
+		image: {url: "https://images.example/big.png"},
+	};
+
+	it("a rich embed drawn again after its Load shows its media at once", async () => {
+		const rich = embedOf(RICH);
+		const first = rich.generateHTML();
+		loadButton(first)!.click();
+
+		const again = rich.generateHTML();
+		expect(gate(again)).toBeNull();
+		await vi.waitFor(() => expect(requested(again)).toHaveLength(2));
+		for (const img of again.querySelectorAll("img")) expect(img.hidden).toBe(false);
+	});
+
+	it("drawn again with no tap, it still asks", async () => {
+		const rich = embedOf(RICH);
+		rich.generateHTML();
+		const again = rich.generateHTML();
+		await settle();
+		expect(requested(again)).toEqual([]);
+		expect(gate(again)).not.toBeNull();
+	});
+
+	it("the tap is that embed's alone: another embed from the same host still asks", async () => {
+		loadButton(embedOf(RICH).generateHTML())!.click();
+		const other = embedOf(RICH).generateHTML();
+		await settle();
+		expect(requested(other)).toEqual([]);
+		expect(gate(other)).not.toBeNull();
+	});
+
+	it("only the hosts the tap named: a picture the embed gains from another host asks again", async () => {
+		const json = structuredClone(RICH) as typeof RICH & {footer?: object};
+		const rich = embedOf(json);
+		loadButton(rich.generateHTML())!.click();
+		rich.json.footer = {text: "f", icon_url: "https://late.example/icon.png"} as never;
+
+		const again = rich.generateHTML();
+		await vi.waitFor(() => expect(requested(again)).toHaveLength(2));
+		expect(requested(again).some((url) => url.includes("late.example"))).toBe(false);
+		expect(gate(again)?.textContent).toContain(I18n.media.otherHost("late.example"));
+	});
+
+	it("an image embed, a link preview and an article keep their tap too", async () => {
+		for (const json of [
+			{type: "image", image: {url: FOREIGN, width: 60, height: 40}},
+			{type: "link", url: "https://site.example/", title: "s", thumbnail: {url: FOREIGN}},
+			{
+				type: "article",
+				url: "https://site.example/",
+				title: "s",
+				thumbnail: {url: FOREIGN, width: 100, height: 50},
+			},
+		]) {
+			const kind = embedOf(json);
+			const slot = document.createElement("div");
+			slot.append(kind.generateHTML());
+			loadButton(slot)!.click();
+
+			const again = document.createElement("div");
+			again.append(kind.generateHTML());
+			expect(gate(again), json.type).toBeNull();
+			await vi.waitFor(() => expect(requested(again), json.type).toEqual([FOREIGN]));
+		}
+	});
+
+	it("a gifv embed keeps its tap for the video and its poster", () => {
+		const gifv = embedOf({
+			type: "gifv",
+			url: "https://tenor.com/view/a",
+			video: {url: "https://media.tenor.com/a.mp4", width: 200, height: 100},
+			thumbnail: {url: "https://thumbs.tenor.com/a.png", width: 200, height: 100},
+		});
+		const slot = document.createElement("div");
+		slot.append(gifv.generateHTML());
+		loadButton(slot)!.click();
+
+		const again = document.createElement("div");
+		again.append(gifv.generateHTML());
+		expect(gate(again)).toBeNull();
+		expect(again.querySelector("video")?.src).toBe("https://media.tenor.com/a.mp4");
+	});
+});

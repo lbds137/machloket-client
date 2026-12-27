@@ -13,7 +13,7 @@ import {acceptInvite} from "./utils/acceptInvite.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {DEFAULT_ANIMATE_GIFS, getPreferences} from "./utils/storage/userPreferences.js";
 import {createGifPauseButton, effectiveAnimateMode} from "./utils/gifPlayback.js";
-import {gateMedia, gateMediaAll, MediaGate, type MediaHosts} from "./utils/mediaGate.js";
+import {gateMediaAll, MediaGate, type LoadedHosts, type MediaHosts} from "./utils/mediaGate.js";
 
 /** The hosts that serve YouTube's embeddable player. */
 const YOUTUBE_PLAYER_HOSTS = new Set([
@@ -219,6 +219,10 @@ class Embed {
 	type: string;
 	owner: Message;
 	json: embedjson;
+	/** The hosts a Load tap on this embed allowed: drawn again (a re-render, scrolling back), it
+	 * shows their media at once, as a File does. A message whose embeds arrive again gets new
+	 * embeds, which ask again. */
+	private readonly loadedHosts: LoadedHosts = new Set();
 	constructor(json: embedjson, owner: Message) {
 		this.type = this.getType(json);
 		this.owner = owner;
@@ -312,6 +316,11 @@ class Embed {
 	private get mediaHosts(): MediaHosts | undefined {
 		return this.message?.channel?.guild?.localuser?.info ?? this.message?.channel?.localuser?.info;
 	}
+	/** `build()` at once when every address in `urls` is own media or from a host this embed's
+	 * Load already allowed; otherwise behind one Load row naming the other hosts. */
+	private gated(urls: (string | undefined)[], build: () => HTMLElement): HTMLElement {
+		return gateMediaAll(urls, this.mediaHosts, build, this.loadedHosts);
+	}
 	private loadImageUrl(
 		img: HTMLImageElement,
 		target: Record<string, unknown>,
@@ -359,7 +368,7 @@ class Embed {
 		embed.classList.add("embed");
 		div.append(embed);
 		// Media from any host but the account's own waits for one Load tap for the whole embed.
-		const gate = new MediaGate(this.mediaHosts);
+		const gate = new MediaGate(this.mediaHosts, this.loadedHosts);
 
 		// Discord's small image at the top right, the text flowing beside it.
 		const thumbnail = this.json.thumbnail;
@@ -501,7 +510,7 @@ class Embed {
 			div.classList.add("messageimgdiv");
 			return div;
 		}
-		return gateMedia(pic.src, this.mediaHosts, () => {
+		return this.gated([pic.src], () => {
 			const div = document.createElement("div");
 			div.classList.add("messageimgdiv");
 			this.fillImage(div);
@@ -606,7 +615,7 @@ class Embed {
 			td.append(a);
 			trtop.append(td);
 		}
-		const gate = new MediaGate(this.mediaHosts);
+		const gate = new MediaGate(this.mediaHosts, this.loadedHosts);
 		{
 			const td = document.createElement("td");
 			const thumbnail = this.json.thumbnail;
@@ -845,14 +854,14 @@ class Embed {
 				div.classList.add("messageimgdiv");
 				return div;
 			}
-			return gateMedia(pic.src, this.mediaHosts, () => {
+			return this.gated([pic.src], () => {
 				const div = document.createElement("div");
 				div.classList.add("messageimgdiv");
 				this.fillImage(div, () => fallbackToLink(div));
 				return div;
 			});
 		}
-		return gateMediaAll(pic ? [src, pic.src] : [src], this.mediaHosts, () => {
+		return this.gated(pic ? [src, pic.src] : [src], () => {
 			const div = document.createElement("div");
 			div.classList.add("messageimgdiv");
 			const video = document.createElement("video");
@@ -987,7 +996,7 @@ class Embed {
 					full.show();
 				};
 			}
-			const gate = new MediaGate(this.mediaHosts);
+			const gate = new MediaGate(this.mediaHosts, this.loadedHosts);
 			this.loadImageUrl(img, thumbnail, "proxy_url", "url", gate);
 			div.append(img);
 			const held = gate.placeholder();
