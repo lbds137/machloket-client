@@ -385,6 +385,59 @@ class Localuser {
 	// unit test harnesses build lightweight instances with `Object.create(Localuser.prototype)`,
 	// which skips class field initializers (#274 low).
 	private gifProvidersReq = 0;
+	private klipyKeyNotConfigured = false;
+	private klipyKeyPromise: Promise<{key: string; gen: number} | null> | undefined;
+	private klipyKeyGen = 0;
+	/** Clears any cached KLIPY key / 404 state (on gateway READY/reconnect or KLIPY 401/403).
+	 * When `expectedGen` is given, ignores a stale invalidation from an earlier key generation. */
+	private invalidateKlipyKey(expectedGen?: number) {
+		const currentGen = this.klipyKeyGen ?? 0;
+		if (expectedGen !== undefined && expectedGen !== currentGen) return;
+		this.klipyKeyGen = currentGen + 1;
+		this.klipyKeyNotConfigured = false;
+		this.klipyKeyPromise = undefined;
+	}
+	private getKlipyKey(): Promise<{key: string; gen: number} | null> {
+		if (this.klipyKeyNotConfigured) return Promise.resolve(null);
+		if (this.klipyKeyPromise) return this.klipyKeyPromise;
+		let keyUrl: string;
+		try {
+			keyUrl = new URL("/_spacebar/api/v1/integrations/gif/klipy", this.info.api).href;
+		} catch {
+			return Promise.resolve(null);
+		}
+		const gen = this.klipyKeyGen ?? 0;
+		const isCurrent = () => (this.klipyKeyGen ?? 0) === gen;
+		const pending = (async (): Promise<{key: string; gen: number} | null> => {
+			try {
+				const res = await apiFetch(keyUrl, {headers: this.headers});
+				if (!isCurrent()) return null;
+				if (res.status === 404) {
+					this.klipyKeyNotConfigured = true;
+					this.klipyKeyPromise = undefined;
+					return null;
+				}
+				if (!res.ok) {
+					this.klipyKeyPromise = undefined;
+					return null;
+				}
+				const data = (await res.json()) as {api_key?: unknown};
+				if (!isCurrent()) return null;
+				const key =
+					typeof data?.api_key === "string" && data.api_key.trim() ? data.api_key.trim() : null;
+				if (!key) {
+					this.klipyKeyPromise = undefined;
+					return null;
+				}
+				return {key, gen};
+			} catch {
+				if (isCurrent()) this.klipyKeyPromise = undefined;
+				return null;
+			}
+		})();
+		this.klipyKeyPromise = pending;
+		return pending;
+	}
 	idToPrev: Map<string, string | undefined> = new Map();
 	idToNext: Map<string, string | undefined> = new Map();
 	messages: Map<string, Message> = new Map();
@@ -985,6 +1038,7 @@ class Localuser {
 	/** Refreshes available GIF providers off the serialized gateway frame pipeline so a slow or
 	 * hanging request never blocks READY or later frames (TASK-10). */
 	private refreshGifProviders() {
+		this.invalidateKlipyKey();
 		let integrationsUrl: string;
 		try {
 			integrationsUrl = new URL("/_spacebar/api/v1/integrations/gif", this.info.api).href;
@@ -6930,60 +6984,23 @@ class Localuser {
 			btn.setAttribute("aria-pressed", String(picked));
 		};
 
-		const makeErrorDiv = (unavailable: boolean) => {
-			const errDiv = document.createElement("div");
-			errDiv.style.margin = "auto";
-			errDiv.style.padding = "16px";
-			errDiv.style.textAlign = "center";
+		const makeNoticeDiv = (text: string) => {
+			const div = document.createElement("div");
+			div.style.margin = "auto";
+			div.style.padding = "16px";
+			div.style.textAlign = "center";
 			const msg = document.createElement("p");
-			msg.textContent = unavailable ? I18n.gifsUnavailable() : I18n.failedToLoadGifs();
-			errDiv.appendChild(msg);
-			return errDiv;
+			msg.textContent = text;
+			div.appendChild(msg);
+			return div;
 		};
+		const makeErrorDiv = (unavailable: boolean) =>
+			makeNoticeDiv(unavailable ? I18n.gifsUnavailable() : I18n.failedToLoadGifs());
 
 		const clearBody = () => {
 			for (const child of [...menu.children]) {
 				if (child !== tabBar) child.remove();
 			}
-		};
-
-		let klipyKeyNotConfigured = false;
-		let klipyKeyPromise: Promise<string | null> | undefined;
-		const getKlipyKey = async (): Promise<string | null> => {
-			if (klipyKeyNotConfigured) return null;
-			if (klipyKeyPromise) return klipyKeyPromise;
-			let keyUrl: string;
-			try {
-				keyUrl = new URL("/_spacebar/api/v1/integrations/gif/klipy", this.info.api).href;
-			} catch {
-				return null;
-			}
-			const pending = (async (): Promise<string | null> => {
-				try {
-					const res = await apiFetch(keyUrl, {headers: this.headers});
-					if (res.status === 404) {
-						klipyKeyNotConfigured = true;
-						klipyKeyPromise = undefined;
-						return null;
-					}
-					if (!res.ok) {
-						klipyKeyPromise = undefined;
-						return null;
-					}
-					const data = (await res.json()) as {api_key?: unknown};
-					const key =
-						typeof data?.api_key === "string" && data.api_key.trim() ? data.api_key.trim() : null;
-					if (!key) {
-						klipyKeyPromise = undefined;
-					}
-					return key;
-				} catch {
-					klipyKeyPromise = undefined;
-					return null;
-				}
-			})();
-			klipyKeyPromise = pending;
-			return pending;
 		};
 
 		const fetchTrending = async (
@@ -6992,14 +7009,15 @@ class Localuser {
 		): Promise<{categories: PickerCategory[]; gifs: PickerGif[]} | undefined> => {
 			if (isKlipy(provider)) {
 				try {
-					const key = await getKlipyKey();
-					if (!key || signal.aborted) return undefined;
+					const keyInfo = await this.getKlipyKey();
+					if (!keyInfo || signal.aborted) return undefined;
+					const onAuthError = () => this.invalidateKlipyKey(keyInfo.gen);
 					const [categories, trendingGifs] = await Promise.all([
-						fetchKlipyCategories(key, I18n.lang, signal),
-						fetchKlipyTrending(key, I18n.lang, 24, signal),
+						fetchKlipyCategories(keyInfo.key, I18n.lang, signal, onAuthError),
+						fetchKlipyTrending(keyInfo.key, I18n.lang, 24, signal, onAuthError),
 					]);
-					if (!categories || !trendingGifs) return undefined;
-					return {categories, gifs: trendingGifs};
+					if (!categories && !trendingGifs) return undefined;
+					return {categories: categories ?? [], gifs: trendingGifs ?? []};
 				} catch {
 					return undefined;
 				}
@@ -7152,10 +7170,12 @@ class Localuser {
 			let results: PickerGif[] | null;
 			if (isKlipy(provider)) {
 				try {
-					const key = await getKlipyKey();
+					const keyInfo = await this.getKlipyKey();
 					results =
-						key && !controller.signal.aborted
-							? await fetchKlipySearch(key, sValue, I18n.lang, 50, controller.signal)
+						keyInfo && !controller.signal.aborted
+							? await fetchKlipySearch(keyInfo.key, sValue, I18n.lang, 50, controller.signal, () =>
+									this.invalidateKlipyKey(keyInfo.gen),
+								)
 							: null;
 				} catch {
 					results = null;
@@ -7321,6 +7341,7 @@ class Localuser {
 			abortProvider();
 			abortSearch();
 			clearBody();
+			menu.append(makeNoticeDiv(I18n.loading()));
 			const seq = ++providerSeq;
 			++searchSeq;
 			const controller = new AbortController();

@@ -3,8 +3,8 @@
  *
  * Privacy and integration requirements:
  * - Requests go directly from the browser to `api.klipy.com` using the server-provided key.
- * - Never send `customer_id`, user/guild/channel identifiers, `Authorization` headers, or cookies
- *   (`credentials: "omit"`, `redirect: "error"`).
+ * - Never send `customer_id`, user/guild/channel identifiers, `Authorization` headers, cookies,
+ *   or a Referer header (`credentials: "omit"`, `redirect: "error"`, `referrerPolicy: "no-referrer"`).
  * - Never call KLIPY's `/share` endpoint.
  * - Preserve KLIPY's exact result order and media URLs unchanged.
  */
@@ -21,6 +21,11 @@ export const KLIPY_MEDIA_HOSTS = new Set([
 const KLIPY_FETCH_TIMEOUT_MS = 10_000;
 const UNSAFE_URL_CHARS = /[\s\u0000-\u001f\u007f]/;
 const UNSAFE_KEY_CHARS = /[\s\u0000-\u001f\u007f/]/;
+
+/** True when `providers` lists KLIPY (case-insensitive). */
+export function hasKlipyProvider(providers: readonly string[] | undefined): boolean {
+	return Array.isArray(providers) && providers.some((p) => p.toLowerCase() === "klipy");
+}
 
 /** True when `url` is an HTTPS URL (default port, no credentials) on one of KLIPY's documented
  * media hosts (`static.klipy.com`, `static1.klipy.com`, `static2.klipy.com`). */
@@ -55,12 +60,13 @@ function isValidKlipyKey(apiKey: string): boolean {
 	return apiKey.length > 0 && apiKey !== "." && apiKey !== ".." && !UNSAFE_KEY_CHARS.test(apiKey);
 }
 
-/** Single raw-fetch leaf for direct KLIPY API calls: omits credentials and refuses redirects so
- * third-party responses never receive Spacebar auth or trigger apiFetch's 401/403/429 handlers.
- * The timeout covers both headers and JSON body parsing. */
+/** Single raw-fetch leaf for direct KLIPY API calls: omits credentials and Referer, and refuses
+ * redirects so third-party responses never receive Spacebar auth, instance origin, or trigger
+ * apiFetch's 401/403/429 handlers. The timeout covers both headers and JSON body parsing. */
 async function klipyFetchJson(
 	url: URL,
 	signal?: AbortSignal,
+	onAuthError?: () => void,
 	timeoutMs = KLIPY_FETCH_TIMEOUT_MS,
 ): Promise<unknown | null> {
 	if (url.origin !== KLIPY_API_ORIGIN) {
@@ -75,8 +81,13 @@ async function klipyFetchJson(
 		const res = await fetch(url.href, {
 			credentials: "omit",
 			redirect: "error",
+			referrerPolicy: "no-referrer",
 			signal: controller.signal,
 		});
+		if (res.status === 401 || res.status === 403) {
+			onAuthError?.();
+			return null;
+		}
 		if (!res.ok) return null;
 		return await res.json();
 	} catch {
@@ -182,11 +193,12 @@ export async function fetchKlipyCategories(
 	apiKey: string,
 	locale?: string,
 	signal?: AbortSignal,
+	onAuthError?: () => void,
 ): Promise<KlipyCategory[] | null> {
 	const url = klipyUrl(apiKey, "categories");
 	if (!url) return null;
 	if (locale) url.searchParams.set("locale", locale);
-	return parseKlipyCategories(await klipyFetchJson(url, signal));
+	return parseKlipyCategories(await klipyFetchJson(url, signal, onAuthError));
 }
 
 export async function fetchKlipyTrending(
@@ -194,12 +206,13 @@ export async function fetchKlipyTrending(
 	locale?: string,
 	perPage = 24,
 	signal?: AbortSignal,
+	onAuthError?: () => void,
 ): Promise<KlipyGif[] | null> {
 	const url = klipyUrl(apiKey, "trending");
 	if (!url) return null;
 	url.searchParams.set("per_page", String(perPage));
 	if (locale) url.searchParams.set("locale", locale);
-	return parseKlipyItems(await klipyFetchJson(url, signal));
+	return parseKlipyItems(await klipyFetchJson(url, signal, onAuthError));
 }
 
 export async function fetchKlipySearch(
@@ -208,11 +221,12 @@ export async function fetchKlipySearch(
 	locale?: string,
 	perPage = 50,
 	signal?: AbortSignal,
+	onAuthError?: () => void,
 ): Promise<KlipyGif[] | null> {
 	const url = klipyUrl(apiKey, "search");
 	if (!url) return null;
 	url.searchParams.set("q", query);
 	url.searchParams.set("per_page", String(perPage));
 	if (locale) url.searchParams.set("locale", locale);
-	return parseKlipyItems(await klipyFetchJson(url, signal));
+	return parseKlipyItems(await klipyFetchJson(url, signal, onAuthError));
 }

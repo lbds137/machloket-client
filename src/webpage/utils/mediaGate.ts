@@ -1,8 +1,9 @@
 import {I18n} from "../i18n.js";
 import {isKlipyMediaUrl} from "./klipy.js";
 
-/** The account's own server, as this client knows it: where its media may load from unasked. */
-export type MediaHosts = {cdn?: string; api?: string};
+/** The account's own server, as this client knows it: where its media may load from unasked.
+ * `klipy` is true only when this server offers KLIPY in its GIF providers. */
+export type MediaHosts = {cdn?: string; api?: string; klipy?: boolean};
 
 function originOf(url: string | undefined) {
 	if (!url) return undefined;
@@ -39,11 +40,11 @@ export function isOwnMedia(url: string | undefined, hosts: MediaHosts | undefine
 
 /**
  * Whether loading `url` without a Load tap is permitted: either the account's own server /
- * this client (`isOwnMedia`), or one of KLIPY's documented HTTPS media hosts (`isKlipyMediaUrl`),
- * whose GIFs and videos load directly from the browser per KLIPY's integration requirements.
+ * this client (`isOwnMedia`), or one of KLIPY's documented HTTPS media hosts (`isKlipyMediaUrl`)
+ * when this server offers KLIPY in its GIF providers (`hosts?.klipy`).
  */
 export function isDirectMedia(url: string | undefined, hosts: MediaHosts | undefined): boolean {
-	return isOwnMedia(url, hosts) || isKlipyMediaUrl(url);
+	return isOwnMedia(url, hosts) || (Boolean(hosts?.klipy) && isKlipyMediaUrl(url));
 }
 
 /** The host a placeholder names for `url`. */

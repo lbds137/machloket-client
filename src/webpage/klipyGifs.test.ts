@@ -4,6 +4,9 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 const {Localuser} = await import("./localuser");
 const {Embed} = await import("./embed");
 const {File} = await import("./file");
+const {Components} = await import("./interactions/compontents");
+const {MessageComponentType} = await import("./jsontypes");
+const {dmMessage} = await import("./test/interactionFixture");
 const {I18n} = await import("./i18n");
 const {fetchKlipyCategories, fetchKlipySearch, fetchKlipyTrending, isKlipyMediaUrl} =
 	await import("./utils/klipy");
@@ -197,6 +200,7 @@ describe("TASK-391: direct browser KLIPY GIF picker", () => {
 			expect(new Headers(call.init?.headers).get("Authorization")).toBeNull();
 			expect(call.init?.credentials).toBe("omit");
 			expect(call.init?.redirect).toBe("error");
+			expect(call.init?.referrerPolicy).toBe("no-referrer");
 		}
 		// Never called server /gifs/trending or /gifs/search for KLIPY.
 		expect(calls.some((c) => c.url.includes("/api/v9/gifs/"))).toBe(false);
@@ -416,12 +420,215 @@ describe("TASK-391: direct browser KLIPY GIF picker", () => {
 		expect(menuText).not.toContain("Happy");
 
 		// Typing and closing via Contextmenu.declareMenu cancels the debounced search before it fires.
-		const search = document.querySelector<HTMLInputElement>(".searchGifBar")!;
-		search.value = "should-not-fire";
-		search.dispatchEvent(new Event("input"));
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+		try {
+			const search = document.querySelector<HTMLInputElement>(".searchGifBar")!;
+			search.value = "should-not-fire";
+			search.dispatchEvent(new Event("input"));
+			Contextmenu.declareMenu();
+			vi.advanceTimersByTime(400);
+			expect(calls.some((u) => u.includes("/gifs/search"))).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("renders a Trending tile for non-KLIPY server providers when trending returns gifs", async () => {
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url.includes("/api/v9/gifs/trending")) {
+				return Response.json({
+					categories: [{name: "TenorCat", src: `${CDN}/cat.gif`}],
+					gifs: [
+						{gif_src: `${CDN}/tenor-trend-1.gif`, width: 200, height: 150, title: "Tenor One"},
+						{gif_src: `${CDN}/tenor-trend-2.gif`, width: 200, height: 150, title: "Tenor Two"},
+					],
+				});
+			}
+			return new Response("unexpected: " + url, {status: 500});
+		});
+
+		const {user, sendMessage} = makePickerUser({providers: ["tenor"]});
+		await user.makeGifBox(new DOMRect(0, 300, 30, 30));
+
+		const tiles = [...document.querySelectorAll<HTMLElement>(".gifPreviewBox")];
+		const trendingTile = tiles.find((t) => t.textContent?.includes(I18n.trendingGifs()));
+		expect(trendingTile).toBeDefined();
+		trendingTile!.click();
+
+		await vi.waitFor(() => expect(document.querySelectorAll(".gifBox").length).toBe(2));
+		const rendered = [...document.querySelectorAll<HTMLImageElement>(".gifBox img")];
+		expect(rendered.map((img) => img.alt)).toEqual(["Tenor One", "Tenor Two"]);
+		await vi.waitFor(() =>
+			expect(rendered.map((img) => img.src)).toEqual([
+				`${CDN}/tenor-trend-1.gif`,
+				`${CDN}/tenor-trend-2.gif`,
+			]),
+		);
+
+		document.querySelector<HTMLElement>(".gifBox")!.click();
+		expect(sendMessage).toHaveBeenCalledWith(
+			`${CDN}/tenor-trend-1.gif`,
+			expect.objectContaining({embeds: [], attachments: [], sticker_ids: []}),
+		);
+	});
+
+	it("aborts in-flight KLIPY requests on provider tab switch and on picker close", async () => {
+		const klipySignals: AbortSignal[] = [];
+		const searchSignals: AbortSignal[] = [];
+		let holdTrending = true;
+		const pendingUntilAbort = (signal?: AbortSignal | null) =>
+			new Promise<Response>((_resolve, reject) => {
+				if (signal?.aborted) {
+					reject(new DOMException("Aborted", "AbortError"));
+					return;
+				}
+				signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
+					once: true,
+				});
+			});
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url === KLIPY_KEY_URL) return Response.json({api_key: "abort-key"});
+			if (url.startsWith("https://api.klipy.com/api/v1/abort-key/gifs/categories")) {
+				if (holdTrending) {
+					if (init?.signal) klipySignals.push(init.signal);
+					return pendingUntilAbort(init?.signal);
+				}
+				return Response.json(klipyCategoriesBody());
+			}
+			if (url.startsWith("https://api.klipy.com/api/v1/abort-key/gifs/trending")) {
+				if (holdTrending) {
+					if (init?.signal) klipySignals.push(init.signal);
+					return pendingUntilAbort(init?.signal);
+				}
+				return Response.json(klipyItemsBody([]));
+			}
+			if (url.startsWith("https://api.klipy.com/api/v1/abort-key/gifs/search")) {
+				if (init?.signal) searchSignals.push(init.signal);
+				return pendingUntilAbort(init?.signal);
+			}
+			if (url.includes("/api/v9/gifs/trending")) {
+				return Response.json({
+					categories: [{name: "TenorReady", src: `${CDN}/tenor.gif`}],
+					gifs: [],
+				});
+			}
+			return new Response("unexpected: " + url, {status: 500});
+		});
+
+		const {user} = makePickerUser({providers: ["klipy", "tenor"]});
+		const openPromise = user.makeGifBox(new DOMRect(0, 300, 30, 30));
+
+		await vi.waitFor(() => expect(klipySignals).toHaveLength(2));
+		expect(klipySignals.every((s) => !s.aborted)).toBe(true);
+		// Shows loading feedback while KLIPY fetch is in flight instead of an empty body.
+		expect(document.querySelector<HTMLElement>(".gifmenu")!.textContent).toContain(I18n.loading());
+
+		// Switching tabs must abort both in-flight KLIPY fetches.
+		document.querySelectorAll<HTMLButtonElement>(".gifProviderTabs button")[1].click();
+		expect(klipySignals.every((s) => s.aborted)).toBe(true);
+		await vi.waitFor(() =>
+			expect(document.querySelector<HTMLElement>(".gifmenu")!.textContent).toContain("TenorReady"),
+		);
+		await openPromise;
+
+		// Switch back to KLIPY, start a search, and close the picker: search fetch signal aborts.
+		holdTrending = false;
+		document.querySelectorAll<HTMLButtonElement>(".gifProviderTabs button")[0].click();
+		await vi.waitFor(() => expect(document.querySelector(".gifPreviewBox")).not.toBeNull());
+		document.querySelector<HTMLElement>(".gifPreviewBox")!.click();
+		await vi.waitFor(() => expect(searchSignals).toHaveLength(1));
+		expect(searchSignals[0].aborted).toBe(false);
+
 		Contextmenu.declareMenu();
-		await new Promise((r) => setTimeout(r, 400));
-		expect(calls.some((u) => u.includes("/gifs/search"))).toBe(false);
+		expect(searchSignals[0].aborted).toBe(true);
+	});
+
+	it("caches the KLIPY key and 404 across picker opens and clears cache on KLIPY 401/403", async () => {
+		let keyCalls = 0;
+		let failWith401 = false;
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url === KLIPY_KEY_URL) {
+				keyCalls++;
+				return Response.json({api_key: `cached-key-${keyCalls}`});
+			}
+			if (url.startsWith("https://api.klipy.com/")) {
+				if (failWith401) return new Response(null, {status: 401});
+				if (url.includes("/categories")) return Response.json(klipyCategoriesBody());
+				if (url.includes("/trending")) return Response.json(klipyItemsBody([]));
+			}
+			return new Response("unexpected: " + url, {status: 500});
+		});
+
+		const {user} = makePickerUser();
+		await user.makeGifBox(new DOMRect(0, 300, 30, 30));
+		Contextmenu.declareMenu();
+		await user.makeGifBox(new DOMRect(0, 300, 30, 30));
+		expect(keyCalls).toBe(1);
+
+		// A KLIPY 401 invalidates the cached key so the next open re-fetches from the server.
+		Contextmenu.declareMenu();
+		failWith401 = true;
+		await user.makeGifBox(new DOMRect(0, 300, 30, 30));
+		expect(keyCalls).toBe(1);
+
+		Contextmenu.declareMenu();
+		failWith401 = false;
+		await user.makeGifBox(new DOMRect(0, 300, 30, 30));
+		expect(keyCalls).toBe(2);
+		expect(document.querySelector<HTMLElement>(".gifmenu")!.textContent).toContain("Happy");
+
+		// A 404 is also cached across picker opens on the same Localuser instance.
+		Contextmenu.declareMenu();
+		let notFoundCalls = 0;
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url === KLIPY_KEY_URL) {
+				notFoundCalls++;
+				return new Response(null, {status: 404});
+			}
+			return new Response("unexpected: " + url, {status: 500});
+		});
+		const {user: unconfiguredUser} = makePickerUser();
+		await unconfiguredUser.makeGifBox(new DOMRect(0, 300, 30, 30));
+		Contextmenu.declareMenu();
+		await unconfiguredUser.makeGifBox(new DOMRect(0, 300, 30, 30));
+		expect(notFoundCalls).toBe(1);
+
+		// A reconnect (refreshGifProviders) clears the cached 404 so the next open retries.
+		Contextmenu.declareMenu();
+		(unconfiguredUser as unknown as {refreshGifProviders: () => void}).refreshGifProviders();
+		await unconfiguredUser.makeGifBox(new DOMRect(0, 300, 30, 30));
+		expect(notFoundCalls).toBe(2);
+	});
+
+	it("renders the surviving KLIPY section when only one of categories or trending fails", async () => {
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url === KLIPY_KEY_URL) return Response.json({api_key: "partial-key"});
+			if (url.includes("/gifs/categories")) return new Response(null, {status: 503});
+			if (url.includes("/gifs/trending")) {
+				return Response.json(
+					klipyItemsBody([
+						{
+							title: "Survivor Trend",
+							hd: "https://static.klipy.com/ii/surv-hd.gif",
+							md: "https://static.klipy.com/ii/surv-md.gif",
+						},
+					]),
+				);
+			}
+			return new Response("unexpected: " + url, {status: 500});
+		});
+
+		const {user} = makePickerUser();
+		await user.makeGifBox(new DOMRect(0, 300, 30, 30));
+
+		const menu = document.querySelector<HTMLElement>(".gifmenu")!;
+		expect(menu.textContent).not.toContain(I18n.gifsUnavailable());
+		expect(menu.textContent).toContain(I18n.trendingGifs());
 	});
 });
 
@@ -432,6 +639,18 @@ describe("TASK-391: KLIPY chat embeds auto-load without mediaGate or /imageproxy
 				localuser: {
 					refreshIfNeeded: vi.fn(async (url: string) => url),
 					info: {api: API, cdn: CDN},
+					gifProviders: ["klipy"],
+				},
+			},
+		},
+	};
+	const ownerWithoutKlipy = {
+		channel: {
+			guild: {
+				localuser: {
+					refreshIfNeeded: vi.fn(async (url: string) => url),
+					info: {api: API, cdn: CDN},
+					gifProviders: ["tenor"],
 				},
 			},
 		},
@@ -560,8 +779,100 @@ describe("TASK-391: KLIPY chat embeds auto-load without mediaGate or /imageproxy
 		await vi.waitFor(() => expect(img.src).toBe(gifUrl));
 	});
 
-	it("does not prompt to Load when opening a KLIPY GIF in the lightbox", () => {
-		const klipyFile = new File(
+	it("keeps Load gate and /imageproxy for KLIPY embeds when the instance does not offer KLIPY", async () => {
+		const gifUrl = "https://static.klipy.com/ii/abc/cat.gif";
+		const proxyUrl = `${API}/imageproxy/sig/0x0/static.klipy.com/ii/abc/cat.gif`;
+
+		// Without proxy_url, KLIPY image embed stays gated behind Load.
+		const unproxiedImage = new Embed(
+			{type: "image", url: gifUrl, thumbnail: {url: gifUrl}},
+			ownerWithoutKlipy as never,
+		).generateHTML();
+		expect(
+			unproxiedImage.matches(".mediaGate") || unproxiedImage.querySelector(".mediaGate") !== null,
+		).toBe(true);
+
+		// With proxy_url, KLIPY image embed uses /imageproxy instead of bypassing it.
+		const proxiedImage = new Embed(
+			{type: "image", url: gifUrl, thumbnail: {url: gifUrl, proxy_url: proxyUrl}},
+			ownerWithoutKlipy as never,
+		).generateHTML();
+		expect(proxiedImage.querySelector(".mediaGate")).toBeNull();
+		const img = proxiedImage.querySelector<HTMLImageElement>("img")!;
+		await vi.waitFor(() => expect(img.src).toBe(proxyUrl));
+
+		// Gifv embed on a non-KLIPY instance stays gated when unproxied, and uses proxy_url when proxied.
+		const videoUrl = "https://static1.klipy.com/ii/abc/cat.mp4";
+		const videoProxy = `${API}/imageproxy/sig/0x0/static1.klipy.com/ii/abc/cat.mp4`;
+		const unproxiedGifv = new Embed(
+			{
+				type: "gifv",
+				url: "https://klipy.com/gifs/cat",
+				video: {url: videoUrl, width: 200, height: 200},
+			},
+			ownerWithoutKlipy as never,
+		).generateHTML();
+		expect(
+			unproxiedGifv.matches(".mediaGate") || unproxiedGifv.querySelector(".mediaGate") !== null,
+		).toBe(true);
+		const proxiedGifv = new Embed(
+			{
+				type: "gifv",
+				url: "https://klipy.com/gifs/cat",
+				video: {url: videoUrl, proxy_url: videoProxy, width: 200, height: 200},
+			},
+			ownerWithoutKlipy as never,
+		).generateHTML();
+		expect(proxiedGifv.querySelector<HTMLVideoElement>("video")?.src).toBe(videoProxy);
+
+		// Rich embed image stays gated when unproxied and uses proxy_url when proxied.
+		const richUnproxied = new Embed(
+			{type: "rich", title: "No KLIPY", image: {url: gifUrl}},
+			ownerWithoutKlipy as never,
+		).generateHTML();
+		expect(richUnproxied.querySelector(".mediaGate")).not.toBeNull();
+		const richProxied = new Embed(
+			{type: "rich", title: "Proxied", image: {url: gifUrl, proxy_url: proxyUrl}},
+			ownerWithoutKlipy as never,
+		).generateHTML();
+		expect(richProxied.querySelector(".mediaGate")).toBeNull();
+		const richImg = richProxied.querySelector<HTMLImageElement>("img.embedImg")!;
+		await vi.waitFor(() => expect(richImg.src).toBe(proxyUrl));
+	});
+
+	it("exempts KLIPY GIFs in File.heldForTap only when the instance offers KLIPY", () => {
+		const klipyFileWithProvider = new File(
+			{
+				id: "",
+				filename: "",
+				url: "https://static.klipy.com/ii/abc/cat.gif",
+				size: -1,
+				content_type: "image/gif",
+			},
+			null,
+			{api: API, cdn: CDN, klipy: true},
+		);
+		const klipyFileViaOwner = new File(
+			{
+				id: "",
+				filename: "",
+				url: "https://static.klipy.com/ii/abc/cat.gif",
+				size: -1,
+				content_type: "image/gif",
+			},
+			{info: {api: API, cdn: CDN}, localuser: {gifProviders: ["klipy"]}} as never,
+		);
+		const klipyFileWithoutProvider = new File(
+			{
+				id: "",
+				filename: "",
+				url: "https://static.klipy.com/ii/abc/cat.gif",
+				size: -1,
+				content_type: "image/gif",
+			},
+			{info: {api: API, cdn: CDN}, localuser: {gifProviders: []}} as never,
+		);
+		const klipyFileBare = new File(
 			{
 				id: "",
 				filename: "",
@@ -580,8 +891,47 @@ describe("TASK-391: KLIPY chat embeds auto-load without mediaGate or /imageproxy
 				content_type: "image/gif",
 			},
 			null,
+			{api: API, cdn: CDN, klipy: true},
 		);
-		expect(klipyFile.heldForTap()).toBe(false);
+		expect(klipyFileWithProvider.heldForTap()).toBe(false);
+		expect(klipyFileViaOwner.heldForTap()).toBe(false);
+		expect(klipyFileWithoutProvider.heldForTap()).toBe(true);
+		expect(klipyFileBare.heldForTap()).toBe(true);
 		expect(otherFile.heldForTap()).toBe(true);
+
+		// Live owner gifProviders takes precedence over a stale construction-time hosts snapshot.
+		const liveOwner = {info: {api: API, cdn: CDN}, localuser: {gifProviders: ["klipy"]}};
+		const fileWithLiveOwner = new File(
+			{
+				id: "",
+				filename: "",
+				url: "https://static.klipy.com/ii/abc/cat.gif",
+				size: -1,
+				content_type: "image/gif",
+			},
+			liveOwner as never,
+			{api: API, cdn: CDN, klipy: true},
+		);
+		expect(fileWithLiveOwner.heldForTap()).toBe(false);
+		liveOwner.localuser.gifProviders = [];
+		expect(fileWithLiveOwner.heldForTap()).toBe(true);
+	});
+
+	it("exempts channel-owned Thumbnail components for KLIPY only when the instance offers KLIPY", () => {
+		const {channel} = dmMessage();
+		const comp = {
+			type: MessageComponentType.Thumbnail,
+			media: {id: "m", url: "https://static.klipy.com/ii/abc/thumb.gif"},
+		};
+		(channel.localuser as unknown as {gifProviders: string[]}).gifProviders = [];
+		const gatedEl = new Components([comp as never], channel as never).components[0].getHTML();
+		expect(gatedEl.matches(".mediaGate") || gatedEl.querySelector(".mediaGate") !== null).toBe(
+			true,
+		);
+
+		(channel.localuser as unknown as {gifProviders: string[]}).gifProviders = ["klipy"];
+		const directEl = new Components([comp as never], channel as never).components[0].getHTML();
+		expect(directEl.matches(".mediaGate")).toBe(false);
+		expect(directEl.querySelector(".mediaGate")).toBeNull();
 	});
 });

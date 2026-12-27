@@ -19,6 +19,8 @@ import {Message} from "../message.js";
 import {FancySelect} from "../utils/fancySelect.js";
 import {fetchRetryOnce} from "../utils/rateLimit.js";
 import {getSensitiveContentSync} from "../utils/sensitiveContent.js";
+import {hasKlipyProvider} from "../utils/klipy.js";
+import type {MediaHosts} from "../utils/mediaGate.js";
 import {File} from "../file.js";
 
 abstract class compObj {
@@ -39,6 +41,12 @@ abstract class compObj {
 	}
 	get info() {
 		return this.owner.owner.info;
+	}
+	get mediaHosts(): MediaHosts | undefined {
+		const info = this.info;
+		const klipy = hasKlipyProvider(this.localuser?.gifProviders);
+		if (!info) return klipy ? {klipy: true} : undefined;
+		return klipy ? {...info, klipy: true} : info;
 	}
 	get message() {
 		return this.owner.owner instanceof Message ? this.owner.owner : undefined;
@@ -223,7 +231,7 @@ class MediaGallery extends compObj {
 						size: NaN,
 					},
 					this.message ?? null,
-					this.info,
+					this.mediaHosts,
 				);
 				file.spoiler = Boolean(elm.spoiler);
 				return file;
@@ -331,7 +339,7 @@ class Thumbnail extends SingleFile {
 					content_type: "image/",
 				},
 				this.message ?? null,
-				this.info,
+				this.mediaHosts,
 			);
 			this.file.spoiler = Boolean(comp.spoiler);
 			this.file.files = [this.file];

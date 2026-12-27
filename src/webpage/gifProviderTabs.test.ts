@@ -27,15 +27,13 @@ it("says which GIF provider is picked, not only by its fill", async () => {
 			gifs: [],
 		});
 	});
-	await Localuser.prototype.makeGifBox.call(
-		{
-			gifProviders: ["klipy", "tenor"],
-			info: {api: `${location.origin}/api`},
-			headers: {},
-			favorites: {favoriteGifs: () => []},
-		},
-		new DOMRect(0, 0, 10, 10),
-	);
+	const user = Object.assign(Object.create(Localuser.prototype), {
+		gifProviders: ["klipy", "tenor"],
+		info: {api: `${location.origin}/api`},
+		headers: {},
+		favorites: {favoriteGifs: () => []},
+	}) as InstanceType<typeof Localuser>;
+	await user.makeGifBox(new DOMRect(0, 0, 10, 10));
 	const tabs = [...document.querySelectorAll<HTMLButtonElement>(".gifProviderTabs button")];
 	const pressed = () => tabs.map((tab) => `${tab.textContent} ${tab.ariaPressed}`);
 	expect(pressed()).toEqual(["klipy true", "tenor false"]);
