@@ -2347,9 +2347,15 @@ class Channel extends SnowFlake {
 		const updateMicIcon = () => {
 			mspan.classList.remove("svg-micmute", "svg-mic");
 			mspan.classList.add(this.localuser.mute ? "svg-micmute" : "svg-mic");
+			mute.setAttribute("aria-pressed", String(this.localuser.mute));
 		};
 
-		const mute = document.createElement("div");
+		const muteGroup = document.createElement("div");
+		muteGroup.classList.add("muteVoiceGroup");
+
+		const mute = document.createElement("button");
+		mute.type = "button";
+		mute.setAttribute("aria-label", I18n.muteMic());
 		const mspan = document.createElement("span");
 		mute.append(mspan);
 		updateMicIcon();
@@ -2360,17 +2366,26 @@ class Channel extends SnowFlake {
 		};
 		mute.classList.add("muteVoiceIcon");
 
-		const muteOpt = document.createElement("div");
+		const muteOpt = document.createElement("button");
+		muteOpt.type = "button";
 		muteOpt.classList.add("muteOptDiv");
+		muteOpt.setAttribute("aria-label", I18n.Voice.chooseMic());
+		muteOpt.setAttribute("aria-haspopup", "dialog");
+		muteOpt.setAttribute("aria-expanded", "false");
 		const mOptSpan = document.createElement("span");
 		mOptSpan.classList.add("svg-category");
 		muteOpt.append(mOptSpan);
-		mute.append(muteOpt);
+		muteGroup.append(mute, muteOpt);
+		let micMenuSeq = 0;
+		let openMicMenu: HTMLElement | undefined;
 		muteOpt.onclick = async (e) => {
 			e.preventDefault();
 			e.stopImmediatePropagation();
+			const byKey = fromKeyboard(e);
+			const seq = ++micMenuSeq;
 			const menu = new Contextmenu<void, void>("");
 			const mics = await this.localuser.getAudioDeviceList();
+			if (seq !== micMenuSeq || !muteOpt.isConnected) return;
 			for (const mic of mics) {
 				menu.addButton(
 					mic.label,
@@ -2386,14 +2401,27 @@ class Channel extends SnowFlake {
 				);
 			}
 			const box = muteOpt.getBoundingClientRect();
-			menu.makemenu(box.left, box.top - 34 - getViewportHeight());
+			const div = menu.makemenu(box.left, box.top - 34 - getViewportHeight());
+			if (div) {
+				openMicMenu = div;
+				muteOpt.setAttribute("aria-expanded", "true");
+				Contextmenu.onClose(div, () => {
+					if (openMicMenu === div) {
+						openMicMenu = undefined;
+						muteOpt.setAttribute("aria-expanded", "false");
+					}
+				});
+				if (byKey) enterMenu(div, muteOpt);
+			}
 		};
 
 		const updateCallIcon = () => {
 			cspan.classList.remove("svg-call", "svg-hangup");
 			cspan.classList.add(this.voice?.open ? "svg-hangup" : "svg-call");
+			call.setAttribute("aria-label", this.voice?.open ? I18n.Voice.leave() : I18n.Voice.join());
 		};
-		const call = document.createElement("div");
+		const call = document.createElement("button");
+		call.type = "button";
 		const cspan = document.createElement("span");
 		call.append(cspan);
 		updateCallIcon();
@@ -2408,10 +2436,14 @@ class Channel extends SnowFlake {
 		call.classList.add("callVoiceIcon");
 
 		const updateVideoIcon = () => {
+			const on = Boolean(this.localuser.voiceFactory?.video);
 			vspan.classList.remove("svg-video", "svg-novideo");
-			vspan.classList.add(this.localuser.voiceFactory?.video ? "svg-video" : "svg-novideo");
+			vspan.classList.add(on ? "svg-video" : "svg-novideo");
+			video.setAttribute("aria-pressed", String(on));
 		};
-		const video = document.createElement("div");
+		const video = document.createElement("button");
+		video.type = "button";
+		video.setAttribute("aria-label", I18n.Voice.camera());
 		const vspan = document.createElement("span");
 		video.append(vspan);
 		updateVideoIcon();
@@ -2441,14 +2473,18 @@ class Channel extends SnowFlake {
 			this.localuser?.instanceConfig,
 			"voice_screenShare_enabled",
 		);
-		let live: HTMLDivElement | undefined;
+		let live: HTMLButtonElement | undefined;
 		let updateLiveIcon = () => {};
 		if (screenShareEnabled) {
-			live = document.createElement("div");
+			live = document.createElement("button");
+			live.type = "button";
+			live.setAttribute("aria-label", I18n.Voice.shareScreen());
 			const lspan = document.createElement("span");
 			updateLiveIcon = () => {
+				const on = Boolean(this.voice?.isLive());
 				lspan.classList.remove("svg-stream", "svg-stopstream");
-				lspan.classList.add(this.voice?.isLive() ? "svg-stopstream" : "svg-stream");
+				lspan.classList.add(on ? "svg-stopstream" : "svg-stream");
+				live?.setAttribute("aria-pressed", String(on));
 			};
 			live.append(lspan);
 			updateLiveIcon();
@@ -2467,13 +2503,20 @@ class Channel extends SnowFlake {
 			live.classList.add("callVoiceIcon");
 		}
 
-		const chat = document.createElement("div");
+		const updateChatButton = () => {
+			chat.setAttribute("aria-expanded", String(this.voiceMode === "ChatAndVoice"));
+		};
+		const chat = document.createElement("button");
+		chat.type = "button";
+		chat.setAttribute("aria-label", I18n.Voice.chat());
+		chat.setAttribute("aria-controls", "chatArea");
 		const chatspan = document.createElement("span");
 		chatspan.classList.add("svg-frmessage");
 		chat.append(chatspan);
-		updateLiveIcon();
+		updateChatButton();
 		chat.onclick = async () => {
 			this.voiceMode = this.voiceMode === "VoiceOnly" ? "ChatAndVoice" : "VoiceOnly";
+			updateChatButton();
 			const chatArea = document.getElementById("chatArea") as HTMLElement;
 			if (this.voiceMode === "VoiceOnly") {
 				chatArea.style.setProperty("display", "none");
@@ -2485,13 +2528,14 @@ class Channel extends SnowFlake {
 			// Not through getHTML: this channel already has focus, so that's a re-tap, which
 			// builds nothing, and a new page in the history for what's still the same channel.
 			await this.openMessages(++Channel.genid, true);
+			this.chatShown();
 		};
 		chat.classList.add("callVoiceIcon");
 
 		if (live) {
-			buttonRow.append(mute, video, live, call, chat);
+			buttonRow.append(muteGroup, video, live, call, chat);
 		} else {
-			buttonRow.append(mute, video, call, chat);
+			buttonRow.append(muteGroup, video, call, chat);
 		}
 
 		const users = document.createElement("div");
@@ -2528,6 +2572,7 @@ class Channel extends SnowFlake {
 			this.decorateLive(id);
 		};
 		this.voice.onconnect = () => {
+			updateCallIcon();
 			if (!this.voice) return;
 			for (const [_, user] of this.voice.users) {
 				this.decorateLive(user);

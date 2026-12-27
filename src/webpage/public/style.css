@@ -869,47 +869,78 @@ body {
 }
 
 .buttonRow > * {
+	z-index: 1;
+	position: relative;
+	width: 54px;
+	height: 54px;
+	margin-right: 6px;
+}
+
+.muteVoiceGroup {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.muteVoiceIcon,
+.callVoiceIcon {
 	& {
 		display: flex;
-		z-index: 1;
-		position: relative;
 		align-items: center;
 		justify-content: center;
 		width: 54px;
 		height: 54px;
-		margin-right: 6px;
+		padding: 0;
 		border-radius: 100%;
 		background: var(--secondary-hover);
 		cursor: pointer;
 	}
 
-	* {
-		width: 32px !important;
-		height: 32px !important;
-		background: var(--primary-text);
+	&:hover,
+	&:focus-visible {
+		background: var(--button-hover);
 	}
+
+	> span {
+		width: 32px;
+		height: 32px;
+		margin: 0;
+	}
+}
+
+:where(.muteVoiceIcon, .callVoiceIcon) > span {
+	background: var(--primary-text);
 }
 
 .muteOptDiv {
 	& {
 		display: flex;
+		z-index: 1;
 		position: absolute;
-		top: 34px;
-		left: 34px;
+		top: 32px;
+		left: 32px;
+		box-sizing: border-box;
 		align-items: center;
 		justify-content: center;
-		width: 16px !important;
-		height: 16px !important;
+		width: 24px;
+		height: 24px;
+		padding: 0;
 		border: solid 3px var(--black);
 		border-radius: 100%;
 		background: var(--secondary-hover);
+		cursor: pointer;
+	}
+
+	&:hover,
+	&:focus-visible {
+		background: var(--button-hover);
 	}
 
 	span {
 		display: block;
-		width: 12px !important;
-		height: 12px !important;
-		background: white;
+		width: 12px;
+		height: 12px;
+		background: var(--primary-text);
 	}
 }
 
@@ -4151,7 +4182,7 @@ span.instanceStatus {
 		height: 46px;
 	}
 
-	div {
+	button {
 		display: flex;
 		flex-grow: 1;
 		align-items: center;
@@ -4159,6 +4190,7 @@ span.instanceStatus {
 		width: 24px;
 		height: 24px;
 		margin: 6px;
+		padding: 0;
 		border-radius: 6px;
 		background: var(--primary-bg);
 		cursor: pointer;
@@ -4170,7 +4202,6 @@ span.instanceStatus {
 			height: 24px;
 			margin: 6px;
 			border-radius: 6px;
-			background: #fff;
 			cursor: pointer;
 		}
 
@@ -4180,6 +4211,10 @@ span.instanceStatus {
 			transition: background 0.1s;
 		}
 	}
+}
+
+:where(#VoiceButtons button) span {
+	background: var(--primary-text);
 }
 
 #VoiceGuild {
