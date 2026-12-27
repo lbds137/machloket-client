@@ -270,6 +270,31 @@ it("the wiring: a userinfos storage event scrubs this tab's list; other keys and
 	expect(Object.hasOwn(Localuser.users.users, UID_A)).toBe(true);
 });
 
+// Another tab emptied the whole store (localStorage.clear(), or the browser clearing the site's
+// data): the event names no key. The account store went with the rest, as if it alone had been
+// removed.
+it("a storage event with no key (the store cleared elsewhere) ends every account here", async () => {
+	const {handleStorageEvent} = await import("./localuser");
+	localStorage.removeItem("userinfos");
+	const hit = handleStorageEvent(
+		new StorageEvent("storage", {key: null, newValue: null, storageArea: localStorage}),
+	);
+	expect([...(hit?.ended ?? [])].sort()).toEqual([UID_A, UID_B].sort());
+	expect(hit?.navigateTo).toBe("/login");
+	expect(Localuser.users.users).toEqual({});
+	expect(Localuser.users.currentuser).toBeNull();
+});
+
+it("a cleared sessionStorage is not the account store: nobody leaves", async () => {
+	const {handleStorageEvent} = await import("./localuser");
+	expect(
+		handleStorageEvent(
+			new StorageEvent("storage", {key: null, newValue: null, storageArea: sessionStorage}),
+		),
+	).toBeNull();
+	expect(Object.keys(Localuser.users.users).sort()).toEqual([UID_A, UID_B].sort());
+});
+
 it("the page's one storage listener runs the re-key follower, then the logout handler, then what joined later", async () => {
 	const {dispatchStorageEvent, onStorageAfterRekeyFollower} = await import("./utils/utils");
 	const order: string[] = [];
