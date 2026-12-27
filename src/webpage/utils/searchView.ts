@@ -92,6 +92,18 @@ function backEntryIsOurs() {
 	return (history.state as {machloketSearchView?: boolean} | null)?.machloketSearchView === true;
 }
 
+/** Ends an in-flight slide-out immediately, dropping its animation classes and inert cover. */
+export function finishSearchClose() {
+	if (!closeTimer) return;
+	clearTimeout(closeTimer);
+	closeTimer = undefined;
+	page?.classList.remove("mobileSearchOpen");
+	const sideContainDiv = document.getElementById("sideContainDiv");
+	sideContainDiv?.classList.remove("searchViewClosing");
+	sideContainDiv?.classList.remove("hideSearchDiv");
+	setCovered("searchClosing", "#sideContainDiv", false);
+}
+
 /** The view's DOM, resting: the input back in the channel header, the row gone, the panel slid
  * out. No history operations — the caller decides whether the marker entry is consumed (a UI
  * close), left on top (a result tap into the same channel, which pushes nothing), or buried
@@ -121,14 +133,11 @@ function teardown() {
 	// panel sat revealed over the header (the review's blocker, round 2: reorder alone
 	// couldn't beat the async strip). searchViewClosing just fails the reveal selector.
 	sideContainDiv?.classList.add("searchViewClosing");
+	// Keep Tab out of the sliding-out panel during the 300 ms visibility transition (TASK-383).
+	setCovered("searchClosing", "#sideContainDiv", true);
 	// Only after the panel has slid out does the fixed-overlay geometry (and the class the
 	// rest of the app keys on) go; until then the transition plays on the same properties.
-	closeTimer = setTimeout(() => {
-		closeTimer = undefined;
-		page?.classList.remove("mobileSearchOpen");
-		sideContainDiv?.classList.remove("searchViewClosing");
-		sideContainDiv?.classList.remove("hideSearchDiv");
-	}, CLOSE_MS);
+	closeTimer = setTimeout(finishSearchClose, CLOSE_MS);
 }
 
 /** Puts the input back in the channel header, which it leaves for the view's row, and drops the row. */
@@ -156,17 +165,20 @@ onPhoneLayoutChange((phone) => {
 		if (underWay && !resultOpened) setSearchOpen(true, typing);
 		else deps?.onQueryClear();
 		if (resultOpened) deps?.mSearch("");
-	} else if (searchOpen()) {
-		consumeOwnEntry();
-		viewOpen = false;
-		setCovered("search", COVERED, false);
-		page?.classList.remove("mobileSearchOpen");
-		boxToHeader(searchBox);
-		const unfolded = typing || !!searchBox.textContent;
-		searchBox.parentElement?.classList.toggle("searching", unfolded);
-		if (typing) searchBox.focus();
-		// Results kept with their text deleted: the header has no button to close them with.
-		if (!searchBox.textContent) deps?.mSearch("");
+	} else {
+		finishSearchClose();
+		if (searchOpen()) {
+			consumeOwnEntry();
+			viewOpen = false;
+			setCovered("search", COVERED, false);
+			page?.classList.remove("mobileSearchOpen");
+			boxToHeader(searchBox);
+			const unfolded = typing || !!searchBox.textContent;
+			searchBox.parentElement?.classList.toggle("searching", unfolded);
+			if (typing) searchBox.focus();
+			// Results kept with their text deleted: the header has no button to close them with.
+			if (!searchBox.textContent) deps?.mSearch("");
+		}
 	}
 });
 
@@ -181,16 +193,11 @@ function consumeOwnEntry() {
 
 function setSearchOpen(open: boolean, focus = true) {
 	if (!page) return;
-	if (open && closeTimer) {
+	if (open) {
 		// A slide-out is still under way (the class is up, the panel mid-fade): finish it at
 		// once so this open starts from the rested state instead of dead-ending on the guard
 		// and being closed by the timer a moment later.
-		clearTimeout(closeTimer);
-		closeTimer = undefined;
-		page.classList.remove("mobileSearchOpen");
-		const closing = document.getElementById("sideContainDiv");
-		closing?.classList.remove("searchViewClosing");
-		closing?.classList.remove("hideSearchDiv");
+		finishSearchClose();
 	}
 	if (open === searchOpen()) return;
 	if (open) {
@@ -300,6 +307,7 @@ export function closeSearchOnNavigation() {
 closeOnEscape(searchOpen, closeFromKeyboard);
 
 export function installSearchView(pageEl: HTMLElement, viewDeps: SearchViewDeps) {
+	finishSearchClose();
 	page = pageEl;
 	deps = viewDeps;
 	installed = true;
