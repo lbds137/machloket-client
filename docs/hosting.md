@@ -24,8 +24,8 @@ If your Spacebar server enables same-site `HttpOnly` cookie sessions, host the c
 
 Machloket reads its base instance list from `src/webpage/public/instances.json` (rather than the Spacebar Explorer catalog). Each entry has a `name` and an instance `url`, plus an optional `icon` URL and `description`.
 
-- **Hosted default:** set `MACHLOKET_DEFAULT_INSTANCE_URL` at build time to put your server first in `/instances.json` and drop the public LAN entry.
-- **Local development override:** if a git-ignored `docs/local/instances.json` file exists (same format), the build and dev server prepend its entries so they become the default.
+- **Hosted default:** set `MACHLOKET_DEFAULT_INSTANCE_URL` at build time to put your server first in `/instances.json` and drop the public LAN entry. When both are set, `MACHLOKET_DEFAULT_INSTANCE_URL` takes precedence over `docs/local/instances.json`.
+- **Local development override:** if a git-ignored `docs/local/instances.json` file exists (same format), the build and dev server prepend its entries ahead of the public list (after `MACHLOKET_DEFAULT_INSTANCE_URL`, if set).
 - **Scheme matching and `{hostname}`:** new logins default to the first entry whose scheme matches the page's (`https` pages cannot call `http` instances), else the first usable entry. List one entry per scheme if you serve the client over both `https` and `http`. In a `url`, `{hostname}` is replaced with the host serving the client (for example, `http://{hostname}:3001` reaches an instance on the same machine over a LAN).
 
 ## Static-host assumptions and rewrites
@@ -39,4 +39,4 @@ If you serve `./dist/webpage/` on a static host other than the bundled `Caddyfil
   - `/invite/*` → `/invite.html`
   - `/template/*` → `/template.html`
 - Send the security headers emitted in `dist/webpage/_headers` (`Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`) on every response, plus `Strict-Transport-Security: max-age=31536000` over HTTPS (matching the bundled `Caddyfile`).
-- Do not cache `/getupdates`, `/files.json`, or `/healthz` (`Cache-Control: no-store`); revalidate HTML pages, `/service.js`, `/instances.json`, and `/manifest.json` (`Cache-Control: no-cache`); cache content-hashed `/assets/*` long-term (`public, max-age=31536000, immutable`).
+- Do not cache `/getupdates` or `/files.json` (`Cache-Control: no-store`) — the bundled `Caddyfile` also serves `/healthz` with `no-store`; revalidate HTML pages, `/service.js`, `/instances.json`, and `/manifest.json` (`Cache-Control: no-cache`); cache content-hashed `/assets/*` long-term (`public, max-age=31536000, immutable`).

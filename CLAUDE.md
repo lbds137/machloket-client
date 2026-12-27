@@ -33,6 +33,7 @@ Node 24 (LTS), npm (the repo ships `package-lock.json`; don't switch it to pnpm)
 - The instance list is `src/webpage/public/instances.json`. A git-ignored `docs/local/instances.json`, when present, is merged in at build and dev-serve time with its entries first (they become the default pick; `utils/instanceOverlay.ts`). `MACHLOKET_DEFAULT_INSTANCE_URL`, read at the same two times, puts that server ahead of both and drops the public `{hostname}` entry (hosted builds). `{hostname}` in a `url` is replaced with the host serving the client.
 - Dev only: `/login?instance=` hits a Vite module-resolution error; use `/login.html?instance=`. Production builds are unaffected.
 - The build is Vite (`vite.config.js`), the only pipeline; the pre-Vite one (`build.ts`, the Node server) was removed. The root `Dockerfile` runs that build and serves it with Caddy (`docs/ops/railway-hosting.md`).
+- Driving the message box from a script or an agent browser: `docs/driving-the-composer.md`.
 
 ## Workflow
 
