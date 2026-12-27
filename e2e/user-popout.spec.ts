@@ -57,12 +57,11 @@ async function openPopout(page: Page, avatar: Locator): Promise<Locator> {
 	return popout;
 }
 
-test("the popout is a bottom sheet spanning a 412px phone, wherever the avatar was", async ({
-	page,
-}) => {
+test("the popout is a bottom sheet spanning a phone, wherever the avatar was", async ({page}) => {
 	await openMockChannel(page);
 	const viewport = page.viewportSize()!;
-	expect(viewport.width).toBe(412);
+	// Phone sheet layout activates at <= 600px (style.css); Pixel 7 is 412px, iPhone 15 is 393px.
+	expect(viewport.width).toBeLessThanOrEqual(600);
 
 	const popout = await openPopout(page, avatarOf(page, "Choose a notification role:"));
 	// Polled: the popout's rows land after it opened, and the box settles last.

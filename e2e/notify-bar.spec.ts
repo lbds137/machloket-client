@@ -5,15 +5,34 @@ import {openMockChannel, pinShot, authedTest as test} from "./fixtures";
 // while Notification.permission is genuinely unset, its dismissal sticks, and a granted
 // permission never shows it (notifyBanner.ts installs at boot, index.ts).
 
-// Headless Chromium denies notification permission outright, so the app's "unset" gate
-// (permission === "default") is unreachable for real here; stub the static to pin the
-// APP's logic (notifyBanner.ts), which is what these two specs are about.
+// Headless Chromium denies notification permission outright, and mobile WebKit (like non-PWA
+// iOS Safari) omits window.Notification or marks its permission getter non-configurable, so the
+// app's "unset" gate (permission === "default") is unreachable for real here; stub/shim it to
+// pin the APP's logic (notifyBanner.ts), which is what these two specs are about.
 async function stubPermissionDefault(page: Page): Promise<void> {
 	await page.addInitScript(() => {
-		Object.defineProperty(Notification, "permission", {
-			get: () => "default",
-			configurable: true,
-		});
+		const installShim = () => {
+			Object.defineProperty(window, "Notification", {
+				value: {
+					permission: "default",
+					requestPermission: () => Promise.resolve("default"),
+				},
+				configurable: true,
+				writable: true,
+			});
+		};
+		if (typeof Notification === "undefined") {
+			installShim();
+			return;
+		}
+		try {
+			Object.defineProperty(Notification, "permission", {
+				get: () => "default",
+				configurable: true,
+			});
+		} catch {
+			installShim();
+		}
 	});
 }
 
