@@ -5,6 +5,11 @@ import indexHtml from "./index.html?raw";
 import inviteHtml from "./invite.html?raw";
 // @ts-expect-error Vite raw HTML import
 import registerHtml from "./register.html?raw";
+import csLocale from "../../translations/cs.json";
+import enLocale from "../../translations/en.json";
+import esLocale from "../../translations/es.json";
+import frLocale from "../../translations/fr.json";
+import nlLocale from "../../translations/nl.json";
 
 await import("./localuser");
 const {I18n} = await import("./i18n");
@@ -55,6 +60,31 @@ describe("launch branding copy", () => {
 			"Create your Machloket account.",
 		);
 	});
+
+	it("uses fresh i18n keys for updated home copy so non-English locales fall back to launch wording", () => {
+		const orig = I18n.translations;
+		const asTrans = (x: unknown) => x as (typeof I18n.translations)[number];
+		try {
+			for (const locale of [csLocale, esLocale, frLocale, nlLocale]) {
+				I18n.translations = [asTrans(locale), asTrans(enLocale)];
+				expect(I18n.getTranslation("htmlPages.heroTagline")).toBe(
+					"Community chat, built on open-source software.",
+				);
+				expect(I18n.getTranslation("htmlPages.featuresTitleChannels")).toBe(
+					"Channels, threads, reactions, and more",
+				);
+				expect(I18n.getTranslation("htmlPages.featuresDescChannels")).toBe(
+					"Organized channels, threads, direct messages, reactions, custom roles, and invites.",
+				);
+				expect(I18n.getTranslation("htmlPages.featuresTitleDevices")).toBe("Desktop & Mobile");
+				expect(I18n.getTranslation("htmlPages.featuresDescDevices")).toBe(
+					"Use Machloket from your browser or install it on your phone to stay connected anywhere.",
+				);
+			}
+		} finally {
+			I18n.translations = orig;
+		}
+	});
 });
 
 describe("hosted-build gating", () => {
@@ -67,6 +97,14 @@ describe("hosted-build gating", () => {
 		expect(section.hidden).toBe(true);
 
 		expect(applyHostedHomeLayout(false)).toBe(false);
+		expect(section.hidden).toBe(false);
+
+		vi.spyOn(hostedBuild, "isHosted").mockReturnValue(true);
+		expect(applyHostedHomeLayout()).toBe(true);
+		expect(section.hidden).toBe(true);
+
+		vi.spyOn(hostedBuild, "isHosted").mockReturnValue(false);
+		expect(applyHostedHomeLayout()).toBe(false);
 		expect(section.hidden).toBe(false);
 	});
 
