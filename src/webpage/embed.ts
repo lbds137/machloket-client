@@ -13,7 +13,7 @@ import {acceptInvite} from "./utils/acceptInvite.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {DEFAULT_ANIMATE_GIFS, getPreferences} from "./utils/storage/userPreferences.js";
 import {createGifPauseButton, effectiveAnimateMode} from "./utils/gifPlayback.js";
-import {gateMediaAll, MediaGate, type LoadedHosts, type MediaHosts} from "./utils/mediaGate.js";
+import {gateMediaAll, MediaGate, type LoadedOrigins, type MediaHosts} from "./utils/mediaGate.js";
 
 /** The hosts that serve YouTube's embeddable player. */
 const YOUTUBE_PLAYER_HOSTS = new Set([
@@ -219,10 +219,10 @@ class Embed {
 	type: string;
 	owner: Message;
 	json: embedjson;
-	/** The hosts a Load tap on this embed allowed: drawn again (a re-render, scrolling back), it
+	/** The origins a Load tap on this embed allowed: drawn again (a re-render, scrolling back), it
 	 * shows their media at once, as a File does. A message whose embeds arrive again gets new
 	 * embeds, which ask again. */
-	private readonly loadedHosts: LoadedHosts = new Set();
+	private readonly loadedOrigins: LoadedOrigins = new Set();
 	constructor(json: embedjson, owner: Message) {
 		this.type = this.getType(json);
 		this.owner = owner;
@@ -319,7 +319,7 @@ class Embed {
 	/** `build()` at once when every address in `urls` is own media or from a host this embed's
 	 * Load already allowed; otherwise behind one Load row naming the other hosts. */
 	private gated(urls: (string | undefined)[], build: () => HTMLElement): HTMLElement {
-		return gateMediaAll(urls, this.mediaHosts, build, this.loadedHosts);
+		return gateMediaAll(urls, this.mediaHosts, build, this.loadedOrigins);
 	}
 	private loadImageUrl(
 		img: HTMLImageElement,
@@ -368,7 +368,7 @@ class Embed {
 		embed.classList.add("embed");
 		div.append(embed);
 		// Media from any host but the account's own waits for one Load tap for the whole embed.
-		const gate = new MediaGate(this.mediaHosts, this.loadedHosts);
+		const gate = new MediaGate(this.mediaHosts, this.loadedOrigins);
 
 		// Discord's small image at the top right, the text flowing beside it.
 		const thumbnail = this.json.thumbnail;
@@ -615,7 +615,7 @@ class Embed {
 			td.append(a);
 			trtop.append(td);
 		}
-		const gate = new MediaGate(this.mediaHosts, this.loadedHosts);
+		const gate = new MediaGate(this.mediaHosts, this.loadedOrigins);
 		{
 			const td = document.createElement("td");
 			const thumbnail = this.json.thumbnail;
@@ -996,7 +996,7 @@ class Embed {
 					full.show();
 				};
 			}
-			const gate = new MediaGate(this.mediaHosts, this.loadedHosts);
+			const gate = new MediaGate(this.mediaHosts, this.loadedOrigins);
 			this.loadImageUrl(img, thumbnail, "proxy_url", "url", gate);
 			div.append(img);
 			const held = gate.placeholder();
