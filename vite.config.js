@@ -658,6 +658,8 @@ export default defineConfig({
 		// Client information's "source for this build" (AGPL-3.0 section 13; utils/sourceOffer.ts).
 		// MACHLOKET_SOURCE_URL names the repository a modified build's source is published in.
 		__SOURCE_URL__: JSON.stringify(sourceUrl(process.env.MACHLOKET_SOURCE_URL, getBuildVersion())),
+		// True when MACHLOKET_DEFAULT_INSTANCE_URL pins this build to a hosted instance.
+		__HOSTED_BUILD__: JSON.stringify(Boolean(envInstanceOverlay(process.env))),
 	},
 
 	build: {

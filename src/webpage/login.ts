@@ -13,6 +13,7 @@ import {pageNav, postLoginRedirect, trimTrailingSlashes} from "./utils/netUtils"
 import {formErrors} from "./utils/refusalText.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {hostedBuild} from "./utils/hostedBuild.js";
 function generateRecArea(recover = document.getElementById("recover")) {
 	if (!recover) return;
 	recover.innerHTML = "";
@@ -83,12 +84,14 @@ export async function makeLogin(
 		recover(info, rec);
 	};
 	opt.addTitle(I18n.login.login());
-	opt.addHTMLArea(() => {
-		const notice = document.createElement("div");
-		notice.classList.add("verify");
-		notice.textContent = I18n.login.explorerNotice();
-		return notice;
-	});
+	if (!hostedBuild.isHosted()) {
+		opt.addHTMLArea(() => {
+			const notice = document.createElement("div");
+			notice.classList.add("verify");
+			notice.textContent = I18n.login.explorerNotice();
+			return notice;
+		});
+	}
 	const picker = opt.addInstancePicker(applyInstance, {
 		instance,
 	});

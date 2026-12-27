@@ -20,6 +20,9 @@ declare const __BUILD_REVISION__: string;
  * utils/sourceOffer.ts); Client information links it. */
 declare const __SOURCE_URL__: string;
 
+/** True when built for a hosted single-instance deployment (`MACHLOKET_DEFAULT_INSTANCE_URL`). */
+declare const __HOSTED_BUILD__: boolean;
+
 /** Vite bundles the module (with its imports) as its own script and returns that file's URL:
  * how a worklet is shipped as code the Content-Security-Policy's script-src 'self' allows. */
 declare module "*?worker&url" {
