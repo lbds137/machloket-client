@@ -45,19 +45,52 @@ export function rejectedProperty(ajvErrors: unknown): string | undefined {
 	return undefined;
 }
 
-/** The server's own reason in a JSON error body: the 50035 field errors joined by a space, else a
- * string `message`, else null. */
-export function serverReason(body: unknown): string | null {
+/** Clamps a server's verification_level to the 0..3 levels Machloket offers (an old stored 4 acts
+ * as 3; phone verification is never offered). */
+export function normalizeVerificationLevel(level: unknown): 0 | 1 | 2 | 3 {
+	if (typeof level !== "number" || !Number.isFinite(level) || level <= 0) return 0;
+	if (level >= 3) return 3;
+	return Math.trunc(level) as 0 | 1 | 2 | 3;
+}
+
+/** Whether a server JSON error body is a 50009 verification-level refusal. */
+export function isVerificationRefusal(body: unknown): boolean {
+	return (body as {code?: unknown} | null)?.code === 50009;
+}
+
+/** Plain-word explanation for 403 code 50009, naming what this server asks for when its level is
+ * known instead of repeating the server's technical message. */
+export function verificationRefusalText(verificationLevel?: unknown): string {
+	switch (normalizeVerificationLevel(verificationLevel)) {
+		case 1:
+			return I18n.guild.verificationBlocked1();
+		case 2:
+			return I18n.guild.verificationBlocked2();
+		case 3:
+			return I18n.guild.verificationBlocked3();
+		default:
+			return I18n.guild.verificationBlockedGeneric();
+	}
+}
+
+export type RefusalContext = {verificationLevel?: unknown};
+
+/** The server's own reason in a JSON error body: a plain-word verification message for 50009,
+ * the 50035 field errors joined by a space, else a string `message`, else null. */
+export function serverReason(body: unknown, opts?: RefusalContext): string | null {
 	const json = body as {code?: unknown; message?: unknown; errors?: unknown} | null;
+	if (isVerificationRefusal(json)) return verificationRefusalText(opts?.verificationLevel);
 	const fields = json?.code === 50035 ? formErrors(json.errors) : [];
 	if (fields.length) return fields.join(" ");
 	return typeof json?.message === "string" ? json.message : null;
 }
 
 /** The line saying a request was refused, or never answered, with the server's reason when it
- * gave one: what an invalid form got wrong, else its message. */
-export async function refusalText(res: Response | undefined) {
+ * gave one: what an invalid form got wrong, else its message. For 50009, returns the plain
+ * verification sentence directly rather than wrapping it in a retry prompt. */
+export async function refusalText(res: Response | undefined, opts?: RefusalContext) {
 	const body = res ? await res.json().catch(() => null) : null;
-	const why = serverReason(body) ?? (res ? "HTTP " + res.status : "offline");
+	if (isVerificationRefusal(body)) return verificationRefusalText(opts?.verificationLevel);
+	const why = serverReason(body, opts) ?? (res ? "HTTP " + res.status : "offline");
 	return I18n.requestFailed(why);
 }
