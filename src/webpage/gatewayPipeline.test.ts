@@ -241,9 +241,8 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 			expect(adoptSpy).not.toHaveBeenCalled();
 		});
 
-		it("a malformed wellknown in case 4 or 5 warns and still schedules the retry without rejecting", async () => {
+		it("a malformed wellknown on backoff 4 or 5 skips broader discovery and still schedules the retry", async () => {
 			vi.useFakeTimers();
-			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
 			for (const [startBackoff, delayMs] of [
 				[3, Math.round((0.2 + 4 * 2.8) * 1000)],
@@ -257,7 +256,6 @@ describe("gateway pipeline (TASK-10, TASK-67, #234)", () => {
 
 				expect(FakeWebSocket.sockets).toHaveLength(1);
 			}
-			expect(warn).toHaveBeenCalled();
 		});
 
 		it("case 5 skips parent-domain lookup for a single-label host and still schedules the retry", async () => {

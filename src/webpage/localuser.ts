@@ -40,6 +40,7 @@ import {
 	pingResponse,
 	rekeyStoredUsers,
 	serialiseForStore,
+	adoptRediscovered,
 } from "./utils/utils.js";
 import type {InstanceUrls} from "./utils/utils.js";
 import {saveAccounts} from "./utils/storage/settingOverlay.js";
@@ -256,11 +257,13 @@ export async function refreshWellKnownsAndRekey(): Promise<void> {
 			// the record like the guards above.
 			const key = storedRecordKey(firstRecord);
 			if (key === undefined) return;
-			const old = firstRecord.serverurls;
+			const old = firstRecord.serverurls as InstanceUrls;
 			const fresh = await getapiurls(key, {discoverAuthCookie: true});
-			// An instance that didn't answer keeps its URLs instead of losing them.
+			// An instance that didn't answer or moved API/gateway off-origin keeps its URLs.
 			if (!fresh) return;
-			freshByKey.set(user, keepAuthCookie(fresh, old));
+			const adopted = adoptRediscovered(old, fresh);
+			if (adopted === old) return;
+			freshByKey.set(user, keepAuthCookie(adopted, old));
 		}),
 	);
 	const freshInfo = readStoredAccounts();
@@ -1487,24 +1490,17 @@ class Localuser {
 			this.serverurls = prev;
 		}
 	}
-	/** Attempts bad-domain well-known discovery on backoff steps 3–5; callers wrap with a catch
+	/** Attempts well-known rediscovery on backoff step 3: asks only the instance's own
+	 * well-known (never host root or parent domain) and accepts only answers whose API and
+	 * gateway stay on the signed-in origins (adoptRediscovered). Callers wrap with a catch
 	 * and schedule the reconnect timer independently so lookup errors or hangs never strand the
 	 * splash (TASK-67). */
 	private async recoverBadDomain(backoff: number): Promise<Specialuser["serverurls"] | null> {
-		switch (backoff) {
-			case 3:
-				return await getapiurls(this.info.wellknown, {discoverAuthCookie: true});
-			case 4:
-				return await getapiurls(new URL(this.info.wellknown).origin, {discoverAuthCookie: true});
-			case 5: {
-				const breakappart = new URL(this.info.wellknown).host.split(".");
-				if (breakappart.length < 2) return null;
-				const url = "https://" + breakappart.at(-2) + "." + breakappart.at(-1);
-				return await getapiurls(url, {discoverAuthCookie: true});
-			}
-			default:
-				return null;
-		}
+		if (backoff !== 3) return null;
+		const found = await getapiurls(this.info.wellknown, {discoverAuthCookie: true});
+		if (!found) return null;
+		const adopted = adoptRediscovered(this.info, found);
+		return adopted === this.info ? null : adopted;
 	}
 	/** Everything a closing socket tears down and reconnects from. The close listener reaches
 	 * it only for the live socket (the identity guard above); the watchdog calls it directly
@@ -1613,7 +1609,7 @@ class Localuser {
 						.catch((e) => console.error(e));
 				}, delayMs);
 			});
-			if (this.errorBackoff >= 3 && this.errorBackoff <= 5) {
+			if (this.errorBackoff === 3) {
 				const lookup = this.recoverBadDomain(this.errorBackoff)
 					.then((newurls) => {
 						if (newurls && !this.swapped && !retryFired && this.reconnectGen === gen) {

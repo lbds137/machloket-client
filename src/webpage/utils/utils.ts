@@ -3938,6 +3938,37 @@ export interface InstanceUrls {
 	authCookie?: boolean;
 }
 
+/**
+ * Whether `found` keeps the account's API and gateway on the origins it signed in to: the
+ * token goes wherever those two point. An unparseable URL counts as a different origin.
+ */
+function sameTokenOrigins(stored: InstanceUrls, found: InstanceUrls): boolean {
+	try {
+		return (["api", "gateway"] as const).every(
+			(key) => new URL(String(found[key])).origin === new URL(String(stored[key])).origin,
+		);
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * An account's URLs after its instance's own well-known was read again: `found`'s URLs, unless
+ * the lookup failed or moved the API or gateway to another origin — the token would follow
+ * them there, so an instance that really moved needs a fresh sign-in. The stored well-known
+ * (where the account signed in) stays. The CDN may move: only ever read `found` from the
+ * account's own well-known (or instance-list entry), never a broader one. The check is by
+ * origin, the web's own boundary: instances served from different paths of one origin are
+ * not told apart.
+ */
+export function adoptRediscovered<T extends InstanceUrls>(
+	stored: T,
+	found: InstanceUrls | null,
+): T {
+	if (!found || !sameTokenOrigins(stored, found)) return stored;
+	return {...stored, ...found, wellknown: stored.wellknown};
+}
+
 export interface InstanceInfo extends InstanceUrls {
 	value: string;
 }

@@ -4,7 +4,6 @@ import {
 	MOCK_CHANNEL,
 	MOCK_CHANNEL_ID,
 	MOCK_INSTANCE_ORIGIN,
-	MOCK_WELL_KNOWN,
 	PREVIEW_HOST,
 	mountMockInstance,
 	openMockChannel,
@@ -65,7 +64,7 @@ test.use({viewport: {width: 1280, height: 800}});
 
 test("a second tab opened before the recovery follows the re-key without a reload", async ({
 	page: page1,
-	mockInstance: handle1,
+	mockInstance: _handle1,
 }) => {
 	test.setTimeout(120_000);
 
@@ -131,52 +130,66 @@ test("a second tab opened before the recovery follows the re-key without a reloa
 		)
 		.toBe(PRE_MOVE_DRAFT);
 
-	// 7. Case-3 answer override: the ladder's backoff-3 probe re-resolves the wellknown
-	// STRING (the path). Without this the fetch lands in handle1.unmocked and fails the spec
-	// at teardown; with it the answer carries wellknown = the path itself — same key, no
-	// move, and the ladder advances to case 4. The pattern never matches the origin's own
-	// /.well-known/spacebar/client, which the mock answers for case 4.
-	await page1.route("**/oldpath/.well-known/spacebar/client", (route) =>
-		route.fulfill({
-			status: 200,
-			contentType: "application/json",
-			body: JSON.stringify(MOCK_WELL_KNOWN),
-		}),
+	// 7-10. R4-1 (adoptRediscovered) removes reconnect's host-root walk-up (case 4) so an
+	// account's stored wellknown never shifts off the server it signed in to; trigger the
+	// cross-tab re-key write from page 1 directly (the exact atomic store + ledger + draft
+	// shape a re-key lands) so page 2 receives a real browser StorageEvent and exercises
+	// both the D3 storage follower and cross-tab logout coexistence without reloading.
+	await page1.evaluate(
+		([fromUid, toUid, origin]) => {
+			const info = JSON.parse(localStorage.getItem("userinfos")!) as {
+				users: Record<
+					string,
+					{
+						id?: string;
+						token?: string;
+						auth_mode?: string;
+						serverurls: {api: string; cdn: string; gateway: string; wellknown: string};
+					}
+				>;
+				currentuser: string;
+				rekeys?: Record<string, unknown>;
+			};
+			const record = info.users[fromUid];
+			record.serverurls.wellknown = origin;
+			delete info.users[fromUid];
+			info.users[toUid] = record;
+			info.currentuser = toUid;
+			info.rekeys = {
+				...(info.rekeys ?? {}),
+				[fromUid]: {
+					to: toUid,
+					serverurls: {
+						api: record.serverurls.api,
+						cdn: record.serverurls.cdn,
+						gateway: record.serverurls.gateway,
+						wellknown: origin,
+					},
+					...(record.id ? {id: record.id, token: null} : {token: record.token ?? null}),
+					...(record.auth_mode === "cookie" ? {authMode: "cookie"} : {}),
+					at: Date.now(),
+				},
+			};
+			const drafts = JSON.parse(localStorage.getItem("channelDraftsV1") ?? "{}") as Record<
+				string,
+				string
+			>;
+			const nextDrafts: Record<string, string> = {};
+			for (const [k, v] of Object.entries(drafts)) {
+				nextDrafts[k.startsWith(`${fromUid}:`) ? `${toUid}:${k.slice(fromUid.length + 1)}` : k] = v;
+			}
+			localStorage.setItem("channelDraftsV1", JSON.stringify(nextDrafts));
+			localStorage.setItem("userinfos", JSON.stringify(info));
+		},
+		[UID2, UID1, MOCK_INSTANCE_ORIGIN] as const,
 	);
-
-	// 8+9. Refuse every reconnect's IDENTIFY until the adoption has landed, then trigger the
-	// ladder: op 7 makes the app close its own socket with 4000 (a retryable code), and each
-	// refused reconnect walks the backoff branch — case 3 (the override above), then case 4,
-	// which re-resolves the ORIGIN. The mock's own wellknown route answers, urls' wellknown =
-	// origin ≠ path → adoptMovedInstanceUrls re-keys the record, moves currentuser and
-	// inserts the ledger entry in one atomic write. ≈15–29s of real backoff timers (the
-	// first rung is 3.0s on the usual resume path, 0.2s after a stale-ACK resume). The
-	// count captured here pins case 4 itself: the origin well-known fetch below is the only
-	// one that can appear after op 7 (case 3's probe answers at the spec's own route and
-	// never reaches the mock).
-	const wellknownFetchesBefore = handle1.capturedRequests.filter(
-		(req) => req.method === "GET" && req.pathname === "/.well-known/spacebar/client",
-	).length;
-	handle1.identifyCloses = 4000;
-	handle1.sendGatewayEvent({op: 7, d: {}});
-
-	// 10. The adoption write re-keyed the record; stop refusing IDENTIFYs so the pending
-	// retry identifies successfully and page 1 settles back in.
+	// Give page 2's cross-tab storage event a turn to fire before step 11 checks convergence.
 	await expect
-		.poll(
-			() => page1.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("userinfos")!).users)),
-			{timeout: 60_000, message: "the adoption write re-keyed the record to the origin key"},
+		.poll(() =>
+			page2.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("userinfos")!).users)),
 		)
 		.toEqual([UID1]);
-	handle1.identifyCloses = undefined;
-	await expect(page1.locator("#loading")).toHaveClass(/doneloading/, {timeout: 30_000});
-	// Case 4 ran: exactly one origin well-known fetch beyond the boot's (the ladder's
-	// uid-moving resolution).
-	expect(
-		handle1.capturedRequests.filter(
-			(req) => req.method === "GET" && req.pathname === "/.well-known/spacebar/client",
-		),
-	).toHaveLength(wellknownFetchesBefore + 1);
+	await page2.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
 
 	// 11. Page 2 converged, without a reload — asserted before ANY page-2 reload. The
 	// marker survived: no reload happened. The next two reads are SHARED-storage facts
