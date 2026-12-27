@@ -17,7 +17,7 @@ interface readyjson {
 		v: number;
 		user: mainuserjson;
 		user_settings: {
-			index: string | number;
+			index?: string | number;
 			afk_timeout: number;
 			allow_accessibility_detection: boolean;
 			animate_emoji: boolean;
