@@ -49,7 +49,7 @@ import {CDNParams} from "./utils/cdnParams.js";
 import {assignableKey} from "./utils/assignableKey.js";
 import {API_TIMEOUT_MS, apiFetch} from "./utils/apiFetch.js";
 import {fetchRetryOnce} from "./utils/rateLimit.js";
-import {serverReason} from "./utils/refusalText.js";
+import {normalizeVerificationLevel, serverReason} from "./utils/refusalText.js";
 import {refusalText, showRefusal} from "./utils/showRefusal.js";
 import {deriveHeaders} from "./utils/accountHeaders.js";
 import {holdsInviteLink, inviteUrl, showNewInvite} from "./utils/inviteLink.js";
@@ -1207,6 +1207,38 @@ class Guild extends SnowFlake {
 				permlist.push([thing, thing.permissions]);
 			}
 			s1.options.push(new RoleList(permlist, this, this.updateRolePermissions.bind(this), false));
+		}
+		settings.addSection(sectionLabel("settingsCategories.guild.moderation", "Moderation"));
+		if (this.member?.hasPermission("MANAGE_GUILD")) {
+			const verification = settings.addButton(I18n.guild.verification());
+			const savedVerification = (answer: Partial<Guild["properties"]>) => {
+				if (typeof answer.verification_level === "number")
+					this.properties.verification_level = answer.verification_level;
+			};
+			const form = verification.addForm("", savedVerification, {
+				headers: this.headers,
+				traditionalSubmit: true,
+				onlyChanged: true,
+				fetchURL: this.info.api + "/guilds/" + this.id,
+				api: this.info.api,
+				method: "PATCH",
+			});
+			form.addText(I18n.guild.verificationExplain());
+			form.addSelect(
+				I18n.guild.verificationTitle(),
+				"verification_level",
+				[
+					I18n.guild.verificationLevel0(),
+					I18n.guild.verificationLevel1(),
+					I18n.guild.verificationLevel2(),
+					I18n.guild.verificationLevel3(),
+				],
+				{
+					defaultIndex: normalizeVerificationLevel(this.properties.verification_level),
+					radio: true,
+				},
+				[0, 1, 2, 3],
+			);
 		}
 		settings.addSection(sectionLabel("settingsCategories.guild.bans", "Bans"));
 		if (this.member?.hasPermission("BAN_MEMBERS")) {
