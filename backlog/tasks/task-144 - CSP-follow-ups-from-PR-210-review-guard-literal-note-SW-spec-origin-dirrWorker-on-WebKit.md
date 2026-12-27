@@ -3,10 +3,10 @@ id: TASK-144
 title: >-
   CSP follow-ups from PR #210 review: guard literal note, SW spec origin,
   dirrWorker on WebKit
-status: Deferred
+status: To Do
 assignee: []
 created_date: '2026-11-24T20:45:00Z'
-updated_date: '2026-12-25T09:21:49Z'
+updated_date: '2026-12-27T01:53:43Z'
 labels:
   - csp
   - e2e
@@ -25,4 +25,6 @@ From claude-review on PR #210 (all low): (1) vite.config.js evalCallFiles and im
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-25: Items (1) and (2) landed in PR #474 (16b8a716). Keeping TASK-144 open with item (3) (bundled dirrWorker WebKit runtime coverage) explicitly deferred until a WebKit Playwright project lands.
+
+2026-12-26: Deferral trigger met — PR #500 (TASK-363) landed the webkit-phone Playwright project, unblocking item (3) bundled dirrWorker WebKit runtime coverage.
 <!-- SECTION:NOTES:END -->

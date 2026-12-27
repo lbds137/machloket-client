@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
+updated_date: '2026-12-27T01:53:42Z'
 labels:
   - review-lows
   - ui
@@ -26,3 +27,11 @@ Split from TASK-350 (verified open on main; PR #481 role.ts vsmaller and PR #487
 - (Optional) Optionally exempt negative-cache hits from mention budget via a public Localuser.hasCachedMiss(id) (PR #487).
 - (Optional) Split the failedSrcs comment sentence in src/webpage/user.ts:949-951 for readability (PR #496).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-26 (PR #500, TASK-363 round-2 review lows):
+- Drop the redundant requestStoragePersistence() call from Directory.createHome() in src/webpage/utils/utils.ts (boot-time module call already invokes it).
+- Optionally add a unit test exercising MarkDown.boxupdate with computedLength on an unfocused box when window.getSelection().rangeCount === 0 (src/webpage/markdown.ts).
+<!-- SECTION:NOTES:END -->

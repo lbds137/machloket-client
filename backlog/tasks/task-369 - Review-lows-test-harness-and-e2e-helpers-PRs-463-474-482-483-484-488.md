@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:12Z'
-updated_date: '2026-12-26T23:15:33Z'
+updated_date: '2026-12-27T01:53:40Z'
 labels:
   - review-lows
   - e2e
@@ -37,4 +37,9 @@ Split from TASK-350 (verified open on main; shipped PR #463/#484 items dropped, 
 2026-12-26 (PR #499, TASK-130 round-3 review lows):
 - Extract the repeated full-localStorage stub (5x in e2e/full-storage-login.spec.ts, 2x in e2e/full-storage-boot.spec.ts) into a shared stubFullLocalStorage(page) helper in e2e/fixtures.ts.
 - (Optional) Track a real bfcache e2e test with --enable-features=BackForwardCache (current e2e dispatches synthetic PageTransitionEvent).
+
+2026-12-26 (PR #500, TASK-363 round-2 review lows):
+- Consider folding e2e-webkit into e2e in .github/workflows/ci.yml with a browser matrix axis (avoids duplicating pinned action SHAs across two jobs).
+- Optionally make test:e2e:webkit in package.json avoid inline POSIX PW_WEBKIT=1 env syntax if Windows contributors run it locally.
+- Note: e2e/sticker-picker.spec.ts uses synthetic dispatchEvent('touchmove') on WebKit (covers closeIfOutside listener, weaker than real wheel/touch scroll).
 <!-- SECTION:NOTES:END -->
