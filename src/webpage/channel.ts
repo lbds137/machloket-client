@@ -111,8 +111,11 @@ export function createMachloketNonce(): string {
  * wrong (its nested `errors[...]._errors[].message`, e.g. a too-long message), anything else the
  * server's message, or a generic line when the body has none.
  */
-function sendErrorText(body: {code?: number; message?: unknown; errors?: unknown} | null): string {
-	return serverReason(body) || I18n.channel.sendFailed();
+function sendErrorText(
+	body: {code?: number; message?: unknown; errors?: unknown} | null,
+	verificationLevel?: unknown,
+): string {
+	return serverReason(body, {verificationLevel}) || I18n.channel.sendFailed();
 }
 
 /** A menu's times (in order) with the current one added when it isn't among them: a bot or
@@ -3598,7 +3601,12 @@ class Channel extends SnowFlake {
 					});
 					const json = (await res.json().catch(() => null)) as channeljson | null;
 					if (!res.ok || !json?.id) {
-						showError(sendErrorText(json as Parameters<typeof sendErrorText>[0]));
+						showError(
+							sendErrorText(
+								json as Parameters<typeof sendErrorText>[0],
+								this.guild?.properties?.verification_level,
+							),
+						);
 						return;
 					}
 					created = json.id;
@@ -5632,7 +5640,9 @@ class Channel extends SnowFlake {
 						if (body?.code === 20016) {
 							focused.slowmode(true);
 						} else {
-							Channel.showSendError(sendErrorText(body));
+							Channel.showSendError(
+								sendErrorText(body, this.guild?.properties?.verification_level),
+							);
 						}
 					}
 				} else {
