@@ -3009,7 +3009,8 @@ class Guild extends SnowFlake {
 		this.localuser.channelids.set(json.id, thischannel);
 		this.channels.push(thischannel);
 		thischannel.resolveparent(this);
-		if (!thischannel.parent) {
+		// Threads belong under a parent channel, never at the top level of the channel list.
+		if (!thischannel.parent && !thischannel.isThread()) {
 			this.headchannels.push(thischannel);
 		}
 		// A post that isn't new may have just been reopened (whoever joins it by answering in it is
@@ -3059,35 +3060,31 @@ class Guild extends SnowFlake {
 		form.addTextInput(I18n.channel.selectCatName(), "name");
 		channelselect.show();
 	}
+	/** Removes channels from the guild's lookup maps and lists in one pass without recording
+	 * forum tombstones. Shared by `delChannel` and `Localuser.syncThreadList`. */
+	detachChannels(channels: Iterable<Channel>): Set<Channel> {
+		const removed = new Set(channels);
+		const touchedParents = new Set<Channel>();
+		if (removed.size === 0) return touchedParents;
+		for (const channel of removed) {
+			this.localuser.channelids.delete(channel.id);
+			if (channel.parent) touchedParents.add(channel.parent);
+			if (channel === this.prevchannel) this.prevchannel = undefined;
+		}
+		this.channels = this.channels.filter((c) => !removed.has(c));
+		this.headchannels = this.headchannels.filter((c) => !removed.has(c));
+		for (const parent of touchedParents) {
+			parent.children = parent.children.filter((c) => !removed.has(c));
+		}
+		return touchedParents;
+	}
 	delChannel(json: channeljson) {
 		const channel = this.localuser.channelids.get(json.id);
 		this.localuser.channelids.delete(json.id);
 		const forum = channel?.parent ?? this.localuser.channelids.get(json.parent_id ?? "");
 		forum?.postDeleted(json.id, channel);
 		if (!channel) return;
-		// A thread isn't in these lists; indexOf's -1 would splice off the last channel.
-		this.channels = this.channels.filter((_) => _ !== channel);
-		this.headchannels = this.headchannels.filter((_) => _ !== channel);
-		const parent = channel.parent;
-		if (parent) parent.children = parent.children.filter((_) => _ !== channel);
-		if (channel === this.prevchannel) {
-			this.prevchannel = undefined;
-		}
-		/*
-		const build=[];
-		for(const thing of this.channels){
-		console.log(thing.id);
-		if(thing!==channel){
-		build.push(thing)
-		}else{
-		console.log("fail");
-		if(thing.parent){
-		thing.parent.delChannel(json);
-		}
-		}
-		}
-		this.channels=build;
-		*/
+		this.detachChannels([channel]);
 	}
 	async createChannel(name: string, type: number): Promise<boolean> {
 		const res = await apiFetch(this.info.api + "/guilds/" + this.id + "/channels", {

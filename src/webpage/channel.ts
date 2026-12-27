@@ -1394,8 +1394,11 @@ class Channel extends SnowFlake {
 		}
 		return icon;
 	}
+	static isThreadType(type: number) {
+		return type === 10 || type === 11 || type === 12;
+	}
 	isThread() {
-		return this.type === 10 || this.type === 11 || this.type === 12;
+		return Channel.isThreadType(this.type);
 	}
 	createguildHTML(): HTMLDivElement {
 		const div = this.html?.deref() || document.createElement("div");
@@ -4508,7 +4511,10 @@ class Channel extends SnowFlake {
 		if (json.thread_metadata !== undefined) {
 			this.threadData = json.thread_metadata;
 		}
-		if (json.member !== undefined) {
+		if (
+			json.member !== undefined &&
+			(json.member.user_id === undefined || json.member.user_id === this.localuser.user?.id)
+		) {
 			this.member = json.member;
 		}
 		// Pills drawn before the flip carry its look (.reactionClosed). The map is the client's
