@@ -869,6 +869,18 @@
 		"pending": "Someone asked to remove two-factor authentication from your account. If this wasn't you, cancel it now.",
 		"pendingAt": "Someone asked to remove two-factor authentication from your account. On $1 it will be removed and you'll be signed out everywhere. If this wasn't you, cancel it now."
 	},
+	"verifyEmail": {
+		"alreadyOrMissing": "Your email is already verified, or no email address is set.",
+		"emailUpdated": "Email address updated. Check your inbox for the verification link.",
+		"failed": "Couldn't send the verification email. Try again in a moment.",
+		"mailUnavailable": "Email sending isn't set up on this server right now. Contact an admin if you need help.",
+		"notice": "Please confirm your email address. Check your inbox for the verification link.",
+		"rateLimited": "Please wait a moment before asking for another email.",
+		"resend": "Resend email",
+		"sending": "Sending…",
+		"sent": "Verification email sent. Check your inbox and your spam folder.",
+		"title": "Confirm your email"
+	},
 	"muteDuration": "Unmute in:",
 	"muteMic": "Mute microphone",
 	"nevermind": "Nevermind",

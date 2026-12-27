@@ -57,6 +57,7 @@ interface readyjson {
 			view_nsfw_guilds: boolean;
 		};
 		auth_token?: string;
+		required_action?: string | null;
 		guilds: guildjson[];
 		relationships: relationJson[];
 		read_state: {
