@@ -4,6 +4,8 @@ import {isStoreRefusal} from "./trySetItem.js";
 export {isNewerLoginRecord, mintLoginGen};
 
 export const ACCOUNT_HANDOFF_KEY = "machloket.sessionAccounts";
+/** The overlay's base store, carried beside the handoff across a navigation: it knew which of
+ * the handoff view's accounts were stored then, which boot-time raw can't say. */
 export const ACCOUNT_HANDOFF_BASE_KEY = "machloket.sessionAccountsBase";
 export const ACCOUNT_HANDOFF_AT_KEY = "machloket.sessionAccountsAt";
 export const ACCOUNT_NOTIFIED_KEY = "machloket.sessionAccountNotified";
@@ -33,6 +35,7 @@ function decodeHandoffBase(encoded: string | null): string | null | undefined {
 	if (encoded !== null && encoded.startsWith(HANDOFF_BASE_PREFIX)) {
 		return encoded.slice(HANDOFF_BASE_PREFIX.length);
 	}
+	if (encoded !== null && encoded.startsWith("{")) return encoded;
 	return undefined;
 }
 
@@ -602,6 +605,71 @@ export function isAccountStored(uid: string): boolean {
 	} catch {
 		return false;
 	}
+}
+
+/** Replaces the session-only copies of `userinfos` (the overlay and a pending navigation
+ * handoff) where they exist, without writing the store: an account kept for the session
+ * stays session-only. */
+export function replaceSessionAccounts(value: string): void {
+	if (accountsOverlay !== undefined) {
+		accountsOverlay = value;
+		syncPendingHandoff(value, accountOverlayBase);
+		return;
+	}
+	try {
+		if (sessionStorage.getItem(ACCOUNT_HANDOFF_KEY) !== null) {
+			sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, value);
+		}
+	} catch (handoffError) {
+		console.error(handoffError);
+	}
+}
+
+/** The overlay's own copy of `key`, when it holds one; undefined when a read through readItem
+ * comes from the store. */
+export function peekOverlay(key: string): string | undefined {
+	if (key === "userinfos") return accountsOverlay;
+	return overlay.get(key);
+}
+
+/** True when the overlay shadows `userinfos` and `uid` was stored when the overlay took it but
+ * is gone from the store now: another tab removed the account, and this tab's shadowed view
+ * still lists it. A save of such an account must not write it back (Specialuser.updateLocal
+ * consults this before storing). An account the base store never held is session-only from
+ * birth (a refused sign-in this tab keeps) and saves as usual. */
+export function overlayShadowsRemovedAccount(uid: string): boolean {
+	if (accountsOverlay === undefined || accountOverlayBase === undefined) return false;
+	if (!storedHasUser(accountOverlayBase, uid)) return false;
+	let raw: string | null;
+	try {
+		raw = localStorage.getItem("userinfos");
+	} catch {
+		// Storage blocked: nothing to compare against, so nothing counts as removed.
+		return false;
+	}
+	return !storedHasUser(raw, uid);
+}
+
+/** The other half of the same predicate: an account the overlay's base never held is
+ * session-only (a refused sign-in this tab keeps), absent from the raw store by design — an
+ * ordinary cross-tab write is not its logout, and nothing may treat it as removed. */
+export function overlaySessionOnly(uid: string): boolean {
+	if (accountsOverlay === undefined || accountOverlayBase === undefined) return false;
+	return storedHasUser(accountsOverlay, uid) && !storedHasUser(accountOverlayBase, uid);
+}
+
+/** Whether a raw `userinfos` value holds `uid` in its users map. Anything unreadable holds
+ * nothing. */
+function storedHasUser(raw: string | null, uid: string): boolean {
+	if (!raw) return false;
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		return false;
+	}
+	const users = (parsed as {users?: unknown} | null)?.users;
+	return !!users && typeof users === "object" && !Array.isArray(users) && Object.hasOwn(users, uid);
 }
 
 /** Resets only in-memory overlay state (preserving `sessionStorage` keys) to simulate a fresh

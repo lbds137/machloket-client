@@ -11,7 +11,7 @@ const {Specialuser} = await import("./utils.js");
 const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
 
 function makeUser() {
-	return new Specialuser({
+	const json = {
 		serverurls: {
 			api: "https://proxy-save.test/api",
 			cdn: "https://proxy-save.test/cdn",
@@ -20,7 +20,17 @@ function makeUser() {
 		},
 		email: "proxy-save@example.test",
 		token: "fixture-token",
-	});
+	};
+	// Stored, as adduser leaves it: a session never runs on an account the store (or the
+	// overlay) doesn't hold, and a save no longer stores an account that isn't there.
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[json.email + json.serverurls.wellknown]: json},
+		}),
+	);
+	return new Specialuser(json);
 }
 
 function storedUser(uid: string) {

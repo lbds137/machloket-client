@@ -8,7 +8,7 @@ const {Specialuser} = await import("./utils.js");
 const quota = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
 
 function makeUser() {
-	return new Specialuser({
+	const json = {
 		serverurls: {
 			api: "https://account-save.test/api",
 			cdn: "https://account-save.test/cdn",
@@ -17,7 +17,19 @@ function makeUser() {
 		},
 		email: "account-save@example.test",
 		token: "old-token",
-	});
+	};
+	// Stored, as adduser leaves it: a session never runs on an account the store (or the
+	// overlay) doesn't hold, and a save no longer stores an account that isn't there. (Tests
+	// below remove or corrupt the store afterwards — that's their scenario, and afterEach
+	// restores whatever the file started with.)
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {[json.email + json.serverurls.wellknown]: json},
+		}),
+	);
+	return new Specialuser(json);
 }
 
 function storedUser(uid: string) {

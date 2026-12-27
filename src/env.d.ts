@@ -6,6 +6,8 @@ interface ImportMetaEnv {
 	 * hand-declares the fields the app reads — DEV above, and MODE for the D3 follower's
 	 * production-only registration). */
 	readonly MODE: string;
+	/** Vitest sets this in node/jsdom runs (undefined in Vitest browser builds; use MODE !== "test"). */
+	readonly VITEST?: boolean;
 }
 
 interface ImportMeta {

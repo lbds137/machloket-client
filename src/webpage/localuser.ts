@@ -36,6 +36,7 @@ import {
 	rekeyUsersSnapshot,
 	setTheme,
 	Specialuser,
+	parseStoredAccounts,
 	debounce,
 	pingResponse,
 	rekeyStoredUsers,
@@ -43,7 +44,12 @@ import {
 	adoptRediscovered,
 } from "./utils/utils.js";
 import type {InstanceUrls} from "./utils/utils.js";
-import {saveAccounts} from "./utils/storage/settingOverlay.js";
+import {
+	overlaySessionOnly,
+	peekOverlay,
+	replaceSessionAccounts,
+	saveAccounts,
+} from "./utils/storage/settingOverlay.js";
 import {assignableKey} from "./utils/assignableKey.js";
 import {isValidTemplateCode} from "./utils/templateCode.js";
 import {CDN_LINK_MARGIN_MS, cssUrl} from "./utils/netUtils.js";
@@ -123,6 +129,8 @@ import {
 import {actAsButton, actAsRow, fromKeyboard} from "./utils/viewKeys.js";
 import {setServerHeader} from "./utils/serverHeader.js";
 import {externalUrl, pageNav} from "./utils/netUtils.js";
+import {readRekeys} from "./utils/rekeyLedger.js";
+import {readRemovals} from "./utils/removalLedger.js";
 import {creditLine} from "./utils/sourceOffer.js";
 import {SnowFlake} from "./snowflake.js";
 import {InteractionModal} from "./interactions/modal.js";
@@ -548,9 +556,7 @@ class Localuser {
 		// account list (the switcher's rows) for the rest of the page.
 		if (accountEndedElsewhere(specialUser)) {
 			endAccountEndedElsewhereNow(specialUser);
-			if (Localuser.users.users[specialUser.uid] === specialUser) {
-				delete Localuser.users.users[specialUser.uid];
-			}
+			dropRemovedAccount(specialUser, specialUser.uid);
 			new Dialog(I18n.accountEndedElsewhere(specialUser.username ?? specialUser.email)).show();
 			return;
 		}
@@ -8647,3 +8653,101 @@ class Localuser {
 onIdentityMoved((oldUid, newUid) => rekeyUsersSnapshot(Localuser.users, oldUid, newUid));
 
 export {Localuser};
+
+/** What a storage event for `userinfos` means for this tab: every account this tab's list held
+ * that the new store value lacks was removed on this device (another tab's logout wins
+ * everywhere). Ends each one's session here, drops it from the list and the session overlay,
+ * and says where the page should go when the removed account was this tab's pick. Same-tab
+ * writes never fire storage, so only a real cross-tab change reaches this. */
+export function handleExternalAccountChange(
+	oldUsers: Record<string, Specialuser>,
+	newValue: string | null,
+): {ended: string[]; navigateTo: string | null} {
+	// A store value that is gone or unreadable reads as signed out: every known account left.
+	const parsedFresh = parseStoredAccounts(newValue);
+	const fresh = parsedFresh?.users ?? {};
+	const freshRekeys = parsedFresh ? readRekeys(parsedFresh) : {};
+	const freshRemovals = parsedFresh ? readRemovals(parsedFresh) : {};
+	const ended: string[] = [];
+	let navigateTo: string | null = null;
+	for (const [uid, user] of Object.entries(oldUsers)) {
+		if (Object.hasOwn(fresh, uid)) continue;
+		// A re-keyed account (recorded in the re-key ledger and not tombstoned) moved rather
+		// than logged out: leave it for the D3 re-key follower instead of ending its session.
+		if (Object.hasOwn(freshRekeys, uid) && !Object.hasOwn(freshRemovals, uid)) continue;
+		// A session-only account (a refused sign-in this tab keeps in the overlay) is absent
+		// from the raw store by design: an ordinary cross-tab write is not its logout.
+		if (overlaySessionOnly(uid)) continue;
+		dropRemovedAccount(user, uid);
+		ended.push(uid);
+		// This tab ran the account: its pick, or the stored default it booted (the same test
+		// the switcher's own logout makes — `Localuser.users.currentuser` is this tab's copy).
+		if (sessionStorage.getItem("currentuser") === uid || Localuser.users.currentuser === uid) {
+			sessionStorage.removeItem("currentuser");
+			// Where the switcher's own logout lands: an account is left, or the login when none is.
+			navigateTo = Object.keys(fresh).length > 0 ? "/channels/@me" : "/login";
+		}
+	}
+	// The list's default can't point at a removed account — by key, never a construction. A
+	// session-only or re-keyed default is nobody's removal: it stays.
+	if (
+		Localuser.users.currentuser !== null &&
+		!Object.hasOwn(fresh, Localuser.users.currentuser) &&
+		!(
+			Object.hasOwn(freshRekeys, Localuser.users.currentuser) &&
+			!Object.hasOwn(freshRemovals, Localuser.users.currentuser)
+		) &&
+		!overlaySessionOnly(Localuser.users.currentuser)
+	) {
+		Localuser.users.currentuser = Object.keys(fresh)[0] ?? null;
+	}
+	return {ended, navigateTo};
+}
+
+/** The per-account half of handleExternalAccountChange, also used when a stale switcher pick
+ * turns out to be gone: the account stops saving (removed), its session here ends, and it
+ * leaves the list this tab shows and the session overlay's copy of the store. */
+function dropRemovedAccount(specialUser: Specialuser, uid: string): void {
+	const wasRemoved = specialUser.removed;
+	specialUser.removed = true;
+	if (!wasRemoved) {
+		try {
+			specialUser.endSession?.();
+		} catch (error) {
+			// The account still leaves the list: a session that failed to end can't keep it.
+			console.error(error);
+		}
+	}
+	if (Localuser.users.users[uid] === specialUser) delete Localuser.users.users[uid];
+	// A refused sign-in keeps accounts in the overlay: drop it there too, so a save through
+	// the shadowed view can't store the account back.
+	const view = peekOverlay("userinfos");
+	if (view !== undefined) {
+		const parsed = parseStoredAccounts(view);
+		if (parsed && Object.hasOwn(parsed.users, uid)) {
+			delete parsed.users[uid];
+			replaceSessionAccounts(JSON.stringify(parsed));
+		}
+	}
+}
+
+/** The wiring around handleExternalAccountChange: only the account store's own key and area
+ * count, and a removal that took this tab's account moves the page. (The navigation handoff
+ * writes sessionStorage; a sessionStorage-area event never means an account left.) */
+export function handleStorageEvent(
+	e: StorageEvent,
+): {ended: string[]; navigateTo: string | null} | null {
+	if (e.key !== "userinfos") return null;
+	if (e.storageArea && e.storageArea !== localStorage) return null;
+	return handleExternalAccountChange(Localuser.users.users, e.newValue);
+}
+
+// Test files run side by side in one browser context on one origin: another file's store
+// write would fire here as a real storage event and tear down unrelated fixtures. Use
+// MODE !== "test" (Vitest's browser build leaves import.meta.env.VITEST undefined; see utils.ts).
+if (import.meta.env.MODE !== "test") {
+	window.addEventListener("storage", (e: StorageEvent) => {
+		const result = handleStorageEvent(e);
+		if (result?.navigateTo) pageNav.go(result.navigateTo);
+	});
+}

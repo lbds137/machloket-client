@@ -11,8 +11,10 @@ import {
 	isNewerLoginRecord,
 	mintLoginGen,
 	notePartialAccountsWrite,
+	overlayShadowsRemovedAccount,
 	peekAccountOverlay,
 	readAccounts,
+	readItem,
 	restoreAccountOverlay,
 	saveAccounts,
 	writeAccounts,
@@ -197,6 +199,9 @@ export function getBulkUsers() {
 		try {
 			json.users[thing] = new Specialuser(json.users[thing]);
 		} catch {
+			// Kept aside (raw) rather than dropped: an account that sits on this device but
+			// that the page can't construct shouldn't silently lose its only copy.
+			quarantineUnreadableAccount(thing, json.users[thing]);
 			delete json.users[thing];
 		}
 	}
@@ -213,7 +218,10 @@ function defaultUserInfos() {
 		},
 	};
 }
-function parseStoredAccounts(raw: string | null): {
+/** Where adduser keeps the raw account list it couldn't read before it signs in over it, and
+ * where a stored account the page can't construct is kept aside. */
+const UNREADABLE_ACCOUNTS_KEY = "userinfos.unreadable";
+export function parseStoredAccounts(raw: string | null): {
 	currentuser?: string | null;
 	users: Record<string, any>;
 	instances?: Record<string, any>;
@@ -279,6 +287,15 @@ function validPendingLogouts(pending: unknown): Record<string, PendingLogoutEntr
  * store's state. */
 export function readStoredAccounts() {
 	return parseStoredAccounts(readAccounts());
+}
+/** The view `uid`'s account saves through (readStoredAccounts) while the account is still on
+ * this device — present in the view, and not one another tab removed behind a shadowed
+ * overlay — else null. Anything that saves an account consults this first. */
+export function storeAccountView(uid: string): ReturnType<typeof readStoredAccounts> {
+	if (overlayShadowsRemovedAccount(uid)) return null;
+	const info = readStoredAccounts();
+	if (!info || !Object.hasOwn(info.users, uid)) return null;
+	return info;
 }
 export function getBulkInfo(): any {
 	const raw = readAccounts();
@@ -744,6 +761,17 @@ export function setDefaults() {
 	if (next !== stored) trySetItem("userinfos", next);
 }
 setDefaults();
+/** Makes `uid` the account new tabs open with. Only that field changes in the store as it is
+ * now: a list loaded earlier may still hold an account removed since, and saving it whole
+ * would store that account (and its token) again. Returns whether the store took it. A uid no
+ * longer in the account view — another tab removed it — is refused, so the stored default
+ * can't come to point at nothing. */
+export function saveCurrentAccount(uid: string): boolean {
+	const info = storeAccountView(uid);
+	if (!info) return false;
+	info.currentuser = uid;
+	return saveAccounts(serialiseForStore(info));
+}
 const liveSpecialUsers = new Set<WeakRef<Specialuser>>();
 const liveSpecialUserRegistry = new FinalizationRegistry<WeakRef<Specialuser>>((ref) => {
 	liveSpecialUsers.delete(ref);
@@ -816,6 +844,15 @@ async function runEndedOutcome(
 	const logouts = new Map<string, string>();
 	for (const member of group) {
 		endedInstances.add(member);
+		const wasRemoved = member.removed;
+		member.removed = true;
+		if (!wasRemoved) {
+			try {
+				member.endSession?.();
+			} catch (error) {
+				console.error(error);
+			}
+		}
 		member.json.loggedin = false;
 		const token = member.json.token;
 		if (member.authMode === "cookie" || typeof token !== "string" || logouts.has(token)) continue;
@@ -1245,6 +1282,7 @@ export class Specialuser {
 			info.currentuser = derived;
 		}
 		saveAccounts(serialiseForStore(info));
+		for (const removed of removedKeys) forgetQuarantined(removed);
 	}
 	/** D8 forward resolution's target: the record this remover's key moved to, walking the
 	 * ledger from `key` through absent keys (a chain whose middle key the fold emptied) while
@@ -1572,15 +1610,28 @@ export class Specialuser {
 		// normalisation re-parses the same strings): kept as adoption's own guard's twin.
 		return false;
 	}
-	/** Saves this account into userinfos. Throws a refused write (a full store) or a missing or unusable
-	 * userinfos as a DOMException; any other error it throws is a bug. The D2 re-key guard runs on
-	 * every save except a dead payload's (loggedin false) and a cookie-mode record whose entry
-	 * crosses api hosts (the cookie is host-bound — see convergeByRekeyLedger). */
+	/** Saves this account into userinfos. Throws a refused write (a full store), a missing or
+	 * unusable userinfos, or an account another tab removed — each as a DOMException; any other
+	 * error it throws is a bug. The D2 re-key guard runs on every save except a dead payload's
+	 * (loggedin false) and a cookie-mode record whose entry crosses api hosts (the cookie is
+	 * host-bound — see convergeByRekeyLedger). */
 	updateLocal() {
 		// A session or list still holding a removed account would otherwise store it again.
 		// Refused through ENDED_ELSEWHERE (D8) so tryUpdateLocal reports false and skips the
 		// fields fallback without logging an error.
 		if (this.removed) {
+			throw new DOMException("this account was logged out; its save is refused", ENDED_ELSEWHERE);
+		}
+		// Checked before readStoredAccounts() rebases accountOverlayBase: if the overlay took
+		// this uid from the store and another tab removed it from the store since, refuse and
+		// end the session rather than resurrecting it through the shadowed view.
+		if (overlayShadowsRemovedAccount(this.uid)) {
+			this.removed = true;
+			try {
+				this.endSession?.();
+			} catch (error) {
+				console.error(error);
+			}
 			throw new DOMException("this account was logged out; its save is refused", ENDED_ELSEWHERE);
 		}
 		const info = readStoredAccounts();
@@ -2797,7 +2848,52 @@ export async function persistAccountSwitch(
 	return targetUid;
 }
 function keepUnreadableAccounts(raw: string): void {
-	trySetItem("userinfos.unreadable", raw);
+	trySetItem(UNREADABLE_ACCOUNTS_KEY, raw);
+}
+
+/** Adds a stored account the page couldn't construct to the kept-aside copy, so the only copy
+ * of it on the device isn't dropped silently. A `__proto__`/`constructor` key never becomes a
+ * prototype write; the store's own entry stays as it is (a later sign-in over it replaces
+ * both). */
+function quarantineUnreadableAccount(uid: string, entry: unknown): void {
+	if (uid === "__proto__" || uid === "constructor") return;
+	try {
+		const copyRaw = readItem(UNREADABLE_ACCOUNTS_KEY);
+		let copy: {users?: unknown} | null = null;
+		if (copyRaw) {
+			const parsed: unknown = JSON.parse(copyRaw);
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+				copy = parsed as {users?: unknown};
+			}
+		}
+		const stored = copy?.users;
+		const users =
+			stored && typeof stored === "object" && !Array.isArray(stored)
+				? (stored as Record<string, unknown>)
+				: {};
+		users[uid] = entry;
+		trySetItem(UNREADABLE_ACCOUNTS_KEY, JSON.stringify({...copy, users}));
+	} catch (error) {
+		// A copy that can't be merged keeps what it had; the store's entry stays too.
+		console.warn("Could not keep an unreadable stored account aside:", error);
+	}
+}
+
+/** Drops `uid` from the kept-aside copy: its account was removed, or a fresh sign-in stored a
+ * good copy over the junk. */
+function forgetQuarantined(uid: string): void {
+	try {
+		const copyRaw = readItem(UNREADABLE_ACCOUNTS_KEY);
+		if (!copyRaw) return;
+		const copy: unknown = JSON.parse(copyRaw);
+		const users = (copy as {users?: Record<string, unknown>} | null)?.users;
+		if (users && typeof users === "object" && Object.hasOwn(users, uid)) {
+			delete users[uid];
+			trySetItem(UNREADABLE_ACCOUNTS_KEY, JSON.stringify(copy));
+		}
+	} catch (error) {
+		console.warn("Could not drop a kept-aside account:", error);
+	}
 }
 export function adduser(user: typeof Specialuser.prototype.json): Specialuser {
 	const suser = new Specialuser(user);
@@ -2852,6 +2948,8 @@ export function adduser(user: typeof Specialuser.prototype.json): Specialuser {
 	// even when the account was refused: the raw value then still sits in userinfos, and the
 	// next write that lands (a token refresh) would replace it with no copy.
 	if (unreadable !== null) keepUnreadableAccounts(unreadable);
+	// A good copy of this uid replaces any kept-aside junk under it.
+	forgetQuarantined(suser.uid);
 	return suser;
 }
 /** The account a login, register or second-factor answer signs in, or null when the answer
