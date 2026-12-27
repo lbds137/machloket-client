@@ -4,6 +4,7 @@ title: 'Review lows: account storage and settingOverlay handoff (PR #502)'
 status: To Do
 assignee: []
 created_date: '2026-12-27T04:07:10Z'
+updated_date: '2026-12-27T21:57:18Z'
 labels:
   - review-lows
   - accounts
@@ -23,3 +24,9 @@ From PR #502 (TASK-364) claude-review round 1 (PASS, 0M/5L):
 - In docs/design/token-storage.md, note that an older build writing userinfos back after silently dropping object-shaped pendingLogouts erases those entries permanently (rolling forward again does not recover them).
 - (Placement note) Consider reusing isSafeKey in src/webpage/utils/removalLedger.ts:31 (currently checks only __proto__).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-27 (PR #530 TASK-388 r1 PASS 0M/2L, merged 7d37cb40): (1) document the 'poll readHandoff before readLiveOverlay' ordering invariant on the readLiveOverlay helper in e2e/full-storage-login.spec.ts (not only inline in TASK-126); (2) extract the duplicated APP_RELOAD_KEY sessionStorage read into a readAppReload helper beside markAppReload.
+<!-- SECTION:NOTES:END -->

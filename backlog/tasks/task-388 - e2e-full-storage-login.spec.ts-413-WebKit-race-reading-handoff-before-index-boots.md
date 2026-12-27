@@ -3,10 +3,10 @@ id: TASK-388
 title: >-
   e2e/full-storage-login.spec.ts:413 WebKit race reading handoff before index
   boots
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T15:56:01Z'
-updated_date: '2026-12-27T21:13:49Z'
+updated_date: '2026-12-27T21:57:15Z'
 labels:
   - tests
 dependencies: []
@@ -24,4 +24,6 @@ ordinal: 312960
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-27: 2nd sighting on PR #524 CI run 52142484803 initial attempt on [webkit-phone] e2e/full-storage-login.spec.ts:413; passed on rerun.
+
+2026-12-27: Merged PR #530 (7d37cb40). Review rounds: 1 (r1 PASS 0M/2L). First cloud run green (task388-c19c66f4e9-20261227T213413Z). Remaining r1 lows logged on TASK-373.
 <!-- SECTION:NOTES:END -->
