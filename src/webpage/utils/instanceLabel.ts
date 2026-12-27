@@ -11,6 +11,22 @@ export function instanceLabel(
 	return hostOf(well) ?? hostOf(names.get(well.trim().toLowerCase()));
 }
 
+/**
+ * As instanceLabel, but with the path when there is one ("host/tenant"): two instances can share
+ * a host, and the path is what tells them apart. Never the query, fragment or userinfo.
+ */
+export function instanceAddress(
+	well: string,
+	names: ReadonlyMap<string, string>,
+): string | undefined {
+	const url = hostOf(well) ? well : names.get(well.trim().toLowerCase());
+	const host = hostOf(url);
+	if (!url || !host) return undefined;
+	const path = new URL(url).pathname.replace(/\/+$/, "");
+	// Percent-encoded, so no spaces; capped so a link can't fill the card with it.
+	return host + (path.length > 48 ? path.slice(0, 48) + "…" : path);
+}
+
 function hostOf(url: string | undefined): string | undefined {
 	if (!url || !URL.canParse(url)) return undefined;
 	const parsed = new URL(url);

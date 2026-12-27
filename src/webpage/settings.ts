@@ -15,6 +15,7 @@ import {fetchRetryOnce} from "./utils/rateLimit.js";
 import {ignoreHeldKey} from "./utils/heldKey.js";
 import {CLOSING} from "./utils/layers.js";
 import {errorPaths, nodeMessages, serverReason} from "./utils/refusalText.js";
+import {ServerLine} from "./utils/serverLine.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
 import {deriveHeaders} from "./utils/accountHeaders.js";
 import packageJson from "./../../package.json";
@@ -1624,6 +1625,9 @@ class InstancePicker implements OptionsElement<InstanceInfo | null> {
 	value: InstanceInfo | null = null;
 	owner: Options | Form;
 	verify = document.createElement("p");
+	/** The checked server's host and, off the instance list, a warning. The card places it in
+	 * plain view, above its fields: the input itself may sit in a collapsed section. */
+	readonly server = new ServerLine();
 	onchange = (_: InstanceInfo) => {};
 	instance?: string;
 	validation = 0;
@@ -1656,11 +1660,12 @@ class InstancePicker implements OptionsElement<InstanceInfo | null> {
 
 		const input = this.input;
 		const queryInstance = new URLSearchParams(window.location.search).get("instance");
+		// A link's ?instance= only fills the field: it stays editable, and the server line names
+		// whatever it resolves to.
 		input.value = this.instance || queryInstance || getDefaultInstanceUrl() || "";
 		// The browser's own search-history autofill duplicates the list with every pasted
 		// origin variant; the rows below are the only suggestions.
 		input.autocomplete = "off";
-		input.readOnly = !!queryInstance;
 		input.type = "search";
 		input.setAttribute("list", "instances");
 		div.append(input);
@@ -1676,6 +1681,8 @@ class InstancePicker implements OptionsElement<InstanceInfo | null> {
 			this.checkedValue = undefined;
 			++this.validation;
 			this.validationState = "pending";
+			// The line named the server the old value resolved to.
+			this.server.show(undefined, null);
 			if (this.button) this.button.disabled = true;
 			const thiscur = ++cur;
 			await new Promise((res) => setTimeout(res, InstancePicker.debounceMs));
@@ -1704,6 +1711,7 @@ class InstancePicker implements OptionsElement<InstanceInfo | null> {
 		if (this.button) this.button.disabled = true;
 		this.validationState = "pending";
 		this.verify.textContent = I18n.login.checking();
+		this.server.show(undefined, null);
 		const urls = await checkInstance(this.input.value);
 		// Checks can finish out of order. Only the latest may update the button, be stored or be
 		// applied, or a login could go to (or be saved against) an instance the user didn't pick.
@@ -1728,6 +1736,7 @@ class InstancePicker implements OptionsElement<InstanceInfo | null> {
 		this.verify.textContent = I18n.login.allGood();
 		if (this.button) this.button.disabled = false;
 		trySetItem("instanceinfo", JSON.stringify(urls));
+		this.server.show(urls.value, urls);
 		this.onchange(urls);
 		setTimeout(() => {
 			if (isLatest()) this.verify.textContent = "";
@@ -1787,8 +1796,7 @@ class InstancePicker implements OptionsElement<InstanceInfo | null> {
 				row.textContent = instance.name + " — " + url;
 				row.onmousedown = (e) => {
 					e.preventDefault();
-					// A ?instance= link locks the input; a row must not unlock it by the side.
-					if (!picker || picker.input.readOnly) return;
+					if (!picker) return;
 					picker.input.value = url;
 					picker.input.dispatchEvent(new Event("input"));
 				};

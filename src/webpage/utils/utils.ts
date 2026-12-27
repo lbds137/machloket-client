@@ -5054,6 +5054,42 @@ export function getStringURLMap() {
 	return stringURLMap;
 }
 
+/** An instance address as a comparable URL: a bare host gets the scheme the lookup gives it. */
+function comparableInstanceUrl(str: string): string | undefined {
+	const withScheme = /^https?:\/\//i.test(str)
+		? str
+		: (isLoopback("http://" + str) ? "http://" : "https://") + str;
+	return URL.canParse(withScheme) ? trimTrailingSlashes(new URL(withScheme).href) : undefined;
+}
+
+/**
+ * Whether `value` (what was typed or linked as the instance) is one of the listed instances: a
+ * listed name, or a listed URL give or take a trailing slash. The whole URL, not the origin: a
+ * path under a listed host is another tenant's instance. Valid once `instancefetch` settles.
+ */
+export function isListedInstance(value: string): boolean {
+	const str = value.trim();
+	if (!str) return false;
+	if (stringURLMap.has(str.toLowerCase())) return true;
+	const asked = comparableInstanceUrl(str);
+	if (!asked) return false;
+	return getInstances().some((instance) => {
+		const url = instance.url || instance.urls?.wellknown;
+		return !!url && comparableInstanceUrl(url) === asked;
+	});
+}
+
+/**
+ * Whether `value` is the default instance's own address: its whole URL give or take a trailing
+ * slash, as isListedInstance compares. A listed name doesn't count, only the address. Valid once
+ * `instancefetch` settles.
+ */
+export function isDefaultInstance(value: string): boolean {
+	const own = getDefaultInstanceUrl();
+	const asked = comparableInstanceUrl(value);
+	return !!own && asked !== undefined && comparableInstanceUrl(own) === asked;
+}
+
 export function debounce<T extends (...args: any[]) => any>(
 	func: T,
 	wait: number = 350,

@@ -11,6 +11,9 @@ const {MarkDown} = await import("./markdown");
 const {youtubeEmbedSrc} = await import("./embed");
 const {badgeIdsFromFlags} = await import("./user");
 const {attachmentUrl, externalUrl, postLoginRedirect} = await import("./utils/netUtils");
+const {I18n} = await import("./i18n");
+const {getDefaultInstanceUrl, instancefetch} = await import("./utils/utils");
+await I18n.done;
 
 // Links that run script in the client's origin when navigated to or opened.
 const scripted = [
@@ -64,6 +67,162 @@ describe("MarkDown.safeLink", () => {
 	it("never trusts an empty host, even one already saved by an older build", () => {
 		MarkDown.trustedDomains.add("");
 		expect(MarkDown.isTrustedHost("")).toBe(false);
+	});
+});
+
+// A link on this client's own origin to a page set to use another server than the default asks
+// first and names that server. An in-app /channels/ jump and a page on the default server don't.
+describe("own-site links", () => {
+	let saved: Set<string>;
+	beforeEach(() => {
+		saved = MarkDown.trustedDomains;
+		// What every existing install has stored: the old defaults are saved with any trust.
+		MarkDown.trustedDomains = new Set([location.host, "*.sbar.fyi"]);
+	});
+	afterEach(() => {
+		MarkDown.trustedDomains = saved;
+		localStorage.removeItem("trustedDomains");
+		vi.restoreAllMocks();
+	});
+
+	/** Wires `url` onto a fresh anchor and clicks it; returns the anchor and the newest dialog. */
+	function click(url: string) {
+		const a = document.createElement("a");
+		MarkDown.safeLink(a, url);
+		const before = document.querySelectorAll(".dialogModal").length;
+		a.dispatchEvent(new MouseEvent("click", {button: 0, bubbles: true, cancelable: true}));
+		const dialogs = document.querySelectorAll<HTMLElement>(".dialogModal");
+		return {a, dialog: dialogs.length > before ? dialogs[dialogs.length - 1] : undefined};
+	}
+
+	it("an own-site link with ?instance= asks first, names that server, and offers no trust", () => {
+		const open = vi.spyOn(window, "open").mockReturnValue(null);
+		const {a, dialog} = click(
+			location.origin + "/invite/abc?instance=" + encodeURIComponent("https://evil.test/x"),
+		);
+
+		expect(a.getAttribute("href")).toBeNull();
+		expect(open).not.toHaveBeenCalled();
+		expect(dialog?.textContent).toContain("evil.test");
+		const labels = [...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+		expect(labels).not.toContain(I18n.goThereTrust());
+	});
+
+	it("an own-site link without ?instance= opens like any link to this client, unasked", async () => {
+		await instancefetch;
+		for (const path of ["/invite/abc", "/login", "/invite/abc?instance="]) {
+			const {a, dialog} = click(location.origin + path);
+
+			expect(a.getAttribute("href"), path).toBe(location.origin + path);
+			expect(a.target, path).toBe("_blank");
+			expect(dialog, path).toBeUndefined();
+		}
+	});
+
+	it("an own-site link whose ?instance= is the default instance opens unasked too", async () => {
+		await instancefetch;
+		const own = getDefaultInstanceUrl()!;
+		for (const instance of [own, own + "/", own.replace(/^https?:\/\//, "")]) {
+			const url = location.origin + "/invite/abc?instance=" + encodeURIComponent(instance);
+			const {a, dialog} = click(url);
+
+			expect(a.getAttribute("href"), instance).toBe(url);
+			expect(dialog, instance).toBeUndefined();
+		}
+		const inApp = location.origin + "/channels/@me?instance=" + encodeURIComponent(own);
+		expect(click(inApp).dialog).toBeUndefined();
+	});
+
+	it("a server under a path of the default instance's host is another server: it asks", async () => {
+		await instancefetch;
+		vi.spyOn(window, "open").mockReturnValue(null);
+		const own = getDefaultInstanceUrl()!;
+		for (const instance of [own + "/tenant", own + "/?x", own.replace("://", "://user@")]) {
+			const {a, dialog} = click(
+				location.origin + "/invite/abc?instance=" + encodeURIComponent(instance),
+			);
+
+			expect(a.getAttribute("href"), instance).toBeNull();
+			expect(dialog?.textContent, instance).toContain(I18n.ownSiteLink());
+		}
+	});
+
+	it("a listed name is not the default instance's address: it asks", async () => {
+		await instancefetch;
+		vi.spyOn(window, "open").mockReturnValue(null);
+		const {a, dialog} = click(location.origin + "/invite/abc?instance=This%20host");
+
+		expect(a.getAttribute("href")).toBeNull();
+		expect(dialog?.textContent).toContain(`${location.hostname}:3001`);
+	});
+
+	it("a /reset link always asks, and names the default instance", async () => {
+		await instancefetch;
+		vi.spyOn(window, "open").mockReturnValue(null);
+		const own = getDefaultInstanceUrl()!;
+		for (const path of ["/reset", "/reset?instance=" + encodeURIComponent(own)]) {
+			const {a, dialog} = click(location.origin + path);
+
+			expect(a.getAttribute("href"), path).toBeNull();
+			expect(dialog?.textContent, path).toContain(`${location.hostname}:3001`);
+		}
+	});
+
+	it("an own-site ?instance= that isn't an address is never shown as written", () => {
+		vi.spyOn(window, "open").mockReturnValue(null);
+		const {dialog} = click(
+			location.origin + "/invite/abc?instance=" + encodeURIComponent("Support says: type here"),
+		);
+
+		expect(dialog?.textContent).not.toContain("Support says");
+		expect(dialog?.textContent).toContain(I18n.ownSiteLinkUnknownServer());
+	});
+
+	it("an own-site /channels/ link carrying ?instance= asks first too", () => {
+		vi.spyOn(window, "open").mockReturnValue(null);
+		const {a, dialog} = click(
+			location.origin + "/channels/@me?instance=" + encodeURIComponent("https://evil.test"),
+		);
+
+		expect(a.getAttribute("href")).toBeNull();
+		expect(dialog?.textContent).toContain("evil.test");
+	});
+
+	it("names a server under a path with its path", () => {
+		vi.spyOn(window, "open").mockReturnValue(null);
+		const {dialog} = click(
+			location.origin + "/login?instance=" + encodeURIComponent("https://shared.test/tenant/"),
+		);
+
+		expect(dialog?.textContent).toContain("shared.test/tenant");
+	});
+
+	it("opens the page once asked (Go there)", () => {
+		const open = vi.spyOn(window, "open").mockReturnValue(null);
+		const {dialog} = click(location.origin + "/invite/abc?instance=https%3A%2F%2Fevil.test");
+		[...(dialog?.querySelectorAll("button") ?? [])]
+			.find((b) => b.textContent === I18n.goThere())
+			?.click();
+
+		expect(open).toHaveBeenCalledWith(
+			location.origin + "/invite/abc?instance=https%3A%2F%2Fevil.test",
+			"_blank",
+		);
+	});
+
+	it("an own-site /channels/ link stays a plain link (positive control)", () => {
+		const a = document.createElement("a");
+		MarkDown.safeLink(a, location.origin + "/channels/@me");
+		expect(a.getAttribute("href")).toBe(location.origin + "/channels/@me");
+	});
+
+	it("sbar.fyi is no longer trusted, by default or from a stored list", () => {
+		localStorage.removeItem("trustedDomains");
+		expect([...MarkDown.getTrusted()]).not.toContain("*.sbar.fyi");
+
+		localStorage.setItem("trustedDomains", JSON.stringify([location.host, "*.sbar.fyi"]));
+		MarkDown.trustedDomains = MarkDown.getTrusted();
+		expect(MarkDown.isTrustedHost("x.sbar.fyi")).toBe(false);
 	});
 });
 
@@ -505,7 +664,7 @@ describe("MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48)", 
 		spoiler.classList.add("spoiler");
 		const a = document.createElement("a");
 		spoiler.append(a);
-		MarkDown.safeLink(a, `${location.origin}/trusted-page`);
+		MarkDown.safeLink(a, `${location.origin}/channels/@me`);
 
 		const hiddenEv = new MouseEvent("click", {button: 0, bubbles: true, cancelable: true});
 		a.dispatchEvent(hiddenEv);
@@ -622,7 +781,7 @@ describe("MarkDown.safeLink activation & accessibility (TASK-68 R11, TASK-48)", 
 		const trustedHtml = new Embed(
 			{
 				type: "rich",
-				title: `${location.origin}/trusted-page`,
+				title: `${location.origin}/channels/@me`,
 				url: "https://outer.example/page",
 			} as unknown as Args[0],
 			owner as unknown as Args[1],
