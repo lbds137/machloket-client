@@ -201,11 +201,26 @@ export function isEmailVerificationRefusal(body: unknown): boolean {
 	return obj.code === 40002 || obj.required_action === "REQUIRE_VERIFIED_EMAIL";
 }
 
+function isUnderAccountApi(requestUrl: string, account: AccountAuth): boolean {
+	try {
+		const api = account.serverurls?.api;
+		if (!api) return false;
+		const apiUrl = new URL(api);
+		const apiPath = apiUrl.pathname.replace(/\/+$/, "");
+		const parsed = new URL(requestUrl, window.location.href);
+		return parsed.origin === apiUrl.origin && parsed.pathname.startsWith(apiPath + "/");
+	} catch {
+		return false;
+	}
+}
+
 function handleVerifyRequired(input: RequestInfo | URL, res: Response, init?: RequestInit): void {
 	const handler = verifyEmailRequiredHandler;
 	if (!handler || isPreAuthEndpoint(input)) return;
 	const account = accountOf(init);
 	if (!account || account.uid !== activeAccountUid) return;
+	const url = input instanceof Request ? input.url : String(input);
+	if (!isUnderAccountApi(url, account)) return;
 	const gen = activeAccountGen;
 	let clone: Response;
 	try {

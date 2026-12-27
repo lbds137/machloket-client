@@ -55,12 +55,13 @@
 		<div
 			id="verifyEmailScreen"
 			class="verifyEmailScreen"
-			role="region"
+			role="dialog"
+			aria-modal="true"
 			aria-labelledby="verifyEmailTitle"
 			hidden
 		>
 			<div class="verifyEmailCard">
-				<h1 id="verifyEmailTitle"></h1>
+				<h1 id="verifyEmailTitle" tabindex="-1"></h1>
 				<p id="verifyEmailText"></p>
 				<p id="verifyEmailAddress" hidden></p>
 				<p id="verifyEmailStatus" role="status" aria-live="polite" hidden></p>

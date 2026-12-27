@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {captureRequests, recordRequests} from "./test/setup";
 
-await import("./localuser");
+const {Localuser} = await import("./localuser");
 const {I18n} = await import("./i18n");
 const {VerifyEmailScreen, REQUIRE_VERIFIED_EMAIL} = await import("./verifyEmailScreen");
 const {Options} = await import("./settings");
@@ -23,9 +23,9 @@ const SAVED_USERINFOS = localStorage.getItem("userinfos");
 
 function mountDom() {
 	document.body.innerHTML = `
-		<div id="verifyEmailScreen" class="verifyEmailScreen" role="region" aria-labelledby="verifyEmailTitle" hidden>
+		<div id="verifyEmailScreen" class="verifyEmailScreen" role="dialog" aria-modal="true" aria-labelledby="verifyEmailTitle" hidden>
 			<div class="verifyEmailCard">
-				<h1 id="verifyEmailTitle"></h1>
+				<h1 id="verifyEmailTitle" tabindex="-1"></h1>
 				<p id="verifyEmailText"></p>
 				<p id="verifyEmailAddress" hidden></p>
 				<p id="verifyEmailStatus" role="status" aria-live="polite" hidden></p>
@@ -96,6 +96,7 @@ describe("VerifyEmailScreen", () => {
 		screen.applyReady(REQUIRE_VERIFIED_EMAIL, "new@verify-email.test");
 		expect(el.hidden).toBe(false);
 		expect(page.inert).toBe(true);
+		expect(document.activeElement).toBe(document.getElementById("verifyEmailTitle"));
 		expect(document.getElementById("verifyEmailTitle")!.textContent).toBe(I18n.verifyEmail.title());
 		expect(document.getElementById("verifyEmailText")!.textContent).toBe(I18n.verifyEmail.notice());
 		expect(document.getElementById("verifyEmailAddress")!.textContent).toBe(
@@ -115,6 +116,7 @@ describe("VerifyEmailScreen", () => {
 		screen.applyReady(REQUIRE_VERIFIED_EMAIL, "new@verify-email.test");
 		expect(el.hidden).toBe(false);
 		expect(page.inert).toBe(true);
+		expect(document.activeElement).toBe(document.getElementById("verifyEmailTitle"));
 
 		screen.applyUserUpdate({verified: false, email: "updated@verify-email.test"});
 		expect(el.hidden).toBe(false);
@@ -190,10 +192,17 @@ describe("VerifyEmailScreen", () => {
 		expect(document.getElementById("verifyEmailScreen")!.hidden).toBe(true);
 		expect(document.getElementById("page")!.inert).toBe(false);
 
+		// Re-open the gate (e.g. next account) before the old request settles so the stops guard
+		// itself — not merely `!this.shown` — must discard the stale response.
+		screen.applyReady(REQUIRE_VERIFIED_EMAIL);
+		const btn = document.getElementById("verifyEmailResend") as HTMLButtonElement;
+		expect(btn.disabled).toBe(false);
+
 		resolveRes(new Response(null, {status: 204}));
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(document.getElementById("verifyEmailStatus")!.textContent).toBe("");
+		expect(btn.disabled).toBe(false);
 	});
 
 	it("change email submits PATCH /users/@me/, rotates token, updates address, and closes dialog", async () => {
@@ -251,6 +260,23 @@ describe("VerifyEmailScreen", () => {
 		await vi.waitUntil(() => go.mock.calls.length === 1, {timeout: 2000});
 		expect(go).toHaveBeenCalledWith("/channels/@me");
 	});
+
+	it("shows an error status and clears aria-busy when logout rejects", async () => {
+		const {deps} = makeDeps({
+			logout: vi.fn(async () => {
+				throw new Error("network down");
+			}),
+		});
+		const screen = new VerifyEmailScreen(deps);
+		screen.applyReady(REQUIRE_VERIFIED_EMAIL);
+
+		const btn = document.getElementById("verifyEmailLogout") as HTMLButtonElement;
+		btn.click();
+		await vi.waitUntil(() => !btn.hasAttribute("aria-busy"), {timeout: 2000});
+		expect(document.getElementById("verifyEmailStatus")!.textContent).toBe(
+			I18n.verifyEmail.failed(),
+		);
+	});
 });
 
 describe("apiFetch 403 email-verification refusal", () => {
@@ -280,6 +306,16 @@ describe("apiFetch 403 email-verification refusal", () => {
 			Response.json({code: 40002, message: "Verify account"}, {status: 403}),
 		);
 		await apiFetch(API + "/channels/2/messages", {headers: buildAccountHeaders(other)});
+		await new Promise((r) => setTimeout(r, 20));
+		expect(onRequired).not.toHaveBeenCalled();
+
+		// 403 code 40002 from another host/origin does NOT trigger.
+		captureRequests("http://other-host.test/api/v9/channels/2/messages", () =>
+			Response.json({code: 40002, message: "Verify account"}, {status: 403}),
+		);
+		await apiFetch("http://other-host.test/api/v9/channels/2/messages", {
+			headers: buildAccountHeaders(userinfo),
+		});
 		await new Promise((r) => setTimeout(r, 20));
 		expect(onRequired).not.toHaveBeenCalled();
 
@@ -350,5 +386,82 @@ describe("Localuser gateway wiring for verifyEmailScreen", () => {
 		} finally {
 			vi.unstubAllGlobals();
 		}
+	});
+
+	it("re-registers the 403 verification handler on gottenReady after unload and skips when swapped", async () => {
+		const {userinfo} = makeDeps();
+		noteActiveAccount(userinfo.uid, userinfo);
+		const verifyEmailScreenState = {
+			applyReady: vi.fn(),
+			applyUserUpdate: vi.fn(),
+			show: vi.fn(),
+			stop: vi.fn(),
+		};
+		const user = Object.assign(Object.create(Localuser.prototype), {
+			userinfo,
+			info: {api: API},
+			guilds: [],
+			channelids: new Map(),
+			inrelation: new Set(),
+			userMap: new Map(),
+			swapped: false,
+			recoveryBannerState: {refresh: vi.fn(async () => {}), apply: vi.fn(), stop: vi.fn()},
+			verifyEmailScreenState,
+			keepWaitingFiles: () => {},
+			clearChannelFocus: () => {},
+			clearPendingUrlGuild: () => {},
+			revokeChannelFakeUrls: () => {},
+			refreshInstanceConfig: async () => {},
+			disconnectComposer: () => {},
+			outoffocus: () => {},
+			mdBox: () => {},
+		});
+
+		captureRequests(API + "/channels/9/messages", () =>
+			Response.json({code: 40002, message: "Verify account"}, {status: 403}),
+		);
+
+		// Simulate backoff reconnect unload clearing the 403 handler.
+		user.unload();
+		await apiFetch(API + "/channels/9/messages", {headers: buildAccountHeaders(userinfo)});
+		await new Promise((r) => setTimeout(r, 20));
+		expect(verifyEmailScreenState.show).not.toHaveBeenCalled();
+
+		// A fresh READY on reconnect calls applyReady (with userinfo email fallback) and restores
+		// the 403 handler.
+		await user
+			.gottenReady({
+				d: {
+					required_action: REQUIRE_VERIFIED_EMAIL,
+					user_settings: {guild_folders: []},
+					user: {id: "me-1", username: "me"},
+				},
+			})
+			.catch(() => {});
+		expect(verifyEmailScreenState.applyReady).toHaveBeenCalledWith(
+			REQUIRE_VERIFIED_EMAIL,
+			userinfo.email,
+		);
+
+		await apiFetch(API + "/channels/9/messages", {headers: buildAccountHeaders(userinfo)});
+		await vi.waitUntil(() => verifyEmailScreenState.show.mock.calls.length === 1, {timeout: 2000});
+
+		// Once swapped away, neither READY nor a 403 opens the screen.
+		user.swapped = true;
+		user.unload();
+		verifyEmailScreenState.applyReady.mockClear();
+		await user
+			.gottenReady({
+				d: {
+					required_action: REQUIRE_VERIFIED_EMAIL,
+					user_settings: {guild_folders: []},
+					user: {id: "me-1", username: "me"},
+				},
+			})
+			.catch(() => {});
+		expect(verifyEmailScreenState.applyReady).not.toHaveBeenCalled();
+		await apiFetch(API + "/channels/9/messages", {headers: buildAccountHeaders(userinfo)});
+		await new Promise((r) => setTimeout(r, 20));
+		expect(verifyEmailScreenState.show).toHaveBeenCalledTimes(1);
 	});
 });
