@@ -1,0 +1,708 @@
+
+> machloket@0.2.0 check:e2e
+> npx tsc -p tsconfig.e2e.json --noEmit
+
+e2e: tree=/home/cloudtest/cloud/repo branch=(detached) sha=6d286431
+[WebServer] [plugin builtin:vite-reporter] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/guild.ts, src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[WebServer] 
+
+Running 150 tests using 4 workers
+
+  ✓    4 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (1.7s)
+  ✓    3 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (2.1s)
+  ✓    1 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (2.2s)
+  ✓    2 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (2.1s)
+  ✓    5 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (2.4s)
+  ✓    6 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (2.3s)
+  ✓    7 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (2.3s)
+  ✓    8 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (2.3s)
+  ✓    9 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (2.2s)
+  ✓   11 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (2.1s)
+  ✓   12 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (2.2s)
+  ✓   10 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (2.3s)
+  ✓   13 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.7s)
+  ✓   14 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.9s)
+  ✓   16 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.8s)
+  ✓   15 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (2.0s)
+  ✓   17 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.8s)
+  ✓   18 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.8s)
+  ✓   19 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.9s)
+  ✓   20 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.9s)
+  ✓   21 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.8s)
+  ✓   22 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.7s)
+  ✓   23 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.9s)
+  ✓   24 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.9s)
+  ✓   25 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.8s)
+  ✓   26 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.7s)
+  ✓   27 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.8s)
+  ✓   28 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.7s)
+  ✓   29 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (2.4s)
+  ✓   30 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (2.4s)
+  ✓   31 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (2.0s)
+  ✓   32 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (2.4s)
+  ✓   35 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (3.6s)
+  ✓   33 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (4.0s)
+  ✓   34 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (4.2s)
+  ✓   36 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (4.2s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,0 doc=1280x800 switcher=false 
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,0 doc=1280x800 switcher=false 
+  ✘   39 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (2.3s)
+  ✘   40 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (2.1s)
+  ✓   41 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (948ms)
+  ✓   42 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (909ms)
+  ✘   37 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (7.1s)
+  ✓   43 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (1.2s)
+  ✓   44 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (1.3s)
+  ✘   38 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (7.3s)
+  ✓   45 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (1.5s)
+  ✓   46 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (1.5s)
+  ✓   49 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.0s)
+  ✓   50 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.2s)
+  ✓   51 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.6s)
+  ✓   52 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.9s)
+  ✓   47 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (1.8s)
+  ✓   48 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (1.6s)
+  ✓   55 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (2.0s)
+  ✓   53 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.8s)
+  ✓   54 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.8s)
+  ✓   56 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (2.4s)
+  ✓   58 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.7s)
+  ✓   57 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (2.1s)
+  ✓   59 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.7s)
+  ✓   60 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (2.2s)
+  ✓   62 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.7s)
+  ✓   61 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (2.4s)
+  ✓   63 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (2.4s)
+  ✓   64 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.8s)
+  ✓   65 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.9s)
+  ✓   68 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.8s)
+  ✓   66 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (3.9s)
+  ✓   69 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.7s)
+  ✓   67 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (3.7s)
+  ✓   70 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.7s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+  ✓   72 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.6s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+  ✓   74 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.3s)
+  ✓   75 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (1.6s)
+  ✓   76 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (1.4s)
+  ✓   77 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (2.2s)
+  ✓   78 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (2.2s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+  ✘   71 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (7.2s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+  ✘   73 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (7.0s)
+  ✓   81 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (901ms)
+  ✓   82 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (994ms)
+  ✓   83 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (1.3s)
+  ✓   84 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (1.2s)
+  ✘   79 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (6.5s)
+  ✘   80 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (6.4s)
+  ✓   85 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (1.3s)
+  ✓   86 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (1.6s)
+  ✓   87 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.3s)
+  ✓   90 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.2s)
+  ✓   91 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.4s)
+  ✓   92 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.9s)
+  ✓   88 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (1.8s)
+  ✓   89 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (2.0s)
+  ✓   93 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (3.0s)
+  ✓   94 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.8s)
+  ✓   95 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (2.4s)
+  ✓   97 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.7s)
+  ✓   96 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (2.4s)
+  ✓   98 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.6s)
+  ✓   99 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (2.3s)
+  ✓  100 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (2.2s)
+  ✓  101 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (2.2s)
+  ✓  102 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (2.3s)
+  ✓  103 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.8s)
+  ✓  105 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.8s)
+  ✓  107 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.9s)
+  ✓  104 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (3.8s)
+  ✓  108 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (2.0s)
+  ✓  106 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (3.9s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=false 
+  ✓  109 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.4s)
+  ✓  111 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.6s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+  ✓  113 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.2s)
+  ✓  114 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (837ms)
+  ✓  115 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (1.4s)
+  ✓  116 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (1.5s)
+  ✓  117 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (2.3s)
+  ✓  118 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (2.4s)
+  ✘  112 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (6.8s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+  ✓  121 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (733ms)
+  ✓  122 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (910ms)
+  ✓  123 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (860ms)
+  ✘  119 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (6.4s)
+  ✘  120 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (6.3s)
+  ✓  124 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (906ms)
+  ✓  125 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.4s)
+  ✓  128 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.2s)
+  ✓  126 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (1.3s)
+  ✓  127 [chromium-phone] › e2e/session-401.spec.ts:17:1 › a gateway closing 4004 on a dead session routes to /login (1.4s)
+  ✓  129 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.4s)
+  ✓  130 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (1.8s)
+  ✓  131 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe finds the session alive retries once, then offers Retry (1.6s)
+  ✓  132 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (1.9s)
+  ✓  133 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (1.5s)
+  ✓  134 [chromium-phone] › e2e/session-401.spec.ts:53:2 › a gateway closing 4004 while the probe gets no verdict retries once, then offers Retry (1.7s)
+  ✓  136 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.4s)
+  ✓  137 [chromium-phone] › e2e/session-401.spec.ts:110:1 › a gateway that sends READY then closes 4004 retries once, then offers Retry (1.5s)
+  ✓  138 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.5s)
+  ✓  135 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (3.1s)
+  ✓  139 [chromium-phone] › e2e/session-401.spec.ts:137:1 › a send refused because the session died routes to /login (1.5s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+  ✓  140 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.1s)
+  ✓  142 [chromium-phone] › e2e/session-401.spec.ts:160:1 › a confirmed 401 routes to /login?goback=<current channel> and re-login returns there (2.4s)
+  ✓  143 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (1.0s)
+  ✓  144 [chromium-phone] › e2e/session-401.spec.ts:212:1 › a /channels boot refusal while migration awaits discovery carries ?goback=<current channel> (912ms)
+  ✓  145 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (1.6s)
+  ✓  146 [chromium-phone] › e2e/session-401.spec.ts:267:1 › a switcher late refusal carries ?goback=<current channel> (1.5s)
+  ✘  110 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (30.1s)
+  ✘  141 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (6.8s)
+  ✓  147 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (2.5s)
+  ✓  148 [chromium-phone] › e2e/session-401.spec.ts:398:1 › switcher probe: 4x CPU throttle during late refusal click (2.5s)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 switcher=true 
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 switcher=true class=flexttb accountSwitcher removeElm stack=Error |     at Element.remove (eval at evaluate (:377:30), <anonymous>:11:73) |     at V (http://localhost:4173/assets/localuser-BCIzzPA7.js:144:39232)
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,0 doc=1280x800 switcher=false 
+  ✘  150 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (1.7s)
+  ✘  149 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (6.3s)
+
+
+  1) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: 0
+
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+    > 563 | 	expect(await switcher.count()).toBe(1);
+          | 	                               ^
+      564 | });
+      565 |
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:563:33
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: 0
+
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+    > 563 | 	expect(await switcher.count()).toBe(1);
+          | 	                               ^
+      564 | });
+      565 |
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:563:33
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat1/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat2/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat2/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat3/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat3/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat3/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat4/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat4/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat4/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat5/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat5/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat5/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat6/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat6/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat6/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  8) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat7/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat7/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat7/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  9) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for locator('.profile').getByRole('button', { name: 'Switch accounts' })
+        - locator resolved to <button type="button" class="profileActionButton">Switch accounts ⇌</button>
+      - attempting click action
+        2 × waiting for element to be visible, enabled and stable
+          - element is not stable
+        - retrying click action
+        - waiting 20ms
+        - waiting for element to be visible, enabled and stable
+        - element is not stable
+      - retrying click action
+        - waiting 100ms
+        - waiting for element to be visible, enabled and stable
+        - element is visible, enabled and stable
+        - scrolling into view if needed
+        - done scrolling
+        - performing click action
+        - <html lang="en">…</html> intercepts pointer events
+      - retrying click action
+        - waiting 100ms
+        - waiting for element to be visible, enabled and stable
+      - element was detached from the DOM, retrying
+
+
+      555 | 	const profile = page.locator(".profile");
+      556 | 	await expect(profile).toBeVisible();
+    > 557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+          | 	                                                             ^
+      558 | 	const switcher = page.locator(".accountSwitcher");
+      559 | 	await expect(switcher).toBeVisible();
+      560 | 	releaseMember();
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:557:63
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat8/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat8/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat8/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  10) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat9/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat9/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat9/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  11) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat10/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat10/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat10/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  12) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat11/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat11/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat11/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  13) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat12/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat12/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat12/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  14) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      557 | 	await profile.getByRole("button", {name: "Switch accounts"}).click();
+      558 | 	const switcher = page.locator(".accountSwitcher");
+    > 559 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      560 | 	releaseMember();
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:559:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat13/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat13/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat13/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  15) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: 0
+
+      561 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      562 | 	await page.waitForTimeout(300);
+    > 563 | 	expect(await switcher.count()).toBe(1);
+          | 	                               ^
+      564 | });
+      565 |
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:563:33
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat14/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat14/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat14/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  15 failed
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+  135 passed (1.9m)
