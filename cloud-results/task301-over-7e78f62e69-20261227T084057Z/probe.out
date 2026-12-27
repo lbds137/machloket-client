@@ -1,0 +1,106 @@
+
+> machloket@0.2.0 check:e2e
+> npx tsc -p tsconfig.e2e.json --noEmit
+
+e2e: tree=/home/cloudtest/cloud/repo branch=(detached) sha=7e78f62e
+[WebServer] [plugin builtin:vite-reporter] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/utils/utils.ts is dynamically imported by src/webpage/utils/apiFetch.ts but also statically imported by src/webpage/404.ts, src/webpage/audio/page.ts, src/webpage/channel.ts, src/webpage/contextmenu.ts, src/webpage/direct.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/localuser.ts is dynamically imported by src/webpage/utils/utils.ts but also statically imported by src/webpage/guild.ts, src/webpage/index.ts, src/webpage/interactions/commands.ts, src/webpage/sticker.ts, src/webpage/user.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [INEFFECTIVE_DYNAMIC_IMPORT] src/webpage/i18n.ts is dynamically imported by src/webpage/utils/storage/settingOverlay.ts but also statically imported by src/webpage/404.ts, src/webpage/backupCodes.ts, src/webpage/bot.ts, src/webpage/changelog.ts, src/webpage/channel.ts, ..., dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin build-revision] [SOURCEMAP_BROKEN] Sourcemap is likely to be incorrect: a plugin (build-revision) was used to transform files, but didn't generate a sourcemap for the transformation. Consult the plugin documentation for help: https://rolldown.rs/guide/troubleshooting#warning-sourcemap-is-likely-to-be-incorrect
+[WebServer] 
+
+Running 2 tests using 1 worker
+
+[TASK301-MEMBER] after-doneloading scroll=0,0 doc=1287x868 inner=1280x800 appH=800px active=BODY#.Onyx-theme switcher=false  OVER=[DIV#realbox.[top=800,bot=868,h=68,pos=relative,ov=visible] ; DIV#.outerTypeBox.noConent[top=800,bot=840,h=40,pos=relative,ov=visible] ; BUTTON#upload.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svg-upload.svgicon[top=810,bot=830,h=20,pos=static,ov=visible] ; DIV#typebox.[top=801,bot=839,h=38,pos=relative,ov=auto] ; DIV#buttonCol.flexltr[top=806,bot=834,h=28,pos=static,ov=hidden] ; BUTTON#gifTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-gif[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#stickerTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-sticker[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#emojiTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-emoji[top=810,bot=830,h=20,pos=static,ov=visible]]
+[TASK301-MEMBER] after-userinfo-click scroll=0,0 doc=1297x868 inner=1280x800 appH=800px active=DIV#userinfo.flexltr switcher=false  OVER=[DIV#realbox.[top=800,bot=868,h=68,pos=relative,ov=visible] ; DIV#.outerTypeBox.noConent[top=800,bot=840,h=40,pos=relative,ov=visible] ; BUTTON#upload.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svg-upload.svgicon[top=810,bot=830,h=20,pos=static,ov=visible] ; DIV#typebox.[top=801,bot=839,h=38,pos=relative,ov=auto] ; DIV#buttonCol.flexltr[top=806,bot=834,h=28,pos=static,ov=hidden] ; BUTTON#gifTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-gif[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#stickerTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-sticker[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#emojiTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-emoji[top=810,bot=830,h=20,pos=static,ov=visible]]
+[TASK301-MEMBER] profile-visible scroll=0,0 doc=1298x868 inner=1280x800 appH=800px active=DIV#userinfo.flexltr switcher=false  OVER=[DIV#realbox.[top=800,bot=868,h=68,pos=relative,ov=visible] ; DIV#.outerTypeBox.noConent[top=800,bot=840,h=40,pos=relative,ov=visible] ; BUTTON#upload.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svg-upload.svgicon[top=810,bot=830,h=20,pos=static,ov=visible] ; DIV#typebox.[top=801,bot=839,h=38,pos=relative,ov=auto] ; DIV#buttonCol.flexltr[top=806,bot=834,h=28,pos=static,ov=hidden] ; BUTTON#gifTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-gif[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#stickerTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-sticker[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#emojiTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-emoji[top=810,bot=830,h=20,pos=static,ov=visible]]
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 inner=1280x800 appH=800px active=BODY#.Onyx-theme switcher=true  OVER=[]
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 inner=1280x800 appH=800px active=BODY#.Onyx-theme switcher=true class=flexttb accountSwitcher removeElm OVER=[]
+[TASK301-MEMBER] after-switch-click scroll=0,68 doc=1280x868 inner=1280x800 appH=800px active=BODY#.Onyx-theme switcher=false  OVER=[]
+  ✘  1 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (6.6s)
+[TASK301-MEMBER] after-doneloading scroll=0,0 doc=1287x868 inner=1280x800 appH=800px active=BODY#.Onyx-theme switcher=false  OVER=[DIV#realbox.[top=800,bot=868,h=68,pos=relative,ov=visible] ; DIV#.outerTypeBox.noConent[top=800,bot=840,h=40,pos=relative,ov=visible] ; BUTTON#upload.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svg-upload.svgicon[top=810,bot=830,h=20,pos=static,ov=visible] ; DIV#typebox.[top=801,bot=839,h=38,pos=relative,ov=auto] ; DIV#buttonCol.flexltr[top=806,bot=834,h=28,pos=static,ov=hidden] ; BUTTON#gifTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-gif[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#stickerTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-sticker[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#emojiTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-emoji[top=810,bot=830,h=20,pos=static,ov=visible]]
+[TASK301-MEMBER] after-userinfo-click scroll=0,0 doc=1296x868 inner=1280x800 appH=800px active=DIV#userinfo.flexltr switcher=false  OVER=[DIV#realbox.[top=800,bot=868,h=68,pos=relative,ov=visible] ; DIV#.outerTypeBox.noConent[top=800,bot=840,h=40,pos=relative,ov=visible] ; BUTTON#upload.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svg-upload.svgicon[top=810,bot=830,h=20,pos=static,ov=visible] ; DIV#typebox.[top=801,bot=839,h=38,pos=relative,ov=auto] ; DIV#buttonCol.flexltr[top=806,bot=834,h=28,pos=static,ov=hidden] ; BUTTON#gifTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-gif[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#stickerTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-sticker[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#emojiTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-emoji[top=810,bot=830,h=20,pos=static,ov=visible]]
+[TASK301-MEMBER] profile-visible scroll=0,0 doc=1297x868 inner=1280x800 appH=800px active=DIV#userinfo.flexltr switcher=false  OVER=[DIV#realbox.[top=800,bot=868,h=68,pos=relative,ov=visible] ; DIV#.outerTypeBox.noConent[top=800,bot=840,h=40,pos=relative,ov=visible] ; BUTTON#upload.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svg-upload.svgicon[top=810,bot=830,h=20,pos=static,ov=visible] ; DIV#typebox.[top=801,bot=839,h=38,pos=relative,ov=auto] ; DIV#buttonCol.flexltr[top=806,bot=834,h=28,pos=static,ov=hidden] ; BUTTON#gifTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-gif[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#stickerTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-sticker[top=810,bot=830,h=20,pos=static,ov=visible] ; BUTTON#emojiTB.composerIconBtn[top=806,bot=834,h=28,pos=static,ov=visible] ; SPAN#.svgicon.svg-emoji[top=810,bot=830,h=20,pos=static,ov=visible]]
+[TASK301-MEMBER] WINDOW-SCROLL scroll=0,68 doc=1280x868 inner=1280x800 appH=800px active=BODY#.Onyx-theme switcher=true  OVER=[]
+[TASK301-MEMBER] REMOVE scroll=0,68 doc=1280x868 inner=1280x800 appH=800px active=BODY#.Onyx-theme switcher=true class=flexttb accountSwitcher removeElm OVER=[]
+[TASK301-MEMBER] after-switch-click scroll=0,68 doc=1280x868 inner=1280x800 appH=800px active=BODY#.Onyx-theme switcher=false  OVER=[]
+  ✘  2 [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open (6.5s)
+
+
+  1) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      576 | 	await page.evaluate(() => (window as unknown as {__log301?: (t: string) => void}).__log301?.("after-switch-click"));
+      577 | 	const switcher = page.locator(".accountSwitcher");
+    > 578 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      579 | 	releaseMember();
+      580 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      581 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:578:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.accountSwitcher')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.accountSwitcher') with timeout 5000ms
+      - waiting for locator('.accountSwitcher')
+
+
+      576 | 	await page.evaluate(() => (window as unknown as {__log301?: (t: string) => void}).__log301?.("after-switch-click"));
+      577 | 	const switcher = page.locator(".accountSwitcher");
+    > 578 | 	await expect(switcher).toBeVisible();
+          | 	                       ^
+      579 | 	releaseMember();
+      580 | 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
+      581 | 	await page.waitForTimeout(300);
+        at /home/cloudtest/cloud/repo/e2e/session-401.spec.ts:578:25
+
+    Error Context: test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat1/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/session-401-switcher-probe-d71e4-ding-while-switcher-is-open-chromium-phone-repeat1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
+    [chromium-phone] › e2e/session-401.spec.ts:497:1 › switcher probe: delayed guild.memberReady landing while switcher is open 
