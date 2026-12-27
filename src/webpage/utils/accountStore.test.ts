@@ -9,7 +9,6 @@ const {I18n} = await import("../i18n.js");
 const {adduser, bootAccountId, getBulkUsers, getDefaultInstanceUrl, instancefetch, Specialuser} =
 	await import("./utils.js");
 const {
-	ACCOUNT_HANDOFF_AT_KEY,
 	ACCOUNT_HANDOFF_KEY,
 	ACCOUNT_NOTIFIED_KEY,
 	carryAccountsAcrossNavigation,
@@ -19,6 +18,7 @@ const {
 	notifyAccountKeptForSession,
 	readItem,
 	resetSettingOverlayForTests,
+	resetSettingOverlayMemoryForTests,
 	saveAccounts,
 	saveSetting,
 	writeAccounts,
@@ -80,8 +80,6 @@ beforeEach(() => {
 	else localStorage.removeItem("userinfos");
 	localStorage.removeItem("userinfos.unreadable");
 	localStorage.removeItem("instanceinfo");
-	sessionStorage.removeItem(HANDOFF_KEY);
-	sessionStorage.removeItem(ACCOUNT_HANDOFF_AT_KEY);
 	sessionStorage.removeItem("currentuser");
 	resetSettingOverlayForTests();
 	document.querySelectorAll(".background").forEach((el) => el.remove());
@@ -93,8 +91,6 @@ afterEach(() => {
 	else localStorage.removeItem("userinfos");
 	localStorage.removeItem("userinfos.unreadable");
 	localStorage.removeItem("instanceinfo");
-	sessionStorage.removeItem(HANDOFF_KEY);
-	sessionStorage.removeItem(ACCOUNT_HANDOFF_AT_KEY);
 	sessionStorage.removeItem("currentuser");
 	resetSettingOverlayForTests();
 	document.querySelectorAll(".background").forEach((el) => el.remove());
@@ -206,8 +202,7 @@ it("PR #499: a second session-only account signed in after the first still gets 
 
 	// Simulate navigating to /channels/@me for a second session-only account B: fresh document
 	// clears in-memory notifiedThisSession while sessionStorage still holds [a.uid].
-	resetSettingOverlayForTests();
-	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([a.uid]));
+	resetSettingOverlayMemoryForTests();
 	document.querySelectorAll(".background").forEach((el) => el.remove());
 
 	notifyAccountKeptForSession(b.uid);
@@ -217,8 +212,7 @@ it("PR #499: a second session-only account signed in after the first still gets 
 	expect(JSON.parse(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)!)).toEqual([a.uid, b.uid]);
 
 	// Returning to either A or B in a fresh document shows no duplicate Dialog.
-	resetSettingOverlayForTests();
-	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([a.uid, b.uid]));
+	resetSettingOverlayMemoryForTests();
 	document.querySelectorAll(".background").forEach((el) => el.remove());
 	notifyAccountKeptForSession(a.uid);
 	notifyAccountKeptForSession(b.uid);
@@ -242,8 +236,7 @@ it("TASK-130: markAccountSessionNotified persists the uid across Back/Forward an
 
 	// Simulates a Back/Forward navigation to a fresh document where in-memory notifiedThisSession
 	// is empty but sessionStorage still holds the uid.
-	resetSettingOverlayForTests();
-	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([u.uid]));
+	resetSettingOverlayMemoryForTests();
 	document.querySelectorAll(".background").forEach((el) => el.remove());
 
 	notifyAccountKeptForSession(u.uid);

@@ -20,6 +20,7 @@ const {
 	loadAccountHandoff,
 	readItem,
 	resetSettingOverlayForTests,
+	resetSettingOverlayMemoryForTests,
 } = await import("./storage/settingOverlay.js");
 await I18n.done;
 
@@ -54,12 +55,10 @@ function stubFullLocalStorage() {
 
 const initialUserinfos = localStorage.getItem("userinfos");
 function reset() {
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	if (initialUserinfos !== null) localStorage.setItem("userinfos", initialUserinfos);
 	else localStorage.removeItem("userinfos");
-	sessionStorage.removeItem(ACCOUNT_HANDOFF_KEY);
-	sessionStorage.removeItem(ACCOUNT_HANDOFF_AT_KEY);
-	sessionStorage.removeItem(APP_RELOAD_KEY);
 	sessionStorage.removeItem("currentuser");
 	resetSettingOverlayForTests();
 	document.querySelectorAll(".accountSwitcher, .background").forEach((el) => el.remove());
@@ -143,9 +142,10 @@ it("a fresh app-reload marker keeps the hand-off on reload", () => {
 	stubReloadNavigation();
 	let now = 1_700_000_000_000;
 	vi.spyOn(Date, "now").mockImplementation(() => now);
+	vi.spyOn(performance, "timeOrigin", "get").mockImplementation(() => now);
 
 	pageNav.reload();
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	now += 5_000;
 	loadAccountHandoff();
 	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
@@ -158,9 +158,10 @@ it("an app-reload marker at the exact TTL boundary still keeps the hand-off", ()
 	stubReloadNavigation();
 	let now = 1_700_000_000_000;
 	vi.spyOn(Date, "now").mockImplementation(() => now);
+	vi.spyOn(performance, "timeOrigin", "get").mockImplementation(() => now);
 
 	pageNav.reload();
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	now += APP_RELOAD_TTL_MS;
 	loadAccountHandoff();
 	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
@@ -173,11 +174,12 @@ it("an expired app-reload marker (1 ms past TTL) drops the hand-off on reload", 
 	stubReloadNavigation();
 	let now = 1_700_000_000_000;
 	vi.spyOn(Date, "now").mockImplementation(() => now);
+	vi.spyOn(performance, "timeOrigin", "get").mockImplementation(() => now);
 
 	// E.g. reload landed on a page that never imported settingOverlay.ts, then the user reloaded
 	// the same URL later.
 	pageNav.reload();
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	now += APP_RELOAD_TTL_MS + 1;
 	loadAccountHandoff();
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
@@ -191,11 +193,12 @@ it("a plain-string or future-dated app-reload marker drops the hand-off on reloa
 	stubReloadNavigation();
 	const now = 1_700_000_000_000;
 	vi.spyOn(Date, "now").mockReturnValue(now);
+	vi.spyOn(performance, "timeOrigin", "get").mockReturnValue(now);
 
 	// Legacy plain URL string (un-timestamped) must not bypass the TTL.
 	pageNav.reload();
 	sessionStorage.setItem(APP_RELOAD_KEY, window.location.href);
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	loadAccountHandoff();
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
 	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
@@ -207,7 +210,7 @@ it("a plain-string or future-dated app-reload marker drops the hand-off on reloa
 		APP_RELOAD_KEY,
 		JSON.stringify({href: window.location.href, at: now + 5_000}),
 	);
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	loadAccountHandoff();
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
 	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
@@ -216,7 +219,7 @@ it("a plain-string or future-dated app-reload marker drops the hand-off on reloa
 	adduser(account("nonnum@session-nav.test"));
 	pageNav.reload();
 	sessionStorage.setItem(APP_RELOAD_KEY, JSON.stringify({href: window.location.href, at: null}));
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	loadAccountHandoff();
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
 	expect(sessionStorage.getItem(APP_RELOAD_KEY)).toBeNull();
@@ -302,6 +305,7 @@ it("PR #499: loadAccountHandoff consumes keys immediately and enforces HANDOFF_T
 	const now = 1_700_000_000_000;
 	let clock = now;
 	vi.spyOn(Date, "now").mockImplementation(() => clock);
+	vi.spyOn(performance, "timeOrigin", "get").mockImplementation(() => clock);
 	vi.spyOn(pageNav, "load").mockImplementation(() => {});
 
 	const u = adduser(account("fresh-handoff@session-nav.test"));
@@ -309,7 +313,7 @@ it("PR #499: loadAccountHandoff consumes keys immediately and enforces HANDOFF_T
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBe(String(now));
 
 	// Fresh carry within HANDOFF_TTL_MS is adopted and consumed from sessionStorage.
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	clock = now + HANDOFF_TTL_MS;
 	loadAccountHandoff();
 	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
@@ -319,7 +323,7 @@ it("PR #499: loadAccountHandoff consumes keys immediately and enforces HANDOFF_T
 	// Expired carry (1 ms past HANDOFF_TTL_MS) is dropped along with ACCOUNT_NOTIFIED_KEY.
 	const expired = adduser(account("expired-handoff@session-nav.test"));
 	pageNav.go("/login");
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([expired.uid]));
 	clock = now + HANDOFF_TTL_MS + HANDOFF_TTL_MS + 1;
 	loadAccountHandoff();
@@ -332,7 +336,7 @@ it("PR #499: loadAccountHandoff consumes keys immediately and enforces HANDOFF_T
 	adduser(account("future-handoff@session-nav.test"));
 	pageNav.go("/login");
 	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, String(clock + 5_000));
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	loadAccountHandoff();
 	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
@@ -340,7 +344,7 @@ it("PR #499: loadAccountHandoff consumes keys immediately and enforces HANDOFF_T
 	adduser(account("bad-ts-handoff@session-nav.test"));
 	pageNav.go("/login");
 	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, "not-a-timestamp");
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 	loadAccountHandoff();
 	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
@@ -394,7 +398,7 @@ it("PR #499 r3: slow load past HANDOFF_TTL_MS keeps the hand-off when navigation
 
 	const u = adduser(account("slow-load@session-nav.test"));
 	pageNav.go("/login");
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 
 	vi.spyOn(performance, "timeOrigin", "get").mockReturnValue(now + 50);
 	clock = now + HANDOFF_TTL_MS + 30_000;
@@ -413,7 +417,7 @@ it("PR #499 r3: pagehide written after navigation start during commit keeps the 
 
 	const u = adduser(account("commit-pagehide@session-nav.test"));
 	pageNav.go("/login");
-	resetSettingOverlayForTests();
+	resetSettingOverlayMemoryForTests();
 
 	vi.spyOn(performance, "timeOrigin", "get").mockReturnValue(now - 2_000);
 	clock = now + HANDOFF_TTL_MS + 15_000;
@@ -421,4 +425,80 @@ it("PR #499 r3: pagehide written after navigation start during commit keeps the 
 
 	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+});
+
+it("TASK-364: persisted pageshow adopts a stamped fresh non-own hand-off and consumes keys", () => {
+	stubFullLocalStorage();
+	const now = 1_700_000_000_000;
+	let clock = now;
+	vi.spyOn(Date, "now").mockImplementation(() => clock);
+	vi.spyOn(performance, "timeOrigin", "get").mockImplementation(() => clock);
+
+	const own = adduser(account("own-bfcache@session-nav.test"));
+	window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}));
+
+	const otherUid = "fresh-nonown@session-nav.testhttp://session-nav.test";
+	const nonOwn = JSON.stringify({
+		currentuser: otherUid,
+		users: {[otherUid]: account("fresh-nonown@session-nav.test")},
+	});
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, nonOwn);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, String(now + 1_000));
+
+	clock = now + 1_000 + HANDOFF_TTL_MS;
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+
+	const adopted = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
+	expect(adopted.users[otherUid]).toBeDefined();
+	expect(adopted.users[own.uid]).toBeUndefined();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+});
+
+it("TASK-364: persisted pageshow drops a stamped stale non-own hand-off and clears notified uids", () => {
+	stubFullLocalStorage();
+	const now = 1_700_000_000_000;
+	let clock = now;
+	vi.spyOn(Date, "now").mockImplementation(() => clock);
+	vi.spyOn(performance, "timeOrigin", "get").mockImplementation(() => clock);
+
+	const own = adduser(account("own-stale-nonown@session-nav.test"));
+	window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}));
+
+	const otherUid = "stale-nonown@session-nav.testhttp://session-nav.test";
+	const nonOwn = JSON.stringify({
+		currentuser: otherUid,
+		users: {[otherUid]: account("stale-nonown@session-nav.test")},
+	});
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, nonOwn);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, String(now + 1_000));
+	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([own.uid]));
+
+	clock = now + 1_000 + HANDOFF_TTL_MS + 1;
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBeNull();
+});
+
+it("TASK-364: non-unloading pageNav.go clears its untouched carry after HANDOFF_TTL_MS", () => {
+	vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+	stubFullLocalStorage();
+	vi.spyOn(pageNav, "load").mockImplementation(() => {});
+
+	const u = adduser(account("no-unload@session-nav.test"));
+	pageNav.go("/channels/@me#fragment");
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).not.toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).not.toBeNull();
+
+	vi.advanceTimersByTime(HANDOFF_TTL_MS - 1);
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).not.toBeNull();
+
+	vi.advanceTimersByTime(1);
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+	// The live in-memory overlay stays intact so a later unload can still carry it.
+	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
 });

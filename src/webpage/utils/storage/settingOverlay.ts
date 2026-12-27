@@ -15,8 +15,11 @@ export const APP_RELOAD_TTL_MS = 10_000;
  * consuming at load leaves zero tokens at rest in sessionStorage while a page is open (closing
  * Duplicate Tab and crash restore); measuring this 10 s TTL from `performance.timeOrigin` prevents
  * slow loads from dropping a live account while bfcache keeps this page's own untouched carry.
- * Trade-off accepted: a non-bfcached Back after an off-app detour longer than 10 s signs out, and
- * an immediate Ctrl+Shift+T reopen within 10 s still restores a session-only account. */
+ * Trade-offs accepted: a non-bfcached return (by Back or link) after an off-app detour longer than
+ * 10 s signs out, an immediate Ctrl+Shift+T reopen within 10 s still restores a session-only
+ * account, and tokens written by `pagehide` remain in the browser's on-disk session-restore data
+ * after tab close until the tab is restored or browser session data is cleared (after 10 s any
+ * restore drops them on load). */
 export const HANDOFF_TTL_MS = APP_RELOAD_TTL_MS;
 const HANDOFF_BASE_NULL = "n";
 const HANDOFF_BASE_PREFIX = "s:";
@@ -44,12 +47,36 @@ let accountOverlayBase: string | null | undefined = undefined;
 let loadedFromHandoff = false;
 let lastCarryFailed = false;
 let lastCarryAt: string | undefined = undefined;
+let carryCleanupTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 const notifiedThisSession = new Set<"setting" | "account">();
 let accountNotifyInFlight = false;
 const pendingPersistedAccountUids = new Set<string>();
 // Bumped only by resetSettingOverlayForTests: a Dialog still loading from an earlier test
 // must not open into the next one. In the app it never changes.
 let sessionGeneration = 0;
+
+function clearCarryCleanupTimer(): void {
+	if (carryCleanupTimer !== undefined) {
+		clearTimeout(carryCleanupTimer);
+		carryCleanupTimer = undefined;
+	}
+}
+
+function scheduleCarryCleanup(at: string): void {
+	clearCarryCleanupTimer();
+	carryCleanupTimer = setTimeout(() => {
+		carryCleanupTimer = undefined;
+		if (lastCarryAt !== at) return;
+		try {
+			if (sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY) === at) {
+				clearHandoffKeys();
+			}
+		} catch {
+			// Where storage is blocked, reaching sessionStorage throws.
+		}
+		lastCarryAt = undefined;
+	}, HANDOFF_TTL_MS);
+}
 
 function readRawLocal(key: string): string | null {
 	try {
@@ -60,6 +87,7 @@ function readRawLocal(key: string): string | null {
 }
 
 function clearHandoffKeys(): void {
+	clearCarryCleanupTimer();
 	try {
 		if (sessionStorage.getItem(ACCOUNT_HANDOFF_KEY) !== null) {
 			sessionStorage.removeItem(ACCOUNT_HANDOFF_KEY);
@@ -83,6 +111,7 @@ function syncPendingHandoff(value: string, base: string | null | undefined): voi
 		sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, encodeHandoffBase(base));
 		sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, at);
 		lastCarryAt = at;
+		scheduleCarryCleanup(at);
 	} catch (handoffError) {
 		lastCarryAt = undefined;
 		clearHandoffKeys();
@@ -448,12 +477,13 @@ export function saveAccounts(value: string, opts?: {signIn?: boolean}): boolean 
 	}
 }
 
-export function carryAccountsAcrossNavigation(): void {
+function writeAccountHandoff(): string | undefined {
 	const value = accountsOverlay;
 	if (value === undefined) {
+		clearCarryCleanupTimer();
 		lastCarryFailed = false;
 		lastCarryAt = undefined;
-		return;
+		return undefined;
 	}
 	try {
 		const at = String(Date.now());
@@ -462,12 +492,24 @@ export function carryAccountsAcrossNavigation(): void {
 		sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, at);
 		lastCarryFailed = false;
 		lastCarryAt = at;
+		return at;
 	} catch (error) {
 		lastCarryFailed = true;
 		lastCarryAt = undefined;
 		clearHandoffKeys();
 		console.error(error);
+		return undefined;
 	}
+}
+
+/** Stages the active in-memory account overlay into `sessionStorage` before a scripted navigation
+ * (`pageNav.go` / `pageNav.reload`). If the navigation does not unload the document (fragment-only
+ * URL, 204/download, cancelled `beforeunload`, or a >HANDOFF_TTL_MS server stall before unload),
+ * a bounded `HANDOFF_TTL_MS` timer clears the untouched carry so tokens do not remain at rest
+ * while the page stays open (`onPageHide` still writes a fresh carry if unload happens later). */
+export function carryAccountsAcrossNavigation(): void {
+	const at = writeAccountHandoff();
+	if (at !== undefined) scheduleCarryCleanup(at);
 }
 
 /** Whether this page loaded its overlay from a navigation hand-off (`loadAccountHandoff()`
@@ -496,6 +538,7 @@ export function markAccountSessionNotified(uid: string): void {
 
 function onPageShow(event: PageTransitionEvent): void {
 	if (!event.persisted) return;
+	clearCarryCleanupTimer();
 	try {
 		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
 		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
@@ -538,7 +581,8 @@ function onPageShow(event: PageTransitionEvent): void {
 }
 
 function onPageHide(): void {
-	carryAccountsAcrossNavigation();
+	clearCarryCleanupTimer();
+	writeAccountHandoff();
 }
 
 if (typeof window !== "undefined") {
@@ -560,7 +604,10 @@ export function isAccountStored(uid: string): boolean {
 	}
 }
 
-export function resetSettingOverlayForTests(): void {
+/** Resets only in-memory overlay state (preserving `sessionStorage` keys) to simulate a fresh
+ * document load in the same tab after `pageNav.go` / `pageNav.reload`. */
+export function resetSettingOverlayMemoryForTests(): void {
+	clearCarryCleanupTimer();
 	overlay.clear();
 	accountsOverlay = undefined;
 	accountOverlayBase = undefined;
@@ -571,9 +618,16 @@ export function resetSettingOverlayForTests(): void {
 	accountNotifyInFlight = false;
 	pendingPersistedAccountUids.clear();
 	sessionGeneration++;
+}
+
+/** Full test reset: clears both in-memory overlay state and all `sessionStorage` keys owned by
+ * this module so state cannot leak between tests. */
+export function resetSettingOverlayForTests(): void {
+	resetSettingOverlayMemoryForTests();
+	clearHandoffKeys();
 	try {
-		sessionStorage.removeItem(ACCOUNT_HANDOFF_BASE_KEY);
 		sessionStorage.removeItem(ACCOUNT_NOTIFIED_KEY);
+		sessionStorage.removeItem(APP_RELOAD_KEY);
 	} catch {
 		// ignore
 	}

@@ -64,9 +64,12 @@ export function postLoginRedirect(redir: string | null): string {
  * accounts signed in for this session only live in memory, and `loadAccountHandoff()` consumes
  * each hand-off into memory on load (leaving no tokens at rest in `sessionStorage`). `pageNav.go`,
  * `pageNav.reload`, and `pagehide` write a fresh short-lived hand-off (`HANDOFF_TTL_MS`) for
- * same-tab navigations and Back/Forward. `window.open` does not fire `pagehide` on the opener, so
- * it does not receive accounts from an idle page (and `noopener` does not copy `sessionStorage`).
- * The user's reload is not a navigation; it drops them, as their Dialog says. */
+ * same-tab navigations and Back/Forward; if `pageNav.go` does not unload (fragment-only URL,
+ * 204/download, cancelled `beforeunload`), `carryAccountsAcrossNavigation()` clears its untouched
+ * carry after `HANDOFF_TTL_MS` so tokens do not stay at rest while the page remains open.
+ * `window.open` does not fire `pagehide` on the opener, so it does not receive accounts from an
+ * idle page (and `noopener` does not copy `sessionStorage`). The user's reload is not a
+ * navigation; it drops them, as their Dialog says. */
 export const pageNav = {
 	go(href: string) {
 		carryAccountsAcrossNavigation();
