@@ -1,0 +1,53 @@
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=93301a68
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=93301a68
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=93301a68
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+ ❯ |unit (chromium)| verifyEmailScreen.test.ts (14 tests | 1 failed) 892ms
+   ❯ Localuser gateway wiring for verifyEmailScreen (2)
+     × re-registers the 403 verification handler on gottenReady after unload and skips when swapped 188ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| verifyEmailScreen.test.ts > Localuser gateway wiring for verifyEmailScreen > re-registers the 403 verification handler on gottenReady after unload and skips when swapped
+TypeError: Failed to fetch
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/verifyEmailScreen.test.ts/unit--chromium--Localuser-gateway-wiring-for-verifyEmailScreen---re-registers-the-403-verification-handler-on-gottenReady-after-unload-and-skips-when-swapped.png
+
+ ❯ apiFetch utils/apiFetch.ts:561:15
+    559|  let res: Response;
+    560|  try {
+    561|   res = await fetch(input, {...sendInit, redirect: "error", signal});
+       |               ^
+    562|  } catch (error) {
+    563|   if (!initSignal?.aborted && (timeoutSignal?.aborted || headersContro…
+ ❯ verifyEmailScreen.test.ts:426:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 367 passed (368)
+      Tests  1 failed | 4654 passed (4655)
+   Start at  08:26:42
+   Duration  106.79s (tests 84%, import 8%, worker 7%, setup 1%)
+
+rc=1
