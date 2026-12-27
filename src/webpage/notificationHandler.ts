@@ -3,6 +3,11 @@ import {Channel} from "./channel.js";
 import {I18n} from "./i18n.js";
 import {MarkDown} from "./markdown.js";
 import {hasAttached, hideSpoilers, Message, previewBlocks} from "./message.js";
+import {
+	AUTOMOD_ALERT_MESSAGE_TYPE,
+	automodAlertSummary,
+	parseAutomodAlert,
+} from "./utils/automodAlert.js";
 import {showChatOnOpen} from "./utils/phoneLayout.js";
 import {SW} from "./utils/utils.js";
 
@@ -25,6 +30,7 @@ function notificationText(html: HTMLElement): string {
 }
 export class NotificationHandler {
 	static makeIcon(message: Message) {
+		if (message.type === AUTOMOD_ALERT_MESSAGE_TYPE) return undefined;
 		return message.author.getpfpsrc(message.guild);
 	}
 	/** False once the page has been refused `new Notification` (Android Chrome). */
@@ -97,18 +103,33 @@ export class NotificationHandler {
 	}
 	static channelMap = new Map<Channel, Set<{close(): void}>>();
 	static async sendMessageNotification(message: Message) {
-		const blocks = previewBlocks(message).map((block) => block.makeHTML());
-		await new Promise<void>((res) => res());
-		let noticontent = blocks.map(notificationText).filter(Boolean).join("\n");
-		// A forward keeps its embeds in the snapshot.
-		const embed = message.embeds[0] ?? message.forwardSnapshot?.embeds[0];
-		const title = typeof embed?.json.title === "string" ? embed.json.title : "";
-		// Only a rich embed's title is markdown (embed.ts): another's shows as it was written.
-		if (title && embed?.type === "rich") {
-			noticontent ||= notificationText(new MarkDown(title, message.channel).makeHTML());
+		const automodAlert = parseAutomodAlert(message.type, message.embeds);
+		let noticontent = "";
+		if (automodAlert) {
+			const rawCh = automodAlert.channelId
+				? message.localuser?.channelids?.get(automodAlert.channelId)
+				: undefined;
+			const targetCh = rawCh && rawCh.guild?.id === message.guild?.id ? rawCh : undefined;
+			noticontent = automodAlertSummary(
+				automodAlert,
+				message.author.name,
+				targetCh?.name,
+				Boolean(automodAlert.channelId),
+			);
+		} else {
+			const blocks = previewBlocks(message).map((block) => block.makeHTML());
+			await new Promise<void>((res) => res());
+			noticontent = blocks.map(notificationText).filter(Boolean).join("\n");
+			// A forward keeps its embeds in the snapshot.
+			const embed = message.embeds[0] ?? message.forwardSnapshot?.embeds[0];
+			const title = typeof embed?.json.title === "string" ? embed.json.title : "";
+			// Only a rich embed's title is markdown (embed.ts): another's shows as it was written.
+			if (title && embed?.type === "rich") {
+				noticontent ||= notificationText(new MarkDown(title, message.channel).makeHTML());
+			}
+			noticontent ||= title;
+			noticontent ||= hasAttached(message) ? I18n.message.attached() : I18n.blankMessage();
 		}
-		noticontent ||= title;
-		noticontent ||= hasAttached(message) ? I18n.message.attached() : I18n.blankMessage();
 
 		const image = message.getimages()[0];
 		const imgurl = image?.proxy_url || image?.url || undefined;
