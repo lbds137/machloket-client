@@ -73,7 +73,7 @@ window.addEventListener("keyup", (event) => {
 		if (!active || (active !== target && !target.contains(active))) return;
 		const rect = target.getBoundingClientRect();
 		target.dispatchEvent(
-			new MouseEvent("contextmenu", {
+			new PointerEvent("contextmenu", {
 				bubbles: true,
 				cancelable: true,
 				button: -1,
