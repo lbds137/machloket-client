@@ -2793,6 +2793,10 @@ h1.pagehead {
 	line-height: 1.5em;
 }
 
+#instanceSection[hidden] {
+	display: none;
+}
+
 #instancebox {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(318px, 1fr));
@@ -3009,6 +3013,10 @@ span.instanceStatus {
 	justify-content: center;
 	flex-wrap: wrap;
 	margin-bottom: 12px;
+}
+
+#homeFooterCredit {
+	margin-top: 6px;
 }
 
 /* Login/Invite */

@@ -2,7 +2,15 @@ import {isolate} from "./utils/bidi.js";
 import {I18n} from "./i18n.js";
 import {makeRegister} from "./register.js";
 import {getInstances, instancefetch} from "./utils/utils.js";
+import {hostedBuild} from "./utils/hostedBuild.js";
 import {NotificationSoundManager} from "./utils/notificationSound.js";
+
+/** Hides the public multi-instance directory on single-instance hosted builds. */
+export function applyHostedHomeLayout(hosted = hostedBuild.isHosted()): boolean {
+	const section = document.getElementById("instanceSection");
+	if (section) section.hidden = hosted;
+	return hosted;
+}
 
 NotificationSoundManager.preload().catch((e) => {
 	console.error("Failed to preload notification sounds:", e);
@@ -32,62 +40,65 @@ if (window.location.pathname === "/" || window.location.pathname.startsWith("/in
 		I18n.translatePage();
 	})();
 
-	const SKELETON_COUNT = 6;
-	for (let i = 0; i < SKELETON_COUNT; i++) {
-		const skeleton = document.createElement("div");
-		skeleton.classList.add("instance-skeleton", "skeleton");
-		serverbox.append(skeleton);
-	}
-
-	(async () => {
-		try {
-			await instancefetch;
-			const instances = getInstances();
-			if (instances.length === 0) throw new Error("instances.json is missing or empty");
-			serverbox.innerHTML = "";
-			await I18n.done;
-			for (const instance of instances) {
-				if (instance.display === false) {
-					continue;
-				}
-				const div = document.createElement("div");
-				div.classList.add("flexltr", "instance");
-				if (instance.image) {
-					const img = document.createElement("img");
-					img.alt = I18n.home.icon(isolate(instance.name));
-					img.src = instance.image;
-					div.append(img);
-				}
-				const statbox = document.createElement("div");
-				statbox.classList.add("flexttb", "flexgrow");
-
-				{
-					const textbox = document.createElement("div");
-					textbox.classList.add("flexttb", "instancetextbox");
-					const title = document.createElement("h2");
-					title.innerText = instance.name;
-					textbox.append(title);
-					if (instance.description) {
-						const p = document.createElement("p");
-						p.innerText = instance.description;
-						textbox.append(p);
-					}
-					statbox.append(textbox);
-				}
-				div.append(statbox);
-				div.onclick = (_) => {
-					makeRegister(true, instance.url || instance.name);
-				};
-				serverbox.append(div);
-			}
-		} catch {
-			serverbox.innerHTML = "";
-			const errorEl = document.createElement("div");
-			errorEl.classList.add("instance-error");
-			errorEl.textContent = I18n.htmlPages.instanceError();
-			serverbox.append(errorEl);
+	const hosted = applyHostedHomeLayout();
+	if (!hosted) {
+		const SKELETON_COUNT = 6;
+		for (let i = 0; i < SKELETON_COUNT; i++) {
+			const skeleton = document.createElement("div");
+			skeleton.classList.add("instance-skeleton", "skeleton");
+			serverbox.append(skeleton);
 		}
-	})();
+
+		(async () => {
+			try {
+				await instancefetch;
+				const instances = getInstances();
+				if (instances.length === 0) throw new Error("instances.json is missing or empty");
+				serverbox.innerHTML = "";
+				await I18n.done;
+				for (const instance of instances) {
+					if (instance.display === false) {
+						continue;
+					}
+					const div = document.createElement("div");
+					div.classList.add("flexltr", "instance");
+					if (instance.image) {
+						const img = document.createElement("img");
+						img.alt = I18n.home.icon(isolate(instance.name));
+						img.src = instance.image;
+						div.append(img);
+					}
+					const statbox = document.createElement("div");
+					statbox.classList.add("flexttb", "flexgrow");
+
+					{
+						const textbox = document.createElement("div");
+						textbox.classList.add("flexttb", "instancetextbox");
+						const title = document.createElement("h2");
+						title.innerText = instance.name;
+						textbox.append(title);
+						if (instance.description) {
+							const p = document.createElement("p");
+							p.innerText = instance.description;
+							textbox.append(p);
+						}
+						statbox.append(textbox);
+					}
+					div.append(statbox);
+					div.onclick = (_) => {
+						makeRegister(true, instance.url || instance.name);
+					};
+					serverbox.append(div);
+				}
+			} catch {
+				serverbox.innerHTML = "";
+				const errorEl = document.createElement("div");
+				errorEl.classList.add("instance-error");
+				errorEl.textContent = I18n.htmlPages.instanceError();
+				serverbox.append(errorEl);
+			}
+		})();
+	}
 
 	const slides = document.getElementById("ScreenshotSlides");
 	if (slides) {

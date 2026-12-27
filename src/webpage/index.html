@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Machloket: A Spacebar Client</title>
+		<title>Machloket</title>
 		<meta content="Machloket" property="og:title" />
 		<meta content="Join a community of people and start chatting!" property="og:description" />
 		<meta content="Join a community of people and start chatting!" name="description" />
@@ -27,9 +27,6 @@
 		<div id="titleDiv">
 			<img src="/logo.svg" width="40" alt="Machloket icon" />
 			<h2 id="pageTitle">Machloket</h2>
-			<a href="/invite/WYbNha?instance=https%3A%2F%2Fspacebar.chat" class="TitleButtons">
-				Spacebar Server
-			</a>
 			<a href="https://github.com/lbds137/machloket-client" class="TitleButtons"> GitHub </a>
 			<a href="/channels/@me" class="TitleButtons" id="openClient" i18n="htmlPages.openClient">
 				Open client
@@ -39,7 +36,7 @@
 			<div id="hero">
 				<h1 id="welcomeJank" i18n="htmlPages.welcomeJank">Welcome to Machloket</h1>
 				<p id="heroSubtitle" i18n="htmlPages.heroSubtitle">
-					A modern, feature-rich Spacebar client
+					Community chat, built on open-source software.
 				</p>
 				<div id="heroCtas">
 					<a href="/channels/@me" class="heroCta primary" i18n="htmlPages.startHere">Start here</a>
@@ -62,26 +59,14 @@
 				<img src="./home/SS3.webp" class="screenshots hidden" alt="Screenshot 3" />
 				<div id="slideCount"></div>
 			</div>
-			<div class="pagebox">
+			<div class="pagebox" id="instanceSection">
 				<h2 id="compatableInstances" i18n="htmlPages.compatableInstances">
 					Spacebar-Compatible Instances:
 				</h2>
 				<div id="instancebox"></div>
 			</div>
-			<div class="pagebox feature-row">
-				<div class="feature-content">
-					<h2 i18n="htmlPages.featuresTitle">Bot information at a glance</h2>
-					<p i18n="htmlPages.featuresDesc1">
-						See a bot's information and links right where it's mentioned — no digging through
-						catalogs required.
-					</p>
-				</div>
-				<div class="feature-image">
-					<img src="features/spacebar-explorer-int.webp" alt="Feature 1" id="featureImg1" />
-				</div>
-			</div>
 
-			<div class="pagebox feature-row reverse">
+			<div class="pagebox feature-row">
 				<div class="feature-content">
 					<h2 i18n="htmlPages.featuresTitle2">Simple Yet Professional</h2>
 					<p i18n="htmlPages.featuresDesc2">
@@ -92,7 +77,7 @@
 				<div class="feature-image">
 					<img
 						src="features/fermo-settings-design.webp"
-						alt="Machloket settings: appearance, notifications, chat, voice and accessibility options side by side"
+						alt="Machloket settings: appearance, notifications, chat and accessibility options side by side"
 						id="featureImg2"
 					/>
 				</div>
@@ -100,20 +85,18 @@
 
 			<div class="pagebox feature-row">
 				<div class="feature-content">
-					<h2 i18n="htmlPages.featuresTitle3">All Spacebar Features</h2>
+					<h2 i18n="htmlPages.featuresTitle3">Channels, threads, reactions, and more</h2>
 					<p i18n="htmlPages.featuresDesc3">
-						Full support for all Spacebar features: channels, voice, reactions, invites, permissions
-						and more.
+						Organized channels, threads, direct messages, reactions, custom roles, and invites.
 					</p>
 				</div>
 			</div>
 
 			<div class="pagebox feature-row reverse">
 				<div class="feature-content">
-					<h2 i18n="htmlPages.featuresTitle4">PC & Mobile Compatible</h2>
+					<h2 i18n="htmlPages.featuresTitle4">Desktop &amp; Mobile</h2>
 					<p i18n="htmlPages.featuresDesc4">
-						Works flawlessly on both desktop and mobile devices, so you can stay connected wherever
-						you are.
+						Use Machloket from your browser or install it on your phone to stay connected anywhere.
 					</p>
 				</div>
 				<div class="feature-image">
@@ -151,9 +134,14 @@
 				<div id="homeFooterLinks">
 					<a href="https://github.com/lbds137/machloket-client">GitHub</a>
 					<a href="https://github.com/lbds137/machloket-client/tree/main/translations">Translate</a>
-					<a href="/invite/WYbNha?instance=https%3A%2F%2Fspacebar.chat">Spacebar Server</a>
 				</div>
-				<span>Machloket, an open-source Spacebar client</span>
+				<div>Machloket — open-source chat (AGPL-3.0)</div>
+				<div id="homeFooterCredit">
+					Built on
+					<a href="https://spacebar.chat" target="_blank" rel="noreferrer">Spacebar</a>
+					and
+					<a href="https://git.sovrahi.com/oh64/Fermo" target="_blank" rel="noreferrer">Fermo</a>
+				</div>
 			</div>
 		</div>
 	</body>
