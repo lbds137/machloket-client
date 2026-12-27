@@ -304,6 +304,8 @@ test("a switcher late refusal carries ?goback=<current channel>", async ({page, 
 
 	// Tombstone the picked account in the narrow window right after showAccountSwitcher tears
 	// down the current session and toggles #loading, before persistAccountSwitch reads the store.
+	// This MutationObserver timing relies on persistAccountSwitch yielding (`await import("../localuser")`)
+	// before calling readStoredAccounts().
 	await page.evaluate((uid) => {
 		const loading = document.getElementById("loading")!;
 		const obs = new MutationObserver(() => {
@@ -334,4 +336,102 @@ test("a switcher late refusal carries ?goback=<current channel>", async ({page, 
 	expect(loginUrl.pathname).toBe("/login");
 	expect(loginUrl.searchParams.get("goback")).toBe(channelPath);
 	expect(identifies(mockInstance) - before).toBe(0);
+});
+
+// TASK-301: while #typediv is hidden (e.g. standDownComposer during boot while memberReady is
+// still in flight, DM home, forum, or NSFW gate), collapsing it to height: 0 without clipping
+// leaves #realbox overflowing below the viewport. Clicking Switch accounts or later restoring
+// #typediv scrolls window and fires Contextmenu's window scroll listener, detaching the switcher.
+// Off-edge panels (#sideContainDiv / phone #mainarea) must likewise never inflate document scroll
+// dimensions.
+test("hidden composer and off-edge panels do not scroll window or close the account switcher", async ({
+	page,
+}) => {
+	await page.setViewportSize({width: 1280, height: 800});
+	await openMockChannel(page);
+
+	// Seed a second logged-in account so the switcher has a row to pick.
+	await page.evaluate(() => {
+		const info = JSON.parse(localStorage.getItem("userinfos")!) as {
+			users: Record<string, Record<string, unknown> & {serverurls: {wellknown: string}}>;
+			currentuser: string;
+		};
+		const current = info.users[info.currentuser];
+		const uid = "other@example.test" + current.serverurls.wellknown;
+		info.users[uid] = {
+			...current,
+			email: "other@example.test",
+			username: "Other",
+			token: "e2e-other-token",
+			loggedin: true,
+		};
+		localStorage.setItem("userinfos", JSON.stringify(info));
+	});
+
+	let releaseMember!: () => void;
+	const memberHeld = new Promise<void>((r) => {
+		releaseMember = r;
+	});
+	await page.route(
+		"**/api/v9/guilds/*/members/*",
+		async (route) => {
+			await memberHeld;
+			await route.fallback();
+		},
+		{times: 1},
+	);
+
+	await page.reload();
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await expect(page.locator("#typediv")).toHaveCSS("visibility", "hidden");
+
+	const dims = () =>
+		page.evaluate(() => {
+			const chatArea = document.getElementById("chatArea")!;
+			return {
+				scrollWidth: document.documentElement.scrollWidth,
+				scrollHeight: document.documentElement.scrollHeight,
+				innerWidth: window.innerWidth,
+				innerHeight: window.innerHeight,
+				scrollX: window.scrollX,
+				scrollY: window.scrollY,
+				chatOverflowY: chatArea.scrollHeight - chatArea.clientHeight,
+			};
+		});
+
+	// Neither the hidden #typediv nor off-edge #sideContainDiv may inflate the root document
+	// or #chatArea past the viewport.
+	const beforeOpen = await dims();
+	expect(beforeOpen.scrollHeight).toBe(beforeOpen.innerHeight);
+	expect(beforeOpen.scrollWidth).toBe(beforeOpen.innerWidth);
+	expect(beforeOpen.chatOverflowY).toBe(0);
+	expect(beforeOpen.scrollX).toBe(0);
+	expect(beforeOpen.scrollY).toBe(0);
+
+	await page.locator("#userinfo").click();
+	const profile = page.locator(".profile");
+	await expect(profile).toBeVisible();
+	await profile.getByRole("button", {name: "Switch accounts"}).click();
+	const switcher = page.locator(".accountSwitcher");
+	await expect(switcher).toBeVisible();
+
+	// Release memberReady so guild.loadChannel() finishes and restores #typediv while the switcher
+	// is open; the switcher must stay mounted and usable.
+	releaseMember();
+	await expect(page.locator("#typediv")).toHaveCSS("visibility", "visible", {timeout: 10_000});
+	await page.evaluate(
+		() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+	);
+
+	const afterRelease = await dims();
+	expect(afterRelease.scrollX).toBe(0);
+	expect(afterRelease.scrollY).toBe(0);
+	await expect(switcher).toBeVisible();
+	await expect(switcher.locator(".switchtable", {hasText: "Other"})).toBeVisible();
+
+	// Phone layout too: off-screen #mainarea / #sideContainDiv must never widen the document.
+	await page.setViewportSize({width: 390, height: 844});
+	const phoneDims = await dims();
+	expect(phoneDims.scrollWidth).toBe(phoneDims.innerWidth);
+	expect(phoneDims.scrollHeight).toBe(phoneDims.innerHeight);
 });
