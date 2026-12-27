@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T05:19:15Z'
+updated_date: '2026-12-27T07:45:16Z'
 labels:
   - review-lows
   - ui
@@ -41,4 +41,10 @@ Split from TASK-350 (verified open on main; PR #481 role.ts vsmaller and PR #487
 - Type guildjson.presences as presencejson[] instead of unknown[] in src/webpage/jsontypes.ts.
 
 2026-12-27 (PR #504, 1a07b032): Completed src/webpage/user.ts:949-951 failedSrcs comment split (PR #496 low). Added PR #504 round-1 review lows: (1) extend e2e/member-menu.spec.ts rendered-menu slice to start at start - 1 and assert the leading '---' divider before Add roles; (2) optionally factor the duplicated MANAGE_ROLES visible predicate in src/webpage/user.ts User.setUpContextMenu into a shared helper.
+
+PR #509 (TASK-377, MFA form retry on password/email/app-edit) review lows (all low):
+- (low) Optional: re-read factor (TOTP vs WebAuthn) at submit time rather than when the sub-form is built (applies across all mfaRetry call sites).
+- (low) Move duplicated capturePrompts and stubUserSettings into a shared src/webpage/test/ helper and add HTTP method to RecordedRequest in test/setup.ts so mfaFormRetry.test.ts can drop spyFetchMeta/captureWithMeta.
+- (low) Find new-password inputs in fillPasswordChange (mfaFormRetry.test.ts) by a stable handle instead of options.slice(-2).
+- (low) Run opt-in real-server tier (npm run test:e2e:real) once with a TOTP account on change-password and change-email.
 <!-- SECTION:NOTES:END -->
