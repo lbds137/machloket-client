@@ -342,7 +342,7 @@ export const MOCK_USER: mainuserjson = {
 	mfa_enabled: false,
 	premium: false,
 	premium_type: 0,
-	premium_since: "",
+	premium_since: null,
 	purchased_flags: 0,
 	premium_usage_flags: 0,
 	verified: true,
@@ -365,7 +365,7 @@ export const MOCK_BOT_USER: userjson = {
 	theme_colors: null,
 	pronouns: "",
 	premium_type: 0,
-	premium_since: "",
+	premium_since: null,
 	badge_ids: [],
 };
 
@@ -543,7 +543,7 @@ export const MOCK_MEMBER: memberjson = {
 	guild_id: MOCK_GUILD_ID,
 	roles: [],
 	joined_at: "2025-01-01T00:00:00.000Z",
-	premium_since: "",
+	premium_since: null,
 	deaf: false,
 	mute: false,
 	pending: false,
@@ -556,7 +556,7 @@ export const MOCK_BOT_MEMBER: memberjson = {
 	guild_id: MOCK_GUILD_ID,
 	roles: [],
 	joined_at: "2025-01-01T00:00:00.000Z",
-	premium_since: "",
+	premium_since: null,
 	deaf: false,
 	mute: false,
 	pending: false,
@@ -578,7 +578,7 @@ export const MOCK_BLOCKED_USER: userjson = {
 	theme_colors: null,
 	pronouns: "",
 	premium_type: 0,
-	premium_since: "",
+	premium_since: null,
 	badge_ids: [],
 };
 
@@ -589,7 +589,7 @@ export const MOCK_BLOCKED_MEMBER: memberjson = {
 	guild_id: MOCK_GUILD_ID,
 	roles: [],
 	joined_at: "2025-01-01T00:00:00.000Z",
-	premium_since: "",
+	premium_since: null,
 	deaf: false,
 	mute: false,
 	pending: false,
