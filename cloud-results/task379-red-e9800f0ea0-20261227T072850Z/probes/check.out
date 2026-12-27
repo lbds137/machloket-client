@@ -1,0 +1,5 @@
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+rc=0
