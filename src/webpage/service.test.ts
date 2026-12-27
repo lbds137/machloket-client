@@ -307,8 +307,10 @@ async function controlledFrame() {
 
 it("collapses a burst of requests into one update check: one updates:true, one marker write", async () => {
 	const {controller, frame} = await cachingWorker({failingUpdates: true});
-	const {port, messages} = connectPort(controller);
+	// Post setMode before connectPort so self.onmessage runs setMode before attaching the port
+	// (guarantees pingPort's pong observes the new mode).
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	// The files override makes the update's download succeed (/robots.txt is served 200 by
 	// the vitest server): since the no-marker-on-failed-download fix, a download whose
@@ -336,8 +338,8 @@ it("collapses a burst of requests into one update check: one updates:true, one m
 it("a CheckUpdate against an up-to-date marker answers updates:false", async () => {
 	await setUpdates("junk-marker");
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
@@ -363,8 +365,8 @@ it("a CheckUpdate against an up-to-date marker answers updates:false", async () 
 it("an index.html answer for /getupdates is not an update: the marker survives", async () => {
 	await setUpdates("<html>fallback</html>", "text/html");
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
@@ -389,8 +391,8 @@ it("an index.html answer for /getupdates is not an update: the marker survives",
 it("a non-ok /getupdates answer is not an update: the marker survives", async () => {
 	await setUpdates("gone", "text/plain", 404);
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
@@ -433,8 +435,9 @@ it("a failing CDN fetch routed through the worker rejects instead of hanging for
 
 it("with updates unavailable, the cached app shell is bypassed for network", async () => {
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
+	await pingPort(port, messages);
 	try {
 		// A server answering everything with index.html makes the worker treat updates as
 		// unavailable; a stale shell seeded afterwards must then never be served.
@@ -456,6 +459,7 @@ it("with updates unavailable, the cached app shell is bypassed for network", asy
 		expect(res.headers.get("x-usw1")).toBeNull();
 	} finally {
 		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
 		frame.remove();
 	}
 }, 20000);
@@ -466,8 +470,8 @@ it("with updates unavailable, the cached app shell is bypassed for network", asy
 it("a failed /files.json download writes no marker and broadcasts nothing", async () => {
 	await setUpdates("round1-rev", "text/plain", 200, {filesFail: true});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
@@ -497,8 +501,8 @@ it("a failed /files.json download writes no marker and broadcasts nothing", asyn
 it("the updates broadcast does not precede the download's cache writes", async () => {
 	await setUpdates("round1-rev-b", "text/plain", 200, {files: JSON.stringify({"robots.txt": "x"})});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await seedMarker("junk-marker");
 	try {
@@ -1440,9 +1444,9 @@ it("dev API trace intercept forwards POST once without re-sending and delivers _
 it("Disabled mode passes through to network instead of serving cached app files (TASK-42)", async () => {
 	await setUpdates("disabled-mode-rev", "text/plain", 200, {files: JSON.stringify({})});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	await seedMarker("disabled-mode-rev");
 	controller.postMessage({data: "disabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await (
 		await caches.open("cache")
@@ -1461,9 +1465,9 @@ it("Disabled mode passes through to network instead of serving cached app files 
 it("client routes hit precached /*.html cache entries (TASK-42)", async () => {
 	await setUpdates("precache-routes-rev", "text/plain", 200, {files: JSON.stringify({})});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	await seedMarker("precache-routes-rev");
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	const cache = await caches.open("cache");
 	await cache.put("/app.html", new Response("cached-app", {headers: {"x-precache": "app"}}));
@@ -1496,9 +1500,9 @@ it("client routes hit precached /*.html cache entries (TASK-42)", async () => {
 it("the server's own pages never come from the worker's cache (TASK-322)", async () => {
 	await setUpdates("server-pages-rev", "text/plain", 200, {files: JSON.stringify({})});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	await seedMarker("server-pages-rev");
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	const cache = await caches.open("cache");
 	const stale = () => new Response("stale", {headers: {"x-precache": "stale"}});
@@ -1524,9 +1528,9 @@ it("the server's own pages never come from the worker's cache (TASK-322)", async
 it("persisted SW mode survives a worker restart without re-sending setMode (TASK-42 EU-1)", async () => {
 	await setUpdates("persist-mode-rev", "text/plain", 200, {files: JSON.stringify({})});
 	const {controller: c1, frame: f1} = await cachingWorker();
-	const p1 = connectPort(c1);
 	await seedMarker("persist-mode-rev");
 	c1.postMessage({data: "enabled", code: "setMode"});
+	const p1 = connectPort(c1);
 	await pingPort(p1.port, p1.messages);
 	await until(
 		"persisted /mode entry in save cache",
@@ -1694,8 +1698,8 @@ it("SW.isValid resolves false in default mode without leaking a listener (TASK-4
 
 it("CheckUpdate joins an already in-flight checkCache instead of starting a second download (TASK-40)", async () => {
 	const {controller, frame} = await cachingWorker({failingUpdates: true});
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await setUpdates("concurrent-rev", "text/plain", 200, {
 		files: JSON.stringify({"robots.txt": "x"}),
@@ -1831,8 +1835,8 @@ it("precached HTML fetched via a clean-URL redirect is stripped of redirected fl
 		redirectAppHtml: true,
 	});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	const navFrame = document.createElement("iframe");
 	try {
@@ -1911,8 +1915,8 @@ it("Disabled mode detects updates without downloading precache files, and later 
 		files: JSON.stringify({"robots.txt": "robots.txt"}),
 	});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "disabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	try {
 		// Same revision as first sighting: CheckUpdate reports false, no files.json fetch or marker.
@@ -1947,6 +1951,7 @@ it("Disabled mode detects updates without downloading precache files, and later 
 		// and sync /disabled-rev on the precache path.
 		await (await caches.open("save")).delete("/disabled-rev");
 		controller.postMessage({data: "enabled", code: "setMode"});
+		await waitForWorkerActivate(controller);
 		await pingPort(port, messages);
 		await frame.contentWindow!.fetch("/robots.txt?after-enable=1");
 		await until(
@@ -1972,8 +1977,8 @@ it("Disabled mode persists its update baseline across worker restarts (TASK-42)"
 	});
 	// Worker 1: first sighting in Disabled mode records baseline without precaching.
 	const w1 = await cachingWorker();
-	const p1 = connectPort(w1.controller);
 	w1.controller.postMessage({data: "disabled", code: "setMode"});
+	const p1 = connectPort(w1.controller);
 	await pingPort(p1.port, p1.messages);
 	p1.port.postMessage({code: "CheckUpdate"});
 	await until(
@@ -2054,9 +2059,9 @@ it("Disabled mode persists its update baseline across worker restarts (TASK-42)"
 it("offlineOnly mode caches query-versioned stylesheets under cacheLookupKey and skips /getupdates write-through", async () => {
 	await setUpdates("offline-css-rev", "text/plain", 200, {files: JSON.stringify({})});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	await seedMarker("offline-css-rev");
 	controller.postMessage({data: "offlineOnly", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	try {
 		const res = await frame.contentWindow!.fetch("/style.css?v=offline-pin-1");
@@ -2087,9 +2092,9 @@ it("offlineOnly mode caches query-versioned stylesheets under cacheLookupKey and
 it("getfile network fallback preserves redirected responses for non-HTML fetches (PR #310 low)", async () => {
 	await setUpdates("non-html-redirect-rev", "text/plain", 200, {files: JSON.stringify({})});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	await seedMarker("non-html-redirect-rev");
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	try {
 		const res = await frame.contentWindow!.fetch("/__test/sw-redirect");
@@ -2203,11 +2208,11 @@ it("SW.start aborts and unregisters when mode flips to Unregistered mid-register
 it("API-trace fetch rejection settles cleanly without wedging the worker (PR #310 low)", async () => {
 	await setUpdates("trace-reject-rev", "text/plain", 200, {files: JSON.stringify({})});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	await seedMarker("trace-reject-rev");
 	// Control: in enabled mode without apiUrls, a GET to a failing same-origin URL enters
 	// getfile() and returns a 503 fallback response rather than rejecting.
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	try {
 		const control = await frame.contentWindow!.fetch("/__test/sw-trace-fail").then(
@@ -2248,8 +2253,8 @@ it("downloadAllFiles bounds concurrent precache fetches below the HTTP/1.1 conne
 	const manifest = {__test: {"sw-precache-probe": probes}};
 	await setUpdates("bounded-batch-rev", "text/plain", 200, {files: JSON.stringify(manifest)});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await seedMarker("old-batch-rev");
 	try {
@@ -2289,8 +2294,8 @@ it("downloadAllFiles aborts and writes no marker when a precache response fails 
 	};
 	await setUpdates("trunc-precache-rev", "text/plain", 200, {files: JSON.stringify(manifest)});
 	const {controller, frame} = await cachingWorker();
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await seedMarker("old-trunc-rev");
 	try {
@@ -2362,8 +2367,8 @@ it("Disabled mode ignores a pre-existing stale cache marker when no disabled-rev
 
 it("awaitActivate waits for already-queued in-flight update work before replying done (PR #332 low)", async () => {
 	const {controller, frame} = await cachingWorker({failingUpdates: true});
-	const {port, messages} = connectPort(controller);
 	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
 	await pingPort(port, messages);
 	await setUpdates("await-activate-rev", "text/plain", 200, {
 		files: JSON.stringify({"robots.txt": "robots.txt"}),
@@ -2435,6 +2440,7 @@ it("up-to-date Enabled check syncs /disabled-rev so switching to Disabled still 
 		// Switching to Disabled mode must retain that baseline and detect a deploy.
 		const beforeCount = messages.length;
 		controller.postMessage({data: "disabled", code: "setMode"});
+		await waitForWorkerActivate(controller);
 		await pingPort(port, messages);
 		await setUpdates("enabled-sync-rev-2", "text/plain", 200, {
 			files: JSON.stringify({"robots.txt": "robots.txt"}),

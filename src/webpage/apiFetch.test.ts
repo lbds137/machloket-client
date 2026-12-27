@@ -264,11 +264,18 @@ describe("apiFetch wrapper", () => {
 			makeFakeMessage: vi.fn(async () => bubble),
 			slowmode: vi.fn(),
 		}) as InstanceType<typeof Channel>;
-		void sendChannel.sendMessage("hello", {nonce: "n-timeout"});
-		await vi.waitFor(() => expect(bubble.failed).toHaveBeenCalledTimes(1));
-		expect(configuredTimeout).toBe(30_000);
-		// Hand the real XHR back: the stub must not leak into the tests after this one.
-		vi.stubGlobal("XMLHttpRequest", realXHR);
+		// Pause rAF (models a hidden tab or throttled Vitest iframe under load): the XHR send
+		// must not wait on a paint frame before firing and timing out (TASK-184).
+		const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(() => 0);
+		try {
+			void sendChannel.sendMessage("hello", {nonce: "n-timeout"});
+			await vi.waitFor(() => expect(bubble.failed).toHaveBeenCalledTimes(1));
+			expect(configuredTimeout).toBe(30_000);
+		} finally {
+			rafSpy.mockRestore();
+			// Hand the real XHR back: the stub must not leak into the tests after this one.
+			vi.stubGlobal("XMLHttpRequest", realXHR);
+		}
 	});
 
 	it("sends fetches with redirect: 'error'", async () => {

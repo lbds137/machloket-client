@@ -1930,10 +1930,15 @@ class Channel extends SnowFlake {
 		}
 		await Promise.all(waits);
 	}
+	/**
+	 * Scrolls to and optionally flashes `id`, fetching surrounding messages if needed.
+	 * When `opts.openIfClosed` is `false` without `opts.genid`, `Channel.genid` is snapshotted at
+	 * entry and the call is dropped if any newer build (including this channel's) bumps `Channel.genid`.
+	 */
 	async focus(id: string, flash = true, opts?: {openIfClosed?: boolean; genid?: number}) {
 		const openIfClosed = opts?.openIfClosed ?? true;
 		const startGen = opts?.genid ?? Channel.genid;
-		const stillCurrent = () => this.localuser.channelfocus === this && startGen === Channel.genid;
+		const stillCurrent = () => this.isCurrentBuild(startGen);
 		if (!openIfClosed && !stillCurrent()) return;
 		const prom = this.getMessages(id);
 
@@ -3845,7 +3850,7 @@ class Channel extends SnowFlake {
 		}
 
 		await prom;
-		if (id !== Channel.genid || this.localuser.channelfocus !== this) {
+		if (!this.isCurrentBuild(id)) {
 			return;
 		}
 		this.makereplybox();
@@ -4328,6 +4333,9 @@ class Channel extends SnowFlake {
 	private reaskToken?: number;
 	/** The generation of this channel's latest build, the one `infinitefocus` belongs to. */
 	private buildGen = 0;
+	private isCurrentBuild(gid: number): boolean {
+		return gid === Channel.genid && this.localuser.channelfocus === this;
+	}
 	async tryfocusinfinate(id: string | void, flash = false) {
 		// Claimed before the jump target's lookup: a message arriving meanwhile would otherwise
 		// start its own build, at the last-read message, in the jump's place.
@@ -4345,7 +4353,7 @@ class Channel extends SnowFlake {
 		const loading = document.getElementById("loadingdiv") as HTMLDivElement;
 		try {
 			if (typeof id === "string" && !this.messages.has(id)) await this.getmessage(id);
-			if (gid !== Channel.genid || this.localuser.channelfocus !== this) return abandon();
+			if (!this.isCurrentBuild(gid)) return abandon();
 			const messages = document.getElementById("scrollWrap") as HTMLDivElement;
 			const messageContainers = Array.from(messages.getElementsByClassName("messagecontainer"));
 			for (const thing of messageContainers) {
@@ -4421,7 +4429,7 @@ class Channel extends SnowFlake {
 			}
 			Channel.clearScrollWrapLeaks();
 			const div = await this.infinite.getDiv(id, flash);
-			if (gid !== Channel.genid || this.localuser.channelfocus !== this) return abandon();
+			if (!this.isCurrentBuild(gid)) return abandon();
 			messages.append(div);
 			/*
 			await this.infinite.watchForChange().then(async (_) => {
@@ -4434,13 +4442,13 @@ class Channel extends SnowFlake {
 			});
 			*/
 			await this.focus(id, flash, {openIfClosed: false, genid: gid});
-			if (gid !== Channel.genid || this.localuser.channelfocus !== this) return abandon();
+			if (!this.isCurrentBuild(gid)) return abandon();
 			loading.classList.remove("loading");
 			//this.infinite.focus(id.id,false);
 		} catch (e) {
 			abandon();
 			// The skeleton belongs to whichever build is newest.
-			if (gid === Channel.genid && this.localuser.channelfocus === this) {
+			if (this.isCurrentBuild(gid)) {
 				loading?.classList.remove("loading");
 			}
 			throw e;
@@ -5655,7 +5663,6 @@ class Channel extends SnowFlake {
 				embeds,
 				{timestamp: msgTimestamp},
 			);
-			await new Promise((resolve) => requestAnimationFrame(resolve));
 
 			// A send on a rate-limited route waits out the window before it goes (the bubble is up).
 			await waitRateLimit(sendUrl(), "POST", ticket);
@@ -5718,7 +5725,6 @@ class Channel extends SnowFlake {
 				embeds,
 				{timestamp: msgTimestamp},
 			);
-			await new Promise((resolve) => requestAnimationFrame(resolve));
 			// A send on a rate-limited route waits out the window before it goes (the bubble is up).
 			await waitRateLimit(sendUrl(), "POST", ticket);
 			try {
