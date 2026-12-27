@@ -46,18 +46,20 @@ test("the codes fit a phone and survive a tap outside and Escape, until I've sav
 	await expect(screen).toBeVisible();
 	await expect(screen.locator(".backupCodeGrid code")).toHaveText(CODES);
 
-	const width = page.viewportSize()!.width;
+	const {width, height} = page.viewportSize()!;
 	const box = (await screen.boundingBox())!;
 	expect(box.x).toBeGreaterThanOrEqual(0);
 	expect(box.x + box.width).toBeLessThanOrEqual(width);
 	for (const code of await screen.locator(".backupCodeGrid code").all()) {
 		await code.scrollIntoViewIfNeeded();
 		// WebKit at 3x DPR (iPhone 15) reports ~0.9999 IntersectionObserver ratio from subpixel
-		// rounding; pair ratio: 0.99 with an explicit horizontal bounding-box check.
+		// rounding; pair ratio: 0.99 with explicit horizontal and vertical bounding-box checks.
 		await expect(code).toBeInViewport({ratio: 0.99});
 		const codeBox = (await code.boundingBox())!;
 		expect(codeBox.x).toBeGreaterThanOrEqual(0);
 		expect(codeBox.x + codeBox.width).toBeLessThanOrEqual(width);
+		expect(codeBox.y).toBeGreaterThanOrEqual(0);
+		expect(codeBox.y + codeBox.height).toBeLessThanOrEqual(height);
 	}
 
 	await page.mouse.click(2, 2);
@@ -73,8 +75,13 @@ test("the codes fit a phone and survive a tap outside and Escape, until I've sav
 
 	const done = screen.getByRole("button", {name: "I've saved them", exact: true});
 	await done.scrollIntoViewIfNeeded();
-	// Same 3x DPR subpixel rounding tolerance as above.
+	// Same 3x DPR subpixel rounding tolerance + explicit bounding-box containment as above.
 	await expect(done).toBeInViewport({ratio: 0.99});
+	const doneBox = (await done.boundingBox())!;
+	expect(doneBox.x).toBeGreaterThanOrEqual(0);
+	expect(doneBox.x + doneBox.width).toBeLessThanOrEqual(width);
+	expect(doneBox.y).toBeGreaterThanOrEqual(0);
+	expect(doneBox.y + doneBox.height).toBeLessThanOrEqual(height);
 	if (process.env.E2E_SHOTS) await page.screenshot({path: "docs/local/backup-codes-phone.png"});
 	await done.tap();
 	await expect(screen).toHaveCount(0);

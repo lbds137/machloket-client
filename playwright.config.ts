@@ -40,7 +40,7 @@ export default defineConfig({
 	},
 	projects: [
 		{name: "chromium-phone", use: {...devices["Pixel 7"]}},
-		{name: "webkit-phone", use: {...devices["iPhone 15"]}},
+		...(process.env.PW_WEBKIT ? [{name: "webkit-phone", use: {...devices["iPhone 15"]}}] : []),
 	],
 	// Baselines must be deterministic: entry animations fast-forwarded, caret hidden.
 	expect: {

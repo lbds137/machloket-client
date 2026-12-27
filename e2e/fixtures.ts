@@ -255,22 +255,24 @@ export async function expectRequests(
 	return matching();
 }
 
+function skipPinShot(reason: string, name: string): void {
+	const description = `skipped ${reason}: ${name}`;
+	base.info().annotations.push({type: "pinShot", description});
+	// The list reporter doesn't print annotations, and the HTML report uploads only on failure.
+	console.log(`pinShot ${description}`);
+}
+
 /** Deck-local pixel pin. The baselines encode the Deck's font rendering; a CI runner's
  * fonts can never match them, so under CI this is a no-op and the spec's DOM asserts lead
  * (the pins only ever guarded local rendering — the tooling scope doc keeps pixels local). */
 export async function pinShot(locator: Locator, name: string): Promise<void> {
 	if (process.env.CI) {
-		base.info().annotations.push({type: "pinShot", description: `skipped under CI: ${name}`});
-		// The list reporter doesn't print annotations, and the HTML report uploads only on failure.
-		console.log(`pinShot skipped under CI: ${name}`);
+		skipPinShot("under CI", name);
 		return;
 	}
-	if (base.info().project.name !== "chromium-phone") {
-		base.info().annotations.push({
-			type: "pinShot",
-			description: `skipped on ${base.info().project.name}: ${name}`,
-		});
-		console.log(`pinShot skipped on ${base.info().project.name}: ${name}`);
+	const browser = base.info().project.use.browserName ?? base.info().project.use.defaultBrowserType;
+	if (browser !== "chromium") {
+		skipPinShot(`on ${base.info().project.name}`, name);
 		return;
 	}
 	await expect(locator).toHaveScreenshot(name);
