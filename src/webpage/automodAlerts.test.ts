@@ -392,12 +392,58 @@ describe("AutoMod alert messages (type 24) — TASK-390", () => {
 		expect(authorWithPerms.msg.canEdit()).toBe(false);
 	});
 
-	it("does not collapse a type 24 alert when the offending author is blocked", () => {
-		const {msg, channel} = makeAlertMessage({type: 24, authorBlocked: true});
-		const div = msg.generateMessage()!;
-		expect(div.querySelector(".blocked")).toBeNull();
-		expect(div.querySelector(".automodNotice")).not.toBeNull();
-		expect(Channel.prototype.notiGates.call(channel, msg)).toBe(true);
+	it("does not collapse a type 24 alert when the offending author is blocked and breaks blocked-author runs around it", () => {
+		const {msg: alertMsg, channel, offender} = makeAlertMessage({type: 24, authorBlocked: true});
+		const makeBlockedPost = (id: string, body: string) =>
+			Object.assign(Object.create(Message.prototype), {
+				id,
+				type: 0,
+				flags: 0,
+				timestamp: "2026-12-27T18:01:00.000Z",
+				author: offender,
+				owner: channel,
+				headers: {},
+				mentions: new Set<string>(),
+				reactions: [],
+				attachments: [],
+				stickers: [],
+				embeds: [],
+				edited_timestamp: null,
+				content: new MarkDown(body, channel as unknown as InstanceType<typeof Channel>),
+				div: document.createElement("div"),
+			}) as unknown as TestMessage;
+
+		const ch = channel as unknown as InstanceType<typeof Channel>;
+		const before = makeBlockedPost("9000", "before alert");
+		const after = makeBlockedPost("9002", "after alert");
+		ch.messages.set(before.id, before);
+		ch.messages.set(alertMsg.id, alertMsg);
+		ch.messages.set(after.id, after);
+		ch.idToNext.set(before.id, alertMsg.id);
+		ch.idToPrev.set(alertMsg.id, before.id);
+		ch.idToNext.set(alertMsg.id, after.id);
+		ch.idToPrev.set(after.id, alertMsg.id);
+
+		// Sequence [before, alert, after]:
+		// 1. `before` counts only itself (1), not the alert or `after`.
+		const beforeDiv = before.generateMessage()!;
+		expect(beforeDiv.querySelector(".blocked")?.textContent).toBe(I18n.showBlockedMessages("1"));
+		// 2. The type 24 alert renders normally, never collapsed.
+		const alertDiv = alertMsg.generateMessage(before)!;
+		expect(alertDiv.querySelector(".blocked")).toBeNull();
+		expect(alertDiv.querySelector(".automodNotice")).not.toBeNull();
+		// 3. `after` starts its own fresh blocked-message toggle instead of becoming zeroheight.
+		const afterDiv = after.generateMessage(alertMsg)!;
+		expect(afterDiv.classList.contains("zeroheight")).toBe(false);
+		expect(afterDiv.querySelector(".blocked")?.textContent).toBe(I18n.showBlockedMessages("1"));
+
+		// Clicking reveal on `before` reveals only `before`, leaving `alert` and `after` intact.
+		beforeDiv.querySelector<HTMLElement>(".blocked span")?.click();
+		expect(beforeDiv.querySelector(".blocked")?.textContent).toBe(I18n.hideBlockedMessages());
+		expect(alertDiv.querySelector(".automodNotice")).not.toBeNull();
+		expect(afterDiv.querySelector(".blocked")?.textContent).toBe(I18n.showBlockedMessages("1"));
+
+		expect(Channel.prototype.notiGates.call(channel, alertMsg)).toBe(true);
 	});
 
 	it("uses AutoMod as the notification title sender and hides the offending user's avatar", () => {
@@ -511,6 +557,8 @@ describe("AutoMod alert messages (type 24) — TASK-390", () => {
 	});
 });
 
+// TASK-390 also verifies that 429 answers on AutoMod-checked message edits (PATCH messages) and
+// thread renames (PATCH channels) retry once and surface refusals cleanly without losing user text.
 describe("AutoMod 429 handling on message edit and thread rename", () => {
 	it("retries a single 429 on message edit and reopens the editor with draft + refusal on repeated 429", async () => {
 		const {msg, channel} = makeAlertMessage({type: 0, authorIsSelf: true});

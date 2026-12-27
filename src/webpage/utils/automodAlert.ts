@@ -22,7 +22,7 @@ export interface AutomodAlertData {
 	decisionOutcome: AutomodDecisionOutcome;
 }
 
-const TIMEOUT_PRESET_LABELS: readonly {seconds: number; label: () => string}[] = [
+export const AUTOMOD_TIMEOUT_PRESETS: readonly {seconds: number; label: () => string}[] = [
 	{seconds: 60, label: () => I18n.automod.actionTimeoutPreset1m()},
 	{seconds: 300, label: () => I18n.automod.actionTimeoutPreset5m()},
 	{seconds: 600, label: () => I18n.automod.actionTimeoutPreset10m()},
@@ -31,12 +31,24 @@ const TIMEOUT_PRESET_LABELS: readonly {seconds: number; label: () => string}[] =
 	{seconds: 604800, label: () => I18n.automod.actionTimeoutPreset1w()},
 ];
 
-/** Formats an AutoMod timeout duration (in positive seconds) using the same preset copy as AutoMod
- * settings, falling back to pluralized seconds for custom durations. */
+/** Formats an AutoMod timeout duration (in positive seconds) using the shared preset copy,
+ * falling back to pluralized seconds for custom durations. */
 export function formatAutomodTimeout(seconds: number): string {
-	const preset = TIMEOUT_PRESET_LABELS.find((p) => p.seconds === seconds);
+	const preset = AUTOMOD_TIMEOUT_PRESETS.find((p) => p.seconds === seconds);
 	if (preset) return preset.label();
 	return I18n.automod.timeoutSeconds(String(seconds));
+}
+
+/** Looks up the alert's originating channel, strictly scoped to the same guild so a cross-guild
+ * channel_id can never resolve or leak another server's channel name. */
+export function resolveAlertChannel<T extends {guild?: {id?: string}}>(
+	channelids: ReadonlyMap<string, T> | undefined,
+	alert: AutomodAlertData,
+	guildId: string | undefined,
+): T | undefined {
+	if (!alert.channelId || !guildId || !channelids) return undefined;
+	const ch = channelids.get(alert.channelId);
+	return ch && ch.guild?.id === guildId ? ch : undefined;
 }
 
 function parsePositiveSeconds(raw: string | undefined): number | null {
