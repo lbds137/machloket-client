@@ -784,7 +784,11 @@ class Localuser {
 		this.updateTranslations();
 		// Last: an account whose construction threw never runs the page (index.ts boots none).
 		noteActiveAccount(userinfo.uid, userinfo);
-		setVerifyEmailRequiredHandler(userinfo.uid, userinfo, () => {
+		this.registerVerifyEmailHandler();
+	}
+	private registerVerifyEmailHandler(): void {
+		if (!this.userinfo || this.swapped) return;
+		setVerifyEmailRequiredHandler(this.userinfo.uid, this.userinfo, () => {
 			if (!this.swapped) this.verifyEmailScreen.show();
 		});
 	}
@@ -868,6 +872,7 @@ class Localuser {
 		// Not behind the slower fetches below: this warns of an account takeover.
 		if (!this.swapped) {
 			void this.recoveryBanner.refresh();
+			this.registerVerifyEmailHandler();
 			this.verifyEmailScreen.applyReady(
 				ready.d.required_action,
 				ready.d.user.email ?? this.userinfo?.email,

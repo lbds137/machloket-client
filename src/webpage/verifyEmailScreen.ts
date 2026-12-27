@@ -108,6 +108,7 @@ export class VerifyEmailScreen {
 		screen.hidden = false;
 		const page = document.getElementById("page");
 		if (page) page.inert = true;
+		if (freshShow) titleEl?.focus();
 	}
 
 	hide(): void {
@@ -191,7 +192,7 @@ export class VerifyEmailScreen {
 			currentBtn.textContent = I18n.verifyEmail.resend();
 		}
 
-		if (res && (res.status === 204 || res.ok)) {
+		if (res?.ok) {
 			this.setStatus(I18n.verifyEmail.sent());
 		} else if (res?.status === 400) {
 			this.setStatus(I18n.verifyEmail.alreadyOrMissing());
@@ -268,6 +269,10 @@ export class VerifyEmailScreen {
 			if (!ok || stops !== this.stops) return;
 			const info = getBulkInfo();
 			pageNav.go(Object.keys(info.users).length > 0 ? "/channels/@me" : "/login");
+		} catch {
+			if (stops === this.stops && this.shown) {
+				this.setStatus(I18n.verifyEmail.failed());
+			}
 		} finally {
 			this.loggingOut = false;
 			const currentBtn = document.getElementById("verifyEmailLogout") as HTMLButtonElement | null;
