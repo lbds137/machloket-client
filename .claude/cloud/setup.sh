@@ -86,11 +86,13 @@ echo "== test user"
 tuser=${CLOUD_TEST_USER:-cloudtest}
 user_fail() { echo "test user FAILED: $1; run the suite as root (browser tiers will fail: Chromium cannot run as root without --no-sandbox)"; exit 0; }
 id "$tuser" >/dev/null 2>&1 || useradd -m "$tuser" >/dev/null 2>&1 || user_fail "useradd $tuser"
+tuid=$(id -u "$tuser") || user_fail "resolve uid for $tuser"
+[ "$tuid" != 0 ] || user_fail "refusing uid-0 test user ($tuser)"
 thome=$(getent passwd "$tuser" | cut -d: -f6); [ -n "$thome" ] && [ -d "$thome" ] || user_fail "no home for $tuser"
-# Kill the test user's stray processes (a crashed earlier run's npm/git) before anything
-# below: a live one could re-swap state in $thome while root checks and copies. By uid,
-# not pattern; no pkill or nothing to kill is fine.
-pkill -u "$tuser" 2>/dev/null || true
+# Kill the test user's stray processes (a crashed earlier run's npm/git) with SIGKILL before
+# anything below: a live one could trap SIGTERM and re-swap state in $thome while root checks
+# and copies. By uid, not pattern; no pkill or nothing to kill is fine.
+pkill -KILL -u "$tuser" 2>/dev/null || true
 twork="$thome/cloud"; trepo="$twork/repo"
 # Refuse a symlinked $twork/$trepo BEFORE any rm/cp below: a rerun's install scripts run as
 # the test user in $thome and could swap one in; root's rm/cp must never act through a link.
@@ -114,20 +116,22 @@ rm -rf -- "$trepo/docs/local" "$trepo/.claude/settings.local.json"
 # come from the session's own checkout, a fresh clone whose refs all came from origin), so:
 # drop the copied worktree checkout dirs AND the copied .git/worktrees metadata (its gitdir
 # files hold absolute paths into the SOURCE checkout, so a prune would never call the entries
-# stale), drop the copied .git/hooks and FETCH_HEAD up front (no hook may fire in the copy;
-# fetch leftovers carry machine-local state), remove all remotes, unset local auth/exec-
-# bearing config (credential.*, http extraheader/proxy, url insteadOf, include paths, core
-# sshCommand/askPass/hooksPath/fsmonitor/gitProxy/editor/pager/sequenceEditor, filter.*,
-# diff external/textconv and merge drivers, gpg programs, alias.*), detach
-# HEAD IN PLACE — the suite tests the cut tree, not wherever origin/main sits — then delete
-# every local branch and refuse loudly if any survive, and drop .git/logs after those calls
+# stale), drop the copied .git/hooks, .git/modules, .git/config.worktree and FETCH_HEAD up
+# front (no hook may fire in the copy; fetch/submodule/worktree leftovers carry machine-local
+# state), remove all remotes, unset local auth/exec-bearing config (credential.*, http
+# extraheader/proxy, url insteadOf, include paths, core sshCommand/askPass/hooksPath/fsmonitor/
+# gitProxy/editor/pager/sequenceEditor, filter.*, diff external/textconv and merge drivers,
+# gpg programs, alias.*, submodule.*.url, sendemail.*.smtppass, lfs.*.url, remote.*.lfsurl,
+# extensions.worktreeConfig), detach HEAD IN PLACE — the suite tests the cut tree, not
+# wherever origin/main sits — then delete every non-tag ref (branches, stash, notes,
+# refs/original/*) and refuse loudly if any survive, and drop .git/logs after those calls
 # (the copy's own checkout writes a fresh HEAD reflog entry). All of this runs as root
 # BEFORE the chown below, with explicit -c safe.directory so non-root source checkouts never
 # fail dubious-ownership checks, and every git call checks its rc. Path-valued keys
 # (http sslKey/cookieFile) are left alone deliberately: they name files, not credentials,
 # and the copy's git never reaches the network (the remotes are gone above).
-rm -rf -- "$trepo/.claude/worktrees" "$trepo/.git/worktrees" "$trepo/.git/hooks"
-rm -f -- "$trepo/.git/FETCH_HEAD"
+rm -rf -- "$trepo/.claude/worktrees" "$trepo/.git/worktrees" "$trepo/.git/hooks" "$trepo/.git/modules"
+rm -f -- "$trepo/.git/FETCH_HEAD" "$trepo/.git/config.worktree"
 remotes=$(git -c safe.directory="$trepo" -C "$trepo" remote) || user_fail "list remotes in the copy"
 if [ -n "$remotes" ]; then
   while IFS= read -r r; do
@@ -135,7 +139,7 @@ if [ -n "$remotes" ]; then
     git -c safe.directory="$trepo" -C "$trepo" remote remove "$r" || user_fail "remove remote $r in the copy"
   done <<< "$remotes"
 fi
-cfg_keys=$(git -c safe.directory="$trepo" -C "$trepo" config --local --name-only --get-regexp '^(credential\.|http(\..+)?\.(extraheader|proxy)$|url\..+\.(push)?insteadof$|include(\.|if\..+\.)path$|core\.(sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|sequenceeditor)$|filter\.|diff\.external$|diff\..+\.textconv$|merge\..+\.driver$|gpg(\.ssh)?\.program$|alias\.)')
+cfg_keys=$(git -c safe.directory="$trepo" -C "$trepo" config --local --name-only --get-regexp '^(credential\.|http(\..+)?\.(extraheader|proxy)$|url\..+\.(push)?insteadof$|include(\.|if\..+\.)path$|core\.(sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|sequenceeditor)$|filter\.|diff\.external$|diff\..+\.textconv$|merge\..+\.driver$|gpg(\.ssh)?\.program$|alias\.|submodule\..+\.url$|sendemail(\..+)?\.smtppass$|lfs(\..+)?\.url$|remote\..+\.lfsurl$|extensions\.worktreeconfig$)')
 rc=$?
 if [ "$rc" -eq 0 ]; then
   cfg_keys=$(printf '%s\n' "$cfg_keys" | sort -u)
@@ -147,14 +151,21 @@ elif [ "$rc" -ne 1 ]; then
   user_fail "read local git config in the copy (rc $rc)"
 fi
 git -c safe.directory="$trepo" -C "$trepo" checkout -q --detach || user_fail "detach HEAD in the copy"
-git -c safe.directory="$trepo" -C "$trepo" for-each-ref --format='%(refname:short)' refs/heads/ \
-  | while read -r b; do git -c safe.directory="$trepo" -C "$trepo" branch -D -- "$b" >/dev/null 2>&1; done
-left=$(git -c safe.directory="$trepo" -C "$trepo" for-each-ref --format='%(refname:short)' refs/heads/) || user_fail "list the copy's local branches"
-[ -z "$left" ] || user_fail "local branches survived the VM-copy cleanup: $left"
+all_refs=$(git -c safe.directory="$trepo" -C "$trepo" for-each-ref --format='%(refname)') || user_fail "list refs in the copy"
+if [ -n "$all_refs" ]; then
+  while IFS= read -r ref; do
+    [ -n "$ref" ] || continue
+    case "$ref" in refs/tags/*) continue ;; esac
+    git -c safe.directory="$trepo" -C "$trepo" update-ref -d -- "$ref" >/dev/null 2>&1 || user_fail "delete ref $ref in the copy"
+  done <<< "$all_refs"
+fi
+rem_refs=$(git -c safe.directory="$trepo" -C "$trepo" for-each-ref --format='%(refname)') || user_fail "list the copy's non-tag refs"
+left=$(printf '%s\n' "$rem_refs" | awk 'NF && $0 !~ /^refs\/tags\//')
+[ -z "$left" ] || user_fail "non-tag refs survived the VM-copy cleanup: $left"
 treh=$(git -c safe.directory="$trepo" -C "$trepo" rev-parse HEAD) || user_fail "read the copy's HEAD"
 srch=$(git -c safe.directory="$src" -C "$src" rev-parse HEAD) || user_fail "read the source checkout's HEAD"
 [ "$treh" = "$srch" ] || { echo "test tree FAILED: copy is on $treh, source checkout on $srch; fix the copy or rerun setup before the suite"; exit 0; }
-dirty=$(git -c safe.directory="$trepo" -C "$trepo" status --porcelain) || user_fail "check working tree cleanliness in the copy"
+dirty=$(git -c safe.directory="$trepo" -C "$trepo" status --porcelain --untracked-files=all) || user_fail "check working tree cleanliness in the copy"
 if [ -n "$dirty" ]; then
   dirty_summary=$(printf '%s\n' "$dirty" | head -n 5 | awk 'NR>1{printf "; "} {printf "%s", $0}')
   echo "test tree FAILED: copy has uncommitted changes at $treh ($dirty_summary); commit or clean the source checkout and rerun setup before the suite"
@@ -175,19 +186,96 @@ else
   echo "  npm: full log kept at $ciout"
   user_fail "npm ci"
 fi
-# Playwright's chromium: system libraries as root (its installer names the apt packages),
-# then the browser binary fetched as root into the test user's own dir and chowned to that
-# user (see the install below).
-# The deps installer must be the LOCKED playwright from the copy's node_modules: npx in the
-# source checkout (no node_modules yet) would fetch the latest release and run it as root.
+# Playwright's chromium system libraries (TASK-254): never execute $trepo/node_modules/.bin/playwright
+# as root (that tree was written by npm ci as $tuser). Instead, run `playwright install-deps
+# --dry-run chromium` as $tuser to learn which apt packages are missing, validate every token
+# as a strict Debian package name, and elevate only `apt-get update` / `apt-get install -- ...`.
 depout=$(mktemp) || user_fail "temp file for the install-deps log"
-if "$trepo/node_modules/.bin/playwright" install-deps chromium >"$depout" 2>&1; then
+pw_dry_run() {
+  runuser -u "$tuser" -- bash -c 'cd "$1" && ./node_modules/.bin/playwright install-deps --dry-run chromium' _ "$trepo" >"$depout" 2>&1
+}
+pw_apt_update() {
+  local wait_s=${CLOUD_APT_RETRY_SLEEP:-15} try urc=0
+  for try in 1 2; do
+    if timeout 120 apt-get update -qq >>"$depout" 2>&1; then return 0; else urc=$?; fi
+    if [ "$try" = 1 ]; then sleep "$wait_s"; fi
+  done
+  return "$urc"
+}
+dep_ok=0
+dep_rc=0
+apt_updated=0
+if pw_dry_run; then
+  dep_ok=1
+else
+  dep_rc=$?
+  # On a fresh VM with a cold apt cache, `apt-get install -s` inside --dry-run fails before
+  # listing missing packages: refresh apt lists as root once and retry --dry-run as $tuser.
+  if ! grep -q '^Missing system dependencies ([0-9]\+):$' "$depout" \
+     && grep -Eq "Unable to locate package|'apt-get install -s' exited with code" "$depout" \
+     && command -v apt-get >/dev/null; then
+    if pw_apt_update; then
+      apt_updated=1
+      if pw_dry_run; then
+        dep_ok=1
+      else
+        dep_rc=$?
+      fi
+    else
+      dep_rc=$?
+    fi
+  fi
+  if [ "$dep_ok" -eq 0 ] && grep -q '^Missing system dependencies ([0-9]\+):$' "$depout"; then
+    want_n=$(sed -n 's/^Missing system dependencies (\([0-9]\+\)):$/\1/p' "$depout" | head -n 1)
+    pkgs=()
+    bad_tok=
+    while IFS= read -r tok; do
+      if [[ $tok =~ ^[a-z0-9][a-z0-9+.-]*(:[a-z0-9-]+)?$ ]]; then
+        pkgs+=("$tok")
+      else
+        bad_tok=$tok
+        break
+      fi
+    done < <(awk '/^Missing system dependencies \([0-9]+\):$/{in_list=1; next} in_list && /^  /{sub(/^  /, ""); print; next} in_list{exit}' "$depout")
+    if [ -n "$bad_tok" ]; then
+      printf 'refused unsafe package token from playwright --dry-run: %s\n' "$bad_tok" >>"$depout"
+      dep_rc=1
+    elif [ "${#pkgs[@]}" -eq 0 ] || [ "${#pkgs[@]}" -ne "${want_n:-0}" ]; then
+      printf 'unexpected missing-package count from playwright --dry-run (parsed %d, header %s)\n' "${#pkgs[@]}" "${want_n:-?}" >>"$depout"
+      dep_rc=1
+    elif ! command -v apt-get >/dev/null; then
+      printf 'no apt-get available to install missing packages: %s\n' "${pkgs[*]}" >>"$depout"
+      dep_rc=1
+    else
+      apt_upd_ok=1
+      if [ "$apt_updated" -eq 0 ]; then
+        if pw_apt_update; then
+          apt_updated=1
+        else
+          dep_rc=$?
+          apt_upd_ok=0
+        fi
+      fi
+      if [ "$apt_upd_ok" -eq 1 ]; then
+        if timeout 300 apt-get install -y --no-install-recommends -qq -- "${pkgs[@]}" >>"$depout" 2>&1; then
+          dep_ok=1
+        else
+          dep_rc=$?
+        fi
+      fi
+    fi
+  fi
+fi
+if [ "$dep_ok" -eq 1 ]; then
   echo "playwright system deps ok"
   rm -f "$depout"
 else
-  rc=$?; echo "playwright install-deps FAILED (status $rc); tail:"
+  echo "playwright install-deps FAILED (status $dep_rc); tail:"
   tail -n 5 "$depout" 2>/dev/null | cut -c1-200 | sed 's/^/  pw: /'; echo "  pw: full log kept at $depout"
 fi
+# Kill any process $tuser's npm ci or playwright --dry-run could have detached before root
+# checks, unpacks into, or chowns $bdir (L101).
+pkill -KILL -u "$tuser" 2>/dev/null || true
 # --- TASK-406 browser block (replaces the `playwright install chromium` step) ---
 # The VM's egress proxy refuses Playwright's own CDN (403 'no rule or allowlist entry allows
 # host "cdn.playwright.dev"', DP probe-406 11-28), and that CDN only redirects to Google's
@@ -212,8 +300,9 @@ cft_install() {   # cft_install BROWSER_NAME DIR_PREFIX ZIP_STEM EXE_RELPATH
     for (const pkg of ["@playwright/test/package.json", "playwright/package.json"]) {
       try { search.unshift(path.dirname(require.resolve(pkg, {paths: [base]}))); } catch {}
     }
+    const fs = require("fs");
     const coreDir = path.dirname(require.resolve("playwright-core/package.json", {paths: search}));
-    const b = require(path.join(coreDir, "browsers.json")).browsers.find(x => x.name === process.argv[2]);
+    const b = JSON.parse(fs.readFileSync(path.join(coreDir, "browsers.json"), "utf8")).browsers.find(x => x.name === process.argv[2]);
     if (!b) process.exit(3);
     console.log(b.revision + " " + (b.browserVersion || ""));
   ' "$trepo" "$name") \
@@ -223,6 +312,10 @@ cft_install() {   # cft_install BROWSER_NAME DIR_PREFIX ZIP_STEM EXE_RELPATH
   [[ $ver =~ ^[0-9]+(\.[0-9]+){3}$ ]] \
     || { cft_fail "$name revision $rev has no Chrome for Testing browserVersion ('$ver'), so the open route cannot serve it; the proxy blocks Playwright's CDN (DP TASK-406)"; return 1; }
   dest="$bdir/$dirp-$rev"
+  if [ -L "$dest" ] || [ -L "$dest/${exe%/*}" ] || [ -L "$dest/$exe" ] || [ -L "$dest/INSTALLATION_COMPLETE" ]; then
+    cft_fail "$name: $dest is or contains a symlink; refusing to act through a rerun-planted link; remove it and rerun"
+    return 1
+  fi
   if [ -e "$dest/INSTALLATION_COMPLETE" ] && [ -x "$dest/$exe" ]; then
     echo "$name $rev ($ver) already in $dest"; return 0
   fi
@@ -246,14 +339,17 @@ cft_ok=1
 # Same rerun threat as the $twork/$trepo symlink check above: an install script running as
 # the test user could plant a link here, and the mkdir/rm/chown below must not act through it.
 [ ! -L "$bdir" ] || { cft_fail "browser dir $bdir is a symlink; refusing to act through a rerun-planted link; remove the link and rerun"; cft_ok=; }
-case $(uname -m) in
-  x86_64) mkdir -p "$bdir" || { cft_fail "cannot create $bdir"; cft_ok=; } ;;
-  *) cft_fail "this VM is $(uname -m); the Chrome for Testing route here fetches linux64 only"; cft_ok= ;;
-esac
+if [ -n "$cft_ok" ]; then
+  case $(uname -m) in
+    x86_64) mkdir -p "$bdir" || { cft_fail "cannot create $bdir"; cft_ok=; } ;;
+    *) cft_fail "this VM is $(uname -m); the Chrome for Testing route here fetches linux64 only"; cft_ok= ;;
+  esac
+fi
 [ -z "$cft_ok" ] || cft_install chromium chromium chrome-linux64 chrome-linux64/chrome || cft_ok=
 [ -z "$cft_ok" ] || cft_install chromium-headless-shell chromium_headless_shell chrome-headless-shell-linux64 \
   chrome-headless-shell-linux64/chrome-headless-shell || cft_ok=
-[ -z "$cft_ok" ] || chown -R "$tuser:" "$bdir" || { cft_fail "chown $bdir"; cft_ok=; }
+[ -z "$cft_ok" ] || [ ! -L "$bdir" ] || { cft_fail "browser dir $bdir is a symlink; refusing to chown through a link"; cft_ok=; }
+[ -z "$cft_ok" ] || chown -hR "$tuser:" "$bdir" || { cft_fail "chown $bdir"; cft_ok=; }
 # Launch both browsers as the test user, through the locked playwright, from the dir the
 # suite will use, and require each to report the version Playwright locks.
 if [ -n "$cft_ok" ]; then
