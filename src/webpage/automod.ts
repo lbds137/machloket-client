@@ -2,7 +2,7 @@ import type {Channel} from "./channel.js";
 import type {Guild} from "./guild.js";
 import type {automodActionJson, automodRuleJson, automodTriggerMetadataJson} from "./jsontypes.js";
 import {I18n} from "./i18n.js";
-import {Dialog} from "./settings.js";
+import {Dialog, type Options} from "./settings.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {isolate} from "./utils/bidi.js";
 import {errorPaths, refusalText, serverReason} from "./utils/refusalText.js";
@@ -175,9 +175,8 @@ function describeTrigger(rule: automodRuleJson): string {
 	return I18n.automod.unsupportedNote();
 }
 
-/** Builds the Server Settings -> Moderation -> AutoMod page. Lazy-loaded when the Moderation
- * section is rendered so opening unrelated settings sections never fetches AutoMod rules. */
-export function makeAutomodSettings(guild: Guild): HTMLElement {
+/** Builds the Server Settings -> Moderation -> AutoMod page. */
+function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 	const root = document.createElement("div");
 	root.classList.add("automodSettings");
 
@@ -1229,6 +1228,29 @@ export function makeAutomodSettings(guild: Guild): HTMLElement {
 		}
 	};
 
-	void loadRules();
+	if (autoLoad) {
+		void loadRules();
+	} else {
+		render();
+	}
+	return {
+		root,
+		onShow() {
+			if (!editor) void loadRules();
+		},
+	};
+}
+
+/** Builds and immediately loads the AutoMod settings DOM (used directly by unit tests). */
+export function makeAutomodSettings(guild: Guild): HTMLElement {
+	return createAutomodSettings(guild, {autoLoad: true}).root;
+}
+
+/** Mounts the AutoMod settings page onto a Moderation settings pane, fetching lazily when
+ * that section is rendered so opening unrelated Server Settings tabs never hits the API. */
+export function mountAutomodSettings(options: Options, guild: Guild): HTMLElement {
+	const {root, onShow} = createAutomodSettings(guild, {autoLoad: false});
+	options.addHTMLArea(root);
+	options.addRenderListener(onShow);
 	return root;
 }

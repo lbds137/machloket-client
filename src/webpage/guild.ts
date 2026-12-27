@@ -28,7 +28,7 @@ import {
 import {User} from "./user.js";
 import {I18n} from "./i18n.js";
 import {Emoji} from "./emoji.js";
-import {makeAutomodSettings} from "./automod.js";
+import {mountAutomodSettings} from "./automod.js";
 import {webhookMenu} from "./webhooks.js";
 import {createImg} from "./utils/utils.js";
 import {onImgBroken} from "./utils/imgFallback.js";
@@ -1242,7 +1242,7 @@ class Guild extends SnowFlake {
 			);
 
 			const automod = settings.addButton(I18n.automod.title(), {fullWidth: true});
-			automod.addHTMLArea(() => makeAutomodSettings(this));
+			mountAutomodSettings(automod, this);
 		}
 		settings.addSection(sectionLabel("settingsCategories.guild.bans", "Bans"));
 		if (this.member?.hasPermission("BAN_MEMBERS")) {

@@ -10072,7 +10072,8 @@ textarea.interactionModalInput {
 	cursor: pointer;
 }
 
-.automodBtn:hover:not(:disabled) {
+.automodBtn:hover:not(:disabled),
+.automodBtn:focus-visible:not(:disabled) {
 	background: var(--button-hover);
 }
 
@@ -10082,7 +10083,7 @@ textarea.interactionModalInput {
 }
 
 .automodBtn:disabled {
-	opacity: 0.55;
+	opacity: var(--disabled-opacity);
 	cursor: not-allowed;
 }
 

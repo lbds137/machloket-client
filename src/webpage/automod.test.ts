@@ -327,7 +327,12 @@ describe("Guild AutoMod settings UI", () => {
 
 		const root = makeAutomodSettings(guild);
 		document.body.append(root);
-		await vi.waitFor(() => expect(reqs).toHaveLength(1));
+		await vi.waitFor(() => {
+			expect(reqs).toHaveLength(1);
+			expect(
+				root.querySelector<HTMLButtonElement>('[data-automod-action="add-keyword"]')?.disabled,
+			).toBe(false);
+		});
 
 		// No regex, spam, preset, or profile rule creation buttons exist.
 		const addButtons = [...root.querySelectorAll<HTMLButtonElement>(".automodToolbar button")];
@@ -374,7 +379,10 @@ describe("Guild AutoMod settings UI", () => {
 		modRoleCheck.checked = true;
 
 		root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		await vi.waitFor(() => {
+			expect(posted).toHaveLength(1);
+			expect(root.textContent).toContain("Block bad words");
+		});
 
 		expect(posted[0]).toEqual({
 			name: "Block bad words",
@@ -443,7 +451,10 @@ describe("Guild AutoMod settings UI", () => {
 
 		numInput.value = "8";
 		root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		await vi.waitFor(() => {
+			expect(posted).toHaveLength(1);
+			expect(root.textContent).toContain("Stop mention spam");
+		});
 
 		const sent = posted[0] as Record<string, unknown>;
 		expect(sent.trigger_type).toBe(AUTOMOD_TRIGGER_MENTION_SPAM);
@@ -451,9 +462,11 @@ describe("Guild AutoMod settings UI", () => {
 		expect(sent.trigger_metadata).not.toHaveProperty("mention_raid_protection_enabled");
 
 		// Mention cap (1/1) is now reached.
-		expect(
-			root.querySelector<HTMLButtonElement>('[data-automod-action="add-mention"]')!.disabled,
-		).toBe(true);
+		await vi.waitFor(() =>
+			expect(
+				root.querySelector<HTMLButtonElement>('[data-automod-action="add-mention"]')?.disabled,
+			).toBe(true),
+		);
 	});
 
 	it("sends exactly {enabled: false} when toggling a rule off, shows 'does nothing yet' for empty actions, and recovers from deleted alert channel 400", async () => {
@@ -535,7 +548,12 @@ describe("Guild AutoMod settings UI", () => {
 		const toggle = root.querySelector<HTMLInputElement>('[data-automod-toggle="r-empty"]')!;
 		toggle.checked = false;
 		toggle.dispatchEvent(new Event("change"));
-		await vi.waitFor(() => expect(emptyPatches).toHaveLength(1));
+		await vi.waitFor(() => {
+			expect(emptyPatches).toHaveLength(1);
+			expect(root.querySelector('[data-rule-id="r-empty"]')?.textContent).toContain(
+				I18n.automod.statusPaused(),
+			);
+		});
 		expect(emptyPatches[0]).toEqual({enabled: false});
 
 		// Editing the empty-actions rule asks for an action and blocks save until one is chosen.
@@ -552,19 +570,23 @@ describe("Guild AutoMod settings UI", () => {
 		root.querySelector<HTMLButtonElement>('[data-automod-edit="r-alert"]')!.click();
 		root.querySelector<HTMLInputElement>('input[type="text"]')!.value = "Alert rule renamed";
 		root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-		await vi.waitFor(() => expect(alertPatches).toHaveLength(1));
-		expect(root.textContent).toContain(I18n.automod.actionAlertChannelDeletedError());
+		await vi.waitFor(() => {
+			expect(alertPatches).toHaveLength(1);
+			expect(root.textContent).toContain(I18n.automod.actionAlertChannelDeletedError());
+		});
 
 		const select = root.querySelector<HTMLSelectElement>("select")!;
 		select.value = "c-news";
 		select.dispatchEvent(new Event("change"));
 		root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-		await vi.waitFor(() => expect(alertPatches).toHaveLength(2));
+		await vi.waitFor(() => {
+			expect(alertPatches).toHaveLength(2);
+			expect(root.textContent).toContain("Alert rule renamed");
+		});
 		expect((alertPatches[1] as {actions: unknown[]}).actions).toEqual([
 			{type: AUTOMOD_ACTION_BLOCK},
 			{type: AUTOMOD_ACTION_ALERT, metadata: {channel_id: "c-news"}},
 		]);
-		expect(root.textContent).toContain("Alert rule renamed");
 	});
 
 	it("shows clear 50013 error when saving a timeout rule without MODERATE_MEMBERS and deletes a rule after confirmation", async () => {
@@ -603,10 +625,12 @@ describe("Guild AutoMod settings UI", () => {
 		root.querySelector<HTMLButtonElement>('[data-automod-edit="r-to"]')!.click();
 		expect(root.textContent).toContain(I18n.automod.actionTimeoutPreservedNote());
 		root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-		await vi.waitFor(() => expect(ruleHits).toHaveLength(1));
-		expect(root.querySelector('[role="alert"]')?.textContent).toBe(
-			I18n.automod.errModerateMembers(),
-		);
+		await vi.waitFor(() => {
+			expect(ruleHits).toHaveLength(1);
+			expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+				I18n.automod.errModerateMembers(),
+			);
+		});
 
 		// Cancel back to list and delete with confirmation.
 		root.querySelector<HTMLButtonElement>(".automodEditorHeader button")!.click();
@@ -615,9 +639,11 @@ describe("Guild AutoMod settings UI", () => {
 			(b) => b.textContent === I18n.yes(),
 		)!;
 		yesBtn.click();
-		await vi.waitFor(() => expect(ruleHits).toHaveLength(2));
+		await vi.waitFor(() => {
+			expect(ruleHits).toHaveLength(2);
+			expect(root.querySelectorAll(".automodRuleCard")).toHaveLength(0);
+		});
 		expect(ruleHits[1].method).toBe("DELETE");
-		expect(root.querySelectorAll(".automodRuleCard")).toHaveLength(0);
 	});
 
 	it("meets WCAG AA (>= 4.5:1) contrast on AutoMod cards, badges, alerts, and buttons in Dark and Light themes", () => {
