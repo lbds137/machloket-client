@@ -676,6 +676,7 @@ class SettingsText implements OptionsElement<void> {
 	generateHTML(): HTMLSpanElement {
 		const span = document.createElement("span");
 		span.innerText = this.text;
+		span.hidden = this.text === "";
 		this.elm = new WeakRef(span);
 		return span;
 	}
@@ -687,6 +688,7 @@ class SettingsText implements OptionsElement<void> {
 			const span = this.elm.deref();
 			if (span) {
 				span.innerText = text;
+				span.hidden = text === "";
 			}
 		}
 	}

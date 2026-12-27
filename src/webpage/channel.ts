@@ -2013,10 +2013,13 @@ class Channel extends SnowFlake {
 		}
 
 		if (!openIfClosed && !stillCurrent()) return;
+		// A deleted or unreadable target must not clear the scroller to jump to an empty slot.
+		if (!this.messages.has(id)) return;
 
 		if (this.localuser.channelfocus !== this) {
 			await this.getHTML(true);
 		}
+		if (!this.messages.has(id)) return;
 
 		try {
 			await this.infinite.focus(id, flash, true);

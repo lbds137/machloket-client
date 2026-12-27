@@ -1698,6 +1698,7 @@ class Message extends SnowFlake {
 				.then((message) => {
 					if (!message) {
 						minipfp.remove();
+						reply.remove();
 						username.textContent = I18n.message.deleted();
 						username.classList.remove("username");
 						return;
@@ -1733,7 +1734,7 @@ class Message extends SnowFlake {
 				.catch((err) => {
 					console.error("[Message] failed to load reply target", err);
 					minipfp.remove();
-					reply.replaceChildren();
+					reply.remove();
 					username.textContent = I18n.message.deleted();
 					username.classList.remove("username");
 				});
