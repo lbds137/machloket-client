@@ -43,6 +43,7 @@ import {
 	automodOutcomeLabel,
 	formatAutomodTimeout,
 	parseAutomodAlert,
+	resolveAlertChannel,
 } from "./utils/automodAlert.js";
 
 export interface ForwardSnapshot {
@@ -1502,6 +1503,16 @@ class Message extends SnowFlake {
 		}
 	}
 	reactdiv?: WeakRef<HTMLDivElement>;
+	/** Whether `other` belongs to the same collapsible blocked-author run as `this`.
+	 * AutoMod alert notices (type 24) carry the offending member as `author` but are system
+	 * notices, so they always break a blocked-author chain. */
+	private sameBlockedRun(other: Message | undefined): other is Message {
+		return (
+			other !== undefined &&
+			other.type !== AUTOMOD_ALERT_MESSAGE_TYPE &&
+			other.author === this.author
+		);
+	}
 	blockedPropigate() {
 		const previd = this.channel.idToPrev.get(this.id);
 		if (!previd) {
@@ -1509,7 +1520,7 @@ class Message extends SnowFlake {
 			return;
 		}
 		const premessage = this.channel.messages.get(previd);
-		if (premessage?.author === this.author) {
+		if (this.sameBlockedRun(premessage)) {
 			premessage.blockedPropigate();
 		} else {
 			this.generateMessage();
@@ -1679,14 +1690,14 @@ class Message extends SnowFlake {
 		};
 		if (this.type !== AUTOMOD_ALERT_MESSAGE_TYPE && this.author.relationshipType === 2) {
 			if (ignoredblock) {
-				if (premessage?.author !== this.author) {
+				if (!this.sameBlockedRun(premessage)) {
 					const span = document.createElement("span");
 					span.textContent = I18n.hideBlockedMessages();
 					div.append(span);
 					span.classList.add("blocked");
 					span.onclick = (_) => {
 						let next: Message | undefined = this;
-						while (next?.author === this.author) {
+						while (this.sameBlockedRun(next)) {
 							next.generateMessage();
 							next = this.channel.messages.get(this.channel.idToNext.get(next.id) as string);
 						}
@@ -1694,7 +1705,7 @@ class Message extends SnowFlake {
 				}
 			} else {
 				div.classList.remove("topMessage");
-				if (premessage?.author === this.author) {
+				if (this.sameBlockedRun(premessage)) {
 					div.classList.add("zeroheight");
 					premessage.blockedPropigate();
 					div.appendChild(build);
@@ -1704,7 +1715,7 @@ class Message extends SnowFlake {
 					const span = document.createElement("span");
 					let count = 1;
 					let next = this.channel.messages.get(this.channel.idToNext.get(this.id) as string);
-					while (next?.author === this.author) {
+					while (this.sameBlockedRun(next)) {
 						count++;
 						next = this.channel.messages.get(this.channel.idToNext.get(next.id) as string);
 					}
@@ -1713,7 +1724,7 @@ class Message extends SnowFlake {
 					span.onclick = (_) => {
 						const func = this.channel.infinite.snapBottom();
 						let next: Message | undefined = this;
-						while (next?.author === this.author) {
+						while (this.sameBlockedRun(next)) {
 							next.generateMessage(undefined, true);
 							next = this.channel.messages.get(this.channel.idToNext.get(next.id) as string);
 						}
@@ -1761,23 +1772,35 @@ class Message extends SnowFlake {
 					}
 					const targetAlert = parseAutomodAlert(message.type, message.embeds);
 					if (targetAlert) {
-						const rawChannel = targetAlert.channelId
-							? this.localuser?.channelids?.get(targetAlert.channelId)
-							: undefined;
-						const alertChannel =
-							rawChannel && rawChannel.guild?.id === message.guild?.id ? rawChannel : undefined;
+						const alertChannel = resolveAlertChannel(
+							this.localuser?.channelids,
+							targetAlert,
+							message.guild?.id,
+						);
 						minipfp.remove();
 						const shield = document.createElement("span");
 						shield.classList.add("svgicon", "svg-shield", "automodReplyIcon");
 						shield.setAttribute("aria-hidden", "true");
 						username.before(shield);
 						username.textContent = I18n.automod.title();
+						const initialName = message.member?.name ?? message.author.name;
 						reply.textContent = automodAlertSummary(
 							targetAlert,
-							message.author.name,
+							initialName,
 							alertChannel?.name,
 							Boolean(targetAlert.channelId),
 						);
+						Member.resolveMember(message.author, message.guild)
+							.then((member) => {
+								if (!member || replyline.dataset.replyDeleted === "1") return;
+								reply.textContent = automodAlertSummary(
+									targetAlert,
+									member.name,
+									alertChannel?.name,
+									Boolean(targetAlert.channelId),
+								);
+							})
+							.catch(() => {});
 						return;
 					}
 					if (message.author.relationshipType === 2) {
@@ -1836,13 +1859,11 @@ class Message extends SnowFlake {
 			iconCol.appendChild(shieldIcon);
 			build.appendChild(iconCol);
 
-			const rawTargetChannel = automodAlert.channelId
-				? this.localuser?.channelids?.get(automodAlert.channelId)
-				: undefined;
-			const targetChannel =
-				rawTargetChannel && rawTargetChannel.guild?.id === this.guild?.id
-					? rawTargetChannel
-					: undefined;
+			const targetChannel = resolveAlertChannel(
+				this.localuser?.channelids,
+				automodAlert,
+				this.guild?.id,
+			);
 			const notice = document.createElement("div");
 			notice.classList.add("automodNotice");
 			notice.dataset.outcome = automodAlert.decisionOutcome;

@@ -7,6 +7,7 @@ import {
 	AUTOMOD_ALERT_MESSAGE_TYPE,
 	automodAlertSummary,
 	parseAutomodAlert,
+	resolveAlertChannel,
 } from "./utils/automodAlert.js";
 import {showChatOnOpen} from "./utils/phoneLayout.js";
 import {SW} from "./utils/utils.js";
@@ -106,13 +107,14 @@ export class NotificationHandler {
 		const automodAlert = parseAutomodAlert(message.type, message.embeds);
 		let noticontent = "";
 		if (automodAlert) {
-			const rawCh = automodAlert.channelId
-				? message.localuser?.channelids?.get(automodAlert.channelId)
-				: undefined;
-			const targetCh = rawCh && rawCh.guild?.id === message.guild?.id ? rawCh : undefined;
+			const targetCh = resolveAlertChannel(
+				message.localuser?.channelids,
+				automodAlert,
+				message.guild?.id,
+			);
 			noticontent = automodAlertSummary(
 				automodAlert,
-				message.author.name,
+				message.member?.name ?? message.author.name,
 				targetCh?.name,
 				Boolean(automodAlert.channelId),
 			);

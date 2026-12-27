@@ -10338,7 +10338,7 @@ textarea.interactionModalInput {
 
 /* AutoMod alert notices (message type 24, TASK-390). Uses high-contrast --channels-bg,
    --primary-bg, and --button-bg surfaces with non-colour border styles and labels so every
-   signal meets WCAG AA across Dark, Light, WHITE, and Dark-Accent themes. */
+   signal meets WCAG AA across Dark, Light, and WHITE themes. */
 .automodNoticeIconCol {
 	display: flex;
 	align-items: flex-start;
@@ -10557,15 +10557,17 @@ textarea.interactionModalInput {
 	border-left: 4px solid var(--red);
 }
 
+@media screen and (max-width: 600px), (pointer: coarse) {
+	.automodNoticeBtn {
+		min-height: 44px;
+		padding: 10px 14px;
+	}
+}
+
 @media screen and (max-width: 600px) {
 	.automodNotice {
 		max-width: 100%;
 		padding: 10px;
-	}
-
-	.automodNoticeBtn {
-		min-height: 44px;
-		padding: 10px 14px;
 	}
 
 	.automodNoticeLink {

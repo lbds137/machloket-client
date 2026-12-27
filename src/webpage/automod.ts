@@ -4,6 +4,7 @@ import type {automodActionJson, automodRuleJson, automodTriggerMetadataJson} fro
 import {I18n} from "./i18n.js";
 import {Dialog, type Options} from "./settings.js";
 import {apiFetch} from "./utils/apiFetch.js";
+import {AUTOMOD_TIMEOUT_PRESETS, formatAutomodTimeout} from "./utils/automodAlert.js";
 import {isolate} from "./utils/bidi.js";
 import {errorPaths, refusalText, serverReason} from "./utils/refusalText.js";
 import {showRefusal} from "./utils/showRefusal.js";
@@ -26,15 +27,6 @@ export const MAX_MENTION_LIMIT = 50;
 export const MAX_CUSTOM_MESSAGE_LENGTH = 150;
 export const MIN_TIMEOUT_SECONDS = 1;
 export const MAX_TIMEOUT_SECONDS = 2419200; // 28 days
-
-const TIMEOUT_PRESETS: readonly {seconds: number; label: () => string}[] = [
-	{seconds: 60, label: () => I18n.automod.actionTimeoutPreset1m()},
-	{seconds: 300, label: () => I18n.automod.actionTimeoutPreset5m()},
-	{seconds: 600, label: () => I18n.automod.actionTimeoutPreset10m()},
-	{seconds: 3600, label: () => I18n.automod.actionTimeoutPreset1h()},
-	{seconds: 86400, label: () => I18n.automod.actionTimeoutPreset1d()},
-	{seconds: 604800, label: () => I18n.automod.actionTimeoutPreset1w()},
-];
 
 let nextFieldSeq = 0;
 function fieldId(prefix: string): string {
@@ -108,12 +100,6 @@ export function isMissingPermissionsError(body: unknown, status: number): boolea
 	return status === 403 && (body as {code?: unknown} | null)?.code === 50013;
 }
 
-function formatTimeoutDuration(seconds: number): string {
-	const preset = TIMEOUT_PRESETS.find((p) => p.seconds === seconds);
-	if (preset) return preset.label();
-	return I18n.automod.timeoutSeconds(String(seconds));
-}
-
 function normalizeRule(raw: automodRuleJson): automodRuleJson {
 	return {
 		...raw,
@@ -154,7 +140,7 @@ function describeActions(rule: automodRuleJson, guild: Guild): string {
 			const secs = action.metadata?.duration_seconds;
 			parts.push(
 				I18n.automod.summaryActionTimeout(
-					typeof secs === "number" && secs >= 1 ? formatTimeoutDuration(secs) : "—",
+					typeof secs === "number" && secs >= 1 ? formatAutomodTimeout(secs) : "—",
 				),
 			);
 		}
@@ -872,7 +858,7 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 
 			timeoutSelect = document.createElement("select");
 			timeoutSelect.id = durId;
-			for (const preset of TIMEOUT_PRESETS) {
+			for (const preset of AUTOMOD_TIMEOUT_PRESETS) {
 				const opt = document.createElement("option");
 				opt.value = String(preset.seconds);
 				opt.textContent = preset.label();
@@ -900,7 +886,7 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 			const existingDur = existingTimeout?.metadata?.duration_seconds;
 			if (
 				typeof existingDur === "number" &&
-				!TIMEOUT_PRESETS.some((p) => p.seconds === existingDur)
+				!AUTOMOD_TIMEOUT_PRESETS.some((p) => p.seconds === existingDur)
 			) {
 				timeoutSelect.value = "custom";
 				timeoutCustomInput.value = String(existingDur);
