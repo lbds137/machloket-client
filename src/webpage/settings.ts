@@ -14,7 +14,13 @@ import {MarkDown} from "./markdown.js";
 import {fetchRetryOnce} from "./utils/rateLimit.js";
 import {ignoreHeldKey} from "./utils/heldKey.js";
 import {CLOSING} from "./utils/layers.js";
-import {errorPaths, nodeMessages, serverReason} from "./utils/refusalText.js";
+import {
+	automodRefusalText,
+	errorPaths,
+	isAutomodRefusal,
+	nodeMessages,
+	serverReason,
+} from "./utils/refusalText.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
 import {deriveHeaders} from "./utils/accountHeaders.js";
 import packageJson from "./../../package.json";
@@ -3511,6 +3517,13 @@ class Form implements OptionsElement<object> {
 						}
 						// A second factor cancelled or refused: the first step alone isn't a success.
 						if (json.ticket) return;
+					}
+					if (status < 200 || status >= 300) {
+						if (prompts.signal.aborted) return;
+						if (isAutomodRefusal(json)) {
+							this.showPrimError(automodRefusalText(json));
+							return;
+						}
 					}
 					if (json.errors) {
 						if (prompts.signal.aborted) return;
