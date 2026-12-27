@@ -230,7 +230,7 @@ async function addOtherServer(page: Page, mockInstance: MockInstanceHandle) {
 			id: guild,
 			properties: {...MOCK_GUILD.properties, id: guild, name: "Other Place", icon: null},
 			// @everyone's role has the guild's id, and it's what lets the member see the channel.
-			roles: MOCK_GUILD.roles.map((role) => ({...role, id: guild, guild_id: guild})),
+			roles: MOCK_GUILD.roles.map((role) => ({...role, id: guild})),
 			channels: [{...OTHER_CHANNEL, guild_id: guild}],
 		},
 	});
@@ -372,7 +372,7 @@ async function addEmptyServer(page: Page, mockInstance: MockInstanceHandle) {
 			...MOCK_GUILD,
 			id: guild,
 			properties: {...MOCK_GUILD.properties, id: guild, name: "Empty Place", icon: null},
-			roles: MOCK_GUILD.roles.map((role) => ({...role, id: guild, guild_id: guild})),
+			roles: MOCK_GUILD.roles.map((role) => ({...role, id: guild})),
 			channels: [],
 		},
 	});

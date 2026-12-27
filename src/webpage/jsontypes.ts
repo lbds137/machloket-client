@@ -566,7 +566,9 @@ type guildjson = {
 	large: boolean;
 	lazy: boolean;
 	member_count: number;
+	members?: memberjson[];
 	premium_subscription_count: number;
+	presences?: unknown[];
 	properties: {
 		/** Only on a whole guild (GUILD_UPDATE, discovery): the `properties` of READY and
 		 * GUILD_CREATE don't carry it. */
@@ -733,6 +735,7 @@ type rolesjson = {
 	position: number;
 	icon?: string | null;
 	unicode_emoji?: string | null;
+	description?: string | null;
 	flags?: number;
 	colors?: {
 		primary_color: number;

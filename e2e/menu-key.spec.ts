@@ -3,7 +3,6 @@ import {
 	DESKTOP,
 	EN,
 	MOCK_CHANNEL,
-	MOCK_GUILD_ID,
 	MOCK_MEMBER,
 	MOCK_USER_ID,
 	openMockChannel,
@@ -16,9 +15,10 @@ import type {rolesjson} from "../src/webpage/jsontypes";
 
 const role = (id: string, name: string, position: number, permissions: string): rolesjson => ({
 	id,
-	guild_id: MOCK_GUILD_ID,
 	name,
 	color: 0,
+	colors: {primary_color: 0},
+	description: null,
 	hoist: false,
 	position,
 	permissions,

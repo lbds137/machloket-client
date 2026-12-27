@@ -1,5 +1,5 @@
 import {expect, type Locator, type Page} from "@playwright/test";
-import {MOCK_BOT_MEMBER, MOCK_GUILD_ID, openMockChannel, authedTest as test} from "./fixtures";
+import {MOCK_BOT_MEMBER, openMockChannel, authedTest as test} from "./fixtures";
 import type {rolesjson} from "../src/webpage/jsontypes";
 
 // The user popout on a phone (src/webpage/user.ts buildprofile): the phone stylesheet makes it a
@@ -10,9 +10,10 @@ import type {rolesjson} from "../src/webpage/jsontypes";
 const KNIGHTS_ID = "1200000000000000402";
 const KNIGHTS: rolesjson = {
 	id: KNIGHTS_ID,
-	guild_id: MOCK_GUILD_ID,
 	name: "Knights",
 	color: 0xaa0000,
+	colors: {primary_color: 0xaa0000},
+	description: null,
 	hoist: false,
 	position: 1,
 	permissions: "0",

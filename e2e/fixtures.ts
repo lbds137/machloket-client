@@ -410,7 +410,6 @@ export async function joinOtherServer(page: Page, mockInstance: MockInstanceHand
 			roles: MOCK_GUILD.roles.map((role) => ({
 				...role,
 				id: OTHER_GUILD_ID,
-				guild_id: OTHER_GUILD_ID,
 			})),
 			channels: [
 				{

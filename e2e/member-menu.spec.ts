@@ -26,9 +26,10 @@ import type {memberjson, messagejson, rolesjson, userjson} from "../src/webpage/
 const MODERATOR_ROLE_ID = "1200000000000000401";
 const MODERATOR_ROLE: rolesjson = {
 	id: MODERATOR_ROLE_ID,
-	guild_id: MOCK_GUILD_ID,
 	name: "Moderator",
 	color: 0,
+	colors: {primary_color: 0},
+	description: null,
 	hoist: false,
 	position: 1,
 	permissions: permissionBits(["KICK_MEMBERS", "BAN_MEMBERS", "MODERATE_MEMBERS", "MANAGE_ROLES"]),
