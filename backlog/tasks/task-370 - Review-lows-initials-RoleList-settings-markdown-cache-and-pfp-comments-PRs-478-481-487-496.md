@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T10:05:40Z'
+updated_date: '2026-12-27T11:04:07Z'
 labels:
   - review-lows
   - ui
@@ -60,4 +60,6 @@ PR #513 (TASK-380, r3 0M/5L): (1) narrow bare 40002 match in isEmailVerification
 PR #514 (TASK-301, r1 0M/5L): (1) fold #sentdms .groupDmDiv:hover/:focus-visible into the shared rail-icon selector at style.css:3625; (2) consider scoping #sideContainDiv overflow: clip to closed state or adding overflow-clip-margin so #player/focus rings in open desktop panels aren't clipped; (3) consider keeping only --tab-pad-x on .friendTab or scoping padding-inline to .friendTabRow .friendTab; (4) verify phone/width assertions fail without #page/#sideContainDiv clips or add a mid-slide #mainarea phone pass in e2e/session-401.spec.ts; (5) optionally release memberHeld in a try/finally in e2e/session-401.spec.ts.
 
 PR #515 (TASK-126, r1 PASS 0M/4L, merged 01c2c46a — folded PR #504 user.ts MANAGE_ROLES helper + TASK-343 file.ts spoiler filename/comment lows): (1) optional small openInNewTab(a) helper in utils/ to unify target=_blank + rel=noopener noreferrer across ~6 sites (sourceOffer.ts:47, localuser.ts:6440); (2) add rel=noopener noreferrer to target=_blank anchors in markdown.ts (857, 1033, 1741); (3) use vi.waitFor instead of await Promise.resolve() in file.test.ts refreshed-URL attachment test; (4) cosmetic: shorten File.spoiler docstring.
+
+2026-12-27 (PR #517, 7b5a1069): Shipped PR #513 user-visible lows (1) 400 resend GET /users/@me verified re-check, (2) inert siblings outside #verifyEmailScreen + --z-verify-email/--z-overlay-dialog CSS tokens & .aboveOverlay, and (5) routing #page inert via setCovered. Added PR #517 r1 PASS (0M/6L) lows for this area: (1) drop redundant inline zIndex='200' in Dialog.show (after updating checkURLs.test.ts) and migrate backupCodes.ts/login.ts/register.ts to .aboveOverlay or document exclusions; (2) decide whether #loading (z 110) should be excluded from VERIFY_EMAIL_COVERED and comment that #recoveryBanner inertness is intentional; (3) propagate or comment on stale localuser.user.verified after 400 -> /users/@me re-check.
 <!-- SECTION:NOTES:END -->

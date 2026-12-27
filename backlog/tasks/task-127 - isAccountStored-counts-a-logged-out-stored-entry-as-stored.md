@@ -1,12 +1,13 @@
 ---
 id: TASK-127
 title: isAccountStored counts a logged-out stored entry as stored
-status: To Do
+status: Deferred
 assignee: []
 created_date: '2026-11-24T16:01:00Z'
-updated_date: '2026-12-10T19:04:00Z'
+updated_date: '2026-12-27T11:04:08Z'
 labels:
   - accounts
+  - deferred
 dependencies: []
 priority: low
 ordinal: 58920
@@ -19,3 +20,9 @@ isAccountStored (src/webpage/utils/storage/settingOverlay.ts) answers by uid pre
 
 12-10 investigation (deep-row drain): no code path sets loggedin:false on a stored userinfos entry (localuser.ts has no loggedin refs; utils.ts writes are member/in-memory json), so the isAccountStored skip is unreachable today. Deferred: brief the guard if D8 or a logout flow starts persisting the flag.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-27: Moved to Deferred. Trigger: if D8 or a logout flow starts persisting loggedin:false on stored userinfos entries.
+<!-- SECTION:NOTES:END -->
