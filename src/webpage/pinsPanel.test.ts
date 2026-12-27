@@ -4,7 +4,9 @@ import {afterEach, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Channel} = await import("./channel");
+const {Contextmenu} = await import("./contextmenu");
 const {I18n} = await import("./i18n");
+const {resetHeldKeyForTests} = await import("./utils/heldKey");
 await I18n.done;
 
 const API = "https://pins.test/api/v9";
@@ -23,7 +25,11 @@ const panel = () => document.querySelector(".pinnedMessages") as HTMLElement;
 const settle = () => new Promise((res) => setTimeout(res, 0));
 
 afterEach(() => {
-	document.querySelectorAll(".pinnedMessages").forEach((el) => el.remove());
+	while (Contextmenu.currentmenu) Contextmenu.declareMenu();
+	document
+		.querySelectorAll(".pinnedMessages, .contextmenu, #pinnedMDiv")
+		.forEach((el) => el.remove());
+	resetHeldKeyForTests();
 	vi.restoreAllMocks();
 });
 
@@ -64,4 +70,70 @@ it("stops listening once a click outside closes it", async () => {
 
 	expect(panel()).toBeNull();
 	expect(removed).toHaveBeenCalledWith("mouseup", listener);
+});
+
+it("pins opened with the mouse, then menu key on a pinned message: Escape returns focus to the pins button", async () => {
+	const pinsButton = document.createElement("button");
+	pinsButton.id = "pinnedMDiv";
+	pinsButton.textContent = "Pins";
+	document.body.append(pinsButton);
+
+	const channel = Object.assign(fakeChannel(), {
+		owner: {
+			id: "@me",
+			info: {api: API},
+			headers: {},
+			cachedContextCommands: () => [],
+		},
+		hasPermission: () => false,
+		pinnedMessages: [
+			{
+				id: "m-pin-1",
+				pinned: true,
+				ephemeral: false,
+				loading: false,
+				type: 0,
+				reactions: [],
+				channel: null as unknown,
+				canEdit: () => false,
+				canReply: () => false,
+				canAddReaction: () => false,
+				canDelete: () => false,
+				author: {id: "u1", username: "Alice"},
+				localuser: {user: {id: "me"}},
+				spokenText: () => "Alice: pinned note",
+				buildhtml: () => {
+					const row = document.createElement("div");
+					row.textContent = "pinned note";
+					return row;
+				},
+			},
+		],
+	});
+	channel.pinnedMessages[0].channel = channel;
+
+	// Opened with the mouse: no opener argument passed.
+	await channel.pinnedClick(new DOMRect(0, 0, 10, 10));
+	const row = panel().querySelector<HTMLElement>(".pinnedRow")!;
+	row.focus();
+	row.dispatchEvent(new KeyboardEvent("keydown", {key: "ContextMenu", bubbles: true}));
+	row.dispatchEvent(
+		new PointerEvent("contextmenu", {
+			bubbles: true,
+			cancelable: true,
+			button: -1,
+			clientX: 9,
+			clientY: 9,
+		}),
+	);
+	await Promise.resolve();
+
+	const menu = document.querySelector<HTMLElement>(".contextmenu:not(.removeElm)");
+	expect(menu).not.toBeNull();
+	expect(document.activeElement).toBe(menu);
+
+	document.dispatchEvent(
+		new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
+	);
+	expect(document.activeElement).toBe(pinsButton);
 });

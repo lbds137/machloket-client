@@ -43,6 +43,7 @@ document.head.append(sheet);
 
 await import("../localuser");
 const {I18n} = await import("../i18n");
+const {pageNav} = await import("../utils/netUtils");
 const {addInstance, captureRequests} = await import("../test/setup");
 addInstance(WELLKNOWN);
 captureRequests(API + "/oauth2/authorize/", () =>
@@ -107,4 +108,31 @@ it("the bot's account and server can be picked with the keyboard", async () => {
 	await userEvent.keyboard("{Escape}");
 	expect(picker()).toBeNull();
 	expect(document.activeElement).toBe(accept);
+});
+
+it("the bot account picker's log-in-or-create row activates with the keyboard", async () => {
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	onTestFinished(() => {
+		go.mockRestore();
+		picker()?.remove();
+	});
+	const accept = document.getElementById("AcceptInvite")!;
+	await vi.waitFor(() => expect(accept.textContent).toBe(I18n.htmlPages.addBot()));
+
+	accept.focus();
+	await userEvent.keyboard("{Enter}");
+	expect(document.activeElement).toBe(picker());
+
+	// First Tab lands on the stored account row; second Tab lands on log-in-or-create.
+	await userEvent.tab();
+	expect(document.activeElement?.textContent).toContain("ann");
+	await userEvent.tab();
+	const loginRow = document.activeElement!;
+	expect(loginRow.getAttribute("role")).toBe("button");
+	expect(loginRow.textContent).toBe(I18n.invite.loginOrCreateAccount());
+
+	await userEvent.keyboard("{Enter}");
+	expect(go).toHaveBeenCalledTimes(1);
+	expect(go.mock.calls[0][0]).toContain("/login?");
+	expect(go.mock.calls[0][0]).toContain(`instance=${encodeURIComponent(WELLKNOWN)}`);
 });

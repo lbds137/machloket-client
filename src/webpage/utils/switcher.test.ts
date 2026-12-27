@@ -1,5 +1,5 @@
 import {expect, it, onTestFinished, vi} from "vitest";
-import {page} from "vitest/browser";
+import {page, userEvent} from "vitest/browser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's order.
 await import("../localuser.js");
@@ -413,4 +413,53 @@ it("ignores clicking a row to select it while its log-out is in flight, then all
 
 	targetRow.click();
 	await vi.waitFor(() => expect(picked).toBe(a));
+});
+
+it("the switcher's Create account row can be reached and activated with the keyboard", async () => {
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const opener = document.createElement("button");
+	document.body.append(opener);
+	const base = "http://switcher-create.test";
+	const user = adduser({
+		serverurls: {
+			api: base + "/api/v9",
+			cdn: base,
+			gateway: "ws://switcher-create.test",
+			wellknown: base,
+		},
+		email: "ann@switcher-create.test",
+		token: "fixture-token",
+	});
+	user.username = "ann";
+	Localuser.users.users[user.uid] = user;
+	onTestFinished(() => {
+		go.mockRestore();
+		opener.remove();
+		delete Localuser.users.users[user.uid];
+		for (const el of document.querySelectorAll(".accountSwitcher, .contextmenu")) el.remove();
+		while (Contextmenu.currentmenu) Contextmenu.declareMenu();
+		resetHeldKeyForTests();
+	});
+
+	opener.focus();
+	void new AccountSwitcher((u) => u === user, {
+		createOpt: true,
+		registerurl: "/register?from=invite",
+	}).show(opener);
+
+	expect(document.activeElement).toBe(switcher());
+	// Walk Tab until Create account row is focused.
+	let createRow: Element | null = null;
+	for (let i = 0; i < 6; i++) {
+		await userEvent.tab();
+		if (document.activeElement?.textContent === I18n.createAccount()) {
+			createRow = document.activeElement;
+			break;
+		}
+	}
+	expect(createRow).not.toBeNull();
+	expect(createRow!.getAttribute("role")).toBe("button");
+
+	await userEvent.keyboard("{Enter}");
+	expect(go).toHaveBeenCalledWith("/register?from=invite");
 });
