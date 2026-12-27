@@ -304,53 +304,61 @@ test("a switcher late refusal carries ?goback=<current channel>", async ({page, 
 
 	page.on("console", (msg) => {
 		const txt = msg.text();
-		if (txt.includes("[TASK301-PROBE]")) console.log(txt);
+		if (txt.includes("[TASK301-ALERT]")) console.log(txt);
 	});
 	await page.evaluate(() => {
-		const snap = (tag: string) => {
+		let rowClicked = false;
+		const log = (tag: string, extra = "") => {
 			const de = document.documentElement;
-			console.log(
-				`[TASK301-PROBE] ${tag} scroll=${window.scrollX},${window.scrollY} doc=${de.scrollWidth}x${de.scrollHeight} client=${de.clientWidth}x${de.clientHeight} switcher=${Boolean(document.querySelector(".accountSwitcher"))}`,
-			);
+			const loading = document.getElementById("loading")?.className ?? "";
+			const mlt = (document.getElementById("memberlisttoggle") as HTMLInputElement | null)?.checked;
+			const msg = `[TASK301-ALERT] ${tag} scroll=${window.scrollX},${window.scrollY} doc=${de.scrollWidth}x${de.scrollHeight} client=${de.clientWidth}x${de.clientHeight} loading="${loading}" mlt=${mlt} switcher=${Boolean(document.querySelector(".accountSwitcher"))} ${extra}`;
+			console.log(msg);
 		};
-		snap("after-doneloading");
 		const origRemove = Element.prototype.remove;
 		Element.prototype.remove = function (this: Element) {
-			if (this.classList?.contains("accountSwitcher") || this.classList?.contains("switchtable")) {
-				console.log(
-					`[TASK301-PROBE] Element.remove class=${this.className} stack=${new Error().stack?.replace(/\n/g, " | ")}`,
-				);
+			if (this.classList?.contains("switchtable") && !rowClicked) {
+				rowClicked = true;
+			}
+			if (this.classList?.contains("accountSwitcher") && !rowClicked) {
+				log("EARLY-REMOVE-SWITCHER", `stack=${new Error().stack?.replace(/\n/g, " | ")}`);
 			}
 			return origRemove.call(this);
 		};
 		const origAdd = DOMTokenList.prototype.add;
 		DOMTokenList.prototype.add = function (this: DOMTokenList, ...tokens: string[]) {
-			if (tokens.includes("removeElm") && this.contains("accountSwitcher")) {
-				console.log(
-					`[TASK301-PROBE] removeElm-on-switcher stack=${new Error().stack?.replace(/\n/g, " | ")}`,
-				);
+			if (tokens.includes("removeElm") && this.contains("accountSwitcher") && !rowClicked) {
+				log("EARLY-REMOVEELM-SWITCHER", `stack=${new Error().stack?.replace(/\n/g, " | ")}`);
 			}
 			return origAdd.apply(this, tokens);
 		};
-		window.addEventListener(
-			"scroll",
-			() => snap("window-scroll"),
-			{capture: true, passive: true},
-		);
-		for (const type of ["click", "wheel", "touchmove"] as const) {
+		window.addEventListener("scroll", () => log("WINDOW-SCROLL"), {capture: true, passive: true});
+		window.visualViewport?.addEventListener("scroll", () => log("VV-SCROLL"), {passive: true});
+		window.visualViewport?.addEventListener("resize", () => log("VV-RESIZE"), {passive: true});
+		window.addEventListener("pagehide", () => log("PAGEHIDE"));
+		for (const type of ["wheel", "touchmove", "keydown"] as const) {
 			document.addEventListener(
 				type,
 				(ev) => {
 					if (document.querySelector(".accountSwitcher")) {
 						const t = ev.target as Element | null;
-						console.log(
-							`[TASK301-PROBE] doc-${type} target=${t?.tagName}#${t?.id}.${t?.className}`,
-						);
+						log(`DOC-${type.toUpperCase()}`, `target=${t?.tagName}#${t?.id}.${t?.className}`);
 					}
 				},
 				{capture: true, passive: true},
 			);
 		}
+		document.addEventListener(
+			"click",
+			(ev) => {
+				const sw = document.querySelector(".accountSwitcher");
+				const t = ev.target as Element | null;
+				if (sw && t && !sw.contains(t)) {
+					log("OUTSIDE-CLICK", `target=${t.tagName}#${t.id}.${t.className}`);
+				}
+			},
+			{capture: true, passive: true},
+		);
 	});
 
 	// Tombstone the picked account in the narrow window right after showAccountSwitcher tears
@@ -387,7 +395,106 @@ test("a switcher late refusal carries ?goback=<current channel>", async ({page, 
 	expect(identifies(mockInstance) - before).toBe(0);
 });
 
-test("switcher probe: delayed messages landing while switcher is open", async ({
+test("switcher probe: 4x CPU throttle during late refusal click", async ({page, mockInstance}) => {
+	await page.setViewportSize({width: 1280, height: 800});
+	await openMockChannel(page);
+	const channelPath = new URL(page.url()).pathname;
+	const otherUid = await page.evaluate(() => {
+		const info = JSON.parse(localStorage.getItem("userinfos")!);
+		const current = info.users[info.currentuser];
+		const uid = "other@example.test" + current.serverurls.wellknown;
+		info.users[uid] = {
+			...current,
+			email: "other@example.test",
+			username: "Other",
+			token: "e2e-other-token",
+			loggedin: true,
+		};
+		localStorage.setItem("userinfos", JSON.stringify(info));
+		return uid;
+	});
+
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Emulation.setCPUThrottlingRate", {rate: 4});
+
+	await page.reload();
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	const before = identifies(mockInstance);
+
+	page.on("console", (msg) => {
+		const txt = msg.text();
+		if (txt.includes("[TASK301-CPU4]")) console.log(txt);
+	});
+	await page.evaluate(() => {
+		let rowClicked = false;
+		const log = (tag: string, extra = "") => {
+			const de = document.documentElement;
+			console.log(
+				`[TASK301-CPU4] ${tag} scroll=${window.scrollX},${window.scrollY} doc=${de.scrollWidth}x${de.scrollHeight} switcher=${Boolean(document.querySelector(".accountSwitcher"))} ${extra}`,
+			);
+		};
+		const origRemove = Element.prototype.remove;
+		Element.prototype.remove = function (this: Element) {
+			if (this.classList?.contains("switchtable") && !rowClicked) rowClicked = true;
+			if (this.classList?.contains("accountSwitcher") && !rowClicked) {
+				log("EARLY-REMOVE-SWITCHER", `stack=${new Error().stack?.replace(/\n/g, " | ")}`);
+			}
+			return origRemove.call(this);
+		};
+		const origAdd = DOMTokenList.prototype.add;
+		DOMTokenList.prototype.add = function (this: DOMTokenList, ...tokens: string[]) {
+			if (tokens.includes("removeElm") && this.contains("accountSwitcher") && !rowClicked) {
+				log("EARLY-REMOVEELM-SWITCHER", `stack=${new Error().stack?.replace(/\n/g, " | ")}`);
+			}
+			return origAdd.apply(this, tokens);
+		};
+		window.addEventListener("scroll", () => log("WINDOW-SCROLL"), {capture: true, passive: true});
+		document.addEventListener(
+			"click",
+			(ev) => {
+				const sw = document.querySelector(".accountSwitcher");
+				const t = ev.target as Element | null;
+				if (sw && t && !sw.contains(t)) {
+					log("OUTSIDE-CLICK", `target=${t.tagName}#${t.id}.${t.className}`);
+				}
+			},
+			{capture: true, passive: true},
+		);
+	});
+
+	await page.evaluate((uid) => {
+		const loading = document.getElementById("loading")!;
+		const obs = new MutationObserver(() => {
+			if (!loading.classList.contains("doneloading")) {
+				obs.disconnect();
+				const info = JSON.parse(localStorage.getItem("userinfos")!) as {
+					users: Record<string, unknown>;
+					removals?: Record<string, {at: number}>;
+				};
+				delete info.users[uid];
+				info.removals = {...info.removals, [uid]: {at: Date.now()}};
+				localStorage.setItem("userinfos", JSON.stringify(info));
+			}
+		});
+		obs.observe(loading, {attributes: true, attributeFilter: ["class"]});
+	}, otherUid);
+
+	await page.locator("#userinfo").click();
+	const profile = page.locator(".profile");
+	await expect(profile).toBeVisible();
+	await profile.getByRole("button", {name: "Switch accounts"}).click();
+	const switcher = page.locator(".accountSwitcher");
+	await expect(switcher).toBeVisible();
+	await switcher.locator(".switchtable", {hasText: "Other"}).click();
+
+	await expect(page).toHaveURL(/\/login\?/);
+	const loginUrl = new URL(page.url());
+	expect(loginUrl.pathname).toBe("/login");
+	expect(loginUrl.searchParams.get("goback")).toBe(channelPath);
+	expect(identifies(mockInstance) - before).toBe(0);
+});
+
+test("switcher probe: delayed guild.memberReady landing while switcher is open", async ({
 	page,
 	mockInstance,
 }) => {
@@ -408,14 +515,14 @@ test("switcher probe: delayed messages landing while switcher is open", async ({
 		localStorage.setItem("userinfos", JSON.stringify(info));
 	});
 
-	let releaseMessages!: () => void;
-	const messagesHeld = new Promise<void>((r) => {
-		releaseMessages = r;
+	let releaseMember!: () => void;
+	const memberHeld = new Promise<void>((r) => {
+		releaseMember = r;
 	});
 	await page.route(
-		"**/api/v9/channels/*/messages*",
+		"**/api/v9/guilds/*/members/*",
 		async (route) => {
-			await messagesHeld;
+			await memberHeld;
 			await route.fallback();
 		},
 		{times: 1},
@@ -423,28 +530,25 @@ test("switcher probe: delayed messages landing while switcher is open", async ({
 
 	page.on("console", (msg) => {
 		const txt = msg.text();
-		if (txt.includes("[TASK301-PROBE]")) console.log(txt);
+		if (txt.includes("[TASK301-MEMBER]")) console.log(txt);
 	});
 	await page.reload();
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
 	await page.evaluate(() => {
-		const snap = (tag: string) => {
+		const log = (tag: string, extra = "") => {
 			const de = document.documentElement;
 			console.log(
-				`[TASK301-PROBE] DELAYED ${tag} scroll=${window.scrollX},${window.scrollY} doc=${de.scrollWidth}x${de.scrollHeight} client=${de.clientWidth}x${de.clientHeight} switcher=${Boolean(document.querySelector(".accountSwitcher"))}`,
+				`[TASK301-MEMBER] ${tag} scroll=${window.scrollX},${window.scrollY} doc=${de.scrollWidth}x${de.scrollHeight} switcher=${Boolean(document.querySelector(".accountSwitcher"))} ${extra}`,
 			);
 		};
-		snap("after-doneloading");
 		const origRemove = Element.prototype.remove;
 		Element.prototype.remove = function (this: Element) {
 			if (this.classList?.contains("accountSwitcher") || this.classList?.contains("switchtable")) {
-				console.log(
-					`[TASK301-PROBE] DELAYED Element.remove class=${this.className} stack=${new Error().stack?.replace(/\n/g, " | ")}`,
-				);
+				log("REMOVE", `class=${this.className} stack=${new Error().stack?.replace(/\n/g, " | ")}`);
 			}
 			return origRemove.call(this);
 		};
-		window.addEventListener("scroll", () => snap("window-scroll"), {capture: true, passive: true});
+		window.addEventListener("scroll", () => log("WINDOW-SCROLL"), {capture: true, passive: true});
 	});
 
 	await page.locator("#userinfo").click();
@@ -453,10 +557,8 @@ test("switcher probe: delayed messages landing while switcher is open", async ({
 	await profile.getByRole("button", {name: "Switch accounts"}).click();
 	const switcher = page.locator(".accountSwitcher");
 	await expect(switcher).toBeVisible();
-	releaseMessages();
+	releaseMember();
 	await expect(page.locator("#loadingdiv")).not.toHaveClass(/loading/, {timeout: 10_000});
-	await page.waitForTimeout(200);
-	const stillAttached = await switcher.count();
-	console.log(`[TASK301-PROBE] DELAYED stillAttached=${stillAttached}`);
-	expect(stillAttached).toBe(1);
+	await page.waitForTimeout(300);
+	expect(await switcher.count()).toBe(1);
 });
