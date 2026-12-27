@@ -18,10 +18,16 @@ describe("Trusted Types default policy", () => {
 			"https://client.example.test/assets/w.js",
 		);
 		expect(allowedScriptURL("../assets/w.js", base)).toBe("../assets/w.js");
-		// The one third-party script: an instance's captcha (settings.ts, Captcha).
-		expect(allowedScriptURL("https://js.hcaptcha.com/1/api.js", base)).toBe(
+		// The only third-party script hosts: hCaptcha apex and subdomains over HTTPS.
+		for (const url of [
+			"https://hcaptcha.com/1/api.js",
 			"https://js.hcaptcha.com/1/api.js",
-		);
+			"https://newassets.hcaptcha.com/c/abc/hsw.js",
+			"https://a.b.hcaptcha.com/x.js",
+			"https://eu-1.hcaptcha.com/1/api.js",
+		]) {
+			expect(allowedScriptURL(url, base), url).toBe(url);
+		}
 		for (const url of [
 			"https://evil.example.test/w.js",
 			"//evil.example.test/w.js",
@@ -31,10 +37,21 @@ describe("Trusted Types default policy", () => {
 			"blob:https://evil.example.test/0",
 			// A blob: URL's origin is its creator's, so this one is same-origin: a user's file.
 			"blob:https://client.example.test/0",
+			"blob:https://hcaptcha.com/0",
+			"blob:https://js.hcaptcha.com/0",
 			"javascript:1",
+			"http://hcaptcha.com/1/api.js",
 			"http://js.hcaptcha.com/1/api.js",
-			"https://newassets.hcaptcha.com/x.js",
+			"https://hcaptcha.com:8443/1/api.js",
+			"https://js.hcaptcha.com:8443/1/api.js",
+			"https://user:pass@js.hcaptcha.com/1/api.js",
+			"https://user@hcaptcha.com/1/api.js",
+			"https://evil-hcaptcha.com/1/api.js",
 			"https://js.hcaptcha.com.evil.test/1/api.js",
+			"https://.hcaptcha.com/1/api.js",
+			"https://-a.hcaptcha.com/1/api.js",
+			"https://a-.hcaptcha.com/1/api.js",
+			"https://hcaptcha.com./1/api.js",
 		]) {
 			expect(allowedScriptURL(url, base), url).toBeNull();
 		}

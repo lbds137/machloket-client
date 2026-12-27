@@ -5,28 +5,38 @@
 // What it buys, and what it doesn't:
 // - script-src 'self' with no 'unsafe-inline' or 'unsafe-eval' is the point: injected markup can't
 //   run script, and nothing in the bundle needs eval (the build refuses an inline <script> and a
-//   Function/eval call in the emitted code). The one other script origin is hCaptcha's, which
-//   the client trusts with script whenever an instance asks for a captcha (HCAPTCHA_SCRIPT).
+//   Function/eval call in the emitted code). The only other script hosts are hCaptcha's
+//   (HCAPTCHA_HOSTS), which the client trusts whenever an instance asks for a captcha.
 // - Trusted Types: the only HTML the client writes through a string sink is "" (clearing an
-//   element); the default policy (utils/trustedTypes.ts) passes exactly that and same-origin
-//   script URLs, and refuses the rest.
+//   element); the default policy (utils/trustedTypes.ts) passes exactly that, same-origin script
+//   URLs, and HTTPS hCaptcha script URLs (isHcaptchaOrigin), and refuses the rest.
 // - connect-src, img-src and media-src are scheme-wide on purpose: the instances are the user's
 //   choice (any host, and a LAN instance is plain http), so this policy does NOT limit where a
 //   script that is already running could send data. Its job is stopping that script from running.
-// - style-src keeps 'unsafe-inline': each page has a small inline <style>, the theme sheets are
-//   injected as <style> elements, and markup carries style attributes. Style injection can't run
-//   script.
-/** The one script origin besides the client's own: the hCaptcha an instance can ask for at login
- * or registration (settings.ts, Captcha). Its challenge renders in a frame from HCAPTCHA_FRAME.
- * Its script ran under this policy, Trusted Types enforced, with no violation (TASK-135 probe,
- * hCaptcha's public test sitekey; the widget, not an image challenge). */
-export const HCAPTCHA_SCRIPT = "https://js.hcaptcha.com";
-const HCAPTCHA_FRAME = "https://newassets.hcaptcha.com";
+//   Because connect-src already permits https:, hCaptcha's API requests are covered without
+//   repeating HCAPTCHA_HOSTS there.
+// - style-src keeps 'unsafe-inline' (each page has a small inline <style>, theme sheets are
+//   injected as <style> elements, and markup carries style attributes) plus HCAPTCHA_HOSTS for
+//   hCaptcha's challenge stylesheets. Style injection can't run script.
+/** The third-party hosts the client allows for hCaptcha when an instance asks for a captcha at
+ * login or registration (settings.ts, Captcha): apex and subdomains over HTTPS only. */
+export const HCAPTCHA_HOSTS = ["https://hcaptcha.com", "https://*.hcaptcha.com"] as const;
+
+const HCAPTCHA_SUBDOMAIN_RE =
+	/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.hcaptcha\.com$/;
+
+/** True when `target` is an HTTPS URL (default port, no credentials) on `hcaptcha.com` or one of
+ * its subdomains, matching `HCAPTCHA_HOSTS` in the CSP. */
+export function isHcaptchaOrigin(target: URL): boolean {
+	if (target.protocol !== "https:") return false;
+	if (target.port !== "" || target.username !== "" || target.password !== "") return false;
+	return target.hostname === "hcaptcha.com" || HCAPTCHA_SUBDOMAIN_RE.test(target.hostname);
+}
 
 export const CSP_DIRECTIVES: readonly (readonly [string, ...string[]])[] = [
 	["default-src", "'self'"],
-	["script-src", "'self'", HCAPTCHA_SCRIPT],
-	["style-src", "'self'", "'unsafe-inline'"],
+	["script-src", "'self'", ...HCAPTCHA_HOSTS],
+	["style-src", "'self'", "'unsafe-inline'", ...HCAPTCHA_HOSTS],
 	["img-src", "'self'", "https:", "http:", "data:", "blob:"],
 	["media-src", "'self'", "https:", "http:", "data:", "blob:"],
 	["font-src", "'self'"],
@@ -37,7 +47,7 @@ export const CSP_DIRECTIVES: readonly (readonly [string, ...string[]])[] = [
 	// captcha's challenge.
 	[
 		"frame-src",
-		HCAPTCHA_FRAME,
+		...HCAPTCHA_HOSTS,
 		"https://youtube.com",
 		"https://www.youtube.com",
 		"https://youtube-nocookie.com",

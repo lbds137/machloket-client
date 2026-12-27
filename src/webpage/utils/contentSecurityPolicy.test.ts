@@ -6,6 +6,55 @@ import {
 	SECURITY_HEADERS,
 } from "./contentSecurityPolicy";
 
+function parseDirectives(policy: string): Map<string, string[]> {
+	const directives = new Map<string, string[]>();
+	for (const raw of policy.split(";")) {
+		const trimmed = raw.trim();
+		if (!trimmed) continue;
+		const [name, ...sources] = trimmed.split(/\s+/);
+		expect(directives.has(name), `duplicate CSP directive: ${name}`).toBe(false);
+		directives.set(name, sources);
+	}
+	return directives;
+}
+
+describe("Content-Security-Policy allowlist", () => {
+	it("allows https://hcaptcha.com and https://*.hcaptcha.com in script-src, style-src, and frame-src without opening anything wider", () => {
+		const directives = parseDirectives(CONTENT_SECURITY_POLICY);
+		expect([...directives.entries()]).toEqual([
+			["default-src", ["'self'"]],
+			["script-src", ["'self'", "https://hcaptcha.com", "https://*.hcaptcha.com"]],
+			[
+				"style-src",
+				["'self'", "'unsafe-inline'", "https://hcaptcha.com", "https://*.hcaptcha.com"],
+			],
+			["img-src", ["'self'", "https:", "http:", "data:", "blob:"]],
+			["media-src", ["'self'", "https:", "http:", "data:", "blob:"]],
+			["font-src", ["'self'"]],
+			["connect-src", ["'self'", "https:", "wss:", "http:", "ws:", "data:", "blob:"]],
+			[
+				"frame-src",
+				[
+					"https://hcaptcha.com",
+					"https://*.hcaptcha.com",
+					"https://youtube.com",
+					"https://www.youtube.com",
+					"https://youtube-nocookie.com",
+					"https://www.youtube-nocookie.com",
+				],
+			],
+			["worker-src", ["'self'"]],
+			["manifest-src", ["'self'"]],
+			["object-src", ["'none'"]],
+			["base-uri", ["'none'"]],
+			["form-action", ["'none'"]],
+			["frame-ancestors", ["'none'"]],
+			["require-trusted-types-for", ["'script'"]],
+			["trusted-types", ["default"]],
+		]);
+	});
+});
+
 describe("security header generation (Pages + Caddy parity)", () => {
 	it("includes CSP, nosniff, and strict-origin-when-cross-origin in SECURITY_HEADERS", () => {
 		const map = new Map(SECURITY_HEADERS);
