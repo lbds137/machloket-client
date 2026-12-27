@@ -12,7 +12,7 @@ const {AccountSwitcher} = await import("./utils/switcher");
 const {pageNav} = await import("./utils/netUtils");
 const {claimEndedAccountRoute, resetUnauthorizedNavForTests, routeEndedAccountToLogin} =
 	await import("./utils/apiFetch");
-const {recordRequests} = await import("./test/setup");
+const {recordRequests, snapshotUserinfos} = await import("./test/setup");
 const {resetSettingOverlayForTests} = await import("./utils/storage/settingOverlay");
 await I18n.done;
 
@@ -22,7 +22,7 @@ const serverurls = {
 	gateway: "ws://switchended.test/gateway",
 	wellknown: "http://switchended.test",
 };
-const savedUserinfos = localStorage.getItem("userinfos");
+const restoreUserinfos = snapshotUserinfos();
 const savedSnapshotPick = Localuser.users.currentuser;
 let swRefreshBefore: Set<unknown>;
 const constructed: InstanceType<typeof Localuser>[] = [];
@@ -49,8 +49,7 @@ afterEach(() => {
 	for (const listener of listeners ?? []) {
 		if (!swRefreshBefore.has(listener)) listeners?.delete(listener);
 	}
-	if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
-	else localStorage.removeItem("userinfos");
+	restoreUserinfos();
 	sessionStorage.removeItem("currentuser");
 	Localuser.users.currentuser = savedSnapshotPick;
 	resetSettingOverlayForTests();

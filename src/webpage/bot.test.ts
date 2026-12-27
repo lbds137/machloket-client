@@ -13,9 +13,9 @@ const {makeBotOwner} = await import("./test/botOwner");
 const API = "http://bot.test/api/v9";
 const INVITE_INSTANCE = "http://bot.test";
 
-function expectedInviteUrl(clientId: string, perms: bigint, instance = INVITE_INSTANCE) {
+function expectedInviteUrl(clientId: string, perms: bigint) {
 	const params = new URLSearchParams();
-	params.set("instance", instance);
+	params.set("instance", INVITE_INSTANCE);
 	params.set("client_id", clientId);
 	params.set("scope", "bot");
 	params.set("permissions", perms.toString());

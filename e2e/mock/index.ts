@@ -96,7 +96,9 @@ import type {
 import type {ListedInstance} from "../../src/webpage/utils/instanceOverlay";
 import {type ContractLog, emptyLog, serverContract} from "../contract";
 
-export const MOCK_INSTANCE_ORIGIN = "http://localhost:4173";
+export const PREVIEW_HOST = "localhost:4173";
+export const MOCK_INSTANCE_ORIGIN = `http://${PREVIEW_HOST}`;
+export const MOCK_GATEWAY_ORIGIN = `ws://${PREVIEW_HOST}`;
 export const MOCK_INSTANCE_NAME = "Mock Instance";
 export const MOCK_TOKEN = "e2e-mock-token";
 
@@ -176,7 +178,7 @@ export const MOCK_WELL_KNOWN = {
 		apiVersions: {default: "9"},
 	},
 	gateway: {
-		baseUrl: "ws://localhost:4173",
+		baseUrl: MOCK_GATEWAY_ORIGIN,
 		encoding: ["json"],
 		compression: ["zlib-stream"],
 	},
@@ -290,6 +292,8 @@ export const MOCK_USER_SETTINGS = {
 
 // src/webpage/login.ts (makeLogin onSubmit reads res.token)
 // src/webpage/test/setup.ts (acceptAuth template)
+// Carries both partial `user_settings` (read by login.ts) and full `settings` (required by the
+// server contract): do not deduplicate them.
 export const MOCK_LOGIN_RESPONSE = {
 	token: MOCK_TOKEN,
 	user_id: MOCK_USER_ID,
@@ -1157,7 +1161,7 @@ export const MOCK_READY_FRAME: readyjson = {
 		users: [],
 		merged_members: [],
 		sessions: [],
-		resume_gateway_url: "ws://localhost:4173",
+		resume_gateway_url: MOCK_GATEWAY_ORIGIN,
 		consents: {personalization: {consented: true}},
 		experiments: [],
 		guild_join_requests: [],
@@ -1482,7 +1486,7 @@ export async function mountMockInstance(
 	const handle: MockInstanceHandle = {
 		origin: MOCK_INSTANCE_ORIGIN,
 		api: `${MOCK_INSTANCE_ORIGIN}/api/v9`,
-		gateway: "ws://localhost:4173",
+		gateway: MOCK_GATEWAY_ORIGIN,
 		token: MOCK_TOKEN,
 		page,
 		capturedRequests,
@@ -1509,7 +1513,8 @@ export async function mountMockInstance(
 	};
 
 	// Gateway WebSocket script (the gateway message loop)
-	await page.routeWebSocket(/^ws:\/\/localhost:4173(\/|\?|$)/, (ws) => {
+	const gatewayUrlPattern = new RegExp(`^ws://${PREVIEW_HOST.replaceAll(".", "\\.")}(/|\\?|$)`);
+	await page.routeWebSocket(gatewayUrlPattern, (ws) => {
 		const send = (payload: string) => ws.send(payload);
 		const close = (code: number, reason = "") => {
 			activeSockets.delete(send);

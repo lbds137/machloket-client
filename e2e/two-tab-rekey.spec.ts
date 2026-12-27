@@ -5,6 +5,7 @@ import {
 	MOCK_CHANNEL_ID,
 	MOCK_INSTANCE_ORIGIN,
 	MOCK_WELL_KNOWN,
+	PREVIEW_HOST,
 	mountMockInstance,
 	openMockChannel,
 } from "./fixtures";
@@ -26,7 +27,7 @@ import {
 
 const EMAIL = "testuser@example.test";
 // A wellknown with a PATH: case 4 re-resolves its origin, so the record's key moves.
-const OLD_WELLKNOWN = "http://localhost:4173/oldpath";
+const OLD_WELLKNOWN = `${MOCK_INSTANCE_ORIGIN}/oldpath`;
 // The login-built record keys at email + the instance list's url (the origin); case 4
 // resolves that origin, so this is the moved-to key too.
 const UID1 = EMAIL + MOCK_INSTANCE_ORIGIN;
@@ -52,7 +53,7 @@ async function expectOneSwitcherRow(page: Page) {
 	// a bare .switchtable and must not count.
 	const accountRows = switcher.locator(".switchtable", {has: page.locator(".userinfo")});
 	await expect(accountRows).toHaveCount(1);
-	await expect(accountRows.locator(".serverURL")).toHaveText("localhost:4173");
+	await expect(accountRows.locator(".serverURL")).toHaveText(PREVIEW_HOST);
 	await expect(switcher).not.toContainText("oldpath");
 }
 

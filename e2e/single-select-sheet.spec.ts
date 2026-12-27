@@ -1,5 +1,11 @@
 import {expect} from "@playwright/test";
-import {expectRequests, openMockChannel, pinShot, authedTest as test} from "./fixtures";
+import {
+	expectRequests,
+	isInteractionPost,
+	openMockChannel,
+	pinShot,
+	authedTest as test,
+} from "./fixtures";
 
 // The single-select (max_values 1) sheet, the twin of select-sheet.spec.ts's multi pins:
 // fancySelect renders radio markers instead of checkboxes and NO footer at all (no count,
@@ -39,11 +45,7 @@ test("the single-select sheet answers on tap with radio markers and no Apply", a
 	await sheet.locator(".selectSheetRow", {hasText: "Beta"}).tap();
 
 	await expect(page.locator(".selectSheetBackdrop")).toHaveCount(0);
-	const posts = await expectRequests(
-		mockInstance,
-		(req) => req.method === "POST" && req.pathname === "/api/v9/interactions",
-		1,
-	);
+	const posts = await expectRequests(mockInstance, isInteractionPost, 1);
 	const body = posts[0].body as {data: {custom_id: string; values: string[]}};
 	expect(body.data.custom_id).toBe("e2e-single-select");
 	expect(body.data.values).toEqual(["beta"]);

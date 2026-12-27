@@ -1,5 +1,6 @@
 import {expect} from "@playwright/test";
 import {
+	interactionPosts,
 	MOCK_REQUIRED_MODAL,
 	openMockChannel,
 	openModalViaButton,
@@ -12,17 +13,9 @@ import {
 // the dialog open so the user can retry.
 
 const DIALOG = ".dialogModal";
-const INTERACTIONS = "/api/v9/interactions";
 
 const fieldError = (page: import("@playwright/test").Page, customId: string) =>
 	page.locator(`.interactionModalField:has([data-custom-id="${customId}"]) .interactionModalError`);
-
-const interactionPosts = (mockInstance: {
-	capturedRequests: {method: string; pathname: string; body: unknown}[];
-}) =>
-	mockInstance.capturedRequests.filter(
-		(req) => req.method === "POST" && req.pathname === INTERACTIONS,
-	);
 
 // Nested object shape (errorPaths builds dotted paths while descending): top-level component 0
 // in MOCK_REQUIRED_MODAL is the Label wrapping the "must" TextInput.

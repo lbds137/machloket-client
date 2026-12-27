@@ -37,9 +37,11 @@ it("preserves storage seeded after the first load when re-evaluated in the same 
 it("honors a scope already marked via Symbol.for by a separate module evaluation", () => {
 	// Simulates Vite loading setup.ts once as setupFiles and a second time under a different URL
 	// via a test file's dynamic `import("./test/setup")` after top-level seeding or setDefaults().
-	// Test 1 pins that STORAGE_CLEARED is registered via Symbol.for, so both evaluations resolve
-	// the same key on the shared scope.
-	const scope: Record<PropertyKey, unknown> = {[STORAGE_CLEARED]: true};
+	// Round-tripping through Symbol.keyFor/Symbol.for pins that the global symbol registry resolves
+	// the same key across separate module evaluations.
+	const registryKey = Symbol.keyFor(STORAGE_CLEARED);
+	expect(registryKey).toBeTypeOf("string");
+	const scope: Record<PropertyKey, unknown> = {[Symbol.for(registryKey!)]: true};
 	localStorage.setItem("userinfos", JSON.stringify({users: {seeded: {}}, currentuser: "seeded"}));
 	sessionStorage.setItem("currentuser", "seeded");
 

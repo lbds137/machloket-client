@@ -1,5 +1,6 @@
 import {expect} from "@playwright/test";
 import {
+	interactionPosts,
 	MOCK_REQUIRED_MODAL,
 	openMockChannel,
 	openModalViaButton,
@@ -14,17 +15,9 @@ import {
 // but still enforce min_length/max_length once filled.
 
 const DIALOG = ".dialogModal";
-const INTERACTIONS = "/api/v9/interactions";
 
 const fieldError = (page: import("@playwright/test").Page, customId: string) =>
 	page.locator(`.interactionModalField:has([data-custom-id="${customId}"]) .interactionModalError`);
-
-const interactionPosts = (mockInstance: {
-	capturedRequests: {method: string; pathname: string; body: unknown}[];
-}) =>
-	mockInstance.capturedRequests.filter(
-		(req) => req.method === "POST" && req.pathname === INTERACTIONS,
-	);
 
 test("an empty submit is blocked with per-field errors and nothing sent", async ({
 	page,
