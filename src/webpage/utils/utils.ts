@@ -17,7 +17,11 @@ import {
 	saveAccounts,
 	writeAccounts,
 } from "./storage/settingOverlay";
-import {type PendingLogoutEntry, parsePendingLogoutEntry} from "./storage/accountsRebase";
+import {
+	type PendingLogoutEntry,
+	isSafeKey,
+	parsePendingLogoutEntry,
+} from "./storage/accountsRebase";
 import {isStoreRefusal, trySetItem} from "./storage/trySetItem";
 import {
 	clearRekeyTokensForUid,
@@ -249,7 +253,7 @@ function validPendingLogouts(pending: unknown): Record<string, PendingLogoutEntr
 	if (!pending || typeof pending !== "object" || Array.isArray(pending)) return valid;
 	let now: number | undefined;
 	for (const [host, raw] of Object.entries(pending)) {
-		if (host === "__proto__" || host === "constructor" || host === "prototype") continue;
+		if (!isSafeKey(host)) continue;
 		const parsed = parsePendingLogoutEntry(raw);
 		if (!parsed) continue;
 		try {

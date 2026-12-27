@@ -32,7 +32,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
-function isSafeKey(key: string): boolean {
+export function isSafeKey(key: string): boolean {
 	return key !== "__proto__" && key !== "constructor" && key !== "prototype";
 }
 
@@ -209,6 +209,10 @@ function mergePendingLogouts3Way(
 		// Two differing persisted `since` values only merge (min since / max attempts) when both
 		// sides concurrently upgraded the same legacy string entry from `base`; otherwise they
 		// represent distinct orphans on the same `api`, so the newer `since` keeps its own budget.
+		// Edge case: if one side upgraded the legacy string entry while the other cleared it and
+		// recorded a brand-new orphan on the same `api` before rebasing, `baseEntry.since` is still
+		// `null`, so the new orphan inherits the upgraded side's `attempts` count (bounded to the
+		// one-time legacy string migration window).
 		const isLegacyBaseUpgrade =
 			baseEntry !== null && baseEntry.api === localEntry.api && baseEntry.since === null;
 		if (
