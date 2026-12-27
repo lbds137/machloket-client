@@ -1,5 +1,5 @@
 import {expect} from "@playwright/test";
-import {MOCK_CHANNEL, drain, loginAndOpenChannel, test} from "./fixtures";
+import {MOCK_CHANNEL, drain, loginAndOpenChannel, stubFullLocalStorage, test} from "./fixtures";
 
 // A browser whose localStorage quota is used up refuses every setItem. The app must still
 // boot a signed-in account from what it can read; it just can't save anything new.
@@ -29,17 +29,8 @@ test("a signed-in reload boots with localStorage full", async ({
 	// A setting from before userPreferences existed, waiting for the boot migration to move it.
 	await page.evaluate(() => localStorage.setItem("theme", "Dark"));
 
-	await page.addInitScript(() => {
-		const realSetItem = Storage.prototype.setItem;
-		Storage.prototype.setItem = function (key: string, value: string) {
-			if (this === window.localStorage) {
-				// The key and stack ride in the message so a logged refusal names its writer.
-				const where = String(new Error().stack).split("\n").slice(2, 6).join(" | ");
-				throw new DOMException(`Quota exceeded writing ${key} at ${where}`, "QuotaExceededError");
-			}
-			return realSetItem.call(this, key, value);
-		};
-	});
+	// The key and stack ride in the message so a logged refusal names its writer.
+	await stubFullLocalStorage(page, {includeStack: true});
 	await page.reload();
 
 	// The migration couldn't save it, so the legacy key stays for a boot that can.
@@ -103,15 +94,7 @@ test("changing a setting on a full store applies it for the session and shows on
 	await loginAndOpenChannel(page);
 	await expect(page.locator("body")).toHaveClass(/\bOnyx-theme\b/);
 
-	await page.evaluate(() => {
-		const realSetItem = Storage.prototype.setItem;
-		Storage.prototype.setItem = function (key: string, value: string) {
-			if (this === window.localStorage) {
-				throw new DOMException(`Quota exceeded writing ${key}`, "QuotaExceededError");
-			}
-			return realSetItem.call(this, key, value);
-		};
-	});
+	await stubFullLocalStorage(page, {timing: "now"});
 
 	await page.locator("#settings").dispatchEvent("click");
 	await page

@@ -24,6 +24,16 @@ export function clearStorageOnce(scope: Record<PropertyKey, unknown> = globalThi
 }
 clearStorageOnce();
 
+/** Captures the current `localStorage["userinfos"]` value and returns a `restore()` callback
+ * for `beforeEach`/`afterEach` teardown. */
+export function snapshotUserinfos(): () => void {
+	const saved = localStorage.getItem("userinfos");
+	return () => {
+		if (saved !== null) localStorage.setItem("userinfos", saved);
+		else localStorage.removeItem("userinfos");
+	};
+}
+
 // The app fetches its instance list and runs instance discovery at module load, so tests
 // answer those requests in memory. Everything else (translations, assets) goes to the
 // Vitest dev server.

@@ -1,5 +1,6 @@
 import {expect, type Page} from "@playwright/test";
 import {
+	interactionPosts,
 	type MockInstanceHandle,
 	MOCK_FORM_MODAL,
 	MOCK_BUTTON_MESSAGE_ID,
@@ -109,9 +110,7 @@ test("the form modal names the opener message in its submit", async ({page, mock
 	// removeAni) — unlike the select sheet's synchronous backdrop.remove().
 	// toBeHidden passes both before and after the element detaches.
 	await expect(page.locator(DIALOG)).toBeHidden({timeout: 15_000});
-	const submits = mockInstance.capturedRequests.filter(
-		(req) => req.method === "POST" && req.pathname === "/api/v9/interactions",
-	);
+	const submits = interactionPosts(mockInstance);
 	expect(submits.length).toBe(2);
 	const submitBody = submits[1].body as {
 		type: number;

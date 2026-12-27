@@ -4,7 +4,7 @@ import {afterEach, beforeEach, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first) — same bootstrap as the other suites.
 const {Localuser} = await import("./localuser");
 const {SW, Specialuser} = await import("./utils/utils");
-const {captureRequests} = await import("./test/setup");
+const {captureRequests, snapshotUserinfos} = await import("./test/setup");
 
 /** A signed-in account on the instance at `origin`. */
 function account(origin: string, token: string) {
@@ -22,7 +22,7 @@ function account(origin: string, token: string) {
 
 /** The page's elements an account writes into when it loads (hints) and unloads (lists). */
 const pageIds = ["searchBox", "servers", "channels"];
-const savedUserinfos = localStorage.getItem("userinfos");
+const restoreUserinfos = snapshotUserinfos();
 let swRefreshBefore: Set<unknown>;
 const constructed: InstanceType<typeof Localuser>[] = [];
 
@@ -46,8 +46,7 @@ afterEach(() => {
 		if (!swRefreshBefore.has(listener)) listeners?.delete(listener);
 	}
 	for (const id of pageIds) document.getElementById(id)?.remove();
-	if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
-	else localStorage.removeItem("userinfos");
+	restoreUserinfos();
 });
 
 it("the active account refreshes its own CDN's links with its own instance", async () => {

@@ -57,12 +57,22 @@ jobs:
       - run: npm test
 
   e2e:
+    name: e2e (${{ matrix.target.browser }}, ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2]
+        target:
+          - browser: chromium
+            cache_prefix: playwright
+            script: test:e2e
+            artifact_prefix: playwright-artifacts
+          - browser: webkit
+            cache_prefix: playwright-webkit
+            script: test:e2e:webkit
+            artifact_prefix: playwright-webkit-artifacts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -78,48 +88,14 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
-      - run: npx playwright install chromium --with-deps
+          key: ${{ matrix.target.cache_prefix }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+      - run: npx playwright install ${{ matrix.target.browser }} --with-deps
       # No separate `npm run build`: test:e2e's webServer builds first (playwright.config.ts).
-      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
+      - run: npm run ${{ matrix.target.script }} -- --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-artifacts-shard-${{ matrix.shard }}
-          path: |
-            test-results/
-            playwright-report/
-          if-no-files-found: ignore
-
-  e2e-webkit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - id: pw
-        shell: bash
-        run: |
-          version=$(node -p "require('playwright-core/package.json').version")
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
-      - run: npx playwright install webkit --with-deps
-      - run: npm run test:e2e:webkit -- --shard=${{ matrix.shard }}/2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: playwright-webkit-artifacts-shard-${{ matrix.shard }}
+          name: ${{ matrix.target.artifact_prefix }}-shard-${{ matrix.shard }}
           path: |
             test-results/
             playwright-report/
@@ -155,23 +131,21 @@ jobs:
   # fail unless every upstream job result is strictly `success` (failure, cancelled,
   # and skipped all fail the gate).
   gate:
-    needs: [unit, e2e, e2e-webkit, hosting]
+    needs: [unit, e2e, hosting]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify unit, e2e, e2e-webkit and hosting passed
+      - name: Verify unit, e2e (chromium + webkit) and hosting passed
         env:
           UNIT_RESULT: ${{ needs.unit.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
-          E2E_WEBKIT_RESULT: ${{ needs.e2e-webkit.result }}
           HOSTING_RESULT: ${{ needs.hosting.result }}
         run: |
-          echo "unit:       ${UNIT_RESULT}"
-          echo "e2e:        ${E2E_RESULT}"
-          echo "e2e-webkit: ${E2E_WEBKIT_RESULT}"
-          echo "hosting:    ${HOSTING_RESULT}"
-          if [ "${UNIT_RESULT}" != "success" ] || [ "${E2E_RESULT}" != "success" ] || [ "${E2E_WEBKIT_RESULT}" != "success" ] || [ "${HOSTING_RESULT}" != "success" ]; then
-            echo "::error::gate failed (unit=${UNIT_RESULT}, e2e=${E2E_RESULT}, e2e-webkit=${E2E_WEBKIT_RESULT}, hosting=${HOSTING_RESULT})"
+          echo "unit:    ${UNIT_RESULT}"
+          echo "e2e:     ${E2E_RESULT}"
+          echo "hosting: ${HOSTING_RESULT}"
+          if [ "${UNIT_RESULT}" != "success" ] || [ "${E2E_RESULT}" != "success" ] || [ "${HOSTING_RESULT}" != "success" ]; then
+            echo "::error::gate failed (unit=${UNIT_RESULT}, e2e=${E2E_RESULT}, hosting=${HOSTING_RESULT})"
             exit 1
           fi

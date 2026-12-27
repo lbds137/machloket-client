@@ -21,6 +21,7 @@ import {
 	MOCK_INSTANCE_NAME,
 	MOCK_INSTANCE_ORIGIN,
 	OTHER_GUILD_ID,
+	PREVIEW_HOST,
 	mountMockInstance,
 } from "./mock";
 import {CSP_VIOLATIONS, type CspViolation, watchCspViolations} from "./cspNet";
@@ -39,8 +40,45 @@ export const EN = JSON.parse(
 	readFileSync(new URL("../translations/en.json", import.meta.url), "utf8"),
 ) as Record<string, Record<string, string>>;
 
-const PREVIEW = "localhost:4173";
-const OFF_PREVIEW = /^https?:\/\/(?!localhost:4173(?=\/|$))/;
+const PREVIEW = PREVIEW_HOST;
+const OFF_PREVIEW = new RegExp(`^https?://(?!${PREVIEW_HOST.replaceAll(".", "\\.")}(?=/|$))`);
+
+export const INTERACTIONS_PATH = "/api/v9/interactions";
+
+export function isInteractionPost(req: Pick<CapturedRequest, "method" | "pathname">): boolean {
+	return req.method === "POST" && req.pathname === INTERACTIONS_PATH;
+}
+
+export function interactionPosts(mockInstance: Pick<MockInstanceHandle, "capturedRequests">) {
+	return mockInstance.capturedRequests.filter(isInteractionPost);
+}
+
+/** Stubs `localStorage.setItem` to throw `QuotaExceededError` (leaving `sessionStorage` writable).
+ * Defaults to `page.addInitScript` (before load); pass `timing: "now"` to stub the current page
+ * via `page.evaluate`, and `includeStack: true` to append stack frames to the error message. */
+export async function stubFullLocalStorage(
+	page: Page,
+	opts?: {timing?: "init" | "now"; includeStack?: boolean},
+): Promise<void> {
+	const includeStack = opts?.includeStack ?? false;
+	const install = (withStack: boolean) => {
+		const realSetItem = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key: string, value: string) {
+			if (this === window.localStorage) {
+				const detail = withStack
+					? ` at ${String(new Error().stack).split("\n").slice(2, 6).join(" | ")}`
+					: "";
+				throw new DOMException(`Quota exceeded writing ${key}${detail}`, "QuotaExceededError");
+			}
+			return realSetItem.call(this, key, value);
+		};
+	};
+	if (opts?.timing === "now") {
+		await page.evaluate(install, includeStack);
+	} else {
+		await page.addInitScript(install, includeStack);
+	}
+}
 
 type CachedStorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
@@ -354,11 +392,7 @@ export async function openModalViaButton(
 	mockInstance: MockInstanceHandle,
 	modal: Omit<ModalCreateEvent, "nonce">,
 ): Promise<void> {
-	const interactionPosts = () =>
-		mockInstance.capturedRequests.filter(
-			(req) => req.method === "POST" && req.pathname === "/api/v9/interactions",
-		);
-	const prior = interactionPosts().length;
+	const prior = interactionPosts(mockInstance).length;
 	await page.getByRole("button", {name: "Open form"}).tap();
 	// The nonce is only readable once the tap's POST reaches the mock — polled so the
 	// route capture and this read can't race. The callback must not throw on an empty
@@ -367,7 +401,7 @@ export async function openModalViaButton(
 	await expect
 		.poll(
 			() => {
-				const posts = interactionPosts();
+				const posts = interactionPosts(mockInstance);
 				if (posts.length <= prior) return undefined;
 				return (posts.at(-1)?.body as {nonce?: string} | undefined)?.nonce;
 			},
@@ -377,7 +411,7 @@ export async function openModalViaButton(
 			},
 		)
 		.toBeTruthy();
-	const post = interactionPosts().at(-1)!;
+	const post = interactionPosts(mockInstance).at(-1)!;
 	const nonce = (post.body as {nonce: string}).nonce;
 	mockInstance.sendGatewayEvent({op: 0, t: "INTERACTION_MODAL_CREATE", d: {...modal, nonce}});
 	await expect(page.locator(".dialogModal")).toBeVisible({timeout: 15_000});

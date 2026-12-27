@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {captureRequests, recordRequests} from "./test/setup";
+import {captureRequests, recordRequests, snapshotUserinfos} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -41,13 +41,12 @@ const {API: FIXTURE_API, messageIn} = await import("./test/interactionFixture");
 await I18n.done;
 
 const API = "http://apifetch.test/api/v9";
-const savedUserinfos = localStorage.getItem("userinfos");
+const restoreUserinfos = snapshotUserinfos();
 const savedLocation = window.location.pathname + window.location.search + window.location.hash;
 
 beforeEach(() => {
 	history.replaceState(null, "", savedLocation);
-	if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
-	else localStorage.removeItem("userinfos");
+	restoreUserinfos();
 	sessionStorage.removeItem("currentuser");
 	resetSettingOverlayForTests();
 	resetUnauthorizedNavForTests();
@@ -62,8 +61,7 @@ afterEach(() => {
 	// No vi.unstubAllGlobals here: test/setup's fetch interceptor is a module-scope stub this
 	// file's captureRequests calls depend on, and unstubbing it after the first test sends
 	// every later request to the real network (the "offline" failure class).
-	if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
-	else localStorage.removeItem("userinfos");
+	restoreUserinfos();
 	sessionStorage.removeItem("currentuser");
 	resetSettingOverlayForTests();
 	for (const id of [

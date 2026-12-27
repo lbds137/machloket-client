@@ -1,6 +1,13 @@
 import {defineConfig, devices} from "@playwright/test";
 import {printTestTree} from "./e2e/testTree";
 
+// Enable webkit-phone when explicitly requested by env (`PW_WEBKIT=1`) or CLI (`--project=webkit-phone`),
+// so bare `npx playwright test <spec>` keeps running Chromium only while `npm run test:e2e:webkit`
+// works cross-platform without POSIX inline env syntax.
+const includeWebKit =
+	Boolean(process.env.PW_WEBKIT) ||
+	process.argv.some((arg) => arg === "webkit-phone" || arg.includes("=webkit-phone"));
+
 // Workers load this config too and stay quiet; every other load prints, `--list` included.
 if (process.env.TEST_WORKER_INDEX === undefined) printTestTree("e2e");
 
@@ -40,7 +47,7 @@ export default defineConfig({
 	},
 	projects: [
 		{name: "chromium-phone", use: {...devices["Pixel 7"]}},
-		...(process.env.PW_WEBKIT ? [{name: "webkit-phone", use: {...devices["iPhone 15"]}}] : []),
+		...(includeWebKit ? [{name: "webkit-phone", use: {...devices["iPhone 15"]}}] : []),
 	],
 	// Baselines must be deterministic: entry animations fast-forwarded, caret hidden.
 	expect: {

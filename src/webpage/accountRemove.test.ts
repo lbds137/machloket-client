@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it} from "vitest";
+import {snapshotUserinfos} from "./test/setup";
 
 await import("./localuser");
 const {Specialuser} = await import("./utils/utils");
@@ -13,11 +14,8 @@ function account(email: string) {
 	};
 }
 
-const saved = localStorage.getItem("userinfos");
-afterEach(() => {
-	if (saved === null) localStorage.removeItem("userinfos");
-	else localStorage.setItem("userinfos", saved);
-});
+const restoreUserinfos = snapshotUserinfos();
+afterEach(restoreUserinfos);
 
 describe("logging out of one of two accounts", () => {
 	it("switches to the remaining account instead of none", () => {

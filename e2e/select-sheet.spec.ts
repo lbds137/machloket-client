@@ -1,5 +1,12 @@
 import {expect} from "@playwright/test";
-import {authedTest as test, expectRequests, openMockChannel, pinShot} from "./fixtures";
+import {
+	authedTest as test,
+	expectRequests,
+	interactionPosts,
+	isInteractionPost,
+	openMockChannel,
+	pinShot,
+} from "./fixtures";
 
 // T2 select-sheet pins (fancySelect.ts phone sheet). The fixture message carries a
 // StringSelect with min 1 / max 2 and three described options, none pre-selected.
@@ -44,9 +51,7 @@ test("tapping the select box opens the sheet without focusing it", async ({page,
 	await pinShot(page.locator(SHEET), "sheet-open.png");
 
 	// The mock saw no interaction before any sheet action.
-	expect(
-		mockInstance.capturedRequests.filter((req) => req.pathname === "/api/v9/interactions"),
-	).toHaveLength(0);
+	expect(interactionPosts(mockInstance)).toHaveLength(0);
 });
 
 test("sheet chrome: rows, count, header join, disable-at-max, Apply sends", async ({
@@ -103,11 +108,7 @@ test("sheet chrome: rows, count, header join, disable-at-max, Apply sends", asyn
 	// Apply is the only send: the sheet closes and exactly one interaction carries
 	// the applied values in option order.
 	await expect(page.locator(".selectSheetBackdrop")).toHaveCount(0);
-	const interactions = await expectRequests(
-		mockInstance,
-		(req) => req.method === "POST" && req.pathname === "/api/v9/interactions",
-		1,
-	);
+	const interactions = await expectRequests(mockInstance, isInteractionPost, 1);
 	expect(interactions[0].body).toMatchObject({
 		data: {component_type: 3, custom_id: "e2e-role-select", values: ["announcements", "builds"]},
 	});
@@ -134,7 +135,5 @@ test("closing the sheet discards: the choice reverts and nothing is sent", async
 	await expect(sheet.locator(".selectSheetCount")).toHaveText("0 selected");
 	await expect(rows.nth(1)).not.toHaveClass(/selectSheetSelected/);
 
-	expect(
-		mockInstance.capturedRequests.filter((req) => req.pathname === "/api/v9/interactions"),
-	).toHaveLength(0);
+	expect(interactionPosts(mockInstance)).toHaveLength(0);
 });

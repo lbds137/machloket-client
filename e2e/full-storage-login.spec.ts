@@ -2,8 +2,10 @@ import {expect, type Page} from "@playwright/test";
 import {
 	drain,
 	loginAndOpenChannel,
+	MOCK_GATEWAY_ORIGIN,
 	MOCK_INSTANCE_NAME,
 	MOCK_INSTANCE_ORIGIN,
+	stubFullLocalStorage,
 	test,
 } from "./fixtures";
 
@@ -18,15 +20,7 @@ test("signing in with localStorage full boots for the session with one dialog, a
 	const uncaught: string[] = [];
 	page.on("pageerror", (error) => uncaught.push(String(error.stack ?? error)));
 
-	await page.addInitScript(() => {
-		const realSetItem = Storage.prototype.setItem;
-		Storage.prototype.setItem = function (key: string, value: string) {
-			if (this === window.localStorage) {
-				throw new DOMException(`Quota exceeded writing ${key}`, "QuotaExceededError");
-			}
-			return realSetItem.call(this, key, value);
-		};
-	});
+	await stubFullLocalStorage(page);
 
 	await page.goto("/");
 
@@ -83,17 +77,9 @@ test("a session-only account the app can't start shows no Dialog, and a reload d
 	// Stored accounts are keyed by email + wellknown (Specialuser.uid).
 	const uid = email + MOCK_INSTANCE_ORIGIN;
 	// A session-only account exists only because localStorage is full.
-	await page.addInitScript(() => {
-		const realSetItem = Storage.prototype.setItem;
-		Storage.prototype.setItem = function (key: string, value: string) {
-			if (this === window.localStorage) {
-				throw new DOMException(`Quota exceeded writing ${key}`, "QuotaExceededError");
-			}
-			return realSetItem.call(this, key, value);
-		};
-	});
+	await stubFullLocalStorage(page);
 	await page.addInitScript(
-		([key, id, mail, origin]) => {
+		([key, id, mail, origin, gateway]) => {
 			// Only the first load gets the hand-off, as the login page's redirect would leave it.
 			if (sessionStorage.getItem("e2e.seeded")) return;
 			sessionStorage.setItem("e2e.seeded", "1");
@@ -108,7 +94,7 @@ test("a session-only account the app can't start shows no Dialog, and a reload d
 							serverurls: {
 								api: origin + "/api/v9",
 								cdn: origin,
-								gateway: "ws://localhost:4173",
+								gateway,
 								wellknown: origin,
 							},
 							// The account passes the stored-list checks, but its stored user settings
@@ -120,7 +106,7 @@ test("a session-only account the app can't start shows no Dialog, and a reload d
 				}),
 			);
 		},
-		[HANDOFF_KEY, uid, email, MOCK_INSTANCE_ORIGIN],
+		[HANDOFF_KEY, uid, email, MOCK_INSTANCE_ORIGIN, MOCK_GATEWAY_ORIGIN],
 	);
 
 	await page.goto("/channels/@me");
@@ -159,15 +145,7 @@ test("booting a stored account from a hand-off that also carries a session-only 
 		};
 		sessionStorage.setItem(key, JSON.stringify(info));
 	}, HANDOFF_KEY);
-	await page.addInitScript(() => {
-		const realSetItem = Storage.prototype.setItem;
-		Storage.prototype.setItem = function (key: string, value: string) {
-			if (this === window.localStorage) {
-				throw new DOMException(`Quota exceeded writing ${key}`, "QuotaExceededError");
-			}
-			return realSetItem.call(this, key, value);
-		};
-	});
+	await stubFullLocalStorage(page);
 
 	await page.goto("/channels/@me");
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
@@ -182,17 +160,9 @@ test("booting a stored account from a hand-off that also carries a session-only 
 // A session-only account rides a hand-off to a page that doesn't boot the app (the login page,
 // after the switcher's add-account): the hand-off is what lands there, before any reload.
 async function landOnLoginWithHandoff(page: Page): Promise<void> {
-	await page.addInitScript(() => {
-		const realSetItem = Storage.prototype.setItem;
-		Storage.prototype.setItem = function (key: string, value: string) {
-			if (this === window.localStorage) {
-				throw new DOMException(`Quota exceeded writing ${key}`, "QuotaExceededError");
-			}
-			return realSetItem.call(this, key, value);
-		};
-	});
+	await stubFullLocalStorage(page);
 	await page.addInitScript(
-		([key, origin]) => {
+		([key, origin, gateway]) => {
 			// Only the first load gets the hand-off, as the navigation that carried it would leave it.
 			if (sessionStorage.getItem("e2e.seeded")) return;
 			sessionStorage.setItem("e2e.seeded", "1");
@@ -205,13 +175,13 @@ async function landOnLoginWithHandoff(page: Page): Promise<void> {
 				serverurls: {
 					api: origin + "/api/v9",
 					cdn: origin,
-					gateway: "ws://localhost:4173",
+					gateway,
 					wellknown: origin,
 				},
 			};
 			sessionStorage.setItem(key, JSON.stringify({users: {[id]: account}, currentuser: id}));
 		},
-		[HANDOFF_KEY, MOCK_INSTANCE_ORIGIN],
+		[HANDOFF_KEY, MOCK_INSTANCE_ORIGIN, MOCK_GATEWAY_ORIGIN],
 	);
 	await page.goto("/login.html");
 	await expect(loginForm(page)).toBeVisible();
@@ -298,7 +268,7 @@ test("a reload marked for another page still drops the hand-off", async ({page, 
 	void mockInstance;
 	await landOnLoginWithHandoff(page);
 
-	await markAppReload(page, "http://localhost:4173/channels/@me");
+	await markAppReload(page, `${MOCK_INSTANCE_ORIGIN}/channels/@me`);
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await readHandoff(page)).toBeNull();
@@ -356,15 +326,7 @@ test("TASK-130: Back from /channels/@me keeps a session-only account, Forward re
 	const uncaught: string[] = [];
 	page.on("pageerror", (error) => uncaught.push(String(error.stack ?? error)));
 
-	await page.addInitScript(() => {
-		const realSetItem = Storage.prototype.setItem;
-		Storage.prototype.setItem = function (key: string, value: string) {
-			if (this === window.localStorage) {
-				throw new DOMException(`Quota exceeded writing ${key}`, "QuotaExceededError");
-			}
-			return realSetItem.call(this, key, value);
-		};
-	});
+	await stubFullLocalStorage(page);
 
 	await page.goto("/login.html");
 	const form = loginForm(page);

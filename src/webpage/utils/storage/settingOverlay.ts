@@ -4,7 +4,7 @@ import {isStoreRefusal} from "./trySetItem.js";
 export {isNewerLoginRecord, mintLoginGen};
 
 export const ACCOUNT_HANDOFF_KEY = "machloket.sessionAccounts";
-const ACCOUNT_HANDOFF_BASE_KEY = "machloket.sessionAccountsBase";
+export const ACCOUNT_HANDOFF_BASE_KEY = "machloket.sessionAccountsBase";
 export const ACCOUNT_HANDOFF_AT_KEY = "machloket.sessionAccountsAt";
 export const ACCOUNT_NOTIFIED_KEY = "machloket.sessionAccountNotified";
 /** Maximum age of an app-reload marker (10 s covers a normal same-origin reload while expiring
