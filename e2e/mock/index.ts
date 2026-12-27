@@ -1838,6 +1838,12 @@ export async function mountMockInstance(
 				return fulfillJson(MOCK_WELCOME_SCREEN);
 			}
 
+			// 10a. Guild AutoMod rules (src/webpage/automod.ts; empty by default so Moderation
+			// settings specs that don't configure rules never hit an unmocked route).
+			if (method === "GET" && /^\/api\/v9\/guilds\/[^/]+\/auto-moderation\/rules$/.test(pathname)) {
+				return fulfillJson([]);
+			}
+
 			// 10b. Single member lookup (Member.resolveMember -> localuser.resolvemember)
 			const memberMatch = pathname.match(/^\/api\/v9\/guilds\/[^/]+\/members\/([^/]+)$/);
 			if (method === "GET" && memberMatch) {

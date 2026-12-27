@@ -58,6 +58,23 @@ export function isVerificationRefusal(body: unknown): boolean {
 	return (body as {code?: unknown} | null)?.code === 50009;
 }
 
+/** Whether a server JSON error body is an AutoMod block refusal (200000 message/edit, 200001
+ * thread title). */
+export function isAutomodRefusal(body: unknown): boolean {
+	const code = (body as {code?: unknown} | null)?.code;
+	return code === 200000 || code === 200001;
+}
+
+/** Plain text for an AutoMod refusal: the rule's own custom `message` as it is when present, else
+ * a plain fallback. Callers render this as text (`.textContent`), never as HTML. */
+export function automodRefusalText(body: unknown): string {
+	const json = body as {code?: unknown; message?: unknown} | null;
+	if (typeof json?.message === "string" && json.message.trim().length > 0) {
+		return json.message;
+	}
+	return json?.code === 200001 ? I18n.automod.blockedThreadTitle() : I18n.automod.blockedMessage();
+}
+
 /** Plain-word explanation for 403 code 50009, naming what this server asks for when its level is
  * known instead of repeating the server's technical message. */
 export function verificationRefusalText(verificationLevel?: unknown): string {
@@ -76,21 +93,24 @@ export function verificationRefusalText(verificationLevel?: unknown): string {
 export type RefusalContext = {verificationLevel?: unknown};
 
 /** The server's own reason in a JSON error body: a plain-word verification message for 50009,
- * the 50035 field errors joined by a space, else a string `message`, else null. */
+ * the rule's plain custom message for AutoMod 200000/200001, the 50035 field errors joined by a
+ * space, else a string `message`, else null. */
 export function serverReason(body: unknown, opts?: RefusalContext): string | null {
 	const json = body as {code?: unknown; message?: unknown; errors?: unknown} | null;
 	if (isVerificationRefusal(json)) return verificationRefusalText(opts?.verificationLevel);
+	if (isAutomodRefusal(json)) return automodRefusalText(json);
 	const fields = json?.code === 50035 ? formErrors(json.errors) : [];
 	if (fields.length) return fields.join(" ");
 	return typeof json?.message === "string" ? json.message : null;
 }
 
 /** The line saying a request was refused, or never answered, with the server's reason when it
- * gave one: what an invalid form got wrong, else its message. For 50009, returns the plain
- * verification sentence directly rather than wrapping it in a retry prompt. */
+ * gave one: what an invalid form got wrong, else its message. For 50009 and AutoMod 200000/200001,
+ * returns the plain sentence directly rather than wrapping it in a retry prompt. */
 export async function refusalText(res: Response | undefined, opts?: RefusalContext) {
 	const body = res ? await res.json().catch(() => null) : null;
 	if (isVerificationRefusal(body)) return verificationRefusalText(opts?.verificationLevel);
+	if (isAutomodRefusal(body)) return automodRefusalText(body);
 	const why = serverReason(body, opts) ?? (res ? "HTTP " + res.status : "offline");
 	return I18n.requestFailed(why);
 }

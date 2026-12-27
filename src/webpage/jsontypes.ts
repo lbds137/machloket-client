@@ -1678,6 +1678,40 @@ type opRTC12 = {
 		];
 	};
 };
+export interface automodTriggerMetadataJson {
+	keyword_filter?: string[];
+	allow_list?: string[];
+	mention_total_limit?: number | null;
+	mention_raid_protection_enabled?: boolean;
+	regex_patterns?: string[];
+	presets?: number[];
+}
+
+export interface automodActionMetadataJson {
+	channel_id?: string | null;
+	duration_seconds?: number | null;
+	custom_message?: string | null;
+}
+
+export interface automodActionJson {
+	type: number;
+	metadata?: automodActionMetadataJson;
+}
+
+export interface automodRuleJson {
+	id: string;
+	guild_id: string;
+	name: string;
+	creator_id?: string;
+	event_type: number;
+	trigger_type: number;
+	trigger_metadata?: automodTriggerMetadataJson;
+	actions: automodActionJson[];
+	enabled: boolean;
+	exempt_roles?: string[];
+	exempt_channels?: string[];
+}
+
 export interface ConnectionJson {
 	id: string;
 	external_id: string;
