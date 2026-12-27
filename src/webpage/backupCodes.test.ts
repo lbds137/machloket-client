@@ -199,6 +199,68 @@ describe("showBackupCodes screen", () => {
 			[...document.querySelectorAll<HTMLButtonElement>("button")].find(
 				(b) => b.textContent === I18n.backupCodes.regenerate(),
 			);
+		const confirmYesButton = () =>
+			[...document.querySelectorAll<HTMLButtonElement>("button")].find(
+				(b) => b.textContent === I18n.backupCodes.regenConfirmYes(),
+			);
+		const confirmCancelButton = () =>
+			[...document.querySelectorAll<HTMLButtonElement>("button")].find(
+				(b) => b.textContent === I18n.cancel(),
+			);
+		const clickRegenAndConfirm = () => {
+			const btn = regenButton();
+			expect(btn, "no regenerate button").toBeDefined();
+			btn!.click();
+			const yes = confirmYesButton();
+			expect(yes, "no regenerate confirmation button").toBeDefined();
+			yes!.click();
+			return btn!;
+		};
+
+		it("asks for confirmation before regenerating existing codes; Cancel and Escape leave them intact", async () => {
+			let calls = 0;
+			showBackupCodes(
+				{backup_codes: [{code: "old11111", consumed: false}]},
+				{
+					regenerate: async () => {
+						calls++;
+						return {backup_codes: [{code: "new22222", consumed: false}]};
+					},
+				},
+			);
+			const btn = regenButton()!;
+			btn.focus();
+			btn.click();
+			expect(document.body.textContent).toContain(I18n.backupCodes.regenConfirmTitle());
+			expect(document.body.textContent).toContain(I18n.backupCodes.regenConfirmText());
+			expect(calls).toBe(0);
+
+			// Clicking Regenerate again while confirmation is open does not stack a second dialog.
+			btn.click();
+			expect(
+				[...document.querySelectorAll<HTMLButtonElement>("button")].filter(
+					(b) => b.textContent === I18n.backupCodes.regenConfirmYes(),
+				),
+			).toHaveLength(1);
+
+			// Cancel keeps the old codes and restores focus to Regenerate.
+			confirmCancelButton()!.click();
+			await vi.waitFor(() => expect(confirmYesButton()).toBeUndefined());
+			expect(calls).toBe(0);
+			expect(codesNow()).toEqual(["old11111"]);
+			await vi.waitFor(() => expect(document.activeElement).toBe(btn));
+
+			// Escape dismisses confirmation without calling regenerate either.
+			btn.click();
+			expect(confirmYesButton()).toBeDefined();
+			expect(document.activeElement).not.toBeNull();
+			document.activeElement!.dispatchEvent(
+				new KeyboardEvent("keydown", {key: "Escape", bubbles: true}),
+			);
+			await vi.waitFor(() => expect(confirmYesButton()).toBeUndefined());
+			expect(calls).toBe(0);
+			expect(codesNow()).toEqual(["old11111"]);
+		});
 
 		it("without a callback there is no regenerate button", () => {
 			showBackupCodes({backup_codes: [{code: "aaaa1111", consumed: false}]});
@@ -220,9 +282,7 @@ describe("showBackupCodes screen", () => {
 			);
 			expect(codesNow()).toEqual(["old11111"]);
 
-			const btn = regenButton();
-			expect(btn, "no regenerate button").toBeDefined();
-			btn!.click();
+			clickRegenAndConfirm();
 			await vi.waitFor(() => expect(codesNow()).toEqual(["new22222", "new33333"]));
 
 			const copyBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -250,9 +310,7 @@ describe("showBackupCodes screen", () => {
 			);
 			expect(writeText).toHaveBeenLastCalledWith("old11111");
 
-			const btn = regenButton();
-			expect(btn, "no regenerate button").toBeDefined();
-			btn!.click();
+			clickRegenAndConfirm();
 			await vi.waitFor(() => expect(codesNow()).toEqual(["new22222"]));
 			// the note was about the old batch; it must not read as covering the new one
 			expect(document.body.textContent).not.toContain(I18n.backupCodes.copied());
@@ -270,9 +328,7 @@ describe("showBackupCodes screen", () => {
 				},
 			);
 
-			const btn = regenButton();
-			expect(btn, "no regenerate button").toBeDefined();
-			btn!.click();
+			clickRegenAndConfirm();
 			await vi.waitFor(() => expect(refused).toBe(true));
 			// hide() detaches after removeAni's animation race, so wait for the detach
 			// rather than reading the DOM on the next microtask.
@@ -300,12 +356,10 @@ describe("showBackupCodes screen", () => {
 					},
 				},
 			);
-			const btn = regenButton();
-			expect(btn, "no regenerate button").toBeDefined();
-			btn!.click();
+			const btn = clickRegenAndConfirm();
 			// A throw can't say whether the server expired the old batch: same as null.
 			await vi.waitFor(() => expect(document.querySelector(".backupCodeGrid")).toBeNull());
-			expect(btn!.disabled).toBe(false);
+			expect(btn.disabled).toBe(false);
 		});
 
 		it("an unchanged answer keeps the grid and the old codes", async () => {
@@ -319,11 +373,10 @@ describe("showBackupCodes screen", () => {
 					},
 				},
 			);
-			const btn = regenButton();
-			btn!.click();
+			const btn = clickRegenAndConfirm();
 			await vi.waitFor(() => expect(answered).toBe(true));
 			// The finally re-enables the button: the handler has run to its end.
-			await vi.waitFor(() => expect(btn!.disabled).toBe(false));
+			await vi.waitFor(() => expect(btn.disabled).toBe(false));
 			expect(codesNow()).toEqual(["old11111"]);
 			// hide() marks the background synchronously (removeAni's removeElm) and detaches
 			// it only after the animation race, so the marker is the prompt signal.
@@ -344,13 +397,12 @@ describe("showBackupCodes screen", () => {
 					},
 				},
 			);
-			const btn = regenButton();
-			expect(btn, "no regenerate button").toBeDefined();
-			btn!.click();
+			const btn = clickRegenAndConfirm();
+			await vi.waitFor(() => expect(calls).toBe(1));
 			// The button is disabled now, so click() would be ignored; call the handler
 			// directly so the in-flight flag stays pinned on its own.
-			btn!.onclick!(new PointerEvent("click"));
-			btn!.onclick!(new PointerEvent("click"));
+			btn.onclick!(new PointerEvent("click"));
+			btn.onclick!(new PointerEvent("click"));
 			expect(calls).toBe(1);
 			release!();
 			await vi.waitFor(() => expect(codesNow()).toEqual(["new22222"]));
@@ -373,9 +425,7 @@ describe("showBackupCodes screen", () => {
 					},
 				);
 				const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")];
-				const btn = regenButton();
-				expect(btn, "no regenerate button").toBeDefined();
-				btn!.click();
+				clickRegenAndConfirm();
 				await vi.waitFor(() => expect(document.querySelector(".backupCodeGrid")).toBeNull());
 				void Promise.reject(new Error("sentinel"));
 				await vi.waitFor(() => expect(rejections).toContain("Error: sentinel"));
@@ -459,7 +509,7 @@ describe("showBackupCodes screen", () => {
 			const btn = regenButton()!;
 			// A real tap focuses the button; disabling it in flight then drops focus.
 			btn.focus();
-			btn.click();
+			clickRegenAndConfirm();
 			await vi.waitFor(() => expect(codesNow()).toEqual(["new22222"]));
 			await vi.waitFor(() => expect(btn.disabled).toBe(false));
 			expect(document.activeElement).toBe(btn);
@@ -479,8 +529,8 @@ describe("showBackupCodes screen", () => {
 					},
 				},
 			);
-			const btn = regenButton()!;
-			btn.click();
+			const btn = clickRegenAndConfirm();
+			await vi.waitFor(() => expect(refusal).toBeDefined());
 			await vi.waitFor(() => expect(btn.disabled).toBe(false));
 			expect(document.activeElement, "focus moved back under the refusal").toBe(refusal);
 		});
@@ -496,17 +546,19 @@ describe("showBackupCodes screen", () => {
 		};
 
 		it("takes focus back from a prompt that is fading out (grid)", async () => {
+			let ran = false;
 			showBackupCodes(
 				{backup_codes: [{code: "old11111", consumed: false}]},
 				{
 					regenerate: async () => {
+						ran = true;
 						fadingPromptTakesFocus();
 						return REGEN_UNCHANGED;
 					},
 				},
 			);
-			const btn = regenButton()!;
-			btn.click();
+			const btn = clickRegenAndConfirm();
+			await vi.waitFor(() => expect(ran).toBe(true));
 			await vi.waitFor(() => expect(btn.disabled).toBe(false));
 			expect(document.activeElement, "focus stranded in a closing prompt").toBe(btn);
 		});
@@ -549,7 +601,7 @@ describe("showBackupCodes screen", () => {
 			const btn = regenButton()!;
 			const focused: Element[] = [];
 			btn.addEventListener("focus", () => focused.push(btn));
-			btn.click();
+			clickRegenAndConfirm();
 			await vi.waitFor(() => expect(btn.closest(".removeElm")).not.toBeNull());
 			await vi.waitFor(() => expect(btn.disabled).toBe(false));
 			expect(focused, "a closing grid took focus").toEqual([]);
@@ -571,7 +623,7 @@ describe("showBackupCodes screen", () => {
 			expect(document.body.textContent).toContain(I18n.backupCodes.viewExplain());
 			expect(document.body.textContent).not.toContain(I18n.backupCodes.explain());
 
-			regenButton()!.click();
+			clickRegenAndConfirm();
 			await vi.waitFor(() => expect(codesNow()).toEqual(["new22222"]));
 			expect(document.body.textContent).toContain(I18n.backupCodes.explain());
 			expect(document.body.textContent).not.toContain(I18n.backupCodes.viewExplain());
@@ -606,7 +658,7 @@ describe("showBackupCodes screen", () => {
 			async (_, regenerate) => {
 				showBackupCodes({backup_codes: [{code: "old11111", consumed: false}]}, {regenerate});
 				expect(document.body.textContent).not.toContain(I18n.backupCodes.regenLost());
-				regenButton()!.click();
+				clickRegenAndConfirm();
 				await vi.waitFor(() => expect(document.querySelector(".backupCodeGrid")).toBeNull());
 				expect(document.body.textContent).toContain(I18n.backupCodes.regenLost());
 			},
@@ -625,13 +677,12 @@ describe("showBackupCodes screen", () => {
 					},
 				},
 			);
-			const btn = regenButton()!;
-			btn.click();
+			const btn = clickRegenAndConfirm();
 			await vi.waitFor(() => expect(step).toBe(1));
 			await vi.waitFor(() => expect(btn.disabled).toBe(false));
 			expect(document.body.textContent).not.toContain(I18n.backupCodes.regenLost());
 
-			btn.click();
+			clickRegenAndConfirm();
 			await vi.waitFor(() => expect(codesNow()).toEqual(["new22222"]));
 			await vi.waitFor(() => expect(btn.disabled).toBe(false));
 			expect(document.body.textContent).not.toContain(I18n.backupCodes.regenLost());

@@ -126,6 +126,23 @@ test("viewing codes from the security grid shows them; regenerate replaces them 
 	await expect(screen).toBeVisible();
 
 	await screen.getByRole("button", {name: "Regenerate codes", exact: true}).tap();
+	const confirm = page.locator(".dialogModal", {hasText: "Regenerate backup codes?"});
+	await expect(confirm).toBeVisible();
+	await expect(confirm).toContainText(
+		"Your current backup codes will stop working as soon as new ones are created.",
+	);
+
+	// Cancelling the confirmation keeps the current codes and sends no regenerate request.
+	await confirm.getByRole("button", {name: "Cancel", exact: true}).tap();
+	await expect(confirm).toHaveCount(0);
+	await expect(screen.locator(".backupCodeGrid code")).toHaveText(CODES);
+	expect(regenerations).toBe(0);
+
+	// Confirming replaces the codes in place inside the existing dialog.
+	await screen.getByRole("button", {name: "Regenerate codes", exact: true}).tap();
+	await expect(confirm).toBeVisible();
+	await confirm.getByRole("button", {name: "Replace codes", exact: true}).tap();
+	await expect(confirm).toHaveCount(0);
 	await expect(screen.locator(".backupCodeGrid code")).toHaveText(REGEN_CODES);
 	expect(regenerations).toBe(1);
 });

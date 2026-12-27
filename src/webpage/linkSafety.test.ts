@@ -945,3 +945,26 @@ describe("static HTML external links open in a new tab", () => {
 		},
 	);
 });
+
+describe("MarkDown external links carry rel=noopener noreferrer", () => {
+	afterEach(() => {
+		MarkDown.trustedDomains.delete("trusted.example");
+	});
+
+	it("sets rel=noopener noreferrer on target=_blank bare, angle-bracket, and trusted links", () => {
+		MarkDown.trustedDomains.add("trusted.example");
+		for (const input of [
+			"https://example.com/bare",
+			"<https://example.com/angle>",
+			"https://trusted.example/direct",
+		]) {
+			const html = new MarkDown(input).makeHTML();
+			const a = html.querySelector<HTMLAnchorElement>("a");
+			expect(a, input).not.toBeNull();
+			expect(a!.target, input).toBe("_blank");
+			const relTokens = new Set((a!.rel ?? "").split(/\s+/).filter(Boolean));
+			expect(relTokens.has("noopener"), `${input} noopener`).toBe(true);
+			expect(relTokens.has("noreferrer"), `${input} noreferrer`).toBe(true);
+		}
+	});
+});

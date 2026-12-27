@@ -75,6 +75,32 @@ async function withBusy(
 	}
 }
 
+/** Asks the user to confirm before replacing existing unused backup codes.
+ * Dismissing via Cancel, Escape, or backdrop click resolves false without changing anything. */
+function confirmRegenerate(): Promise<boolean> {
+	return new Promise((resolve) => {
+		let settled = false;
+		const finish = (confirmed: boolean) => {
+			if (settled) return;
+			settled = true;
+			resolve(confirmed);
+		};
+		const confirmDialog = new Dialog("", {goAbove: true});
+		confirmDialog.onhide = () => finish(false);
+		confirmDialog.options.addTitle(I18n.backupCodes.regenConfirmTitle());
+		confirmDialog.options.addText(I18n.backupCodes.regenConfirmText());
+		confirmDialog.options.addButtonInput("", I18n.backupCodes.regenConfirmYes(), () => {
+			finish(true);
+			confirmDialog.hide();
+		});
+		confirmDialog.options.addButtonInput("", I18n.cancel(), () => {
+			finish(false);
+			confirmDialog.hide();
+		});
+		confirmDialog.show(true);
+	});
+}
+
 export function showBackupCodes(
 	answer: unknown,
 	opts?: {regenerate?: () => Promise<unknown> | null; view?: boolean},
@@ -180,6 +206,11 @@ export function showBackupCodes(
 			if (regenerating) return;
 			regenerating = true;
 			try {
+				const confirmed = await confirmRegenerate();
+				if (!confirmed) {
+					refocus(dialog, regenBtn.buttonHtml);
+					return;
+				}
 				await withBusy(dialog, regenBtn, busy, async () => {
 					// A throw can't say whether the server got as far as expiring: same as null.
 					let result: unknown;

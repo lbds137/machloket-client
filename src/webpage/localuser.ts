@@ -5308,6 +5308,7 @@ class Localuser {
 							api: this.info.api,
 							headers: this.headers,
 							method: "PATCH",
+							mfaRetry: this.mfaRetry(),
 						},
 					);
 					form.addTextInput(I18n.localuser.newDiscriminator(), "discriminator");
@@ -5315,7 +5316,11 @@ class Localuser {
 				addToGrid(I18n.localuser.changeEmail(), () => {
 					const form = security.addSubForm(
 						I18n.localuser.changeEmail(),
-						(_) => {
+						(res) => {
+							const body = res as {newToken?: unknown; token?: unknown} | null | undefined;
+							this.adoptRotatedToken(
+								typeof body?.newToken === "string" && body.newToken ? body.newToken : body?.token,
+							);
 							security.returnFromSub();
 						},
 						{
@@ -5342,6 +5347,7 @@ class Localuser {
 							api: this.info.api,
 							headers: this.headers,
 							method: "PATCH",
+							mfaRetry: this.mfaRetry(),
 						},
 					);
 					form.addTextInput(I18n.localuser["password:"](), "password", {

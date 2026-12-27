@@ -185,6 +185,7 @@ describe("view backup codes from the security grid", () => {
 		await vi.waitFor(() => expect(gridCodes()).toEqual(["0ldC0de1"]));
 
 		clickButton(I18n.backupCodes.regenerate());
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() =>
 			expect(verifySent).toEqual([
 				{key: "hunter22", nonce: "n-view", regenerate: false},
@@ -232,6 +233,7 @@ describe("view backup codes from the security grid", () => {
 		expect(totpSent).toEqual([{code: "123456"}]);
 
 		clickButton(I18n.backupCodes.regenerate());
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() => expect(gridCodes()).toEqual(["rEgen000"]));
 		// the cached header covered the regenerate: still exactly one code prompt
 		expect(totpSent).toEqual([{code: "123456"}]);
@@ -380,7 +382,8 @@ describe("view backup codes from the security grid", () => {
 		const regenBtn = findBtn(I18n.backupCodes.regenerate());
 
 		regenBtn.click();
-		expect(doneBtn.disabled).toBe(true);
+		clickButton(I18n.backupCodes.regenConfirmYes());
+		await vi.waitFor(() => expect(doneBtn.disabled).toBe(true));
 		expect(copyBtn.disabled).toBe(true);
 		expect(downloadBtn.disabled).toBe(true);
 		expect(regenBtn.disabled).toBe(true);
@@ -423,6 +426,7 @@ describe("view backup codes from the security grid", () => {
 		await vi.waitFor(() => expect(gridCodes()).toEqual(["0ldC0de1"]));
 
 		clickButton(I18n.backupCodes.regenerate());
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() =>
 			expect(document.body.textContent).toContain(I18n.requestFailed("HTTP 500")),
 		);
@@ -459,6 +463,7 @@ describe("view backup codes from the security grid", () => {
 		await vi.waitFor(() => expect(gridCodes()).toEqual(["0ldC0de1"]));
 
 		clickButton(I18n.backupCodes.regenerate());
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() =>
 			expect(document.body.textContent).toContain(I18n.requestFailed("HTTP 500")),
 		);
@@ -495,6 +500,7 @@ describe("view backup codes from the security grid", () => {
 		await vi.waitFor(() => expect(gridCodes()).toEqual(["0ldC0de1"]));
 
 		clickButton(I18n.backupCodes.regenerate());
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() =>
 			expect(document.body.textContent).toContain(I18n.requestFailed("HTTP 200, bad body")),
 		);
@@ -531,6 +537,7 @@ describe("view backup codes from the security grid", () => {
 		await vi.waitFor(() => expect(gridCodes()).toEqual(["0ldC0de1"]));
 
 		clickButton(I18n.backupCodes.regenerate());
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() =>
 			expect(document.body.textContent).toContain(I18n.requestFailed("HTTP 200, bad body")),
 		);
@@ -577,6 +584,7 @@ describe("view backup codes from the security grid", () => {
 			(b) => b.textContent === I18n.backupCodes.regenerate(),
 		)!;
 		regen.click();
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() => expect(verifySent).toHaveLength(2));
 		// The finally re-enables Regenerate: the handler has run to its end.
 		await vi.waitFor(() => expect(regen.disabled).toBe(false));
@@ -613,6 +621,7 @@ describe("view backup codes from the security grid", () => {
 			(b) => b.textContent === I18n.backupCodes.regenerate(),
 		)!;
 		regen.click();
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() => expect(verifySent).toHaveLength(2));
 		await vi.waitFor(() => expect(regen.disabled).toBe(false));
 		expect(verifySent, "a rate-limited regenerate must not re-read").toHaveLength(2);
@@ -647,6 +656,7 @@ describe("view backup codes from the security grid", () => {
 		await vi.waitFor(() => expect(gridCodes()).toEqual(["0ldC0de1"]));
 
 		clickButton(I18n.backupCodes.regenerate());
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() =>
 			expect(document.body.textContent).toContain(I18n.requestFailed("HTTP 200, bad body")),
 		);
@@ -683,6 +693,7 @@ describe("view backup codes from the security grid", () => {
 		await vi.waitFor(() => expect(gridCodes()).toEqual(["0ldC0de1"]));
 
 		clickButton(I18n.backupCodes.regenerate());
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() =>
 			expect(document.body.textContent).toContain(I18n.requestFailed("HTTP 408")),
 		);
@@ -721,6 +732,7 @@ describe("view backup codes from the security grid", () => {
 		await vi.waitFor(() => expect(gridCodes()).toEqual(["0ldC0de1"]));
 
 		clickButton(I18n.backupCodes.regenerate());
+		clickButton(I18n.backupCodes.regenConfirmYes());
 		await vi.waitFor(() =>
 			expect(document.body.textContent).toContain(I18n.requestFailed("offline")),
 		);
