@@ -109,15 +109,58 @@ it("leaves a non-web attachment url off the file card's link", async () => {
 
 	const link = card.querySelector("a")!;
 	expect(link.getAttribute("href")).toBeNull();
+	expect(link.target).toBe("");
+	expect(link.rel).toBe("");
 });
 
-it("keeps web and local-preview (blob:) attachment links", () => {
+it("keeps web and local-preview (blob:) attachment links in a new tab with noopener noreferrer", async () => {
 	for (const url of ["https://cdn.test/a.txt", "blob:http://localhost/abc"]) {
 		const card = new File(
 			{id: "3", filename: "a.txt", content_type: "text/plain", size: 1, url} as never,
 			null,
 		).createunknown();
-		expect(card.querySelector("a")!.getAttribute("href")).toBe(url);
+		const link = card.querySelector("a")!;
+		expect(link.getAttribute("href")).toBe(url);
+		expect(link.target).toBe("_blank");
+		expect(link.rel).toBe("noopener noreferrer");
+	}
+
+	const refreshedCard = new File(
+		{
+			id: "4",
+			filename: "fresh.txt",
+			content_type: "text/plain",
+			size: 1,
+			url: "javascript:alert(1)",
+		} as never,
+		null,
+	).createunknown(Promise.resolve("https://cdn.test/fresh.txt"));
+	const refreshedLink = refreshedCard.querySelector("a")!;
+	expect(refreshedLink.getAttribute("href")).toBeNull();
+	expect(refreshedLink.target).toBe("");
+	await Promise.resolve();
+	expect(refreshedLink.getAttribute("href")).toBe("https://cdn.test/fresh.txt");
+	expect(refreshedLink.target).toBe("_blank");
+	expect(refreshedLink.rel).toBe("noopener noreferrer");
+});
+
+it("toggling spoiler in upHTML updates the rendered attachment card filename", () => {
+	const raw = new globalThis.File(["hi"], "SPOILER_plan.txt", {type: "text/plain"});
+	const files: Blob[] = [raw];
+	const map = new WeakMap<Blob, HTMLElement>();
+	const f = File.initFromBlob(raw);
+	const card = f.upHTML(files, map, raw);
+	try {
+		expect(card.querySelector(".filename")?.textContent).toBe("SPOILER_plan.txt");
+		const toggle = card.querySelector<HTMLButtonElement>(".controls button")!;
+		toggle.click();
+		expect(f.filename).toBe("plan.txt");
+		expect(card.querySelector(".filename")?.textContent).toBe("plan.txt");
+		toggle.click();
+		expect(f.filename).toBe("SPOILER_plan.txt");
+		expect(card.querySelector(".filename")?.textContent).toBe("SPOILER_plan.txt");
+	} finally {
+		URL.revokeObjectURL(f.url);
 	}
 });
 

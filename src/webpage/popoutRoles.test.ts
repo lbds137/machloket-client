@@ -229,3 +229,18 @@ it("a deleted account's popout has no message box: the server refuses messages t
 	const deleted = {username: "Deleted User", discriminator: "0000"};
 	expect((await openPopout([], false, {}, 20, true, deleted)).querySelector("input")).toBeNull();
 });
+
+it("a linked badge in the user popout opens in a new tab with noopener noreferrer", async () => {
+	vi.spyOn(User.prototype, "getBadges").mockResolvedValue([
+		{id: "good", icon: "star", description: "Good badge", link: "https://example.test"},
+	]);
+	const popout = await openPopout([], false);
+	const badge = await vi.waitFor(() => {
+		const a = popout.querySelector<HTMLAnchorElement>(".badges a.badge");
+		expect(a).not.toBeNull();
+		return a!;
+	});
+	expect(badge.href).toBe("https://example.test/");
+	expect(badge.target).toBe("_blank");
+	expect(badge.rel).toBe("noopener noreferrer");
+});
