@@ -2,7 +2,7 @@
 
 Machloket builds to a static Vite site (`dist/webpage/`) and supports two hosting paths:
 
-1. **Container (Docker / Railway):** build the root `Dockerfile`, which compiles `dist/webpage/` and serves it from Caddy (`Caddyfile`) with the client's security headers, cache policies, client-route rewrites, and `/healthz` endpoint (HTTP 200 `ok`, `Cache-Control: no-store`, listening on `:$PORT`, default `8080`).
+1. **Container (Docker / Railway):** build the root `Dockerfile`, which compiles `dist/webpage/` and serves it from Caddy (`Caddyfile`) with the client's security headers, cache policies, client-route rewrites, and `/healthz` endpoint (HTTP 200 `ok`, `Cache-Control: no-store`, listening on `:$PORT`, default `8080`). For Railway-specific service settings, `/rules` and `/privacy` proxy behavior, `scripts/hosting-smoke.mjs`, and post-deploy verification, see [docs/ops/railway-hosting.md](./ops/railway-hosting.md).
 2. **Static hosts (e.g. Cloudflare Pages via `wrangler.json`):** run `npm run build` and serve `./dist/webpage/`. The build emits `_headers` and `_redirects` inside `dist/webpage/`.
 
 ## Build-time configuration
@@ -38,5 +38,5 @@ If you serve `./dist/webpage/` on a static host other than the bundled `Caddyfil
   - `/channels` and `/channels/*` → `/app.html`
   - `/invite/*` → `/invite.html`
   - `/template/*` → `/template.html`
-- Send the security headers emitted in `dist/webpage/_headers` (`Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`) on every response.
+- Send the security headers emitted in `dist/webpage/_headers` (`Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`) on every response, plus `Strict-Transport-Security: max-age=31536000` over HTTPS (matching the bundled `Caddyfile`).
 - Do not cache `/getupdates`, `/files.json`, or `/healthz` (`Cache-Control: no-store`); revalidate HTML pages, `/service.js`, `/instances.json`, and `/manifest.json` (`Cache-Control: no-cache`); cache content-hashed `/assets/*` long-term (`public, max-age=31536000, immutable`).

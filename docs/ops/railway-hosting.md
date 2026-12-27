@@ -4,12 +4,10 @@ Machloket Client deploys as a standalone static-site container (`Dockerfile` + `
 
 ## Topology and origins
 
-- **Separate origins for cookie auth:** per `docs/design/token-storage.md`, browser same-site httpOnly cookie sessions require the client and API to share a site on **distinct origins** — for example:
-  - Client: `https://machloket.chat`
-  - Server (API + gateway): `https://api.machloket.chat`
-- Serving the client from the API host disables cookie mode.
-- Two generated `*.up.railway.app` addresses are different sites (`up.railway.app` is on the public suffix list), so cookie sign-in needs a custom domain for both.
-- The server's `clientOrigins` / CORS allowlist must list the client's exact origin (`https://machloket.chat`).
+See [docs/hosting.md — Origins and cookie sign-in](../hosting.md#origins-and-cookie-sign-in) for the distinct-origin cookie auth and public-suffix rules. For this deployment:
+
+- Client: `https://machloket.chat` (must be listed in the server's `clientOrigins` / CORS allowlist)
+- Server (API + gateway): `https://api.machloket.chat`
 
 ## Service configuration
 
@@ -23,16 +21,17 @@ Machloket Client deploys as a standalone static-site container (`Dockerfile` + `
 
 ## Build-time variables
 
-Set these as Railway service variables on the `client` service. Because they are consumed during `npm run build` (declared as `ARG` in `Dockerfile`), changing any of them requires a rebuild (`railway-ops redeploy dev client --rebuild --yes` for `dev`, or `railway-ops redeploy prod client --rebuild --confirm-protected prod --yes` for `prod`, since `.railway-ops.json` marks `prod` protected), not an image-reusing redeploy. Run `railway-ops` from a checkout linked to the `machloket` Railway project (the server checkout already holds the link; in a standalone client checkout, run `railway link` first).
+See [docs/hosting.md — Build-time configuration](../hosting.md#build-time-configuration) for the full reference of all `Dockerfile` build `ARG`s.
 
-| Variable                                 | Example (`production`)       | Purpose                                                                                                      |
-| ---------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `MACHLOKET_DEFAULT_INSTANCE_URL`         | `https://api.machloket.chat` | Puts this server first in `/instances.json`; drops the "Local server" entry; answers `/rules` and `/privacy` |
-| `MACHLOKET_DEFAULT_INSTANCE_NAME`        | `Machloket`                  | Display name in the instance picker (defaults to URL hostname)                                               |
-| `MACHLOKET_DEFAULT_INSTANCE_DESCRIPTION` | `The Machloket instance`     | Optional description in the instance picker                                                                  |
-| `MACHLOKET_PUBLIC_ORIGIN`                | `https://machloket.chat`     | Rewrites `og:image` meta tags to absolute URLs                                                               |
-| `MACHLOKET_SOURCE_URL`                   | _(unset for upstream repo)_  | Overrides AGPL-3.0 §13 source link repository URL                                                            |
-| `VER`                                    | _(unset on Git deploys)_     | Overrides build revision; Railway auto-injects `RAILWAY_GIT_COMMIT_SHA`                                      |
+Set them as Railway service variables on the `client` service. Because they are consumed during `npm run build`, changing any of them requires a rebuild (`railway-ops redeploy dev client --rebuild --yes` for `dev`, or `railway-ops redeploy prod client --rebuild --confirm-protected prod --yes` for `prod`, since `.railway-ops.json` marks `prod` protected), not an image-reusing redeploy. Run `railway-ops` from a checkout linked to the `machloket` Railway project (the server checkout already holds the link; in a standalone client checkout, run `railway link` first).
+
+Production values on the `client` service:
+
+- `MACHLOKET_DEFAULT_INSTANCE_URL`: `https://api.machloket.chat`
+- `MACHLOKET_DEFAULT_INSTANCE_NAME`: `Machloket`
+- `MACHLOKET_DEFAULT_INSTANCE_DESCRIPTION`: `The Machloket instance`
+- `MACHLOKET_PUBLIC_ORIGIN`: `https://machloket.chat`
+- `MACHLOKET_SOURCE_URL` / `VER`: leave unset on upstream Git deploys (Railway auto-injects `RAILWAY_GIT_COMMIT_SHA`).
 
 ## The server's own pages
 
