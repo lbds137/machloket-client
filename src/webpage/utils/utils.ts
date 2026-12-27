@@ -5096,13 +5096,23 @@ export class SW {
 /** Drops the attachments the worker cached and its list of their URLs. The page deletes them
  * itself, so they're gone before it moves on whether or not a worker is running; a running one
  * is told too, as it holds the list in memory and would save it again. Not awaited: with no
- * port yet, the message waits for one. */
-async function forgetCachedFiles() {
+ * port yet, the message waits for one. Never rejects: the account is already off the device
+ * when this runs, and a cache the browser won't touch (a storage error, some private modes)
+ * can't make its logout or deletion fail. Each step is tried on its own and a failure logged. */
+async function forgetCachedFiles(): Promise<void> {
 	void SW.postMessage({code: "clearCdnCache"});
 	// Missing outside a secure context (no worker there either).
 	if (!globalThis.caches) return;
-	await caches.delete("cdn");
-	if (await caches.has("save")) await (await caches.open("save")).delete("/save");
+	try {
+		await caches.delete("cdn");
+	} catch (error) {
+		console.error("Couldn't clear the cached attachments:", error);
+	}
+	try {
+		if (await caches.has("save")) await (await caches.open("save")).delete("/save");
+	} catch (error) {
+		console.error("Couldn't clear the list of cached attachments:", error);
+	}
 }
 SW.start();
 let installPrompt: Event | undefined = undefined;

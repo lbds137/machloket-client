@@ -163,6 +163,23 @@ it("logging out clears the attachments cached on this device and the list of the
 	expect(index ?? "{}").not.toContain(file);
 });
 
+it("a cache that can't be cleared doesn't fail the logout: the account is gone, the rest is cleared", async () => {
+	const [a] = signIn(stored("https://a.test"), stored("https://b.test"));
+	const file = "https://a.test/attachments/1/2/a.png";
+	await (await caches.open("save")).put("/save", new Response(JSON.stringify({[file]: 1})));
+	const refused = new DOMException("The operation is insecure.", "SecurityError");
+	vi.spyOn(CacheStorage.prototype, "delete").mockRejectedValue(refused);
+	const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+	await logOutLocally(a);
+
+	expect(storedUids()).toEqual([uidOf(stored("https://b.test"))]);
+	expect(logged.mock.calls.some((call) => call.includes(refused))).toBe(true);
+	// The list of cached files is its own step: it goes although the files' cache didn't.
+	const index = await (await (await caches.open("save")).match("/save"))?.text();
+	expect(index ?? "{}").not.toContain(file);
+});
+
 it("a custom status is sent to the instance and kept nowhere on this device", async () => {
 	const [a] = signIn(stored("https://a.test"));
 	const session = new Localuser(a);
