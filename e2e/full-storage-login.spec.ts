@@ -121,7 +121,7 @@ test("a session-only account the app can't start shows no Dialog, and a reload d
 			has: page.getByRole("button", {name: "Login", exact: true}),
 		}),
 	).toBeVisible();
-	expect(await page.evaluate((key) => sessionStorage.getItem(key), HANDOFF_KEY)).toBeNull();
+	await expect.poll(() => readHandoff(page)).toBeNull();
 });
 
 test("booting a stored account from a hand-off that also carries a session-only one shows no session-only Dialog", async ({
@@ -151,8 +151,8 @@ test("booting a stored account from a hand-off that also carries a session-only 
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
 	// No tokens sit at rest in sessionStorage after load (closes Duplicate Tab persistence),
 	// while pagehide still carries the live session-only account for Back/Forward.
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toContain("sessiononly@example.test");
 	await drain(page);
 	await expect(page.locator(".dialogModal")).toHaveCount(0);
 });
@@ -220,14 +220,14 @@ test("a reload of the login page drops a session-only account the hand-off carri
 	void mockInstance;
 	await landOnLoginWithHandoff(page);
 	// Consumed from sessionStorage at rest, while kept alive in memory for the next navigation.
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toContain("sessiononly@example.test");
 
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await navigationType(page)).toBe("reload");
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toBeNull();
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toBeNull();
 });
 
 const APP_RELOAD_KEY = "machloket.appReload";
@@ -254,14 +254,16 @@ test("the app's own reload keeps the hand-off once; the user's next reload drops
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await navigationType(page)).toBe("reload");
-	expect(await readHandoff(page)).toBeNull();
-	expect(await page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY)).toBeNull();
-	expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect
+		.poll(() => page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY))
+		.toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toContain("sessiononly@example.test");
 
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toBeNull();
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toBeNull();
 });
 
 test("a reload marked for another page still drops the hand-off", async ({page, mockInstance}) => {
@@ -271,8 +273,8 @@ test("a reload marked for another page still drops the hand-off", async ({page, 
 	await markAppReload(page, `${MOCK_INSTANCE_ORIGIN}/channels/@me`);
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toBeNull();
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toBeNull();
 });
 
 test("an expired app-reload marker drops the hand-off", async ({page, mockInstance}) => {
@@ -285,9 +287,11 @@ test("an expired app-reload marker drops the hand-off", async ({page, mockInstan
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
 	expect(await navigationType(page)).toBe("reload");
-	expect(await readHandoff(page)).toBeNull();
-	expect(await page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY)).toBeNull();
-	expect(await readLiveOverlay(page)).toBeNull();
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect
+		.poll(() => page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY))
+		.toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toBeNull();
 });
 
 test("an in-app navigation to the page already open keeps the hand-off: it is not a reload", async ({
@@ -314,8 +318,8 @@ test("an in-app navigation to the page already open keeps the hand-off: it is no
 		await page.evaluate(() => (window as {e2eFirstDocument?: boolean}).e2eFirstDocument),
 	).toBeUndefined();
 	expect(await navigationType(page)).toBe("navigate");
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toContain("sessiononly@example.test");
 });
 
 test("TASK-130: Back from /channels/@me keeps a session-only account, Forward returns without a duplicate Dialog, and reload signs out", async ({
@@ -355,8 +359,8 @@ test("TASK-130: Back from /channels/@me keeps a session-only account, Forward re
 	await page.goBack();
 	await expect(page).toHaveURL(/\/login\.html$/);
 	await expect(loginForm(page)).toBeVisible();
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toContain("testuser@example.test");
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toContain("testuser@example.test");
 
 	// Forward back to /channels/@me stays signed in without re-showing the session-only Dialog.
 	await page.goForward();
@@ -368,8 +372,8 @@ test("TASK-130: Back from /channels/@me keeps a session-only account, Forward re
 	// A real reload on /channels/@me still signs out.
 	await page.reload();
 	await expect(loginForm(page)).toBeVisible();
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toBeNull();
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toBeNull();
 	expect(uncaught).toEqual([]);
 });
 
@@ -404,14 +408,16 @@ test("TASK-126: plain same-tab links on 404.html and index.html preserve a sessi
 
 	// Navigate to 404.html, then follow plain <a href="/"> and <a href="/channels/@me"> links
 	// (neither goes through pageNav.go; settingOverlay's pagehide carries the overlay).
+	// Poll readHandoff before readLiveOverlay so slow WebKit boots finish running /index.js
+	// (which calls loadAccountHandoff() at module load) after a navigation commits.
 	await page.goto("/404.html");
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toContain("testuser@example.test");
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toContain("testuser@example.test");
 
 	await page.locator('a[href="/"]').click();
 	await expect(page).toHaveURL(/\/$/);
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toContain("testuser@example.test");
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toContain("testuser@example.test");
 
 	await page.locator("#openClient").click();
 	await expect(page).toHaveURL(/\/channels\/@me$/);
@@ -421,8 +427,8 @@ test("TASK-126: plain same-tab links on 404.html and index.html preserve a sessi
 	).toBeVisible();
 	await drain(page);
 	await expect(page.locator(".dialogModal")).toHaveCount(0);
-	expect(await readHandoff(page)).toBeNull();
-	expect(await readLiveOverlay(page)).toContain("testuser@example.test");
+	await expect.poll(() => readHandoff(page)).toBeNull();
+	await expect.poll(() => readLiveOverlay(page)).toContain("testuser@example.test");
 	expect(uncaught).toEqual([]);
 });
 
@@ -437,8 +443,8 @@ test.describe("TASK-130 bfcache desktop viewport", () => {
 	}) => {
 		void mockInstance;
 		await landOnLoginWithHandoff(page);
-		expect(await readHandoff(page)).toBeNull();
-		expect(await readLiveOverlay(page)).toContain("sessiononly@example.test");
+		await expect.poll(() => readHandoff(page)).toBeNull();
+		await expect.poll(() => readLiveOverlay(page)).toContain("sessiononly@example.test");
 
 		// Playwright launches Chromium with --disable-back-forward-cache by default (observed in the
 		// browser launch flags and confirmed by persistedShows === null on goBack()). Simulate the
