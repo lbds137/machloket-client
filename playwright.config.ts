@@ -4,9 +4,25 @@ import {printTestTree} from "./e2e/testTree";
 // Enable webkit-phone when explicitly requested by env (`PW_WEBKIT=1`) or CLI (`--project=webkit-phone`),
 // so bare `npx playwright test <spec>` keeps running Chromium only while `npm run test:e2e:webkit`
 // works cross-platform without POSIX inline env syntax.
-const includeWebKit =
-	Boolean(process.env.PW_WEBKIT) ||
-	process.argv.some((arg) => arg === "webkit-phone" || arg.includes("=webkit-phone"));
+function requestedWebKitProject(argv: readonly string[]): boolean {
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i];
+		let value: string | undefined;
+		if (arg === "--project" || arg === "-p") {
+			value = argv[i + 1];
+		} else if (arg.startsWith("--project=")) {
+			value = arg.slice("--project=".length);
+		}
+		if (value && value.split(",").some((p) => p === "webkit-phone" || p.startsWith("webkit"))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+const includeWebKit = Boolean(process.env.PW_WEBKIT) || requestedWebKitProject(process.argv);
+// Propagate to forked Playwright worker processes, which load this config without CLI argv.
+if (includeWebKit) process.env.PW_WEBKIT = "1";
 
 // Workers load this config too and stay quiet; every other load prints, `--list` included.
 if (process.env.TEST_WORKER_INDEX === undefined) printTestTree("e2e");

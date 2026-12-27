@@ -1,4 +1,5 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
+import {snapshotUserinfos} from "../test/setup.js";
 
 // An account signed in for this session only (the store refused it) lives in the session
 // overlay. The app's own full navigations hand it to the next page; a reload drops it.
@@ -54,6 +55,9 @@ function stubFullLocalStorage() {
 	});
 }
 
+/** Mocks both `Date.now` and `performance.timeOrigin` so TTL/bfcache tests never depend on real
+ * wall-clock `timeOrigin` (defaulting `timeOrigin` to track `now` until `setOrigin()` overrides
+ * it for slow-load scenarios). */
 function mockClock(start = 1_700_000_000_000) {
 	let now = start;
 	let origin: number | undefined;
@@ -74,14 +78,13 @@ function mockClock(start = 1_700_000_000_000) {
 	};
 }
 
-const initialUserinfos = localStorage.getItem("userinfos");
+const restoreUserinfos = snapshotUserinfos();
 function reset() {
 	// Clear any pending fake carry cleanup timer on the active fake clock before restoring real timers.
 	resetSettingOverlayForTests();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
-	if (initialUserinfos !== null) localStorage.setItem("userinfos", initialUserinfos);
-	else localStorage.removeItem("userinfos");
+	restoreUserinfos();
 	sessionStorage.removeItem("currentuser");
 	document.querySelectorAll(".accountSwitcher, .background").forEach((el) => el.remove());
 }

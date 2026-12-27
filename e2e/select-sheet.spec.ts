@@ -2,7 +2,7 @@ import {expect} from "@playwright/test";
 import {
 	authedTest as test,
 	expectRequests,
-	interactionPosts,
+	INTERACTIONS_PATH,
 	isInteractionPost,
 	openMockChannel,
 	pinShot,
@@ -51,7 +51,9 @@ test("tapping the select box opens the sheet without focusing it", async ({page,
 	await pinShot(page.locator(SHEET), "sheet-open.png");
 
 	// The mock saw no interaction before any sheet action.
-	expect(interactionPosts(mockInstance)).toHaveLength(0);
+	expect(
+		mockInstance.capturedRequests.filter((req) => req.pathname === INTERACTIONS_PATH),
+	).toHaveLength(0);
 });
 
 test("sheet chrome: rows, count, header join, disable-at-max, Apply sends", async ({
@@ -135,5 +137,7 @@ test("closing the sheet discards: the choice reverts and nothing is sent", async
 	await expect(sheet.locator(".selectSheetCount")).toHaveText("0 selected");
 	await expect(rows.nth(1)).not.toHaveClass(/selectSheetSelected/);
 
-	expect(interactionPosts(mockInstance)).toHaveLength(0);
+	expect(
+		mockInstance.capturedRequests.filter((req) => req.pathname === INTERACTIONS_PATH),
+	).toHaveLength(0);
 });
