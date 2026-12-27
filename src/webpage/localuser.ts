@@ -61,6 +61,7 @@ import {
 	readStateEntry,
 	readyjson,
 	startTypingjson,
+	threadMember,
 	wsjson,
 	pollUpdateJson,
 	applicationJson,
@@ -1959,6 +1960,11 @@ class Localuser {
 						this.delChannel(temp.d);
 					}
 					break;
+				case "THREAD_LIST_SYNC":
+					if (this.initialized) {
+						this.syncThreadList(temp.d);
+					}
+					break;
 				case "GUILD_DELETE": {
 					this.giveUpMemberLookups(temp.d.id);
 					const guildy = this.guildids.get(temp.d.id);
@@ -2545,6 +2551,7 @@ class Localuser {
 		const c = this.channelids.get(json.id);
 		if (c) {
 			c.updateChannel(json);
+			if (c.guild && c.guild.id !== "@me") c.guild.redrawChannelList();
 			c.parent?.postsChanged?.();
 			return c;
 		}
@@ -2566,6 +2573,114 @@ class Localuser {
 			});
 		}
 		return channel; // Add this line to return the 'channel' variable
+	}
+	syncThreadList(data: {
+		guild_id: string;
+		channel_ids?: string[];
+		threads: channeljson[];
+		members: threadMember[];
+	}): void {
+		const guild = this.guildids.get(data.guild_id);
+		if (!guild) return;
+		const threads = Array.isArray(data.threads) ? data.threads : [];
+		const members = Array.isArray(data.members) ? data.members : [];
+		const channelIdSet = Array.isArray(data.channel_ids) ? new Set(data.channel_ids) : undefined;
+		const incomingIds = new Set<string>();
+		for (const t of threads) {
+			if (
+				typeof t?.id === "string" &&
+				(!t.guild_id || t.guild_id === guild.id) &&
+				(t.type === 10 || t.type === 11 || t.type === 12)
+			) {
+				incomingIds.add(t.id);
+			}
+		}
+
+		const touchedParents = new Set<Channel>();
+		let focusedDropped = false;
+
+		// 1. Drop unarchived threads under the synced channels that are absent from `threads`
+		// (deleted or no longer visible). Keep archived threads, and do not record them as
+		// permanently deleted on the parent forum so they can reappear if visibility returns.
+		const toDrop: Channel[] = [];
+		for (const ch of this.channelids.values()) {
+			if (ch.guild !== guild || !ch.isThread() || ch.threadData?.archived) continue;
+			if (channelIdSet && (!ch.parent_id || !channelIdSet.has(ch.parent_id))) continue;
+			if (incomingIds.has(ch.id)) continue;
+			toDrop.push(ch);
+		}
+		for (const ch of toDrop) {
+			if (this.channelfocus === ch) focusedDropped = true;
+			this.channelids.delete(ch.id);
+			guild.channels = guild.channels.filter((c) => c !== ch);
+			guild.headchannels = guild.headchannels.filter((c) => c !== ch);
+			if (ch.parent) {
+				ch.parent.children = ch.parent.children.filter((c) => c !== ch);
+				touchedParents.add(ch.parent);
+			}
+			if (ch === guild.prevchannel) guild.prevchannel = undefined;
+		}
+
+		// 2. Index this user's own memberships from `members`.
+		const ownMembers = new Map<string, threadMember>();
+		for (const m of members) {
+			if (!m || typeof m.id !== "string") continue;
+			if (m.user_id !== undefined && m.user_id !== this.user?.id) continue;
+			ownMembers.set(m.id, m);
+		}
+
+		// 3. Create or update each synced thread, then apply this user's membership.
+		let syncedAny = false;
+		for (const raw of threads) {
+			if (!raw || typeof raw.id !== "string") continue;
+			if (raw.guild_id && raw.guild_id !== guild.id) continue;
+			if (raw.type !== 10 && raw.type !== 11 && raw.type !== 12) continue;
+			const threadData: channeljson = raw.guild_id ? raw : {...raw, guild_id: guild.id};
+			let ch = this.channelids.get(threadData.id);
+			if (ch) {
+				if (ch.guild !== guild || !ch.isThread()) continue;
+				const oldParent = ch.parent;
+				guild.updateChannel(threadData);
+				if (oldParent) touchedParents.add(oldParent);
+			} else {
+				const parent: Channel | undefined = threadData.parent_id
+					? this.channelids.get(threadData.parent_id)
+					: undefined;
+				if (parent && parent.guild !== guild) continue;
+				if (parent?.wasDeleted(threadData.id)) continue;
+				ch = new Channel(threadData, guild);
+				this.channelids.set(ch.id, ch);
+				guild.channels.push(ch);
+				ch.resolveparent(guild);
+				if (!threadData.newly_created) ch.parent?.archivedPostLeft(false);
+			}
+			const embedded =
+				threadData.member &&
+				(threadData.member.user_id === undefined || threadData.member.user_id === this.user?.id)
+					? threadData.member
+					: undefined;
+			ch.member = ownMembers.get(ch.id) ?? embedded;
+			if (ch.parent) touchedParents.add(ch.parent);
+			syncedAny = true;
+		}
+
+		for (const [id, m] of ownMembers) {
+			if (incomingIds.has(id)) continue;
+			const ch = this.channelids.get(id);
+			if (ch && ch.guild === guild && ch.isThread()) {
+				ch.member = m;
+				if (ch.parent) touchedParents.add(ch.parent);
+				syncedAny = true;
+			}
+		}
+
+		for (const parent of touchedParents) parent.postsChanged?.();
+		if (toDrop.length > 0 || syncedAny) {
+			guild.redrawChannelList();
+		}
+		if (focusedDropped && guild === this.lookingguild) {
+			guild.loadChannel().catch(console.error);
+		}
 	}
 	listque = false;
 	memberListQue() {

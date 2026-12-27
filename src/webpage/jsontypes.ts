@@ -1240,6 +1240,17 @@ type wsjson =
 	  }
 	| {
 			op: 0;
+			t: "THREAD_LIST_SYNC";
+			d: {
+				guild_id: string;
+				channel_ids?: string[];
+				threads: channeljson[];
+				members: threadMember[];
+			};
+			s: number;
+	  }
+	| {
+			op: 0;
 			d: {
 				guild_id?: string;
 				channel_id: string;
