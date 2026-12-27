@@ -8,6 +8,10 @@ import {
 	authedTest as test,
 } from "./fixtures";
 
+test.beforeEach(({mockInstance}) => {
+	void mockInstance;
+});
+
 async function stubGuildSettingsReads(page: Page) {
 	await page.route(`**/api/v9/guilds/${MOCK_GUILD_ID}/widget`, (route) =>
 		route.request().method() === "GET"
@@ -166,22 +170,30 @@ test.describe("phone-sized AutoMod settings layout", () => {
 		await stubGuildSettingsReads(page);
 		await openMockChannel(page);
 
-		// Open channel list / server rail on phone, open Server Settings -> Moderation -> AutoMod.
-		await page.locator("#guildMenuToggle").click();
-		await expect(page.locator("#servers")).toBeVisible();
-		await page.locator("#servers .servernoti.serveropen img.servericon").click({button: "right"});
+		// Open channel/server drawer on phone, open Server Settings -> Moderation -> AutoMod.
+		await page.locator("#maintoggleicon").click();
+		await expect(page.locator("#maintoggle")).not.toBeChecked();
+		await page.locator("#servertd").click();
+		await expect(page.locator(".contextmenu")).toBeVisible();
 		await page
 			.locator(".contextmenu")
 			.getByRole("button", {name: EN.guild.settings, exact: true})
 			.click();
-		await page.locator(".SettingsButton", {hasText: EN.automod.title}).click();
+		const tab = page.locator(".SettingsButton", {hasText: EN.automod.title});
+		await expect(tab).toBeVisible();
+		await tab.click();
 
 		const area = page.locator(".automodSettings");
 		await expect(area).toBeVisible();
-		await area.locator('[data-automod-action="add-keyword"]').click();
+		const addBtn = area.locator('[data-automod-action="add-keyword"]');
+		await expect(addBtn).toBeEnabled();
+		const listOverflow = await area.evaluate((el) => el.scrollWidth - el.clientWidth);
+		expect(listOverflow).toBeLessThanOrEqual(1);
+
+		await addBtn.click();
 		await expect(area).not.toContainText(EN.automod.actionTimeout);
 
-		const overflow = await area.evaluate((el) => el.scrollWidth - el.clientWidth);
-		expect(overflow).toBeLessThanOrEqual(1);
+		const editorOverflow = await area.evaluate((el) => el.scrollWidth - el.clientWidth);
+		expect(editorOverflow).toBeLessThanOrEqual(1);
 	});
 });
