@@ -16,7 +16,7 @@ It is a fork of **Fermo** (AGPL-3.0). It also includes code and assets from **Fu
 - Bots: slash commands, buttons, and forms
 - Account security: two-factor sign-in (TOTP, security keys, backup codes), signed-in devices list, multiple accounts, data export, and account deletion
 - Voice, video, and screen sharing, when your server enables them
-- Installable as a web app (PWA) on phones and computers, with 25 language files in `translations/`
+- Installable as a web app (PWA) on phones and computers, with community translations in `translations/`
 
 Notifications arrive only while the client is running (browser Web Push is not implemented).
 
