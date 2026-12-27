@@ -442,6 +442,7 @@ class User extends SnowFlake {
 				visible: function () {
 					return this.relationshipType !== 2 && this.id !== this.localuser.user.id;
 				},
+				color: "red",
 			},
 		);
 
@@ -565,6 +566,64 @@ class User extends SnowFlake {
 			},
 		);
 
+		this.contextmenu.addSeperator();
+
+		this.contextmenu.addButton(
+			() => I18n.user.addRole(),
+			async function (this: User, member: Member | undefined, e) {
+				if (member) {
+					e.stopPropagation();
+					const roles: [Role, string[]][] = [];
+					for (const role of member.guild.roles) {
+						if (!role.canManage() || member.roles.indexOf(role) !== -1) {
+							continue;
+						}
+						roles.push([role, [role.name]]);
+					}
+					const search = new Search(roles);
+					const result = await search.find(e.x, e.y);
+					if (!result) return;
+					member.addRole(result);
+				}
+			},
+			{
+				visible: (member) => {
+					if (!member) return false;
+					const us = member.guild.member;
+					return us?.hasPermission("MANAGE_ROLES") ?? false;
+				},
+			},
+		);
+		this.contextmenu.addButton(
+			() => I18n.user.removeRole(),
+			async function (this: User, member: Member | undefined, e) {
+				if (member) {
+					e.stopPropagation();
+					const roles: [Role, string[]][] = [];
+					for (const role of member.roles) {
+						// @everyone (the guild's own id) is every member's and can't be taken away.
+						if (!role.canManage() || role.id === member.guild.id) {
+							continue;
+						}
+						roles.push([role, [role.name]]);
+					}
+					const search = new Search(roles);
+					const result = await search.find(e.x, e.y);
+					if (!result) return;
+					member.removeRole(result);
+				}
+			},
+			{
+				visible: (member) => {
+					if (!member) return false;
+					const us = member.guild.member;
+					return us?.hasPermission("MANAGE_ROLES") ?? false;
+				},
+			},
+		);
+
+		this.contextmenu.addSeperator();
+
 		this.contextmenu.addButton(
 			() => I18n.user.timeout(),
 			function (this: User, member: Member | undefined) {
@@ -653,62 +712,6 @@ class User extends SnowFlake {
 					css: "svg-gavel",
 				},
 				color: "red",
-			},
-		);
-
-		this.contextmenu.addSeperator();
-
-		this.contextmenu.addButton(
-			() => I18n.user.addRole(),
-			async function (this: User, member: Member | undefined, e) {
-				if (member) {
-					e.stopPropagation();
-					const roles: [Role, string[]][] = [];
-					for (const role of member.guild.roles) {
-						if (!role.canManage() || member.roles.indexOf(role) !== -1) {
-							continue;
-						}
-						roles.push([role, [role.name]]);
-					}
-					const search = new Search(roles);
-					const result = await search.find(e.x, e.y);
-					if (!result) return;
-					member.addRole(result);
-				}
-			},
-			{
-				visible: (member) => {
-					if (!member) return false;
-					const us = member.guild.member;
-					return us?.hasPermission("MANAGE_ROLES") ?? false;
-				},
-			},
-		);
-		this.contextmenu.addButton(
-			() => I18n.user.removeRole(),
-			async function (this: User, member: Member | undefined, e) {
-				if (member) {
-					e.stopPropagation();
-					const roles: [Role, string[]][] = [];
-					for (const role of member.roles) {
-						// @everyone (the guild's own id) is every member's and can't be taken away.
-						if (!role.canManage() || role.id === member.guild.id) {
-							continue;
-						}
-						roles.push([role, [role.name]]);
-					}
-					const search = new Search(roles);
-					const result = await search.find(e.x, e.y);
-					if (!result) return;
-					member.removeRole(result);
-				}
-			},
-			{
-				visible: (member) => {
-					if (!member) return false;
-					const us = member.guild.member;
-					return us?.hasPermission("MANAGE_ROLES") ?? false;
-				},
 			},
 		);
 
@@ -947,7 +950,7 @@ class User extends SnowFlake {
 		if (!this.webhook) pfp.classList.add("userid:" + this.id);
 		let memberSrcAbs: string | null = null;
 		// Keyed by `pfp.src` (the URL actually shown): buildpfp passes no `staticsrc`, so initial and
-		// fallback errors carry the real source URL; if a captured still-frame `blob:` URL ever
+		// fallback errors carry the real source URL. If a captured still-frame `blob:` URL ever
 		// errored after load, only that URL would be recorded and the source could retry at most once.
 		const failedSrcs = new Set<string>();
 		// Fallback chain: member avatar -> user global avatar -> default avatar.

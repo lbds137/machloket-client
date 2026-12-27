@@ -9,7 +9,7 @@ await I18n.done;
 
 // setUpContextMenu() runs at import (the user.ts tail), so the shared user menu's row order
 // is readable straight off the buttons array — the order makemenu() renders.
-const menu = () => User.contextmenu as unknown as {buttons: {text: unknown}[]};
+const menu = () => User.contextmenu as unknown as {buttons: {text: unknown; color?: string}[]};
 
 function rowIndexOf(label: string): number {
 	return menu().buttons.findIndex(
@@ -17,8 +17,10 @@ function rowIndexOf(label: string): number {
 	);
 }
 
-it("member menu keeps Discord's section order: moderation block, then roles, then copy-id", () => {
+it("member menu keeps Discord's section order: roles, then moderation block, then copy-id", () => {
 	const labels = {
+		block: I18n.user.block(),
+		editNick: I18n.user.editNick(),
 		addRole: I18n.user.addRole(),
 		removeRole: I18n.user.removeRole(),
 		timeout: I18n.user.timeout(),
@@ -35,20 +37,33 @@ it("member menu keeps Discord's section order: moderation block, then roles, the
 		expect(row[key], `"${labels[key]}" row exists`).toBeGreaterThan(-1);
 	}
 
-	// Discord order per Fluxer's GuildMemberContextMenu (moderation group, then the
-	// roles group, then copy id): strictly increasing moderation < roles < copy-id.
+	// Discord member context menu order: nickname edits, then roles, then moderation
+	// (timeout / kick / ban), then copy id.
 	const order = [
+		row.editNick,
+		row.addRole,
+		row.removeRole,
 		row.timeout,
 		row.unTimeout,
 		row.kick,
 		row.ban,
-		row.addRole,
-		row.removeRole,
 		row.copyId,
 	];
-	expect(order, "moderation, then roles, then copy-id").toEqual([...order].sort((a, b) => a - b));
-	// Section dividers: a separator part (no text) closes the moderation block and
-	// opens the copy-id row.
+	expect(order, "editNick, then roles, then moderation, then copy-id").toEqual(
+		[...order].sort((a, b) => a - b),
+	);
+	// Section dividers: a separator part (no text) separates roles from nickname edits
+	// and from the moderation block, and closes the moderation block before copy-id.
+	expect("text" in menu().buttons[row.addRole - 1], "divider before roles").toBe(false);
+	expect("text" in menu().buttons[row.removeRole + 1], "divider after roles").toBe(false);
 	expect("text" in menu().buttons[row.ban + 1], "divider after the moderation block").toBe(false);
 	expect("text" in menu().buttons[row.copyId - 1], "divider before copy-id").toBe(false);
+
+	// Destructive actions render red; roles and copy-id stay plain.
+	for (const key of ["block", "timeout", "unTimeout", "kick", "ban"] as const) {
+		expect(menu().buttons[row[key]].color, `"${labels[key]}" is red`).toBe("red");
+	}
+	for (const key of ["addRole", "removeRole", "copyId"] as const) {
+		expect(menu().buttons[row[key]].color, `"${labels[key]}" is plain`).toBeUndefined();
+	}
 });
