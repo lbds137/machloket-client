@@ -829,12 +829,7 @@ class Message extends SnowFlake {
 				});
 				this.savedEdit = undefined;
 				continue;
-			} else if (thing === "id") {
-				continue;
-			} else if (thing === "member") {
-				Member.new(messagejson.member as memberjson, this.guild).then((_) => {
-					this.member = _ as Member;
-				});
+			} else if (thing === "id" || thing === "member") {
 				continue;
 			} else if (thing === "embeds") {
 				this.embeds = [];
@@ -957,8 +952,21 @@ class Message extends SnowFlake {
 		if (messagejson.webhook) {
 			messagejson.author.webhook = messagejson.webhook;
 		}
-		if (messagejson.author.id) {
+		if (messagejson.author?.id) {
 			this.author = new User(messagejson.author, this.localuser, false);
+		}
+		if (messagejson.member) {
+			const memberJson = messagejson.member.id
+				? messagejson.member
+				: messagejson.author?.id
+					? {...messagejson.member, id: messagejson.author.id}
+					: messagejson.member;
+			Member.new(memberJson as memberjson, this.guild).then(
+				(_) => {
+					this.member = _ as Member;
+				},
+				() => {},
+			);
 		}
 		if (messagejson.mentions)
 			this.mentions = new Set((messagejson.mentions as {id: string}[]).map(({id}) => id));
