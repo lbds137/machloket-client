@@ -8,7 +8,13 @@ import {SnowFlake} from "../snowflake.js";
 import {wireGuildId} from "./compontents.js";
 import {removeAni} from "../utils/utils.js";
 import {fetchRetryOnce} from "../utils/rateLimit.js";
-import {refusalText, rejectedProperty, serverReason} from "../utils/refusalText.js";
+import {
+	isVerificationRefusal,
+	refusalText,
+	rejectedProperty,
+	serverReason,
+	verificationRefusalText,
+} from "../utils/refusalText.js";
 
 /** How long a keystroke waits before its autocomplete ask goes out: a client-chosen
  * responsiveness number, not a Discord-derived one. A newer input cancels the pending send. */
@@ -883,16 +889,22 @@ export class Command extends SnowFlake {
 				// failure and a retry resends the same payload (a lost POST used to clear the
 				// composer as if the command had been sent).
 				const body = (await res.json().catch(() => null)) as {
+					code?: unknown;
 					message?: unknown;
 					_ajvErrors?: unknown;
 				} | null;
-				// The enforcement validator names the offending field; showing it turns
-				// a bare "Invalid Form Body" into something actionable.
-				const extra = rejectedProperty(body?._ajvErrors);
-				const fieldMessage = typeof body?.message === "string" ? body.message : undefined;
-				const reason = (extra ? fieldMessage : undefined) ?? serverReason(body);
-				const why = reason ? (extra ? `${reason} (${extra})` : reason) : "HTTP " + res.status;
-				const message = I18n.requestFailed(why);
+				let message: string;
+				if (isVerificationRefusal(body)) {
+					message = verificationRefusalText(channel.guild?.properties?.verification_level);
+				} else {
+					// The enforcement validator names the offending field; showing it turns
+					// a bare "Invalid Form Body" into something actionable.
+					const extra = rejectedProperty(body?._ajvErrors);
+					const fieldMessage = typeof body?.message === "string" ? body.message : undefined;
+					const reason = (extra ? fieldMessage : undefined) ?? serverReason(body);
+					const why = reason ? (extra ? `${reason} (${extra})` : reason) : "HTTP " + res.status;
+					message = I18n.requestFailed(why);
+				}
 				// The nonce will never resolve now; drop it from both gates — the modal
 				// suppression Set and the command-status channel map — so a late
 				// INTERACTION_FAILURE can't stack "did not respond" on the real error.
@@ -980,7 +992,9 @@ export class Command extends SnowFlake {
 				}),
 			});
 			if (!res.ok) {
-				const message = await refusalText(res);
+				const message = await refusalText(res, {
+					verificationLevel: channel.guild?.properties?.verification_level,
+				});
 				this.localuser.forgetCommandNonce(nonce);
 				const error = document.createElement("span");
 				error.classList.add("commandError");
