@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T08:06:59Z'
+updated_date: '2026-12-27T08:35:39Z'
 labels:
   - review-lows
   - ui
@@ -52,4 +52,6 @@ PR #511 (TASK-379, remove inline 2FA code input on change-username) round-1 revi
 - (low) Optional: pass mfaRetry on change-username and change-discriminator forms too when server enforces MFA there.
 - (low) Deduplicate makeSettingsUser/stubUserSettings helpers between changeUsernameForm.test.ts and mfaFormRetry.test.ts.
 - (low) Optional cleanup on mfa_enabled=false label-span assertion in changeUsernameForm.test.ts.
+
+PR #512 (TASK-381, r2 0M/3L): (1) dead old home keys (featuresTitle/featuresDesc1/featuresTitle3/featuresDesc3/featuresTitle4/featuresDesc4/heroSubtitle) remain in cs/es/fr/nl.json (left untouched per en.json-only rule; drop on locale sync); (2) orphaned src/webpage/public/features/spacebar-explorer-int.webp still ships (needs owner yes before rm); (3) hosted-build e2e coverage for hidden #instanceSection.
 <!-- SECTION:NOTES:END -->

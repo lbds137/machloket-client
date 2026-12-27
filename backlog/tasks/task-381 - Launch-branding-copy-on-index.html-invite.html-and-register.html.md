@@ -1,10 +1,10 @@
 ---
 id: TASK-381
 title: Launch branding copy on index.html, invite.html, and register.html
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-27T07:07:38Z'
-updated_date: '2026-12-27T07:25:06Z'
+updated_date: '2026-12-27T08:35:38Z'
 labels:
   - branding
   - owner-input
@@ -37,4 +37,6 @@ index.html still says 'Machloket: A Spacebar Client', lists Spacebar instances, 
 - register.html:
   - meta description & hidden h1: 'Create your Machloket account.' (was 'Register for a Spacebar instance!').
 - Also spotted on login dialog (translations/en.json login.explorerNotice): currently says 'If you have created an account on the explorer, log in with the same credentials. These are the Spacebar credentials, they are global to all clients, no need to create a new account.' Recommend removing this notice on hosted builds (or altogether).
+
+2026-12-27: Merged PR #512 (b3400f5c). Footer keeps 'Built on Spacebar and Fermo' with links to both projects; #instanceSection hidden on hosted builds only (both verified in built output). 2 claude-review rounds (r1 BLOCK 1M/3L, r2 PASS 0M/3L); r2 lows logged on TASK-370.
 <!-- SECTION:NOTES:END -->
