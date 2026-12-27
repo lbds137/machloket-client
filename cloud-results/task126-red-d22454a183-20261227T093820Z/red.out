@@ -1,0 +1,154 @@
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=d22454a1
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=d22454a1
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=d22454a1
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+stdout | linkSafety.test.ts > static HTML external links open in a new tab > index.html sets target=_blank and rel=noopener noreferrer on every external link
+No .well-known v2 for https://home.example/ missing well-known v2 baseUrl fields
+ ❯ |unit (chromium)| linkSafety.test.ts (80 tests | 2 failed) 401ms
+   ❯ static HTML external links open in a new tab (2)
+     × index.html sets target=_blank and rel=noopener noreferrer on every external link 148ms
+     × 404.html sets target=_blank and rel=noopener noreferrer on every external link 70ms
+ ❯ |unit (chromium)| file.test.ts (32 tests | 2 failed) 590ms
+   × keeps web and local-preview (blob:) attachment links in a new tab with noopener noreferrer 268ms
+   × toggling spoiler in upHTML updates the rendered attachment card filename 95ms
+ ❯ |unit (chromium)| popoutRoles.test.ts (12 tests | 1 failed) 382ms
+   × a linked badge in the user popout opens in a new tab with noopener noreferrer 99ms
+ ❯ |unit (chromium)| userProfile.test.ts (26 tests | 1 failed) 1181ms
+   × hostile badge entries and member {toString: 0} fields do not break fullProfile rendering (TASK-33) 162ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| file.test.ts > keeps web and local-preview (blob:) attachment links in a new tab with noopener noreferrer
+AssertionError: expected '' to be '_blank' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/file.test.ts/unit--chromium--keeps-web-and-local-preview--blob---attachment-links-in-a-new-tab-with-noopener-noreferrer.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- _blank[39m
+
+ ❯ file.test.ts:124:23
+    122|   const link = card.querySelector("a")!;
+    123|   expect(link.getAttribute("href")).toBe(url);
+    124|   expect(link.target).toBe("_blank");
+       |                       ^
+    125|   expect(link.rel).toBe("noopener noreferrer");
+    126|  }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  |unit (chromium)| file.test.ts > toggling spoiler in upHTML updates the rendered attachment card filename
+AssertionError: expected 'SPOILER_plan.txt' to be 'plan.txt' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/file.test.ts/unit--chromium--toggling-spoiler-in-upHTML-updates-the-rendered-attachment-card-filename.png
+
+Expected: [32m"plan.txt"[39m
+Received: [31m"[7mSPOILER_[27mplan.txt"[39m
+
+ ❯ file.test.ts:157:22
+    155|   const toggle = card.querySelector<HTMLButtonElement>(".controls butt…
+    156|   toggle.click();
+    157|   expect(f.filename).toBe("plan.txt");
+       |                      ^
+    158|   expect(card.querySelector(".filename")?.textContent).toBe("plan.txt"…
+    159|   toggle.click();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  |unit (chromium)| linkSafety.test.ts > static HTML external links open in a new tab > index.html sets target=_blank and rel=noopener noreferrer on every external link
+AssertionError: https://github.com/lbds137/machloket-client target: expected null to be '_blank' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/linkSafety.test.ts/unit--chromium--static-HTML-external-links-open-in-a-new-tab---index-html-sets-target-_blank-and-rel-noopener-noreferrer-on-every-external-link.png
+
+[32m- Expected:[39m
+"_blank"
+
+[31m+ Received:[39m
+null
+
+ ❯ linkSafety.test.ts:940:56
+    938|    for (const a of external) {
+    939|     const href = a.getAttribute("href");
+    940|     expect(a.getAttribute("target"), `${href} target`).toBe("_blank");
+       |                                                        ^
+    941|     const relTokens = new Set((a.getAttribute("rel") ?? "").split(/\s+…
+    942|     expect(relTokens.has("noopener"), `${href} rel includes noopener`)…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  |unit (chromium)| linkSafety.test.ts > static HTML external links open in a new tab > 404.html sets target=_blank and rel=noopener noreferrer on every external link
+AssertionError: https://github.com/lbds137/machloket-client/issues target: expected null to be '_blank' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/linkSafety.test.ts/unit--chromium--static-HTML-external-links-open-in-a-new-tab---404-html-sets-target-_blank-and-rel-noopener-noreferrer-on-every-external-link.png
+
+[32m- Expected:[39m
+"_blank"
+
+[31m+ Received:[39m
+null
+
+ ❯ linkSafety.test.ts:940:56
+    938|    for (const a of external) {
+    939|     const href = a.getAttribute("href");
+    940|     expect(a.getAttribute("target"), `${href} target`).toBe("_blank");
+       |                                                        ^
+    941|     const relTokens = new Set((a.getAttribute("rel") ?? "").split(/\s+…
+    942|     expect(relTokens.has("noopener"), `${href} rel includes noopener`)…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  |unit (chromium)| popoutRoles.test.ts > a linked badge in the user popout opens in a new tab with noopener noreferrer
+AssertionError: expected '' to be '_blank' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/popoutRoles.test.ts/unit--chromium--a-linked-badge-in-the-user-popout-opens-in-a-new-tab-with-noopener-noreferrer.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- _blank[39m
+
+ ❯ popoutRoles.test.ts:244:23
+    242|  });
+    243|  expect(badge.href).toBe("https://example.test/");
+    244|  expect(badge.target).toBe("_blank");
+       |                       ^
+    245|  expect(badge.rel).toBe("noopener noreferrer");
+    246| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  |unit (chromium)| userProfile.test.ts > hostile badge entries and member {toString: 0} fields do not break fullProfile rendering (TASK-33)
+AssertionError: expected '' to be '_blank' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/userProfile.test.ts/unit--chromium--hostile-badge-entries-and-member--toString--0--fields-do-not-break-fullProfile-rendering--TASK-33-.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- _blank[39m
+
+ ❯ userProfile.test.ts:798:30
+    796|  const badgeAnchor = bg.querySelector<HTMLAnchorElement>(".badges a.ba…
+    797|  expect(badgeAnchor?.href).toBe("https://example.test/");
+    798|  expect(badgeAnchor?.target).toBe("_blank");
+       |                              ^
+    799|  expect(badgeAnchor?.rel).toBe("noopener noreferrer");
+    800|  expect(unhandled).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed | 2 passed (6)
+      Tests  6 failed | 154 passed (160)
+   Start at  09:38:55
+   Duration  2.75s (tests 44%, import 35%, worker 21%, setup 1%)
+
