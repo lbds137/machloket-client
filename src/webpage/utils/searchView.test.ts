@@ -548,4 +548,52 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		expect(onQueryClear).toHaveBeenCalled();
 		expect(mSearch).toHaveBeenCalledWith("");
 	});
+
+	it("marks #sideContainDiv inert during the 300ms slide-out and clears it after, on reopen, on members open, and on widening (TASK-383)", async () => {
+		installAll();
+
+		// Closing marks #sideContainDiv inert during the slide-out, then clears it once closed.
+		let pop = popArmed();
+		searchX.click();
+		expect(panel.inert).toBe(false);
+		document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+		expect(panel.inert).toBe(true);
+		await pop;
+		await afterCloseWindow();
+		expect(panel.inert).toBe(false);
+
+		// Reopening search mid-slide clears inert immediately.
+		pop = popArmed();
+		searchX.click();
+		document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+		expect(panel.inert).toBe(true);
+		await pop;
+		searchX.click();
+		expect(panel.inert).toBe(false);
+		await closeAndWait();
+
+		// Opening the members view mid-slide clears search's closing state and inert immediately.
+		pop = popArmed();
+		searchX.click();
+		document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+		expect(panel.inert).toBe(true);
+		await pop;
+		page.querySelector<HTMLElement>("#channelTitle")!.click();
+		expect(page.classList.contains("mobileMembersOpen")).toBe(true);
+		expect(searchShown()).toBe(false);
+		expect(panel.inert).toBe(false);
+		const membersPop = popArmed();
+		document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+		await membersPop;
+
+		// Widening out of phone layout mid-slide clears inert and mobileSearchOpen immediately.
+		pop = popArmed();
+		searchX.click();
+		document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+		expect(panel.inert).toBe(true);
+		await pop;
+		await layout(WIDE);
+		expect(searchShown()).toBe(false);
+		expect(panel.inert).toBe(false);
+	});
 });
