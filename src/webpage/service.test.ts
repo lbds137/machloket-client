@@ -2460,3 +2460,22 @@ it("up-to-date Enabled check syncs /disabled-rev so switching to Disabled still 
 		await clearAllCaches();
 	}
 }, 20000);
+
+// The page sends it on its port (SW.postMessage), not as a message to the worker itself.
+it("told on the page's port, the worker drops the cached attachments and its list of them", async () => {
+	for (const name of await caches.keys()) await caches.delete(name);
+	const file = location.origin + "/attachments/1/2/a.png";
+	await (await caches.open("cdn")).put(file, new Response("picture"));
+	await (await caches.open("save")).put("/save", new Response(JSON.stringify({[file]: 1})));
+	const registration = await SW.register();
+	await activated(registration);
+	const channel = new MessageChannel();
+	registration.active!.postMessage({code: "port", port: channel.port2}, [channel.port2]);
+
+	channel.port1.postMessage({code: "clearCdnCache"});
+
+	await expect.poll(() => caches.has("cdn"), {timeout: 3000}).toBe(false);
+	await expect
+		.poll(async () => (await (await caches.open("save")).match("/save"))?.text(), {timeout: 3000})
+		.toBeUndefined();
+});

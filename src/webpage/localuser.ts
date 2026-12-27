@@ -700,12 +700,8 @@ class Localuser {
 				const d = new Dialog(I18n.localuser.status());
 				const opt = d.float.options.addForm(
 					"",
-					() => {
-						const status = cust.value;
-						sessionStorage.setItem("cstatus", JSON.stringify({text: status}));
-						//this.user.setstatus(status);
-						d.hide();
-					},
+					// The status lives on the instance: nothing of it is kept on this device.
+					() => d.hide(),
 					{
 						fetchURL: this.info.api + "/users/@me/settings",
 						api: this.info.api,
@@ -719,7 +715,7 @@ class Localuser {
 						obj.custom_status = {text: obj.custom_status};
 					}
 				});
-				const cust = opt.addTextInput(I18n.localuser.status(), "custom_status", {});
+				opt.addTextInput(I18n.localuser.status(), "custom_status", {});
 				d.show();
 			},
 		);
@@ -747,6 +743,13 @@ class Localuser {
 			return;
 		}
 		this.userinfo = userinfo;
+		// Removing the account (a logout, from any page's switcher list) ends this session too.
+		userinfo.endSession = () => {
+			if (this.swapped) return;
+			this.unload();
+			this.swapped = true;
+			this.uncaptureRefreshURL();
+		};
 		this.perminfo.guilds ??= {};
 		this.perminfo.user ??= {};
 		this.perminfo.user.decorations ??= true;
@@ -5793,8 +5796,8 @@ class Localuser {
 		{
 			const deleteAccount = settings.addButton(I18n.localuser.deleteAccount()).addForm(
 				"",
-				() => {
-					this.userinfo.remove();
+				async () => {
+					await this.userinfo.remove();
 					pageNav.go("/");
 				},
 				{

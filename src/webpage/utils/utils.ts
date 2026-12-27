@@ -43,6 +43,7 @@ import {
 	instanceEndedElsewhere,
 } from "./removalLedger";
 import {assignableKey} from "./assignableKey.js";
+import {DRAFT_STORAGE_KEY, forgetDrafts} from "./storage/channelDrafts";
 import {MarkDown} from "../markdown.js";
 import {
 	API_TIMEOUT_MS,
@@ -298,11 +299,9 @@ export function serialiseForStore(value: unknown): string {
 	}
 }
 
-/** This session's saved channel drafts, keyed `<uid>:<channel id>`. Lives here (moved from
- * channel.js, TASK-195 design M3) so the D5 fold sweep can call the move directly: the
- * snapshot-only pages (invite/template/oauth2/embed) never load channel.js at all, and where
- * channel.js does load, its drafts hook registers late — the fold must not rely on either. */
-export const DRAFT_STORAGE_KEY = "channelDraftsV1";
+/** This session's saved channel drafts, keyed `<uid>:<channel id>`. Re-exported from
+ * storage/channelDrafts so utils.ts and channel.ts share the key (TASK-195 design M3). */
+export {DRAFT_STORAGE_KEY};
 
 /** Rekeys this session's saved channel drafts when an account's identity moves (a bad-domain
  * recovery adopting moved URLs, or the D5 fold sweep converging a stale tab): draft keys
@@ -1076,17 +1075,38 @@ export class Specialuser {
 		// Removed with its session still live: the cookie stays in the browser, so the next start
 		// retries its logout. A header account's token goes with its record; a cookie retry would
 		// end some other account's session, not this one's.
-		this.remove(!ended && this.authMode === "cookie" ? this.serverurls.api : undefined);
+		await this.remove(!ended && this.authMode === "cookie" ? this.serverurls.api : undefined);
 		return true;
 	}
-	/** Removes this account from the store. `orphanedCookieApi`, for a cookie account whose
-	 * session outlived it, records the pending logout in the same write: no state in between
-	 * holds both the live account and the entry (another tab's retry would drop it).
+	/** Set once the account is removed from this device: nothing saves it back. */
+	removed = false;
+	/** Ends this page's session of the account, when it has one (the Localuser sets it). */
+	endSession?: () => void;
+	/** Removes this account from this device: its session here, its stored account and drafts,
+	 * and the attachments cached on this device (they aren't kept per account, so all go).
+	 * `orphanedCookieApi`, for a cookie account whose session outlived it, records the pending
+	 * logout in the same write: no state in between holds both the live account and the entry
+	 * (another tab's retry would drop it).
 	 * Intentionally does NOT gate on `login_gen` (PR #316(7)): `remove()` is only called from
 	 * explicit user actions (switcher logout, account deletion — never automatic background 401
 	 * invalidation, which gates on `holdsCredential`), and blocking an explicit logout would
 	 * leave the button broken and strand a cookie session already revoked by `logout()`. */
-	remove(orphanedCookieApi?: string) {
+	async remove(orphanedCookieApi?: string) {
+		this.removed = true;
+		try {
+			this.endSession?.();
+		} catch (error) {
+			// The account still leaves the store: a session that failed to end can't keep it.
+			console.error(error);
+		}
+		forgetDrafts(this.uid);
+		if (this.storeKeyUid !== undefined && this.storeKeyUid !== this.uid) {
+			forgetDrafts(this.storeKeyUid);
+		}
+		this.forgetStored(orphanedCookieApi);
+		await forgetCachedFiles();
+	}
+	private forgetStored(orphanedCookieApi?: string) {
 		// The refused window of a re-key: the raw store's record sits at the old key while this
 		// account's uid already moved — the pick may name either.
 		const key = this.storeKeyUid ?? this.uid;
@@ -1124,7 +1144,10 @@ export class Specialuser {
 		if (forward !== undefined) removedKeys.push(...forward.via, forward.to);
 		const removedRecords = new Map(removedKeys.map((k) => [k, info.users[k]] as const));
 		for (const removed of removedKeys) delete info.users[removed];
-		if (forward !== undefined) this.endForwardRecordSession(info, forward.record);
+		if (forward !== undefined) {
+			forgetDrafts(forward.to);
+			this.endForwardRecordSession(info, forward.record);
+		}
 		// D8 backward resolution: an absent old key that moved here gets the tombstone too, or
 		// a stale tab still at it reads users, rekeys and removals all absent there and re-adds
 		// the account this remove just ended. Not an occupied one: that is a live landing an
@@ -1554,6 +1577,12 @@ export class Specialuser {
 	 * every save except a dead payload's (loggedin false) and a cookie-mode record whose entry
 	 * crosses api hosts (the cookie is host-bound — see convergeByRekeyLedger). */
 	updateLocal() {
+		// A session or list still holding a removed account would otherwise store it again.
+		// Refused through ENDED_ELSEWHERE (D8) so tryUpdateLocal reports false and skips the
+		// fields fallback without logging an error.
+		if (this.removed) {
+			throw new DOMException("this account was logged out; its save is refused", ENDED_ELSEWHERE);
+		}
 		const info = readStoredAccounts();
 		// Another tab cleared or corrupted site data mid-session: the store's state, not a bug.
 		if (!info) throw new DOMException("userinfos is missing or unusable", "NotFoundError");
@@ -4974,6 +5003,17 @@ export class SW {
 			this.worker.postMessage({code: "ForceClear"});
 		}
 	}
+}
+/** Drops the attachments the worker cached and its list of their URLs. The page deletes them
+ * itself, so they're gone before it moves on whether or not a worker is running; a running one
+ * is told too, as it holds the list in memory and would save it again. Not awaited: with no
+ * port yet, the message waits for one. */
+async function forgetCachedFiles() {
+	void SW.postMessage({code: "clearCdnCache"});
+	// Missing outside a secure context (no worker there either).
+	if (!globalThis.caches) return;
+	await caches.delete("cdn");
+	if (await caches.has("save")) await (await caches.open("save")).delete("/save");
 }
 SW.start();
 let installPrompt: Event | undefined = undefined;
