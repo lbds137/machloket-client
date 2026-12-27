@@ -1,0 +1,56 @@
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=944708c6
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=944708c6
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=944708c6
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+stderr | automod.test.ts > TASK-387 red-first: AutoMod settings and 200000/200001 refusal copy > renders an AutoMod settings card under Moderation for MANAGE_GUILD members
+machloket: list load stopped: [Error: request not ok: HTTP 404]
+ ❯ |unit (chromium)| automod.test.ts (2 tests | 2 failed) 345ms
+   ❯ TASK-387 red-first: AutoMod settings and 200000/200001 refusal copy (2)
+     × returns the rule custom message directly (no requestFailed wrap) on 400 code 200000 and 200001 194ms
+     × renders an AutoMod settings card under Moderation for MANAGE_GUILD members 149ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| automod.test.ts > TASK-387 red-first: AutoMod settings and 200000/200001 refusal copy > returns the rule custom message directly (no requestFailed wrap) on 400 code 200000 and 200001
+AssertionError: expected 'That didn\'t go through (Please avoid…' to be 'Please avoid banned words in this ser…' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/automod.test.ts/unit--chromium--TASK-387-red-first--AutoMod-settings-and-200000-200001-refusal-copy---returns-the-rule-custom-message-directly--no-requestFailed-wrap--on-400-code-200000-and-200001.png
+
+Expected: [32m"Please avoid banned words in this server."[39m
+Received: [31m"[7mThat didn't go through ([27mPlease avoid banned words in this server.[7m). Try again in a moment.[27m"[39m
+
+ ❯ automod.test.ts:57:37
+     55|    {status: 400},
+     56|   );
+     57|   expect(await refusalText(msgRes)).toBe("Please avoid banned words in…
+       |                                     ^
+     58|
+     59|   const threadRes = Response.json(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |unit (chromium)| automod.test.ts > TASK-387 red-first: AutoMod settings and 200000/200001 refusal copy > renders an AutoMod settings card under Moderation for MANAGE_GUILD members
+AssertionError: expected undefined to be defined
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/automod.test.ts/unit--chromium--TASK-387-red-first--AutoMod-settings-and-200000-200001-refusal-copy---renders-an-AutoMod-settings-card-under-Moderation-for-MANAGE_GUILD-members.png
+
+ ❯ automod.test.ts:76:22
+     74|    (b) => b.textContent?.toLowerCase().includes("automod"),
+     75|   );
+     76|   expect(automodTab).toBeDefined();
+       |                      ^
+     77|  });
+     78| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  17:31:55
+   Duration  1.96s (import 44%, worker 30%, tests 25%, setup 1%)
+
