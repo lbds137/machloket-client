@@ -4,7 +4,7 @@ title: 'Review lows: Playwright CLI project matching and source-scan guards (PR 
 status: To Do
 assignee: []
 created_date: '2026-12-27T04:53:16Z'
-updated_date: '2026-12-27T10:22:22Z'
+updated_date: '2026-12-27T17:28:28Z'
 labels:
   - review-lows
   - e2e
@@ -37,4 +37,6 @@ From PR #503 (TASK-369) claude-review round 2 (PASS, 0M/3L; item 2 confirmed gre
 2026-12-27 PR #510 (TASK-382, 4L): (1) registerSignupCode.test.ts beforeEach resets userinfos/activeuser but in-memory cookieModeHosts is not reset; (2) e2e/register-signup-code.spec.ts does not assert /channels/@me navigation (mock returns 204); (3) optional captureRegister / signup-code locator helper in e2e/register-signup-code.spec.ts; (4) optional JSON.stringify(body) leak check instead of top-level Object.values.
 
 2026-12-27: PR #516 (1ce491da) folded both PR #506 e2e lows (shared tabStops(page, ids, presses) in e2e/fixtures.ts for narrow-desktop.spec.ts and tab-order.spec.ts, and updated narrow-desktop stops() comment).
+
+2026-12-27 (PR #523 public docs r2 PASS 0M/3L): (1) note in docs/hosting.md that MACHLOKET_DEFAULT_INSTANCE_URL takes precedence over docs/local/instances.json; (2) drop /healthz from the static-host no-store list or mark Caddy-only; (3) optionally add docs/ops/railway-hosting.md and howToStaticallyHost.md to docsConsistency.test.ts link checks (and check heading anchors).
 <!-- SECTION:NOTES:END -->

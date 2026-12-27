@@ -1,16 +1,15 @@
 ---
 id: TASK-387
 title: Server automod settings page
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27T15:02:14Z'
-updated_date: '2026-12-27T15:56:01Z'
+updated_date: '2026-12-27T17:28:31Z'
 due_date: '2027-01-09'
 labels:
   - settings
   - u-api
   - server-bounded
-  - deferred
 dependencies: []
 priority: high
 ordinal: 311960
