@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:12Z'
-updated_date: '2026-12-27T01:53:40Z'
+updated_date: '2026-12-27T03:20:53Z'
 labels:
   - review-lows
   - e2e
@@ -42,4 +42,7 @@ Split from TASK-350 (verified open on main; shipped PR #463/#484 items dropped, 
 - Consider folding e2e-webkit into e2e in .github/workflows/ci.yml with a browser matrix axis (avoids duplicating pinned action SHAs across two jobs).
 - Optionally make test:e2e:webkit in package.json avoid inline POSIX PW_WEBKIT=1 env syntax if Windows contributors run it locally.
 - Note: e2e/sticker-picker.spec.ts uses synthetic dispatchEvent('touchmove') on WebKit (covers closeIfOutside listener, weaker than real wheel/touch scroll).
+
+2026-12-26 (PR #501, TASK-323 round-1 review low):
+- Add a one-line comment on MOCK_LOGIN_RESPONSE in e2e/mock/index.ts explaining why it carries both partial user_settings and full settings (which login.ts reads vs what the contract requires) so future readers don't deduplicate them.
 <!-- SECTION:NOTES:END -->

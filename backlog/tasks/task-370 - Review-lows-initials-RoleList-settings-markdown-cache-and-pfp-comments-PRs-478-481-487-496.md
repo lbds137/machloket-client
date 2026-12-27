@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T01:53:42Z'
+updated_date: '2026-12-27T03:20:54Z'
 labels:
   - review-lows
   - ui
@@ -34,4 +34,9 @@ Split from TASK-350 (verified open on main; PR #481 role.ts vsmaller and PR #487
 2026-12-26 (PR #500, TASK-363 round-2 review lows):
 - Drop the redundant requestStoragePersistence() call from Directory.createHome() in src/webpage/utils/utils.ts (boot-time module call already invokes it).
 - Optionally add a unit test exercising MarkDown.boxupdate with computedLength on an unfocused box when window.getSelection().rangeCount === 0 (src/webpage/markdown.ts).
+
+2026-12-26 (PR #501, TASK-323 round-1 review lows):
+- Log instead of silently swallowing Member.new rejections in src/webpage/message.ts:giveData (e.g. console.error('[Message] failed to hydrate member', err)).
+- Update the message member hydration regression test in src/webpage/memberLookup.test.ts to use vi.waitFor instead of two Promise.resolve() ticks and spy on console.error once the catch logs instead of the ineffective unhandledrejection check.
+- Type guildjson.presences as presencejson[] instead of unknown[] in src/webpage/jsontypes.ts.
 <!-- SECTION:NOTES:END -->
