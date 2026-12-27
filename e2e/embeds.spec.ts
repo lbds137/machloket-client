@@ -1,4 +1,4 @@
-import {expect} from "@playwright/test";
+import {expect, type Locator} from "@playwright/test";
 import {MOCK_SPOILER_MESSAGE, openMockChannel, pinShot, authedTest as test} from "./fixtures";
 
 // The verification tooling's long tail, first item: the embed card look (walk item:
@@ -6,6 +6,18 @@ import {MOCK_SPOILER_MESSAGE, openMockChannel, pinShot, authedTest as test} from
 // tap-to-player swap. Actual playback stays a physical check (autoplay policy is a
 // real-device thing); what mechanizes is the DOM swap and the card chrome. The embed
 // images are the mock's (e2e/mock EMBED_ASSETS), served on their foreign host.
+
+/**
+ * Media on another host than the account's waits for a Load tap (utils/mediaGate.ts): checks
+ * the row names the mock's foreign image host and `image` stays hidden, then taps Load.
+ */
+async function tapLoad(gate: Locator, image: Locator) {
+	await gate.scrollIntoViewIfNeeded();
+	await expect(gate).toContainText("Media from 127.0.0.1:4173");
+	await expect(image).toBeHidden();
+	await gate.getByRole("button", {name: "Load"}).tap();
+	await expect(gate).toHaveCount(0);
+}
 
 test("the rich embed shows its thumbnail at the top right, text flowing beside", async ({
 	page,
@@ -19,6 +31,7 @@ test("the rich embed shows its thumbnail at the top right, text flowing beside",
 	await card.scrollIntoViewIfNeeded();
 
 	const thumb = card.locator("img.embedThumbnail");
+	await tapLoad(card.locator(".mediaGate"), thumb);
 	await expect(thumb).toBeVisible();
 	// The src lands via refreshIfNeeded's promise, not at insert time; complete only
 	// means loaded once naturalWidth agrees.
@@ -57,6 +70,7 @@ test("the video embed swaps its poster for a YouTube player iframe on tap", asyn
 	await openMockChannel(page);
 
 	const poster = page.locator("img.bigembedimg");
+	await tapLoad(page.locator("div:has(> img.bigembedimg) > .mediaGate"), poster);
 	await expect(poster).toBeVisible();
 	await poster.scrollIntoViewIfNeeded();
 	await expect(poster).toHaveJSProperty("complete", true);
@@ -88,6 +102,7 @@ test("the video embed's poster and player stay on a phone screen and keep their 
 	const viewportWidth = page.viewportSize()!.width;
 
 	const poster = page.locator("img.bigembedimg");
+	await tapLoad(page.locator("div:has(> img.bigembedimg) > .mediaGate"), poster);
 	await poster.scrollIntoViewIfNeeded();
 	await expect(poster).toHaveJSProperty("complete", true);
 	const posterBox = (await poster.boundingBox())!;
@@ -166,6 +181,7 @@ test.describe("an article embed whose image reports no size", () => {
 		const viewportWidth = page.viewportSize()!.width;
 
 		const image = page.locator("img.bigembedimg");
+		await tapLoad(page.locator("div:has(> img.bigembedimg) > .mediaGate"), image);
 		await image.scrollIntoViewIfNeeded();
 		await expect(image).toHaveJSProperty("complete", true);
 		await expect(image).toHaveJSProperty("naturalWidth", 1600);

@@ -142,7 +142,11 @@ describe("malformed and unimplemented components", () => {
 
 	it("drops non-http(s) media URLs from MediaGallery and Thumbnail (PR #280(3))", () => {
 		const {channel, message} = dmMessage();
-		(channel.info as {cdn?: string}).cdn = "http://dm.test/cdn";
+		// Account's own CDN / API (https and http); media from other hosts waits for a Load tap.
+		// A day's expiry keeps refreshURL off the fixture account's minimal stub.
+		const ex = `?ex=${(Date.now() + 864e5).toString(16)}`;
+		(channel.info as {cdn?: string; api?: string}).cdn = "https://cdn.example";
+		(channel.info as {cdn?: string; api?: string}).api = "http://cdn.example";
 		const comps = new Components(
 			[
 				{
@@ -153,12 +157,18 @@ describe("malformed and unimplemented components", () => {
 						{
 							media: {
 								id: "bad-proxy",
-								url: "https://cdn.example/ok.png",
+								url: `https://cdn.example/ok.png${ex}`,
 								proxy_url: "javascript:alert(1)",
 								content_type: "image/png",
 							},
 						},
-						{media: {id: "good", url: "https://cdn.example/ok.png", content_type: "image/png"}},
+						{
+							media: {
+								id: "good",
+								url: `https://cdn.example/ok.png${ex}`,
+								content_type: "image/png",
+							},
+						},
 					],
 				} as never,
 				{
@@ -167,7 +177,11 @@ describe("malformed and unimplemented components", () => {
 				} as never,
 				{
 					type: MessageComponentType.Thumbnail,
-					media: {id: "t-good", url: "http://cdn.example/thumb.png", content_type: "image/png"},
+					media: {
+						id: "t-good",
+						url: `http://cdn.example/thumb.png${ex}`,
+						content_type: "image/png",
+					},
 				} as never,
 			],
 			message,

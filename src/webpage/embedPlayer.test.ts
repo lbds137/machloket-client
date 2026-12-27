@@ -11,7 +11,10 @@ const VIDEO_URL = "https://www.youtube.com/embed/e2eFixtured01";
 /** The player a tap on the poster swaps in, for a video embed with these sizes. */
 function tappedPlayer(video: object, thumbnail: object = {width: 480, height: 360}) {
 	const refreshIfNeeded = vi.fn(async (url: string) => url);
-	const owner = {channel: {guild: {localuser: {refreshIfNeeded}}}};
+	// i.example is the account's own CDN: a poster on another host waits for a tap (mediaGate.test.ts).
+	const owner = {
+		channel: {guild: {localuser: {refreshIfNeeded, info: {cdn: "https://i.example"}}}},
+	};
 	const json = {
 		type: "video",
 		author: {},
@@ -56,7 +59,9 @@ it("with no size on either, the player is left to its default box", () => {
 /** An article embed's image, still waiting for its file. */
 function articleImage(size: object) {
 	const refreshIfNeeded = () => new Promise(() => {});
-	const owner = {channel: {guild: {localuser: {refreshIfNeeded}}}};
+	const owner = {
+		channel: {guild: {localuser: {refreshIfNeeded, info: {cdn: "https://i.example"}}}},
+	};
 	const json = {
 		type: "article",
 		title: "post",

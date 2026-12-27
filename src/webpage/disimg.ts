@@ -7,7 +7,12 @@ class ImagesDisplay {
 	constructor(files: File[], index = 0) {
 		this.files = files;
 		this.index = index;
+		// The viewer opens on the picture the user tapped, already on screen: that one's asked
+		// for. Stepping to another from another host asks again (makeHTML).
+		files[index]?.allowLoad();
 	}
+	/** Draws the current file in place of the one shown; set while the viewer is open. */
+	private redraw?: () => void;
 	weakbg = new WeakRef<HTMLElement>(document.createElement("div"));
 	get background(): HTMLElement | undefined {
 		return this.weakbg.deref();
@@ -18,6 +23,12 @@ class ImagesDisplay {
 	makeHTML(): HTMLElement {
 		const imageWrapper = document.createElement("div");
 		const file = this.files[this.index];
+		if (file.heldForTap()) {
+			// Redrawn whole on Load: the zoom and drag below bind to the picture this draws.
+			imageWrapper.classList.add("centeritem");
+			imageWrapper.append(file.loadPrompt(() => this.redraw?.()));
+			return imageWrapper;
+		}
 		// With no message around it, it's the reader's own upload: never blocked.
 		const image = file.getHTML(!file.owner, true);
 		imageWrapper.classList.add("imgfit", "centeritem");
@@ -200,6 +211,15 @@ class ImagesDisplay {
 			this.hide();
 		};
 		let cur = this.makeHTML();
+		this.redraw = () => {
+			cur.remove();
+			cur = this.makeHTML();
+			if (this.background) {
+				this.background.appendChild(cur);
+				// A Load tap removed the focused button: keep the viewer's keys (arrows, Escape) live.
+				if (!this.background.contains(document.activeElement)) this.background.focus();
+			}
+		};
 		this.background.appendChild(close);
 		if (this.files.length !== 1) {
 			const right = document.createElement("span");
@@ -209,11 +229,7 @@ class ImagesDisplay {
 				e.stopImmediatePropagation();
 				this.index++;
 				this.index %= this.files.length;
-				cur.remove();
-				cur = this.makeHTML();
-				if (this.background) {
-					this.background.appendChild(cur);
-				}
+				this.redraw?.();
 			};
 
 			const left = document.createElement("span");
@@ -222,11 +238,7 @@ class ImagesDisplay {
 				e.stopImmediatePropagation();
 				this.index += this.files.length - 1;
 				this.index %= this.files.length;
-				cur.remove();
-				cur = this.makeHTML();
-				if (this.background) {
-					this.background.appendChild(cur);
-				}
+				this.redraw?.();
 			};
 			left.classList.add("leftArrow", "svg-leftArrow");
 			this.background.append(right, left);

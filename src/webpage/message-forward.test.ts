@@ -446,7 +446,7 @@ describe("received forwarded messages (message_snapshots)", () => {
 		});
 	});
 
-	const media = {url: "https://origin.example/a.png", content_type: "image/png"};
+	const media = {url: "http://dm.test/cdn/a.png", content_type: "image/png"};
 	const gallery = {type: 12, items: [{media}]};
 	const words = {type: 10, content: "words"};
 

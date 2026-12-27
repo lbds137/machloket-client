@@ -8,7 +8,10 @@ type Args = ConstructorParameters<typeof Embed>;
 
 function render(json: object) {
 	const refreshIfNeeded = vi.fn(async (url: string) => url);
-	const owner = {channel: {guild: {localuser: {refreshIfNeeded}}}};
+	// cdn.example is the account's own CDN, where the proxy copies live; other hosts wait for a
+	// tap (mediaGate.test.ts).
+	const info = {cdn: "https://cdn.example"};
+	const owner = {channel: {guild: {localuser: {refreshIfNeeded, info}}}};
 	// A throw is what the defect looked like: the message lost everything drawn after the embed.
 	try {
 		return new Embed(json as unknown as Args[0], owner as unknown as Args[1]).generateHTML();

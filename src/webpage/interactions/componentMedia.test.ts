@@ -10,12 +10,16 @@ const {I18n} = await import("../i18n");
 const {default: style} = await import("../public/style.css?inline");
 await I18n.done;
 
+// On the fixture account's own CDN, where the server keeps its copies: media on another host waits
+// for a tap (mediaGate.test.ts).
 const PROXY = "https://media.example/attachments/200/500";
 
 /** `components` drawn as a bot's message shows them. */
 function drawn(...components: object[]) {
 	const {channel, message} = dmMessage();
-	(channel.info as {cdn?: string}).cdn = "http://dm.test/cdn";
+	(channel.info as {cdn?: string}).cdn = "https://media.example";
+	// The fixture account has no session to re-sign its own CDN links with.
+	message.localuser.refreshURL = async (url: string) => url;
 	return new Components(components as never[], message).getHTML();
 }
 
@@ -134,7 +138,7 @@ describe("a gallery picture the server could not fetch", () => {
 });
 
 describe("the description a bot gives a picture", () => {
-	const media = {url: "https://origin.example/a.png", content_type: "image/png"};
+	const media = {url: "https://media.example/a.png", content_type: "image/png"};
 	const gallery = (...items: object[]) => ({type: MessageComponentType.MediaGallery, items});
 	const thumbnail = (extra: object) => ({
 		type: MessageComponentType.Section,
@@ -198,7 +202,7 @@ describe("laid out", () => {
 	});
 
 	it("so are a covered sound's title and controls", () => {
-		const media = {url: "https://origin.example/x", content_type: "audio/mpeg"};
+		const media = {url: "https://media.example/x", content_type: "audio/mpeg"};
 		const html = drawn({type: MessageComponentType.MediaGallery, items: [{media, spoiler: true}]});
 		document.body.append(html);
 		const seek = html.querySelector(".Mplayer input")!;
@@ -227,7 +231,7 @@ describe("laid out", () => {
 		await failed;
 		const html = drawn({
 			type: MessageComponentType.MediaGallery,
-			items: [{media: {url: "https://gone.example/x.png", loading_state: 3}}],
+			items: [{media: {url: "https://media.example/x.png", loading_state: 3}}],
 		});
 		html.querySelector(".mediaDisp img")!.replaceWith(img);
 		document.body.append(html);

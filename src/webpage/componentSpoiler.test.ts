@@ -16,7 +16,9 @@ document.head.insertAdjacentHTML("beforeend", `<style>${style}</style>`);
 
 const media: UnfurledMediaItem = {
 	id: "media-1",
-	url: "https://cdn.example/image.png",
+	// On the fixture account's own CDN (renderComponent below): media elsewhere waits for a tap.
+	// A day's expiry, so the link needs no refresh the fixture account can't make.
+	url: `http://dm.test/cdn/image.png?ex=${(Date.now() + 864e5).toString(16)}`,
 	content_type: "image/png",
 	width: 120,
 	height: 80,
