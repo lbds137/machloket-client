@@ -1,0 +1,92 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=190b3c67
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=190b3c67
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=190b3c67
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |unit (chromium)| backupCodes.test.ts (48 tests | 1 failed) 4768ms
+   ❯ showBackupCodes screen (32)
+     ❯ regenerate callback (23)
+       × asks for confirmation before regenerating existing codes; Cancel and Escape leave them intact 1330ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |unit (chromium)| changeUsernameForm.test.ts (3 tests | 1 failed) 633ms
+   ❯ change-username form (3)
+     × wires mfaRetry on change-username and change-discriminator and adopts rotated token on change-email 576ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| backupCodes.test.ts > showBackupCodes screen > regenerate callback > asks for confirmation before regenerating existing codes; Cancel and Escape leave them intact
+AssertionError: expected <button></button> to be undefined
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/backupCodes.test.ts/unit--chromium--showBackupCodes-screen---regenerate-callback---asks-for-confirmation-before-regenerating-existing-codes--Cancel-and-Escape-leave-them-intact.png
+
+[32m- Expected:[39m
+undefined
+
+[31m+ Received:[39m
+<button>
+  Replace codes
+</button>
+
+ ❯ backupCodes.test.ts:257:54
+    255|    expect(confirmYesButton()).toBeDefined();
+    256|    window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", b…
+    257|    await vi.waitFor(() => expect(confirmYesButton()).toBeUndefined());
+       |                                                      ^
+    258|    expect(calls).toBe(0);
+    259|    expect(codesNow()).toEqual(["old11111"]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |unit (chromium)| changeUsernameForm.test.ts > change-username form > wires mfaRetry on change-username and change-discriminator and adopts rotated token on change-email
+AssertionError: Change username must wire mfaRetry: expected { factor: 'totp', …(2) } to be type of 'function'
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/changeUsernameForm.test.ts/unit--chromium--change-username-form---wires-mfaRetry-on-change-username-and-change-discriminator-and-adopts-rotated-token-on-change-email.png
+
+Expected: [32m"function"[39m
+Received: [31m"object"[39m
+
+ ❯ changeUsernameForm.test.ts:174:64
+    172|    const entry = subForms.at(-1)!;
+    173|    expect(entry.title).toBe(label);
+    174|    expect(entry.opts?.mfaRetry, `${label} must wire mfaRetry`).toBeTyp…
+       |                                                                ^
+    175|    expect(mfaRetrySpy.mock.calls.length).toBeGreaterThan(before);
+    176|    entry.form.owner.returnFromSub();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 368 passed (370)
+      Tests  2 failed | 4683 passed (4685)
+   Start at  14:32:41
+   Duration  117.67s (tests 82%, import 9%, worker 8%, setup 1%)
+
