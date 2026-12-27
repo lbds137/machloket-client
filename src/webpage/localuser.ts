@@ -70,6 +70,7 @@ import type {Command, CommandInvocation} from "./interactions/commands.js";
 import {Member} from "./member.js";
 import {codesOf, REGEN_UNCHANGED, showBackupCodes} from "./backupCodes.js";
 import {RecoveryBanner} from "./recoveryBanner.js";
+import {VerifyEmailScreen} from "./verifyEmailScreen.js";
 import {
 	Dialog,
 	fetchWithMfa,
@@ -150,9 +151,11 @@ import {refusalText, showRefusal} from "./utils/showRefusal.js";
 import {heartbeatInterval} from "./utils/heartbeatInterval.js";
 import {
 	apiFetch,
+	clearVerifyEmailRequiredHandler,
 	noteActiveAccount,
 	probeUnauthorized,
 	routeToLoginOnce,
+	setVerifyEmailRequiredHandler,
 } from "./utils/apiFetch.js";
 import {
 	type AccountHeaders,
@@ -504,6 +507,18 @@ class Localuser {
 			() => this.headers,
 		));
 	}
+	private verifyEmailScreenState?: VerifyEmailScreen;
+	private get verifyEmailScreen(): VerifyEmailScreen {
+		return (this.verifyEmailScreenState ??= new VerifyEmailScreen({
+			api: () => this.info.api,
+			headers: () => this.headers,
+			noJsonHeaders: () => buildAccountHeaders(this.userinfo, {json: false}),
+			email: () => this.userinfo?.email,
+			mfaRetry: () => this.mfaRetry(),
+			adoptRotatedToken: (token) => this.adoptRotatedToken(token),
+			logout: () => this.userinfo.logout(),
+		}));
+	}
 	mfaRetry(): MfaRetry {
 		return {
 			factor: this.mfa_enabled ? "totp" : "webauthn",
@@ -768,6 +783,9 @@ class Localuser {
 		this.updateTranslations();
 		// Last: an account whose construction threw never runs the page (index.ts boots none).
 		noteActiveAccount(userinfo.uid, userinfo);
+		setVerifyEmailRequiredHandler(userinfo.uid, userinfo, () => {
+			if (!this.swapped) this.verifyEmailScreen.show();
+		});
 	}
 	favorites!: Favorites;
 	inboxMenu?: HTMLDivElement;
@@ -847,7 +865,13 @@ class Localuser {
 		// Each READY, so a reconnect picks up changed limits and feature flags.
 		void this.refreshInstanceConfig();
 		// Not behind the slower fetches below: this warns of an account takeover.
-		if (!this.swapped) void this.recoveryBanner.refresh();
+		if (!this.swapped) {
+			void this.recoveryBanner.refresh();
+			this.verifyEmailScreen.applyReady(
+				ready.d.required_action,
+				ready.d.user.email ?? this.userinfo?.email,
+			);
+		}
 		// A fresh session: the old one's call can't be reached from the new factory. Ended
 		// while the guilds are still here: its status handler finds the call's channel among
 		// them to clear the voice panel.
@@ -1083,6 +1107,8 @@ class Localuser {
 		this.initialized = false;
 		this.clearPendingUrlGuild();
 		this.recoveryBannerState?.stop();
+		this.verifyEmailScreenState?.stop();
+		clearVerifyEmailRequiredHandler(this.userinfo);
 		this.voiceFactory?.teardown();
 		this.disconnectComposer();
 		this.outoffocus();
@@ -1924,8 +1950,15 @@ class Localuser {
 					break;
 				case "USER_UPDATE":
 					if (this.initialized) {
-						if (temp.d.id === this.user.id && typeof temp.d.mfa_enabled === "boolean") {
-							this.mfa_enabled = temp.d.mfa_enabled;
+						if (temp.d.id === this.user.id) {
+							if (typeof temp.d.mfa_enabled === "boolean") {
+								this.mfa_enabled = temp.d.mfa_enabled;
+							}
+							if (!this.swapped) {
+								this.verifyEmailScreenState?.applyUserUpdate(
+									temp.d as {verified?: boolean; email?: string | null},
+								);
+							}
 						}
 						const users = this.userMap.get(temp.d.id);
 						if (users) {

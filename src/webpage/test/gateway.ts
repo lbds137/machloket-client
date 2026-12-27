@@ -46,6 +46,12 @@ export function gatewayUser() {
 		serverurls: {gateway: "wss://gw.test"},
 		// A resume reads the MFA recovery state; these suites aren't about it, and no network answers.
 		recoveryBannerState: {refresh: vi.fn(async () => {}), apply: vi.fn(), stop: vi.fn()},
+		verifyEmailScreenState: {
+			applyReady: vi.fn(),
+			applyUserUpdate: vi.fn(),
+			show: vi.fn(),
+			stop: vi.fn(),
+		},
 		messages: new Map(),
 		idToPrev: new Map(),
 		idToNext: new Map(),
