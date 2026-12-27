@@ -252,14 +252,53 @@ export const MOCK_USER_EXPORT = {
 	cloud_attachments: [],
 };
 
+export const MOCK_USER_SETTINGS = {
+	afk_timeout: 300,
+	allow_accessibility_detection: false,
+	animate_emoji: true,
+	animate_stickers: 0,
+	contact_sync_enabled: false,
+	convert_emoticons: true,
+	custom_status: null,
+	default_guilds_restricted: false,
+	detect_platform_accounts: true,
+	developer_mode: false,
+	disable_games_tab: false,
+	enable_tts_command: false,
+	explicit_content_filter: 0,
+	friend_discovery_flags: 0,
+	friend_source_flags: {all: false},
+	gateway_connected: true,
+	gif_auto_play: true,
+	guild_folders: [],
+	guild_positions: [],
+	inline_attachment_media: true,
+	inline_embed_media: true,
+	locale: "en-US",
+	message_display_compact: false,
+	native_phone_integration_enabled: false,
+	render_embeds: true,
+	render_reactions: true,
+	restricted_guilds: [],
+	show_current_game: true,
+	status: "online",
+	stream_notifications_enabled: false,
+	theme: "dark",
+	timezone_offset: 0,
+	view_nsfw_guilds: false,
+};
+
 // src/webpage/login.ts (makeLogin onSubmit reads res.token)
 // src/webpage/test/setup.ts (acceptAuth template)
 export const MOCK_LOGIN_RESPONSE = {
 	token: MOCK_TOKEN,
-	settings: {
+	user_id: MOCK_USER_ID,
+	date_of_birth_required: false,
+	user_settings: {
 		locale: "en",
 		theme: "dark",
 	},
+	settings: MOCK_USER_SETTINGS,
 };
 
 // src/webpage/favorites.ts (the settings-proto GET/PATCH)
