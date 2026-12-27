@@ -46,6 +46,19 @@ function shownHost(url: string | undefined) {
 	}
 }
 
+/** What a Load tap is remembered by for `url`: its origin, as own media is judged (isOwnMedia),
+ * so the same host in plain http or on another port is asked about again. An address with no
+ * origin of its own is remembered only as itself. */
+function loadedKey(url: string | undefined) {
+	if (!url) return "?";
+	try {
+		const parsed = new URL(url, location.href);
+		return parsed.origin === "null" ? parsed.href : parsed.origin;
+	} catch {
+		return url;
+	}
+}
+
 let placeholderIds = 0;
 
 /** Focus `elm` (made focusable from script only if it wasn't), keeping the page where it is. */
@@ -84,31 +97,33 @@ function placeholderFor(hosts: Iterable<string>, onLoad: (hadFocus: boolean) => 
 }
 
 /**
- * The hosts a Load tap allowed for the thing that keeps this set (an embed): drawing that thing
- * again shows media from them without asking again. Named as the Load row named them.
+ * The origins a Load tap allowed for the thing that keeps this set (an embed): drawing that
+ * thing again shows media from them without asking again. The Load row names their hosts.
  */
-export type LoadedHosts = Set<string>;
+export type LoadedOrigins = Set<string>;
 
 /**
  * Holds one embed's media from other hosts behind a single Load tap; media on the account's
- * own server loads straight away, and so does media from a host in `loaded`. A tap adds the
- * hosts its row named to `loaded`.
+ * own server loads straight away, and so does media from an origin in `loaded`. A tap adds the
+ * origins of what it loaded to `loaded`.
  */
 export class MediaGate {
 	private readonly held: {load: () => void; elm?: HTMLElement}[] = [];
 	private readonly hostsShown = new Set<string>();
+	private readonly heldKeys = new Set<string>();
 	constructor(
 		private readonly hosts: MediaHosts | undefined,
-		private readonly loaded?: LoadedHosts,
+		private readonly loaded?: LoadedOrigins,
 	) {}
 	/** Runs `load` now for own or already loaded media; otherwise keeps it (and hides `elm`)
 	 * until Load. */
 	add(url: string | undefined, load: () => void, elm?: HTMLElement) {
-		if (isOwnMedia(url, this.hosts) || this.loaded?.has(shownHost(url))) {
+		if (isOwnMedia(url, this.hosts) || this.loaded?.has(loadedKey(url))) {
 			load();
 			return;
 		}
 		this.hostsShown.add(shownHost(url));
+		this.heldKeys.add(loadedKey(url));
 		if (elm) elm.hidden = true;
 		this.held.push({load, elm});
 	}
@@ -116,7 +131,7 @@ export class MediaGate {
 	placeholder(): HTMLElement | undefined {
 		if (!this.held.length) return undefined;
 		const div = placeholderFor(this.hostsShown, (hadFocus) => {
-			for (const host of this.hostsShown) this.loaded?.add(host);
+			for (const key of this.heldKeys) this.loaded?.add(key);
 			const held = this.held.splice(0);
 			for (const {load, elm} of held) {
 				if (elm) elm.hidden = false;
@@ -152,25 +167,28 @@ export function gateMedia(
 
 /**
  * Like `gateMedia`, for a view (such as a GIF video + poster) whose load contacts more than one
- * address: runs `build()` straight away only when every defined address is own media or from a
- * host in `loaded`; otherwise shows one Load row naming each other foreign host, and on Load adds
- * those to `loaded` and swaps itself for `build()`.
+ * address: runs `build()` straight away only when every defined address is own media or from
+ * an origin in `loaded`; otherwise shows one Load row naming each other foreign host, and on
+ * Load adds their origins to `loaded` and swaps itself for `build()`.
  */
 export function gateMediaAll(
 	urls: (string | undefined)[],
 	hosts: MediaHosts | undefined,
 	build: () => HTMLElement,
-	loaded?: LoadedHosts,
+	loaded?: LoadedOrigins,
 ): HTMLElement {
 	const foreign = new Set<string>();
+	const keys = new Set<string>();
 	for (const url of urls) {
 		if (url === undefined || isOwnMedia(url, hosts)) continue;
-		const host = shownHost(url);
-		if (!loaded?.has(host)) foreign.add(host);
+		const key = loadedKey(url);
+		if (loaded?.has(key)) continue;
+		foreign.add(shownHost(url));
+		keys.add(key);
 	}
 	if (!foreign.size) return build();
 	const div = placeholderFor(foreign, (hadFocus) => {
-		for (const host of foreign) loaded?.add(host);
+		for (const key of keys) loaded?.add(key);
 		const built = build();
 		div.replaceWith(built);
 		if (hadFocus) takeFocus(built);

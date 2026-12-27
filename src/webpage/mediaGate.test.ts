@@ -513,6 +513,37 @@ describe("a Load tap on an embed is remembered while the message keeps that embe
 		expect(gate(again)?.textContent).toContain(I18n.media.otherHost("late.example"));
 	});
 
+	// Own media is judged by its whole origin (isOwnMedia); a tap is kept the same way.
+	it("the tap is for the scheme too: the same host in plain http asks again", async () => {
+		const json = structuredClone(RICH) as typeof RICH & {footer?: object};
+		const rich = embedOf(json);
+		loadButton(rich.generateHTML())!.click();
+		rich.json.footer = {text: "f", icon_url: "http://images.example/icon.png"} as never;
+
+		const again = rich.generateHTML();
+		await vi.waitFor(() => expect(requested(again)).toHaveLength(2));
+		expect(requested(again).some((url) => url.startsWith("http://"))).toBe(false);
+		expect(gate(again)?.textContent).toContain(I18n.media.otherHost("images.example"));
+	});
+
+	it("a gifv embed asks again for a video that moved to plain http on the host it loaded from", () => {
+		const gifv = embedOf({
+			type: "gifv",
+			url: "https://tenor.com/view/a",
+			video: {url: "https://media.tenor.com/a.mp4", width: 200, height: 100},
+			thumbnail: {url: "https://thumbs.tenor.com/a.png", width: 200, height: 100},
+		});
+		const slot = document.createElement("div");
+		slot.append(gifv.generateHTML());
+		loadButton(slot)!.click();
+		(gifv.json.video as {url: string}).url = "http://media.tenor.com/a.mp4";
+
+		const again = document.createElement("div");
+		again.append(gifv.generateHTML());
+		expect(again.querySelector("video")).toBeNull();
+		expect(gate(again)?.textContent).toContain(I18n.media.otherHost("media.tenor.com"));
+	});
+
 	it("an image embed, a link preview and an article keep their tap too", async () => {
 		for (const json of [
 			{type: "image", image: {url: FOREIGN, width: 60, height: 40}},
