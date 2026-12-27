@@ -241,15 +241,6 @@ export async function initChannelsPage() {
 	const composerTakesFiles = () => composerInUse() && !!thisUser.channelfocus?.takesFiles();
 	const channelw = document.getElementById("channelw");
 	if (channelw) {
-		channelw.addEventListener("keypress", (e) => {
-			if (e.ctrlKey || e.altKey || e.metaKey) return;
-			if (!composerInUse()) return;
-			const target = e.target as HTMLElement;
-			// A select finds its options by typing; Enter and space press what has focus, or scroll it.
-			if (fieldAt(target) || target.closest("select")) return;
-			if (target !== channelw && ["Enter", " "].includes(e.key)) return;
-			typebox.markdown.boxupdate(Infinity);
-		});
 		channelw.addEventListener("keydown", (event) => {
 			if (event.key === "PageUp" || event.key === "PageDown" || event.key === "Escape") {
 				const div = thisUser.channelfocus?.infinite.div;
@@ -263,7 +254,18 @@ export async function initChannelsPage() {
 					const page = div.clientHeight - 50;
 					div.scrollTop += event.key === "PageUp" ? -page : page;
 				}
+				return;
 			}
+			if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+			if (event.isComposing || [...event.key].length !== 1) return;
+			if (!composerInUse()) return;
+			const target = event.target;
+			if (!(target instanceof HTMLElement)) return;
+			// A select finds its options by typing; space presses what has focus, or scrolls it.
+			if (fieldAt(target) || target.closest("select")) return;
+			if (target !== channelw && event.key === " ") return;
+			typebox.focus();
+			typebox.markdown.boxupdate(Infinity);
 		});
 	}
 	menu.bindContextmenu(document.getElementById("channels") as HTMLDivElement);

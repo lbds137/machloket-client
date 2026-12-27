@@ -1913,21 +1913,28 @@ function saveCaretPosition(
 	computedLength: void | number = undefined,
 ) {
 	const selection = window.getSelection() as Selection;
-	if (!selection || selection.rangeCount === 0) return;
+	if (!selection) return;
+	if (selection.rangeCount === 0 && offset !== Infinity && computedLength === undefined) return;
 	try {
-		const range = selection.getRangeAt(0);
-		const preRange = range.cloneRange();
-		preRange.selectNodeContents(context);
-		preRange.setEnd(range.endContainer, range.endOffset);
-		const container = document.createElement("div");
-		container.append(preRange.cloneContents());
-		const build = txtLengthFunc(container);
-		text = build;
-		let len = build.length;
-		if (computedLength !== undefined) {
-			len = computedLength;
+		const contextLen = txtLengthFunc(context).length;
+		let len: number;
+		if (selection.rangeCount === 0) {
+			len = computedLength !== undefined ? Math.min(computedLength, contextLen) : contextLen;
+		} else {
+			const range = selection.getRangeAt(0);
+			const preRange = range.cloneRange();
+			preRange.selectNodeContents(context);
+			preRange.setEnd(range.endContainer, range.endOffset);
+			const container = document.createElement("div");
+			container.append(preRange.cloneContents());
+			const build = txtLengthFunc(container);
+			text = build;
+			len = build.length;
+			if (computedLength !== undefined) {
+				len = computedLength;
+			}
+			len = Math.min(len, contextLen);
 		}
-		len = Math.min(len, txtLengthFunc(context).length);
 		len += offset;
 		caretLength = len;
 

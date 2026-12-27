@@ -736,7 +736,7 @@ body {
 	touch-action: none;
 }
 #voiceArea:empty + #voiceChatResize,
-#voiceChatResize:has(+ #chatArea[style*="display: none"]) {
+#voiceChatResize[hidden] {
 	display: none;
 }
 #voiceChatResize:focus-visible {
