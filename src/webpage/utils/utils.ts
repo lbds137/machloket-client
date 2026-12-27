@@ -5241,6 +5241,29 @@ export function debounce<T extends (...args: any[]) => any>(
 	};
 }
 
+const laterStorageFollowers: ((event: StorageEvent) => void)[] = [];
+/** Adds `follower` to the page's one storage listener, after the D3 re-key follower and after
+ * the followers added before it. Returns what takes it off again. An account that moved is
+ * moved in this tab before a later follower looks for accounts the store no longer holds: one
+ * listener keeps that order, where two would leave it to the order modules happen to load in. */
+export function onStorageAfterRekeyFollower(follower: (event: StorageEvent) => void): () => void {
+	laterStorageFollowers.push(follower);
+	return () => {
+		const at = laterStorageFollowers.indexOf(follower);
+		if (at !== -1) laterStorageFollowers.splice(at, 1);
+	};
+}
+/** The page's one storage listener. A follower that throws is logged and the next still runs,
+ * as separate listeners would. */
+export function dispatchStorageEvent(event: StorageEvent): void {
+	for (const follower of [handleRekeyStorageEvent, ...laterStorageFollowers]) {
+		try {
+			follower(event);
+		} catch (error) {
+			console.error(error);
+		}
+	}
+}
 let rekeyFollowerRegistered = false;
 // Not `!import.meta.env.VITEST`: this repo's Vitest browser build does not define that flag
 // (runtime probe: MODE "test", VITEST undefined, DEV true), so it registered under the test
@@ -5250,7 +5273,7 @@ let rekeyFollowerRegistered = false;
 // defines none.
 if (import.meta.env.MODE !== "test") {
 	rekeyFollowerRegistered = true;
-	window.addEventListener("storage", handleRekeyStorageEvent);
+	window.addEventListener("storage", dispatchStorageEvent);
 }
 /** Test-only: the production-only storage-follower registration ran. (D3: module-scope
  * storage listeners cross-fire between Vitest's concurrently running browser test files.) */

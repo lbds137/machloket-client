@@ -29,6 +29,7 @@ import {
 	onCookieSessionAdopted,
 	onIdentityMoved,
 	onServerUrlsChanged,
+	onStorageAfterRekeyFollower,
 	moveLiveSpecialusersInMemory,
 	persistAccountSwitch,
 	runningAccountId,
@@ -8745,12 +8746,11 @@ export function handleStorageEvent(
 	return handleExternalAccountChange(Localuser.users.users, e.newValue);
 }
 
-// Test files run side by side in one browser context on one origin: another file's store
-// write would fire here as a real storage event and tear down unrelated fixtures. Use
-// MODE !== "test" (Vitest's browser build leaves import.meta.env.VITEST undefined; see utils.ts).
-if (import.meta.env.MODE !== "test") {
-	window.addEventListener("storage", (e: StorageEvent) => {
-		const result = handleStorageEvent(e);
-		if (result?.navigateTo) pageNav.go(result.navigateTo);
-	});
-}
+// Joins the page's one storage listener (utils.ts), behind the re-key follower. That listener
+// is not registered under the test runner: test files run side by side in one browser context
+// on one origin, and another file's store write would fire here as a real storage event and
+// tear down unrelated fixtures.
+onStorageAfterRekeyFollower((e: StorageEvent) => {
+	const result = handleStorageEvent(e);
+	if (result?.navigateTo) pageNav.go(result.navigateTo);
+});
