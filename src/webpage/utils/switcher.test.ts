@@ -78,9 +78,28 @@ it("logging out of the account in use from its menu leaves the page it ran", asy
 	onTestFinished(() => go.mockRestore());
 	const [a] = open("ann", "ben");
 	Localuser.users.currentuser = a.uid;
+	// The fixture's last sign-in (ben) left this tab's pick on ben: ann is the one in use here.
+	sessionStorage.setItem("currentuser", a.uid);
 	vi.spyOn(a, "logout").mockResolvedValue(true);
 	logOutInMenu("ann");
 	await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/channels/@me"));
+});
+
+it("logging out of the list's default from a tab that runs its own pick stays on the page", async () => {
+	const go = vi.spyOn(pageNav, "go").mockImplementation(() => {});
+	const pick = sessionStorage.getItem("currentuser");
+	onTestFinished(() => {
+		go.mockRestore();
+		if (pick === null) sessionStorage.removeItem("currentuser");
+		else sessionStorage.setItem("currentuser", pick);
+	});
+	const [a, b] = open("ann", "ben");
+	Localuser.users.currentuser = a.uid;
+	sessionStorage.setItem("currentuser", b.uid);
+	vi.spyOn(a, "logout").mockResolvedValue(true);
+	logOutInMenu("ann");
+	await vi.waitFor(() => expect(row("ann")).toBeUndefined());
+	expect(go).not.toHaveBeenCalled();
 });
 
 it("a log-out that didn't happen keeps the row", async () => {

@@ -4,7 +4,7 @@ import {I18n} from "../i18n.js";
 import {Localuser} from "../localuser.js";
 import {fromMenuKey} from "./menuKey.js";
 import {enterFromTrigger, enterMenu, leavePanel, namePanel} from "./panelFocus.js";
-import {createImg, getBulkInfo, Specialuser} from "./utils.js";
+import {createImg, getBulkInfo, runningAccountId, Specialuser} from "./utils.js";
 import {actAsButton} from "./viewKeys.js";
 await I18n.done;
 /** An account's menu. What it is opened with logs the account out and takes its row away. */
@@ -91,12 +91,8 @@ export class AccountSwitcher {
 					// Keep the button focusable (not disabled) so a cancelled failed-logout dialog returns focus to it.
 					logoutButton.setAttribute("aria-busy", "true");
 					try {
-						// Asked first: the logout clears this tab's pick. The tab boots its own pick
-						// before the stored default, and only an account switch updates
-						// `Localuser.users.currentuser`.
-						const inUse =
-							sessionStorage.getItem("currentuser") === specialUser.uid ||
-							specialUser.uid === Localuser.users.currentuser;
+						// Asked first: the logout clears this tab's pick.
+						const inUse = runningAccountId(Localuser.users) === specialUser.uid;
 						if (!(await specialUser.logout())) return;
 						loggedOut = true;
 						if (userInfo.contains(document.activeElement)) table.focus();

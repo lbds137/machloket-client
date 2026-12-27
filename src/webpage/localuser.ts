@@ -31,6 +31,7 @@ import {
 	onServerUrlsChanged,
 	moveLiveSpecialusersInMemory,
 	persistAccountSwitch,
+	runningAccountId,
 	SW,
 	readStoredAccounts,
 	rekeyUsersSnapshot,
@@ -8670,6 +8671,8 @@ export function handleExternalAccountChange(
 	const freshRemovals = parsedFresh ? readRemovals(parsedFresh) : {};
 	const ended: string[] = [];
 	let navigateTo: string | null = null;
+	// Asked before the loop takes accounts out of the list.
+	const ranHere = runningAccountId({currentuser: Localuser.users.currentuser, users: oldUsers});
 	for (const [uid, user] of Object.entries(oldUsers)) {
 		if (Object.hasOwn(fresh, uid)) continue;
 		// A re-keyed account (recorded in the re-key ledger and not tombstoned) moved rather
@@ -8680,9 +8683,9 @@ export function handleExternalAccountChange(
 		if (overlaySessionOnly(uid)) continue;
 		dropRemovedAccount(user, uid);
 		ended.push(uid);
-		// This tab ran the account: its pick, or the stored default it booted (the same test
-		// the switcher's own logout makes — `Localuser.users.currentuser` is this tab's copy).
-		if (sessionStorage.getItem("currentuser") === uid || Localuser.users.currentuser === uid) {
+		// This tab ran the account (the same test the switcher's own logout makes). Another
+		// account going, the stored default included, leaves this tab and its pick alone.
+		if (ranHere === uid) {
 			sessionStorage.removeItem("currentuser");
 			// Where the switcher's own logout lands: an account is left, or the login when none is.
 			navigateTo = Object.keys(fresh).length > 0 ? "/channels/@me" : "/login";
