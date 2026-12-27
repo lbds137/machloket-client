@@ -46,7 +46,12 @@ import {installNotifyBanner} from "./notifyBanner.js";
 import {splitBySize} from "./utils/attachmentLimit.js";
 import {pickFiles} from "./utils/filePicker.js";
 import {layerOpen} from "./utils/layers.js";
-import {carriesFiles, fieldAt, isFileField, pasteIsForComposer} from "./utils/inputTarget.js";
+import {
+	carriesFiles,
+	isFileField,
+	pasteIsForComposer,
+	shouldRedirectTypingToComposer,
+} from "./utils/inputTarget.js";
 import {restoreFailedSend} from "./composerRestore.js";
 import {
 	hasAccountHandoff,
@@ -256,14 +261,7 @@ export async function initChannelsPage() {
 				}
 				return;
 			}
-			if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
-			if (event.isComposing || [...event.key].length !== 1) return;
-			if (!composerInUse()) return;
-			const target = event.target;
-			if (!(target instanceof HTMLElement)) return;
-			// A select finds its options by typing; space presses what has focus, or scrolls it.
-			if (fieldAt(target) || target.closest("select")) return;
-			if (target !== channelw && event.key === " ") return;
+			if (!shouldRedirectTypingToComposer(event, channelw, composerInUse())) return;
 			typebox.focus();
 			typebox.markdown.boxupdate(Infinity);
 		});

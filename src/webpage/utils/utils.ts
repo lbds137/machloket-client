@@ -3735,6 +3735,14 @@ export function bootAccountId(info: {currentuser?: string | null; users: Record<
 	// account" to the login page off null (index.ts), so a raw id says nothing null doesn't.
 	return null;
 }
+function requestStoragePersistence(): void {
+	// Best-effort persistence hint; Safari/WebKit ephemeral contexts can reject or omit persist().
+	try {
+		void navigator.storage?.persist?.().catch(() => {});
+	} catch {}
+}
+requestStoragePersistence();
+
 class Directory {
 	private static _home?: Promise<Directory>;
 	static get home(): Promise<Directory> {
@@ -3753,10 +3761,7 @@ class Directory {
 		this.handle = handle;
 	}
 	static async createHome(): Promise<Directory> {
-		// Best-effort persistence hint; Safari/WebKit ephemeral contexts can reject or omit persist().
-		try {
-			void navigator.storage?.persist?.().catch(() => {});
-		} catch {}
+		requestStoragePersistence();
 		const home = new Directory(await navigator.storage.getDirectory());
 		return home;
 	}

@@ -3,7 +3,10 @@ import {afterAll, expect, it, vi} from "vitest";
 const getDirectory = vi
 	.spyOn(navigator.storage, "getDirectory")
 	.mockResolvedValue({} as FileSystemDirectoryHandle);
-const persist = vi.spyOn(navigator.storage, "persist").mockResolvedValue(true);
+const persist = vi
+	.spyOn(navigator.storage, "persist")
+	.mockRejectedValueOnce(new DOMException("blocked", "SecurityError"))
+	.mockResolvedValue(true);
 
 await import("../localuser");
 const {Directory} = await import("./utils");
@@ -16,9 +19,9 @@ afterAll(() => {
 	persist.mockRestore();
 });
 
-it("does not probe OPFS eagerly at module load", () => {
+it("requests best-effort storage persistence at load without eagerly probing OPFS", () => {
 	expect(getDirectoryCallsAtImport).toBe(0);
-	expect(persistCallsAtImport).toBe(0);
+	expect(persistCallsAtImport).toBe(1);
 });
 
 it("lazily opens OPFS, clears cache on rejection, and caches success", async () => {
