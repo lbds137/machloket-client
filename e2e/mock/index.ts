@@ -1809,6 +1809,15 @@ export async function mountMockInstance(
 				});
 			}
 
+			// 9f. Profile badge icons (User.buildprofile builds cdn + /badge-icons/:icon.png)
+			if (method === "GET" && pathname.startsWith("/badge-icons/")) {
+				return route.fulfill({
+					status: 200,
+					contentType: "image/png",
+					body: TRANSPARENT_PNG,
+				});
+			}
+
 			// 10. Guild welcome screen (src/webpage/guild.ts)
 			if (method === "GET" && /^\/api\/v9\/guilds\/[^/]+\/welcome-screen$/.test(pathname)) {
 				return fulfillJson(MOCK_WELCOME_SCREEN);
@@ -1884,6 +1893,20 @@ export async function mountMockInstance(
 					return fulfillJson(history.filter((m) => BigInt(m.id) > afterId).reverse());
 				}
 				return fulfillJson(history);
+			}
+
+			// 11b. Single-message lookup (src/webpage/channel.ts getmessage)
+			const singleMessageMatch = pathname.match(
+				/^\/api\/v9\/channels\/([^/]+)\/messages\/([^/]+)$/,
+			);
+			if (method === "GET" && singleMessageMatch) {
+				const [, channelId, messageId] = singleMessageMatch;
+				const history = messagesByChannel.get(channelId) ?? [];
+				const found = history.find((m) => m.id === messageId);
+				if (!found) {
+					return fulfillJson({code: 10008, message: "Unknown Message"}, 404);
+				}
+				return fulfillJson(found);
 			}
 
 			// 12. Message read-state acks (src/webpage/channel.ts & src/webpage/guild.ts)
