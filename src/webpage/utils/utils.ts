@@ -288,15 +288,6 @@ function validPendingLogouts(pending: unknown): Record<string, PendingLogoutEntr
 export function readStoredAccounts() {
 	return parseStoredAccounts(readAccounts());
 }
-/** The view `uid`'s account saves through (readStoredAccounts) while the account is still on
- * this device — present in the view, and not one another tab removed behind a shadowed
- * overlay — else null. Anything that saves an account consults this first. */
-export function storeAccountView(uid: string): ReturnType<typeof readStoredAccounts> {
-	if (overlayShadowsRemovedAccount(uid)) return null;
-	const info = readStoredAccounts();
-	if (!info || !Object.hasOwn(info.users, uid)) return null;
-	return info;
-}
 export function getBulkInfo(): any {
 	const raw = readAccounts();
 	const info = parseStoredAccounts(raw);
@@ -761,17 +752,6 @@ export function setDefaults() {
 	if (next !== stored) trySetItem("userinfos", next);
 }
 setDefaults();
-/** Makes `uid` the account new tabs open with. Only that field changes in the store as it is
- * now: a list loaded earlier may still hold an account removed since, and saving it whole
- * would store that account (and its token) again. Returns whether the store took it. A uid no
- * longer in the account view — another tab removed it — is refused, so the stored default
- * can't come to point at nothing. */
-export function saveCurrentAccount(uid: string): boolean {
-	const info = storeAccountView(uid);
-	if (!info) return false;
-	info.currentuser = uid;
-	return saveAccounts(serialiseForStore(info));
-}
 const liveSpecialUsers = new Set<WeakRef<Specialuser>>();
 const liveSpecialUserRegistry = new FinalizationRegistry<WeakRef<Specialuser>>((ref) => {
 	liveSpecialUsers.delete(ref);

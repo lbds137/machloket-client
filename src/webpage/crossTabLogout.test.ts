@@ -28,7 +28,7 @@ function storeValue(users: Record<string, unknown>, currentuser: string | null) 
 }
 
 const {Localuser} = await import("./localuser");
-const {Specialuser, getBulkUsers, saveCurrentAccount} = await import("./utils/utils");
+const {Specialuser, getBulkUsers} = await import("./utils/utils");
 
 function seedStore(
 	users: Record<string, unknown> = {
@@ -105,15 +105,6 @@ it("a save never stores an account another tab removed, and its session ends", (
 	expect(Object.hasOwn(readStore().users, UID_A)).toBe(false);
 	expect(user.removed).toBe(true);
 	expect(endSession).toHaveBeenCalledTimes(1);
-});
-
-it("the stored default never points at a removed account", () => {
-	localStorage.setItem("userinfos", storeValue({[UID_B]: storedUser("bob@xtab.test")}, UID_B));
-	expect(saveCurrentAccount(UID_A)).toBe(false);
-	expect(readStore().currentuser).toBe(UID_B);
-	// A surviving account still becomes the stored default.
-	expect(saveCurrentAccount(UID_B)).toBe(true);
-	expect(readStore().currentuser).toBe(UID_B);
 });
 
 it("an external userinfos change drops removed accounts and ends their sessions", async () => {
@@ -220,13 +211,14 @@ it("a session-only account survives another tab's ordinary store writes", async 
 
 it("the handoff carries the overlay's base, so an account removed during navigation stays removed", async () => {
 	const {loadAccountHandoff} = await import("./utils/storage/settingOverlay");
-	// Navigation: the previous page's overlay view and its base ride in sessionStorage.
+	// Navigation: the previous page's overlay view and its base ride in sessionStorage, the base
+	// in the form the page writes it ("s:" before a stored value).
 	const pair = storeValue(
 		{[UID_A]: storedUser("ann@xtab.test"), [UID_B]: storedUser("bob@xtab.test")},
 		UID_A,
 	);
 	sessionStorage.setItem("machloket.sessionAccounts", pair);
-	sessionStorage.setItem("machloket.sessionAccountsBase", pair);
+	sessionStorage.setItem("machloket.sessionAccountsBase", "s:" + pair);
 	// The account was removed while the navigation ran.
 	localStorage.setItem("userinfos", storeValue({[UID_A]: storedUser("ann@xtab.test")}, UID_A));
 	loadAccountHandoff();
