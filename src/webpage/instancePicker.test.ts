@@ -241,6 +241,29 @@ describe("login", () => {
 		expect(user.token).toBe("first-token");
 		expect(user.serverurls.api).toBe("http://first.test/api/v9");
 	});
+
+	it("saves the session under the email it logged in with when the field changes mid-request", async () => {
+		addInstance("http://typed.test", 0);
+		const auth = acceptAuth("http://typed.test", "login", "typed-token");
+		const loggedIn = new Promise<Specialuser>((res) => makeLogin(false, "", res));
+		await pickInstance("http://typed.test");
+		const email = newest<HTMLInputElement>('input[type="text"]:not([list])');
+		const type = (value: string) => {
+			email.value = value;
+			email.dispatchEvent(new Event("input"));
+		};
+		type("sent@typed.test");
+
+		newest<HTMLButtonElement>("button.createAccount").click();
+		await auth.requestSeen;
+		type("edited@typed.test");
+		auth.release();
+		const user = await loggedIn;
+
+		expect(user.token).toBe("typed-token");
+		expect(user.email).toBe("sent@typed.test");
+		expect(user.username).toBe("sent@typed.test");
+	});
 });
 
 describe("login, submitted twice", () => {
@@ -283,6 +306,36 @@ describe("register", () => {
 
 		expect(user.token).toBe("new-token");
 		expect(user.serverurls.api).toBe("http://register.test/api/v9");
+	});
+
+	it("saves the new account under the email and username it registered with when they change mid-request", async () => {
+		addInstance("http://named.test", 0);
+		const auth = acceptAuth("http://named.test", "register", "named-token");
+		const registered = new Promise<Specialuser>((res) => makeRegister(false, "", res));
+		await pickInstance("http://named.test");
+		newest<HTMLInputElement>('input[type="checkbox"]').checked = true;
+		// The dialog's last three text fields: email, username, then the sign-up code.
+		const fields = [
+			...document.querySelectorAll<HTMLInputElement>('input[type="text"]:not([list])'),
+		];
+		const [email, username] = fields.slice(-3);
+		const type = (input: HTMLInputElement, value: string) => {
+			input.value = value;
+			input.dispatchEvent(new Event("input"));
+		};
+		type(email, "sent@named.test");
+		type(username, "sent-name");
+
+		newest<HTMLButtonElement>("button.createAccount").click();
+		await auth.requestSeen;
+		type(email, "edited@named.test");
+		type(username, "edited-name");
+		auth.release();
+		const user = await registered;
+
+		expect(user.token).toBe("named-token");
+		expect(user.email).toBe("sent@named.test");
+		expect(user.username).toBe("sent-name");
 	});
 });
 
