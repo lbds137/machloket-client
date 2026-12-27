@@ -307,9 +307,11 @@ describe("VerifyEmailScreen", () => {
 		const banner = document.createElement("div");
 		banner.id = "recoveryBanner";
 		banner.innerHTML = `<button id="recoveryBannerCancel">Cancel</button>`;
+		const loading = document.createElement("div");
+		loading.id = "loading";
 		const existingModal = document.createElement("div");
 		existingModal.classList.add("background");
-		document.body.append(banner, existingModal);
+		document.body.append(loading, banner, existingModal);
 
 		const {deps} = makeDeps();
 		const screen = new VerifyEmailScreen(deps);
@@ -320,6 +322,9 @@ describe("VerifyEmailScreen", () => {
 		expect(page.inert).toBe(true);
 		expect(banner.inert).toBe(true);
 		expect(existingModal.inert).toBe(true);
+		// #loading sits above #verifyEmailScreen (z-index 110 > 105) and must stay interactive
+		// while visible so its splash account switcher remains clickable.
+		expect(loading.inert).toBe(false);
 
 		// Opening Change Email uses a shared CSS stacking class instead of inline zIndex = "200",
 		// sits above #verifyEmailScreen, and stays interactive if show() is called again.

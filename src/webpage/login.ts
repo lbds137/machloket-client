@@ -62,7 +62,7 @@ export async function makeLogin(
 	instance = "",
 	handle?: (user: Specialuser) => void,
 ) {
-	const dialog = new Dialog("");
+	const dialog = new Dialog("", {goAbove: true});
 	const opt = dialog.options;
 	let form: Form;
 	let rec: HTMLDivElement;
@@ -99,7 +99,6 @@ export async function makeLogin(
 	// A caller passing `handle` (boot in index.ts) awaits login to finish; dismissing via
 	// Escape or backdrop click would leave it hung on #loading.
 	const background = dialog.show(trasparentBg && !handle).parentElement!;
-	background.style.zIndex = "200";
 	if (trasparentBg) background.classList.remove("solidBackground");
 
 	let completed = false;

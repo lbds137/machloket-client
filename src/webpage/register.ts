@@ -17,7 +17,7 @@ export async function makeRegister(
 	instance = "",
 	handle?: (user: Specialuser) => void,
 ) {
-	const dialog = new Dialog("");
+	const dialog = new Dialog("", {goAbove: true});
 	const opt = dialog.options;
 	opt.addTitle(I18n.htmlPages.createAccount());
 	const searchParams = new URLSearchParams(window.location.search);
@@ -66,7 +66,6 @@ export async function makeRegister(
 	// Any caller passing `handle` (e.g. boot login/register handoff) awaits completion; dismissing
 	// via Escape or backdrop click would leave that caller hung.
 	const background = dialog.show(trasparentBg && !handle).parentElement!;
-	background.style.zIndex = "200";
 	if (trasparentBg) background.classList.remove("solidBackground");
 
 	let completed = false;

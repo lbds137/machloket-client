@@ -37,7 +37,8 @@ it("boot makeLogin(true, ..., handle) ignores Escape and backdrop clicks while k
 	const bg = openLayers().at(-1)!;
 	expect(bg).toBeDefined();
 	expect(bg.classList.contains("solidBackground")).toBe(false);
-	expect(bg.style.zIndex).toBe("200");
+	expect(bg.classList.contains("aboveOverlay")).toBe(true);
+	expect(bg.style.zIndex).toBe("");
 
 	pressEscape(bg);
 	expect(isOpen(bg)).toBe(true);
@@ -64,7 +65,8 @@ it("switching between boot makeLogin and makeRegister stays non-dismissible with
 	expect(registerBg).toBeDefined();
 	expect(registerBg).not.toBe(loginBg);
 	expect(registerBg.classList.contains("solidBackground")).toBe(false);
-	expect(registerBg.style.zIndex).toBe("200");
+	expect(registerBg.classList.contains("aboveOverlay")).toBe(true);
+	expect(registerBg.style.zIndex).toBe("");
 
 	pressEscape(registerBg);
 	expect(isOpen(registerBg)).toBe(true);

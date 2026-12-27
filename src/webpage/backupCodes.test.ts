@@ -118,7 +118,8 @@ describe("showBackupCodes screen", () => {
 		});
 		const bg = document.querySelector<HTMLElement>(".background")!;
 		expect(bg.classList.contains("solidBackground")).toBe(true);
-		expect(bg.style.zIndex).toBe("200");
+		expect(bg.classList.contains("aboveOverlay")).toBe(true);
+		expect(bg.style.zIndex).toBe("");
 
 		bg.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"}));
 		bg.click();

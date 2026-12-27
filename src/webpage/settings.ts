@@ -1583,7 +1583,6 @@ class Dialog {
 		background.classList.add("background");
 		if (this.above) {
 			background.classList.add("aboveOverlay");
-			background.style.zIndex = "200";
 		}
 		if (!hideOnClick) background.classList.add("solidBackground");
 		const center = this.float.generateHTML();
