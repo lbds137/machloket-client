@@ -351,6 +351,40 @@ export const MOCK_USER: mainuserjson = {
 	badge_ids: [],
 };
 
+// PublicUser view of MOCK_USER for member/message/profile payloads (no private account fields).
+export const MOCK_PUBLIC_USER: userjson = {
+	id: MOCK_USER.id,
+	username: MOCK_USER.username,
+	discriminator: MOCK_USER.discriminator,
+	avatar: MOCK_USER.avatar,
+	bot: MOCK_USER.bot,
+	public_flags: MOCK_USER.public_flags,
+	accent_color: MOCK_USER.accent_color,
+	theme_colors: MOCK_USER.theme_colors,
+	pronouns: MOCK_USER.pronouns,
+	premium_type: MOCK_USER.premium_type,
+	badge_ids: MOCK_USER.badge_ids,
+};
+
+// PartialUser view for message authors and relationship/DM recipients (no profile/private fields).
+const partialUser = (u: userjson): userjson => ({
+	id: u.id,
+	username: u.username,
+	discriminator: u.discriminator,
+	avatar: u.avatar,
+	bot: u.bot,
+	accent_color: u.accent_color,
+	public_flags: u.public_flags,
+});
+export const MOCK_PARTIAL_USER: userjson = partialUser(MOCK_PUBLIC_USER);
+
+const messageMember = (
+	m: NonNullable<messagejson["member"]>,
+): NonNullable<messagejson["member"]> => {
+	const {user: _user, ...rest} = m;
+	return rest;
+};
+
 // src/webpage/user.ts (User.checkuser) & src/webpage/interactions/compontents.ts (compObj.bot)
 // src/webpage/jsontypes.ts (userjson)
 export const MOCK_BOT_USER: userjson = {
@@ -360,12 +394,10 @@ export const MOCK_BOT_USER: userjson = {
 	avatar: null,
 	bot: true,
 	public_flags: 0,
-	bio: "",
 	accent_color: 0,
 	theme_colors: null,
 	pronouns: "",
 	premium_type: 0,
-	premium_since: null,
 	badge_ids: [],
 };
 
@@ -538,8 +570,7 @@ export const MOCK_GUILD: guildjson = {
 // src/webpage/jsontypes.ts (memberjson)
 export const MOCK_MEMBER: memberjson = {
 	id: MOCK_USER_ID,
-	user: MOCK_USER,
-	guild: {id: MOCK_GUILD_ID},
+	user: MOCK_PUBLIC_USER,
 	guild_id: MOCK_GUILD_ID,
 	roles: [],
 	joined_at: "2025-01-01T00:00:00.000Z",
@@ -552,7 +583,6 @@ export const MOCK_MEMBER: memberjson = {
 export const MOCK_BOT_MEMBER: memberjson = {
 	id: MOCK_BOT_USER_ID,
 	user: MOCK_BOT_USER,
-	guild: {id: MOCK_GUILD_ID},
 	guild_id: MOCK_GUILD_ID,
 	roles: [],
 	joined_at: "2025-01-01T00:00:00.000Z",
@@ -573,19 +603,16 @@ export const MOCK_BLOCKED_USER: userjson = {
 	avatar: null,
 	bot: false,
 	public_flags: 0,
-	bio: "",
 	accent_color: 0,
 	theme_colors: null,
 	pronouns: "",
 	premium_type: 0,
-	premium_since: null,
 	badge_ids: [],
 };
 
 export const MOCK_BLOCKED_MEMBER: memberjson = {
 	id: MOCK_BLOCKED_USER_ID,
 	user: MOCK_BLOCKED_USER,
-	guild: {id: MOCK_GUILD_ID},
 	guild_id: MOCK_GUILD_ID,
 	roles: [],
 	joined_at: "2025-01-01T00:00:00.000Z",
@@ -940,7 +967,7 @@ export const MOCK_SPOILER_MESSAGE: messagejson = {
 	id: MOCK_SPOILER_MESSAGE_ID,
 	channel_id: MOCK_CHANNEL_ID,
 	guild_id: MOCK_GUILD_ID,
-	author: MOCK_USER,
+	author: MOCK_PUBLIC_USER,
 	member: MOCK_MEMBER,
 	content: "here, one spoiler:",
 	timestamp: "2025-01-01T12:01:30.000Z",
@@ -1021,7 +1048,7 @@ export const MOCK_MESSAGES: messagejson[] = [
 		id: MOCK_TEXT_MESSAGE_ID,
 		channel_id: MOCK_CHANNEL_ID,
 		guild_id: MOCK_GUILD_ID,
-		author: MOCK_USER,
+		author: MOCK_PUBLIC_USER,
 		member: MOCK_MEMBER,
 		content: "Welcome to the mock guild!",
 		timestamp: "2025-01-01T12:00:00.000Z",
@@ -1359,12 +1386,17 @@ export async function mountMockInstance(
 		[MOCK_BOT_USER_ID, MOCK_BOT_MEMBER],
 	]);
 	for (const memb of memberOverrides ?? []) memberById.set(memb.id, memb);
-	// A message carries its author's member: keep it the same one the chunk serves.
-	const messages = memberOverrides
-		? baseMessages.map((m) =>
-				m.member && memberById.has(m.member.id) ? {...m, member: memberById.get(m.member.id)} : m,
-			)
-		: baseMessages;
+	// A message carries its author's member (PublicMessageMember, no nested user) and a
+	// PartialUser author: keep it aligned with any memberOverrides and the server contract.
+	const messages = baseMessages.map((m) => {
+		const rawMember =
+			m.member && memberById.has(m.member.id) ? memberById.get(m.member.id) : m.member;
+		return {
+			...m,
+			author: partialUser(m.author),
+			...(rawMember ? {member: messageMember(rawMember)} : {}),
+		};
+	});
 	// History is per channel: the app's id maps span the whole account, so two channels
 	// serving the same message ids read as one chain (cost 11-02: a false data-loss bug,
 	// ~an hour of probing). A spec's `messages` override lands on whatever channel its
@@ -1862,7 +1894,7 @@ export async function mountMockInstance(
 			const profileMatch = pathname.match(/^\/api\/v9\/users\/([^/]+)\/profile$/);
 			if (method === "GET" && profileMatch) {
 				const userId = profileMatch[1];
-				const user = userId === MOCK_BOT_USER_ID ? MOCK_BOT_USER : MOCK_USER;
+				const user = userId === MOCK_BOT_USER_ID ? MOCK_BOT_USER : MOCK_PUBLIC_USER;
 				return fulfillJson({
 					user,
 					connected_accounts: [],

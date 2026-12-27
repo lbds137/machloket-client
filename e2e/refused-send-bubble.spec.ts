@@ -1,6 +1,6 @@
 import {expect, type Page} from "@playwright/test";
 import {drain, openMockChannel, authedTest as test} from "./fixtures";
-import {MOCK_CHANNEL_ID, MOCK_GUILD_ID, MOCK_USER} from "./mock";
+import {MOCK_CHANNEL_ID, MOCK_GUILD_ID, MOCK_PARTIAL_USER} from "./mock";
 
 // A refused send the composer can't take back stays in its channel as a failed message with
 // Retry and Delete. These run the real bubble and scroller: the unit tests mock the bubble.
@@ -100,7 +100,7 @@ test("a send the gateway already delivered gets no failed bubble when its reques
 			id: "1300000000000000999",
 			channel_id: MOCK_CHANNEL_ID,
 			guild_id: MOCK_GUILD_ID,
-			author: MOCK_USER,
+			author: MOCK_PARTIAL_USER,
 			content: "first message",
 			timestamp: new Date().toISOString(),
 			edited_timestamp: null,

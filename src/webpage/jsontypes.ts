@@ -918,7 +918,7 @@ type messagejson = {
 	channel_id: string;
 	guild_id?: string;
 	author: userjson;
-	member?: memberjson;
+	member?: Omit<memberjson, "user"> & {user?: memberjson["user"]};
 	content: string;
 	timestamp: string;
 	edited_timestamp: string | null;
