@@ -86,7 +86,7 @@ export function showBackupCodes(
 		// A codes-verification answer with no usable codes (none minted yet, or all
 		// used up) says so instead of doing nothing; a non-array answer stays silent.
 		if (!Array.isArray(raw)) return;
-		const dialog = new Dialog("");
+		const dialog = new Dialog("", {goAbove: true});
 		dialog.options.addTitle(I18n.backupCodes.title());
 		dialog.options.addText(I18n.backupCodes.none());
 		const busy: Btn[] = [];
@@ -126,7 +126,7 @@ export function showBackupCodes(
 			dialog.hide();
 		});
 		busy.push(doneBtn);
-		dialog.show(false).parentElement!.style.zIndex = "200";
+		dialog.show(false);
 		return;
 	}
 
@@ -144,7 +144,7 @@ export function showBackupCodes(
 	};
 	renderGrid();
 
-	const dialog = new Dialog("");
+	const dialog = new Dialog("", {goAbove: true});
 	dialog.options.addTitle(I18n.backupCodes.title());
 	const explain = dialog.options.addText(
 		opts?.view ? I18n.backupCodes.viewExplain() : I18n.backupCodes.explain(),
@@ -216,5 +216,5 @@ export function showBackupCodes(
 	});
 	busy.push(doneBtn);
 
-	dialog.show(false).parentElement!.style.zIndex = "200";
+	dialog.show(false);
 }

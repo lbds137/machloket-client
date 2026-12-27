@@ -6,8 +6,11 @@ import {pageNav} from "./utils/netUtils.js";
 import {getBulkInfo} from "./utils/utils.js";
 
 export const REQUIRE_VERIFIED_EMAIL = "REQUIRE_VERIFIED_EMAIL";
+// Keep #loading (z-index 110, above #verifyEmailScreen at 105) interactive so its splash
+// account switcher stays clickable while visible (dismissed #loading.doneloading uses
+// visibility: hidden). #recoveryBanner is intentionally made inert while this gate is up.
 const VERIFY_EMAIL_COVERED =
-	"body > :not(#verifyEmailScreen):not(.aboveOverlay):not(script):not(style)";
+	"body > :not(#verifyEmailScreen):not(#loading):not(.aboveOverlay):not(script):not(style)";
 
 export interface VerifyEmailDeps {
 	api: () => string;
@@ -207,6 +210,8 @@ export class VerifyEmailScreen {
 				if (stops !== this.stops) return;
 			}
 			if (verified) {
+				// User carries no `verified` field in the client (VerifyEmailScreen is the sole
+				// consumer of email-verification state), so hiding the gate is sufficient.
 				if (this.shown) this.hide();
 				return;
 			}
@@ -237,7 +242,7 @@ export class VerifyEmailScreen {
 	private openChangeEmail(): void {
 		if (!this.shown || this.changeDialog) return;
 		const stops = this.stops;
-		const dialog = new Dialog("");
+		const dialog = new Dialog("", {goAbove: true});
 		this.changeDialog = dialog;
 		dialog.onhide = () => {
 			if (this.changeDialog === dialog) this.changeDialog = undefined;
@@ -283,8 +288,7 @@ export class VerifyEmailScreen {
 		);
 		form.addTextInput(I18n.localuser["password:"](), "password", {password: true});
 		form.addTextInput(I18n.localuser["newEmail:"](), "email");
-		const background = dialog.show(true).parentElement;
-		if (background) background.classList.add("aboveOverlay");
+		dialog.show(true);
 	}
 
 	private async logOut(): Promise<void> {

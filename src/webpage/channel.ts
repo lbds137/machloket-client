@@ -298,12 +298,29 @@ class Channel extends SnowFlake {
 		this.mute_config = settings.mute_config;
 	}
 	static setupcontextmenu() {
+		const TRANSIENT_CLASSES = new Set([
+			"active",
+			"selected",
+			"selectedchan",
+			"unread",
+			"muted",
+			"focused",
+			"open",
+			"hover",
+			"channelHover",
+		]);
+		const stableClasses = (el: HTMLElement) =>
+			[...el.classList]
+				.filter((cls) => !TRANSIENT_CLASSES.has(cls))
+				.sort()
+				.join(" ");
 		// A change to the channel draws its row anew. Match the control `from` was on rather than
 		// always returning the row's first button, and stay out of child channel/thread lists.
 		this.contextmenu.findRebuilt = (from, channel) => {
 			if (from.matches(".forumPostBody")) {
+				const root = document.getElementById("scrollWrap") ?? document;
 				return (
-					document.querySelector<HTMLElement>(
+					root.querySelector<HTMLElement>(
 						`.forumPostBody[data-post="${CSS.escape(channel.id)}"]`,
 					) ?? undefined
 				);
@@ -329,9 +346,10 @@ class Channel extends SnowFlake {
 				const byId = ownControls.find((el) => el.id === from.id);
 				if (byId) return byId;
 			}
-			if (from.className) {
+			const fromStable = stableClasses(from);
+			if (fromStable) {
 				const byClass = ownControls.find(
-					(el) => el.tagName === from.tagName && el.className === from.className,
+					(el) => el.tagName === from.tagName && stableClasses(el) === fromStable,
 				);
 				if (byClass) return byClass;
 			}

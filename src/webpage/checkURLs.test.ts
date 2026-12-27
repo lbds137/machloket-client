@@ -84,13 +84,13 @@ describe("checkURLs", () => {
 		await vi.waitFor(() => expect(document.querySelector(".background")).toBeNull());
 	});
 
-	it("the rewrite dialog opens above a caller's raised layer (login raises z-index 200)", async () => {
-		// The login page raises its own dialog to inline z-index 200 before the check runs;
-		// the rewrite dialog must end up at-or-above that AND after it in DOM order (equal
-		// z-index paints later-on-top), or it opens hidden underneath and the check hangs.
+	it("the rewrite dialog opens above a caller's raised layer (login uses aboveOverlay)", async () => {
+		// The login page raises its dialog via .aboveOverlay (--z-overlay-dialog: 200) before the
+		// check runs; the rewrite dialog must carry .aboveOverlay too AND follow it in DOM order
+		// (equal z-index paints later-on-top), or it opens hidden underneath and the check hangs.
+		// Computed stacking under real CSS is pinned in e2e/login-layer.spec.ts.
 		const loginLayer = document.createElement("div");
-		loginLayer.className = "background";
-		loginLayer.style.zIndex = "200";
+		loginLayer.className = "background aboveOverlay";
 		document.body.append(loginLayer);
 
 		try {
@@ -108,9 +108,10 @@ describe("checkURLs", () => {
 			});
 
 			// The app stylesheet's .background sits at 102 (style.css) — below the raised
-			// login layer — so the rewrite dialog must carry the raised level itself.
+			// login layer — so the rewrite dialog must carry .aboveOverlay itself.
 			const layer = yes!.closest(".background") as HTMLDivElement;
-			expect(Number(layer.style.zIndex)).toBeGreaterThanOrEqual(Number(loginLayer.style.zIndex));
+			expect(layer.classList.contains("aboveOverlay")).toBe(true);
+			expect(layer.style.zIndex).toBe("");
 			// Equal z-index paints later-on-top: the rewrite dialog must follow the login layer.
 			expect(
 				loginLayer.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING,

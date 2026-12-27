@@ -1289,6 +1289,8 @@ export interface MockInstanceOptions {
 	 * lists them, and POST /api/v9/users/@me/channels reopens one. Defaults to []; "unsupported"
 	 * is a server without the list (404). */
 	closedChats?: MockClosedChat[] | "unsupported";
+	/** When set, included as `required_action` on READY (e.g. `"REQUIRE_VERIFIED_EMAIL"`). */
+	readyRequiredAction?: string;
 }
 
 /** As the server's DmChannelDTO, with the viewer left out of `recipients`. */
@@ -1377,6 +1379,7 @@ export async function mountMockInstance(
 		authCookie = false,
 		authorizedApps: initialAuthorizedApps = [],
 		closedChats: initialClosedChats = [],
+		readyRequiredAction,
 	} = options;
 	const closedChats = initialClosedChats === "unsupported" ? undefined : [...initialClosedChats];
 	const authorizedApps = initialAuthorizedApps.map((entry) => ({
@@ -1560,7 +1563,18 @@ export async function mountMockInstance(
 				const {d} = MOCK_READY_FRAME;
 				sendFrame(send, {
 					...MOCK_READY_FRAME,
-					d: {...d, read_state: {...d.read_state, entries: readState}},
+					d: {
+						...d,
+						...(readyRequiredAction !== undefined
+							? {
+									required_action: readyRequiredAction,
+									...(readyRequiredAction === "REQUIRE_VERIFIED_EMAIL"
+										? {user: {...d.user, verified: false}}
+										: {}),
+								}
+							: {}),
+						read_state: {...d.read_state, entries: readState},
+					},
 				});
 				sendFrame(send, guildCreateFrame);
 				const readyCloseCode = handle.readyThenCloses;

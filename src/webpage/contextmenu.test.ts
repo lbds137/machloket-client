@@ -577,6 +577,49 @@ describe("a menu opened by the menu key", () => {
 			post1.replaceWith(post2);
 			key("Escape");
 			expect(document.activeElement).toBe(post2);
+
+			// Forum post lookup scopes to #scrollWrap when present, ignoring stray matches outside it.
+			const stray = document.createElement("div");
+			stray.classList.add("forumPostBody");
+			stray.dataset.post = channel.id;
+			stray.tabIndex = 0;
+			const scrollWrap = document.createElement("div");
+			scrollWrap.id = "scrollWrap";
+			const postInWrap1 = document.createElement("div");
+			postInWrap1.classList.add("forumPostBody");
+			postInWrap1.dataset.post = channel.id;
+			postInWrap1.tabIndex = 0;
+			scrollWrap.append(postInWrap1);
+			host.prepend(stray);
+			host.append(scrollWrap);
+			Channel.contextmenu.bindContextmenu(postInWrap1, channel, undefined);
+			const menu3 = await openByKey(postInWrap1);
+			expect(document.activeElement).toBe(menu3);
+			const postInWrap2 = document.createElement("div");
+			postInWrap2.classList.add("forumPostBody");
+			postInWrap2.dataset.post = channel.id;
+			postInWrap2.tabIndex = 0;
+			postInWrap1.replaceWith(postInWrap2);
+			key("Escape");
+			expect(document.activeElement).toBe(postInWrap2);
+
+			// The byClass fallback strips transient state classes (e.g. active/unread) so a
+			// control without aria-label or id still regains focus when its state classes change.
+			const makeStatefulRow = (container: HTMLElement, extraClasses: string[]) => {
+				container.innerHTML = "";
+				const openBtn = document.createElement("button");
+				openBtn.classList.add("channelbutton");
+				const secondaryBtn = document.createElement("button");
+				secondaryBtn.classList.add("channelAction", ...extraClasses);
+				container.append(openBtn, secondaryBtn);
+				return {openBtn, secondaryBtn};
+			};
+			const beforeState = makeStatefulRow(rowDiv, ["active", "unread"]);
+			const menu4 = await openByKey(beforeState.secondaryBtn);
+			expect(document.activeElement).toBe(menu4);
+			const afterState = makeStatefulRow(rowDiv, ["muted"]);
+			key("Escape");
+			expect(document.activeElement).toBe(afterState.secondaryBtn);
 		} finally {
 			while (Contextmenu.currentmenu) Contextmenu.declareMenu();
 			host.remove();
