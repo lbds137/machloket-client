@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-27T08:35:39Z'
+updated_date: '2026-12-27T09:06:24Z'
 labels:
   - review-lows
   - ui
@@ -54,4 +54,6 @@ PR #511 (TASK-379, remove inline 2FA code input on change-username) round-1 revi
 - (low) Optional cleanup on mfa_enabled=false label-span assertion in changeUsernameForm.test.ts.
 
 PR #512 (TASK-381, r2 0M/3L): (1) dead old home keys (featuresTitle/featuresDesc1/featuresTitle3/featuresDesc3/featuresTitle4/featuresDesc4/heroSubtitle) remain in cs/es/fr/nl.json (left untouched per en.json-only rule; drop on locale sync); (2) orphaned src/webpage/public/features/spacebar-explorer-int.webp still ships (needs owner yes before rm); (3) hosted-build e2e coverage for hidden #instanceSection.
+
+PR #513 (TASK-380, r3 0M/5L): (1) narrow bare 40002 match in isEmailVerificationRefusal (utils/apiFetch.ts) or re-check GET /users/@me on 400 resend so an already-verified account can exit; (2) make content outside #page inert while verifyEmailScreen is open and replace inline zIndex='200' with a shared stacking token; (3) share change-email form builder between verifyEmailScreen.ts and localuser.ts and settle rotated-token adoption; (4) tighten verifyEmailScreen.test.ts gottenReady test (avoid broad .catch), add untimed upload 403 test, and add e2e/mock spec for REQUIRE_VERIFIED_EMAIL; (5) route #page inert toggling through utils/covers.ts setCovered.
 <!-- SECTION:NOTES:END -->

@@ -1,10 +1,10 @@
 ---
 id: TASK-380
 title: Resend verification email notice on REQUIRE_VERIFIED_EMAIL
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-27T07:07:35Z'
-updated_date: '2026-12-27T07:25:04Z'
+updated_date: '2026-12-27T09:06:23Z'
 labels:
   - auth
   - launch
@@ -31,4 +31,6 @@ Gateway READY carries required_action = 'REQUIRE_VERIFIED_EMAIL' while an accoun
 - 429 (rate limited): 'Please wait a moment before asking for another email.'
 - Other error / offline: 'Couldn't send the verification email. Try again in a moment.'
 Signed-out ACCOUNT_LOGIN_VERIFICATION_EMAIL evaluation: login.ts shows the server error text, with no resend button because POST /auth/verify/resend requires an authenticated session. If the server blocks login for unverified accounts (rather than signing them in with READY required_action = REQUIRE_VERIFIED_EMAIL), a signed-out resend flow needs a server-side unauthenticated rate-limited endpoint first — ask Machloket Server to file its half if Lila wants signed-out resend.
+
+2026-12-27: Merged PR #513 (9a1c8bfa) via automerge. Full cloud suite task380-r4-30a7d31c96-20261227T083145Z green; claude-review r1 BLOCK (1M/7L), r2 PASS (0M/5L), r3 PASS (0M/5L; lows logged on TASK-370). Verified #verifyEmailScreen live on client-production-b6fc697a.up.railway.app/app.html.
 <!-- SECTION:NOTES:END -->
