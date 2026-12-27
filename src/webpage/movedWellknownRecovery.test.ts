@@ -146,14 +146,16 @@ it("the dev button's re-key re-reads after its awaits and records entries, so a 
 		JSON.stringify({
 			currentuser: null,
 			users: {
-				// `value` points the button's per-key discovery at the instance the account moved to.
+				// Pre-drifted key: record sits at oldA while its serverurls already belong to
+				// btn-a.test (same-origin refresh accepted by adoptRediscovered, re-keyed by
+				// rekeyStoredUsers so the stale tab converges via the ledger).
 				[oldA]: {
 					serverurls: {
 						value: "http://btn-a.test",
-						api: "http://btn-a-old.test/api/v9",
-						cdn: "http://btn-a-old.test/cdn",
-						gateway: "ws://btn-a-old.test/gateway",
-						wellknown: "http://btn-a-old.test",
+						api: "http://btn-a.test/old/api/v9",
+						cdn: "http://btn-a.test/old/cdn",
+						gateway: "ws://btn-a.test/old/gateway",
+						wellknown: "http://btn-a.test",
 					},
 					email: emailA,
 					token: "btn-a-token",
@@ -420,10 +422,10 @@ it("the dev button does not resurrect a record removed during its window", async
 	).toBe(true);
 });
 
-it("a recovery that moves the wellknown re-keys the stored record (no duplicate after reload)", async () => {
+it("a recovery that resolves another origin keeps the stored record at its original key", async () => {
 	vi.spyOn(document, "getElementById").mockImplementation(() => fakeElement());
-	// The instance list maps the old home at the moved one, so discovery from the stored
-	// wellknown resolves the moved instance's URLs (`wellknown: "https://moved.test"`).
+	// Even if discovery maps the old home to another origin, adoptRediscovered refuses
+	// cross-origin API/gateway moves so the token never leaves the signed-in origin.
 	getStringURLMap().set("https://old.test", "https://moved.test");
 	addInstance("https://moved.test");
 
@@ -433,24 +435,17 @@ it("a recovery that moves the wellknown re-keys the stored record (no duplicate 
 
 	const user = recoveryUser(suser);
 	await user.socketClosed(undefined, 4000);
-	// The trailing reconnect timer is not what's under test; a swapped account stops it.
 	user.swapped = true;
 
-	// The deferred write a later READY save would do (a refreshed token): today it persists
-	// under the OLD uid with the NEW wellknown inside — the duplicate-in-waiting.
 	suser.json.token = "t2";
 	suser.tryUpdateLocal();
 
 	const users = readStoredAccounts()!.users;
 	expect(Object.keys(users)).toHaveLength(1);
 	const [[key, record]] = Object.entries(users);
-	// (a) A reload recomputes the uid from the record's stored wellknown: it must name the
-	// key the record actually sits under.
 	expect(new Specialuser(record).uid).toBe(key);
-	// Pinned: discovery drift to null cannot green this test through an unmoved record.
-	expect(key).toBe("rekey@example.testhttps://moved.test");
+	expect(key).toBe("rekey@example.testhttps://old.test");
 
-	// (b) That reload's next save lands on the same record, not a second one.
 	const reloaded = new Specialuser(record);
 	reloaded.json.token = "t3";
 	reloaded.tryUpdateLocal();
@@ -718,9 +713,10 @@ it("a recovery that resolves unparseable URLs leaves the store unmoved and the l
 	const raw = JSON.parse(localStorage.getItem("userinfos")!);
 	expect(Object.keys(raw.users)).toEqual([oldUid]);
 	expect(raw.users[oldUid].serverurls.wellknown).toBe("https://old.test");
-	// Identity unmoved: the session still runs the account it ran.
+	// Identity unmoved: the session still runs the account it ran (adoptRediscovered declines
+	// unparseable URLs before adoptMovedUrls is called).
 	expect(suser.uid).toBe(oldUid);
-	expect(warn).toHaveBeenCalledTimes(1);
+	expect(warn).not.toHaveBeenCalled();
 	// Don't shadow later discovery of this well-known (captures sit ahead of addInstance routes).
 	captureRequests(
 		"https://moved.test/.well-known/spacebar/client",
@@ -731,15 +727,15 @@ it("a recovery that resolves unparseable URLs leaves the store unmoved and the l
 it("a same-wellknown recovery whose save refuses keeps the session on ONE home", async () => {
 	vi.spyOn(document, "getElementById").mockImplementation(() => fakeElement());
 	const error = vi.spyOn(console, "error").mockImplementation(() => {});
-	// The instance moved api/cdn/gateway behind an UNCHANGED wellknown.
+	// The instance moved api/cdn/gateway paths on the same origin behind an UNCHANGED wellknown.
 	captureRequests(
 		"https://same.test/.well-known/spacebar/client",
 		() =>
 			new Response(
 				JSON.stringify({
-					api: {baseUrl: "https://newapi.test"},
-					gateway: {baseUrl: "wss://newapi.test"},
-					cdn: {baseUrl: "https://newapi.test"},
+					api: {baseUrl: "https://same.test/v2"},
+					gateway: {baseUrl: "wss://same.test/v2"},
+					cdn: {baseUrl: "https://cdn2.same.test"},
 				}),
 				{headers: {"Content-Type": "application/json"}},
 			),
@@ -761,9 +757,9 @@ it("a same-wellknown recovery whose save refuses keeps the session on ONE home",
 	const realSetItem = Storage.prototype.setItem;
 	vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
 		// Refuse every write carrying the moved URLs: the full save AND the fields fallback
-		// (outside the window it saves memory's own urls at the uid) both carry newapi.test,
+		// (outside the window it saves memory's own urls at the uid) both carry cdn2.same.test,
 		// so the raw store keeps the old-key record with its own (old) URLs.
-		if (this === localStorage && key === "userinfos" && value.includes("newapi.test")) {
+		if (this === localStorage && key === "userinfos" && value.includes("cdn2.same.test")) {
 			throw quota();
 		}
 		return realSetItem.call(this, key, value);
@@ -777,13 +773,13 @@ it("a same-wellknown recovery whose save refuses keeps the session on ONE home",
 
 	// ONE home: the session and the identity both run the moved URLs (the old discriminator
 	// reverted the session's URLs here — gateway on the dead origin, API on the moved one).
-	expect(user.info.api).toBe("https://newapi.test/api/v9");
-	expect(user.serverurls.gateway).toBe("wss://newapi.test");
+	expect(user.info.api).toBe("https://same.test/v2/api/v9");
+	expect(user.serverurls.gateway).toBe("wss://same.test/v2");
 	expect(user.info).not.toBe(prevInfo);
 	expect(user.serverurls).not.toBe(prevUrls);
-	expect(suser.serverurls.api).toBe("https://newapi.test/api/v9");
-	expect(suser.serverurls.cdn).toBe("https://newapi.test");
-	expect(suser.serverurls.gateway).toBe("wss://newapi.test");
+	expect(suser.serverurls.api).toBe("https://same.test/v2/api/v9");
+	expect(suser.serverurls.cdn).toBe("https://cdn2.same.test");
+	expect(suser.serverurls.gateway).toBe("wss://same.test/v2");
 	// The raw store keeps the record at its key, with its own (old) URLs.
 	const raw = JSON.parse(localStorage.getItem("userinfos")!);
 	expect(Object.keys(raw.users)).toEqual([uid]);
@@ -1648,9 +1644,9 @@ it("the button's same-key URL refresh reaches the tab's live instances too (R4)"
 				[uidD]: {
 					serverurls: {
 						value: "http://btn-d.test",
-						api: "http://btn-d-stale.test/api/v9",
-						cdn: "http://btn-d-stale.test/cdn",
-						gateway: "ws://btn-d-stale.test/gateway",
+						api: "http://btn-d.test/stale/api/v9",
+						cdn: "http://btn-d.test/stale/cdn",
+						gateway: "ws://btn-d.test/stale/gateway",
 						wellknown: "http://btn-d.test",
 					},
 					email: emailD,
@@ -1662,9 +1658,9 @@ it("the button's same-key URL refresh reaches the tab's live instances too (R4)"
 	);
 	const live = new Specialuser({
 		serverurls: {
-			api: "http://btn-d-stale.test/api/v9",
-			cdn: "http://btn-d-stale.test/cdn",
-			gateway: "ws://btn-d-stale.test/gateway",
+			api: "http://btn-d.test/stale/api/v9",
+			cdn: "http://btn-d.test/stale/cdn",
+			gateway: "ws://btn-d.test/stale/gateway",
 			wellknown: "http://btn-d.test",
 		},
 		email: emailD,
@@ -1857,9 +1853,9 @@ it("refreshWellKnownsAndRekey and clearWellKnownsAndReload update a live Localus
 	});
 	const sameSuser = new Specialuser({
 		serverurls: {
-			api: "http://lu-same-stale.test/api/v9",
-			cdn: "http://lu-same-stale.test/cdn",
-			gateway: "ws://lu-same-stale.test/gateway",
+			api: "http://lu-same-key.test/stale/api/v9",
+			cdn: "http://lu-same-key.test/stale/cdn",
+			gateway: "ws://lu-same-key.test/stale/gateway",
 			wellknown: "http://lu-same-key.test",
 		},
 		email: emailSame,
@@ -1869,6 +1865,8 @@ it("refreshWellKnownsAndRekey and clearWellKnownsAndReload update a live Localus
 	const luSame = new Localuser(sameSuser);
 	// Seed userinfos AFTER constructing Localuser (its constructor saves perminfo defaults,
 	// which would overwrite the fixture's `value` discovery pointer).
+	// Pre-drifted oldMoveUid already holds same-origin URLs for lu-sync-moved.test so
+	// adoptRediscovered accepts the refresh and rekeyStoredUsers re-keys the record.
 	localStorage.setItem(
 		"userinfos",
 		JSON.stringify({
@@ -1877,10 +1875,10 @@ it("refreshWellKnownsAndRekey and clearWellKnownsAndReload update a live Localus
 				[oldMoveUid]: {
 					serverurls: {
 						value: "http://lu-sync-moved.test",
-						api: "http://lu-sync-old.test/api/v9",
-						cdn: "http://lu-sync-old.test/cdn",
-						gateway: "ws://lu-sync-old.test/gateway",
-						wellknown: "http://lu-sync-old.test",
+						api: "http://lu-sync-moved.test/stale/api/v9",
+						cdn: "http://lu-sync-moved.test/stale/cdn",
+						gateway: "ws://lu-sync-moved.test/stale/gateway",
+						wellknown: "http://lu-sync-moved.test",
 					},
 					email: emailMove,
 					token: "lu-move-token",
@@ -1888,9 +1886,9 @@ it("refreshWellKnownsAndRekey and clearWellKnownsAndReload update a live Localus
 				},
 				[sameUid]: {
 					serverurls: {
-						api: "http://lu-same-stale.test/api/v9",
-						cdn: "http://lu-same-stale.test/cdn",
-						gateway: "ws://lu-same-stale.test/gateway",
+						api: "http://lu-same-key.test/stale/api/v9",
+						cdn: "http://lu-same-key.test/stale/cdn",
+						gateway: "ws://lu-same-key.test/stale/gateway",
 						wellknown: "http://lu-same-key.test",
 					},
 					email: emailSame,
@@ -1950,15 +1948,16 @@ it("refreshWellKnownsAndRekey persists pendingLogouts when a re-key collision dr
 		JSON.stringify({
 			currentuser: dstUid,
 			users: {
-				// First in iteration order: cookie account on collide-src that re-keys onto collide-dst,
-				// then collides with the existing header account already at collide-dst and is dropped.
+				// First in iteration order: pre-drifted cookie account at srcUid whose
+				// serverurls already belong to collide-dst, so re-keying collides with
+				// the existing header account at collide-dst and drops it cleanly.
 				[srcUid]: {
 					serverurls: {
 						value: "http://collide-dst.test",
-						api: "http://collide-src.test/api/v9",
-						cdn: "http://collide-src.test/cdn",
-						gateway: "ws://collide-src.test/gateway",
-						wellknown: "http://collide-src.test",
+						api: "http://collide-dst.test/stale/api/v9",
+						cdn: "http://collide-dst.test/stale/cdn",
+						gateway: "ws://collide-dst.test/stale/gateway",
+						wellknown: "http://collide-dst.test",
 						authCookie: true,
 					},
 					email,
