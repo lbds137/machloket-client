@@ -1205,6 +1205,7 @@ const PERM_BITS: Record<string, bigint> = {
 	// Same array: the channel-list drag gate reads it (`src/webpage/channel.ts`, canManageChannels).
 	MANAGE_CHANNELS: 4n,
 	MANAGE_GUILD: 5n,
+	MANAGE_MESSAGES: 13n,
 	SEND_POLLS: 49n,
 	// The upload entry, pastes and drops (`src/webpage/channel.ts`, takesFiles).
 	ATTACH_FILES: 15n,
