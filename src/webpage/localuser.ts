@@ -5307,9 +5307,6 @@ class Localuser {
 					form.addTextInput(I18n.localuser["password:"](), "password", {
 						password: true,
 					});
-					if (this.mfa_enabled) {
-						form.addTextInput(I18n.localuser["2faCode:"](), "code");
-					}
 					form.addTextInput(I18n.localuser.newUsername(), "username");
 				});
 				addToGrid(I18n.localuser.changePassword(), () => {
