@@ -106,3 +106,71 @@ it("a refused ping whose body has a terms page still leaves the terms area empty
 	expect(rejections).toEqual([]);
 	expect(tosArea().textContent).toBe("");
 });
+
+it("associates the terms text with the checkbox via a <label> so clicking the text toggles it (TASK-392)", async () => {
+	const rejections = await pickWithPing(
+		"http://toslabel.test",
+		Response.json({instance: {tosPage: null}}),
+	);
+
+	expect(rejections).toEqual([]);
+	const checkbox = newest<HTMLInputElement>('input[type="checkbox"]');
+	const area = tosArea() as HTMLElement;
+	expect(area.textContent).toBe(I18n.register.noTOS());
+	expect(checkbox.labels?.length).toBe(1);
+	expect(checkbox.labels![0].contains(area)).toBe(true);
+	expect(checkbox.checked).toBe(false);
+	area.click();
+	expect(checkbox.checked).toBe(true);
+});
+
+it("clicking a TOS link inside the <label> does not toggle the checkbox, while non-link label text does (TASK-392)", async () => {
+	const rejections = await pickWithPing(
+		"http://toslink.test",
+		Response.json({instance: {tosPage: "https://toslink.test/terms"}}),
+	);
+
+	expect(rejections).toEqual([]);
+	const checkbox = newest<HTMLInputElement>('input[type="checkbox"]');
+	const area = tosArea() as HTMLElement;
+	const link = area.querySelector<HTMLElement>("a");
+	expect(link).not.toBeNull();
+	expect(checkbox.checked).toBe(false);
+
+	// Clicking the TOS link opens the link confirmation flow rather than toggling agreement.
+	link!.click();
+	expect(checkbox.checked).toBe(false);
+
+	// Clicking the surrounding label text toggles the checkbox.
+	area.click();
+	expect(checkbox.checked).toBe(true);
+});
+
+it("clears prior TOS text and ignores a stale /ping answer after switching instances (TASK-392)", async () => {
+	let releaseOld!: (res: Response) => void;
+	const oldPing = new Promise<Response>((resolve) => {
+		releaseOld = resolve;
+	});
+	addInstance("http://tos-slow.test");
+	addInstance("http://tos-fast.test");
+	addInstance("http://tos-down.test");
+	captureRequests("http://tos-slow.test/api/v9/ping", () => oldPing);
+	captureRequests("http://tos-fast.test/api/v9/ping", () =>
+		Response.json({instance: {tosPage: null}}),
+	);
+	captureRequests("http://tos-down.test/api/v9/ping", () => new Response(null, {status: 500}));
+
+	makeRegister(false, "", () => {});
+	await pickInstance("http://tos-slow.test");
+	await pickInstance("http://tos-fast.test");
+	await vi.waitFor(() => expect(tosArea().textContent).toBe(I18n.register.noTOS()));
+
+	// Resolving the first instance's late /ping must not overwrite the current instance's TOS.
+	releaseOld(Response.json({instance: {tosPage: "https://stale.test/tos"}}));
+	for (let tick = 0; tick < 5; tick++) await new Promise((done) => setTimeout(done, 0));
+	expect(tosArea().textContent).toBe(I18n.register.noTOS());
+
+	// Switching to an instance whose /ping fails clears the previous instance's TOS immediately.
+	await pickInstance("http://tos-down.test");
+	expect(tosArea().textContent).toBe("");
+});
