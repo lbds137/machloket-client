@@ -1,0 +1,71 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=58a8a72e
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+ ❯ |chromium| utils/menuKey.test.ts (4 tests | 1 failed) 175ms
+   × synthesizes a centered contextmenu event on ContextMenu keydown+keyup when the browser emits none 172ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| utils/menuKey.test.ts > synthesizes a centered contextmenu event on ContextMenu keydown+keyup when the browser emits none
+AssertionError: expected [ { button: +0, clientX: 80, …(2) } ] to deeply equal [ { button: -1, clientX: 80, …(2) } ]
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/menuKey.test.ts/chromium-synthesizes-a-centered-contextmenu-event-on-ContextMenu-keydown-keyup-when-the-browser-emits-none.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  [[22m
+[2m    {[22m
+[32m-     "button": -1,[39m
+[31m+     "button": 0,[39m
+[2m      "byKey": true,[22m
+[2m      "clientX": 80,[22m
+[2m      "clientY": 75,[22m
+[2m    },[22m
+[2m  ][22m
+
+ ❯ utils/menuKey.test.ts:45:15
+     43|
+     44|  const rect = target.getBoundingClientRect();
+     45|  expect(seen).toEqual([
+       |               ^
+     46|   {
+     47|    button: -1,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 362 passed (363)
+      Tests  1 failed | 4605 passed (4606)
+   Start at  00:11:04
+   Duration  92.41s (tests 85%, import 7%, worker 7%, setup 1%)
+
