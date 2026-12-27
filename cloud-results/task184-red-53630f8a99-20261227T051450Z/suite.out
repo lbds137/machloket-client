@@ -1,0 +1,106 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=53630f8a
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| apiFetch.test.ts (92 tests | 1 failed) 4046ms
+   ❯ apiFetch wrapper (41)
+     × timeout triggers the offline refusal path without waiting 30 s (fetch and XHR) 1340ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+ ❯ |chromium| messageSend.test.ts (49 tests | 2 failed) 6633ms
+   ❯ a message the server refuses (9)
+     × (slowmode (a JSON error body)) removes its bubble once, with no retry left on a removed bubble 1333ms
+     × sends text and attachment messages even when requestAnimationFrame never fires (TASK-184) 345ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |chromium| apiFetch.test.ts > apiFetch wrapper > timeout triggers the offline refusal path without waiting 30 s (fetch and XHR)
+AssertionError: expected "vi.fn()" to be called 1 times, but got 0 times
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/apiFetch.test.ts/chromium-apiFetch-wrapper---timeout-triggers-the-offline-refusal-path-without-waiting-30-s--fetch-and-XHR-.png
+
+ ❯ apiFetch.test.ts:272:49
+    270|   try {
+    271|    void sendChannel.sendMessage("hello", {nonce: "n-timeout"});
+    272|    await vi.waitFor(() => expect(bubble.failed).toHaveBeenCalledTimes(…
+       |                                                 ^
+    273|    expect(configuredTimeout).toBe(30_000);
+    274|   } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  |chromium| messageSend.test.ts > a message the server refuses > (slowmode (a JSON error body)) removes its bubble once, with no retry left on a removed bubble
+AssertionError: expected [] to deeply equal [ 'NotOk' ]
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSend.test.ts/chromium-a-message-the-server-refuses----slowmode--a-JSON-error-body---removes-its-bubble-once--with-no-retry-left-on-a-removed-bubble.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [[39m
+[32m-   "NotOk",[39m
+[32m- ][39m
+[31m+ [][39m
+
+ ❯ messageSend.test.ts:109:42
+    107|
+    108|   void channel.sendMessage("hi", {nonce: "n1"}, (r) => void answers.pu…
+    109|   await vi.waitFor(() => expect(answers).toEqual(["NotOk"]));
+       |                                          ^
+    110|
+    111|   expect(bubble.void).toHaveBeenCalledTimes(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  |chromium| messageSend.test.ts > a message the server refuses > sends text and attachment messages even when requestAnimationFrame never fires (TASK-184)
+AssertionError: expected 'hung' to be 'settled' // Object.is equality
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/messageSend.test.ts/chromium-a-message-the-server-refuses---sends-text-and-attachment-messages-even-when-requestAnimationFrame-never-fires--TASK-184-.png
+
+Expected: [32m"settled"[39m
+Received: [31m"hung"[39m
+
+ ❯ messageSend.test.ts:131:23
+    129|    new Promise<string>((res) => setTimeout(() => res("hung"), 250)),
+    130|   ]);
+    131|   expect(textOutcome).toBe("settled");
+       |                       ^
+    132|
+    133|   const attOutcome = await Promise.race([
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed | 362 passed (364)
+      Tests  3 failed | 4615 passed (4618)
+   Start at  05:16:04
+   Duration  99.63s (tests 83%, import 9%, worker 7%, setup 1%)
+
