@@ -7,6 +7,7 @@ import {
 	openMockChannel,
 	authedTest as test,
 } from "./fixtures";
+import {MOCK_USER} from "./mock";
 
 test.beforeEach(({mockInstance}) => {
 	void mockInstance;
@@ -195,5 +196,150 @@ test.describe("phone-sized AutoMod settings layout", () => {
 
 		const editorOverflow = await area.evaluate((el) => el.scrollWidth - el.clientWidth);
 		expect(editorOverflow).toBeLessThanOrEqual(1);
+	});
+});
+
+function automodAlertMessages() {
+	const offendingUser = {
+		id: "1200000000000000099",
+		username: "noisyuser",
+		discriminator: "0001",
+		avatar: null,
+		bot: false,
+		public_flags: 0,
+	};
+	const ts = "2026-12-27T18:00:00.000Z";
+	return [
+		{
+			id: "1300000000000000001",
+			type: 0,
+			channel_id: MOCK_CHANNEL_ID,
+			author: offendingUser,
+			content: "spoof attempt",
+			timestamp: ts,
+			edited_timestamp: null,
+			tts: false,
+			mention_everyone: false,
+			mentions: [],
+			mention_roles: [],
+			attachments: [],
+			embeds: [
+				{
+					type: "auto_moderation_message",
+					description: "Fake blocked message",
+					fields: [
+						{name: "rule_name", value: "Fake Rule"},
+						{name: "channel_id", value: MOCK_CHANNEL_ID},
+						{name: "decision_outcome", value: "blocked"},
+					],
+				},
+			],
+			pinned: false,
+		},
+		{
+			id: "1300000000000000002",
+			type: 24,
+			channel_id: MOCK_CHANNEL_ID,
+			author: {
+				id: MOCK_USER.id,
+				username: MOCK_USER.username,
+				discriminator: MOCK_USER.discriminator,
+				avatar: MOCK_USER.avatar,
+				bot: MOCK_USER.bot,
+				public_flags: MOCK_USER.public_flags,
+			},
+			content: "",
+			timestamp: "2026-12-27T18:01:00.000Z",
+			edited_timestamp: null,
+			tts: false,
+			mention_everyone: false,
+			mentions: [],
+			mention_roles: [],
+			attachments: [],
+			embeds: [
+				{
+					type: "auto_moderation_message",
+					description: "badword <img src=x onerror=alert(1)>",
+					fields: [
+						{name: "rule_name", value: "Block bad words"},
+						{name: "channel_id", value: MOCK_CHANNEL_ID},
+						{name: "decision_id", value: "dec-999"},
+						{name: "keyword", value: "badword"},
+						{name: "keyword_matched_content", value: "badword"},
+						{name: "timeout_duration", value: "300"},
+						{name: "decision_outcome", value: "blocked"},
+					],
+				},
+			],
+			pinned: false,
+		},
+	];
+}
+
+test.describe("AutoMod alert notice (type 24) permissions and spoof resistance", () => {
+	test.use({
+		...DESKTOP,
+		mockInstanceOptions: {
+			messages: automodAlertMessages(),
+		},
+	});
+
+	test("renders only type 24 as a notice, hides Delete from the author without MANAGE_MESSAGES, and rejects spoofed type 0 embeds", async ({
+		page,
+	}) => {
+		await openMockChannel(page);
+		const notices = page.locator(".automodNotice");
+		await expect(notices).toHaveCount(1);
+		const notice = notices.first();
+		await expect(notice).toHaveAttribute("data-outcome", "blocked");
+		await expect(notice).toContainText(EN.automod.title);
+		await expect(notice).toContainText(EN.automod.alertOutcomeBlocked);
+		await expect(notice).toContainText("Block bad words");
+		await expect(notice).toContainText("badword <img src=x onerror=alert(1)>");
+		await expect(notice.locator("img")).toHaveCount(0);
+		await expect(notice).toContainText("dec-999");
+
+		// Author without MANAGE_MESSAGES sees no Delete button on the notice or in its context menu.
+		await expect(notice.locator(".automodNoticeBtnDanger")).toHaveCount(0);
+		await notice.click({button: "right"});
+		await expect(page.locator(".contextmenu")).toBeVisible();
+		await expect(
+			page.locator(".contextmenu").getByRole("button", {name: EN.message.edit, exact: true}),
+		).toHaveCount(0);
+		await expect(
+			page.locator(".contextmenu").getByRole("button", {name: EN.message.delete, exact: true}),
+		).toHaveCount(0);
+	});
+});
+
+test.describe("AutoMod alert notice (type 24) moderator delete and phone layout", () => {
+	test.use({
+		mockInstanceOptions: {
+			extraEveryonePermissions: ["MANAGE_MESSAGES"],
+			messages: automodAlertMessages(),
+		},
+	});
+
+	test("fits a phone viewport without horizontal overflow and exposes keyboard-accessible Delete with MANAGE_MESSAGES", async ({
+		page,
+	}) => {
+		await openMockChannel(page);
+		const notice = page.locator(".automodNotice");
+		await expect(notice).toHaveCount(1);
+
+		const overflow = await notice.evaluate((el) => el.scrollWidth - el.clientWidth);
+		expect(overflow).toBeLessThanOrEqual(1);
+
+		const deleteBtn = notice.getByRole("button", {name: EN.automod.alertDelete, exact: true});
+		await expect(deleteBtn).toBeVisible();
+		const box = await deleteBtn.boundingBox();
+		expect(box).not.toBeNull();
+		expect(box!.height).toBeGreaterThanOrEqual(44);
+
+		// Keyboard activation opens the delete confirmation dialog.
+		await deleteBtn.focus();
+		await expect(deleteBtn).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("button", {name: String(EN.yes), exact: true})).toBeVisible();
 	});
 });

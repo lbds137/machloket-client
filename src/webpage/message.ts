@@ -36,6 +36,14 @@ import {isVerificationRefusal, verificationRefusalText} from "./utils/refusalTex
 import {showRefusal} from "./utils/showRefusal.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {assignableKey} from "./utils/assignableKey.js";
+import {
+	AUTOMOD_ALERT_MESSAGE_TYPE,
+	automodAlertHeadline,
+	automodAlertSummary,
+	automodOutcomeLabel,
+	formatAutomodTimeout,
+	parseAutomodAlert,
+} from "./utils/automodAlert.js";
 
 export interface ForwardSnapshot {
 	content?: MarkDown;
@@ -532,6 +540,9 @@ class Message extends SnowFlake {
 				navigator.clipboard.writeText(this.content.rawString);
 			},
 			{
+				visible: function () {
+					return this.type !== AUTOMOD_ALERT_MESSAGE_TYPE;
+				},
 				icon: {
 					css: "svg-copy",
 				},
@@ -633,7 +644,11 @@ class Message extends SnowFlake {
 			},
 			{
 				visible: function () {
-					return !this.ephemeral && this.author.id !== this.localuser.user.id;
+					return (
+						!this.ephemeral &&
+						this.type !== AUTOMOD_ALERT_MESSAGE_TYPE &&
+						this.author.id !== this.localuser.user.id
+					);
 				},
 				color: "red",
 			},
@@ -701,6 +716,7 @@ class Message extends SnowFlake {
 		dio.show();
 	}
 	setEdit() {
+		if (this.type === AUTOMOD_ALERT_MESSAGE_TYPE) return;
 		const prev = this.channel.editing;
 		this.channel.editing = this;
 		if (prev && prev !== this) prev.generateMessage();
@@ -1020,6 +1036,11 @@ class Message extends SnowFlake {
 		}
 	}
 	canDelete() {
+		// AutoMod alert notices (type 24) may only be deleted by members with MANAGE_MESSAGES,
+		// even when the current user is listed as the message author.
+		if (this.type === AUTOMOD_ALERT_MESSAGE_TYPE) {
+			return this.channel.hasPermission("MANAGE_MESSAGES");
+		}
 		// The reference read holds for own messages because User.checkuser interns users:
 		// every construction of this author (localuser.user included) returns the same
 		// instance, so canEdit's id comparison implies this one for the emptied-edit path.
@@ -1656,7 +1677,7 @@ class Message extends SnowFlake {
 				}
 			});
 		};
-		if (this.author.relationshipType === 2) {
+		if (this.type !== AUTOMOD_ALERT_MESSAGE_TYPE && this.author.relationshipType === 2) {
 			if (ignoredblock) {
 				if (premessage?.author !== this.author) {
 					const span = document.createElement("span");
@@ -1709,6 +1730,7 @@ class Message extends SnowFlake {
 			this.message_reference.type !== 1 &&
 			this.type !== 6 &&
 			this.type !== 18 &&
+			this.type !== AUTOMOD_ALERT_MESSAGE_TYPE &&
 			this.type !== 46
 		) {
 			const replyline = document.createElement("div");
@@ -1735,6 +1757,27 @@ class Message extends SnowFlake {
 					if (replyline.dataset.replyDeleted === "1") return;
 					if (!message) {
 						markReplyDeleted(replyline);
+						return;
+					}
+					const targetAlert = parseAutomodAlert(message.type, message.embeds);
+					if (targetAlert) {
+						const rawChannel = targetAlert.channelId
+							? this.localuser?.channelids?.get(targetAlert.channelId)
+							: undefined;
+						const alertChannel =
+							rawChannel && rawChannel.guild?.id === message.guild?.id ? rawChannel : undefined;
+						minipfp.remove();
+						const shield = document.createElement("span");
+						shield.classList.add("svgicon", "svg-shield", "automodReplyIcon");
+						shield.setAttribute("aria-hidden", "true");
+						username.before(shield);
+						username.textContent = I18n.automod.title();
+						reply.textContent = automodAlertSummary(
+							targetAlert,
+							message.author.name,
+							alertChannel?.name,
+							Boolean(targetAlert.channelId),
+						);
 						return;
 					}
 					if (message.author.relationshipType === 2) {
@@ -1783,7 +1826,200 @@ class Message extends SnowFlake {
 		text.classList.add("commentrow", "flexttb");
 
 		const messageTypes = new Set([0, 19, 20]);
-		if (messageTypes.has(this.type) || this.attachments.length !== 0) {
+		const automodAlert = parseAutomodAlert(this.type, this.embeds);
+		if (automodAlert) {
+			const iconCol = document.createElement("div");
+			iconCol.classList.add("pfprow", "automodNoticeIconCol");
+			const shieldIcon = document.createElement("span");
+			shieldIcon.classList.add("svgicon", "svg-shield", "automodNoticeIcon");
+			shieldIcon.setAttribute("aria-hidden", "true");
+			iconCol.appendChild(shieldIcon);
+			build.appendChild(iconCol);
+
+			const rawTargetChannel = automodAlert.channelId
+				? this.localuser?.channelids?.get(automodAlert.channelId)
+				: undefined;
+			const targetChannel =
+				rawTargetChannel && rawTargetChannel.guild?.id === this.guild?.id
+					? rawTargetChannel
+					: undefined;
+			const notice = document.createElement("div");
+			notice.classList.add("automodNotice");
+			notice.dataset.outcome = automodAlert.decisionOutcome;
+			notice.setAttribute("role", "region");
+			notice.setAttribute(
+				"aria-label",
+				automodAlertSummary(
+					automodAlert,
+					this.author.name,
+					targetChannel?.name,
+					Boolean(automodAlert.channelId),
+				),
+			);
+
+			const header = document.createElement("div");
+			header.classList.add("automodNoticeHeader");
+			const tag = document.createElement("span");
+			tag.classList.add("automodNoticeTag");
+			tag.textContent = I18n.automod.title();
+			const outcomeBadge = document.createElement("span");
+			outcomeBadge.classList.add(
+				"automodNoticeOutcome",
+				automodAlert.decisionOutcome === "blocked"
+					? "automodNoticeOutcomeBlocked"
+					: automodAlert.decisionOutcome === "flagged"
+						? "automodNoticeOutcomeFlagged"
+						: "automodNoticeOutcomeOther",
+			);
+			outcomeBadge.textContent = automodOutcomeLabel(automodAlert.decisionOutcome);
+			const time = document.createElement("span");
+			time.classList.add("timestamp");
+			time.textContent = formatTime(new Date(this.timestamp));
+			header.append(tag, outcomeBadge, time);
+			notice.appendChild(header);
+
+			const headline = document.createElement("p");
+			headline.classList.add("automodNoticeHeadline");
+			const AUTHOR_TOKEN = "\uE000";
+			const CHANNEL_TOKEN = "\uE001";
+			const hasChannelPart = Boolean(automodAlert.channelId);
+			const template = automodAlertHeadline(
+				automodAlert.decisionOutcome,
+				AUTHOR_TOKEN,
+				hasChannelPart ? CHANNEL_TOKEN : undefined,
+			);
+			const authorBtn = document.createElement("button");
+			authorBtn.type = "button";
+			authorBtn.classList.add("automodNoticeLink", "automodNoticeAuthor");
+			authorBtn.textContent = isolate(this.author.name);
+			this.author.bind(authorBtn, this.guild, false);
+			Member.resolveMember(this.author, this.guild)
+				.then((member) => {
+					if (!member) return;
+					authorBtn.textContent = isolate(member.name);
+					notice.setAttribute(
+						"aria-label",
+						automodAlertSummary(
+							automodAlert,
+							member.name,
+							targetChannel?.name,
+							Boolean(automodAlert.channelId),
+						),
+					);
+				})
+				.catch(() => {});
+
+			let channelNode: HTMLElement | undefined;
+			if (hasChannelPart) {
+				if (targetChannel) {
+					const chBtn = document.createElement("button");
+					chBtn.type = "button";
+					chBtn.classList.add("automodNoticeLink", "automodNoticeChannel");
+					chBtn.textContent = isolate(`#${targetChannel.name}`);
+					chBtn.onclick = () => {
+						void this.localuser.showChannel(targetChannel.id);
+					};
+					channelNode = chBtn;
+				} else {
+					const chSpan = document.createElement("span");
+					chSpan.classList.add("automodNoticeChannelDeleted");
+					chSpan.textContent = I18n.automod.alertUnknownChannel();
+					channelNode = chSpan;
+				}
+			}
+
+			for (const part of template.split(/(\uE000|\uE001)/)) {
+				if (part === AUTHOR_TOKEN) headline.appendChild(authorBtn);
+				else if (part === CHANNEL_TOKEN && channelNode) headline.appendChild(channelNode);
+				else if (part) headline.appendChild(document.createTextNode(part));
+			}
+			notice.appendChild(headline);
+
+			if (automodAlert.description) {
+				const bodyWrap = document.createElement("div");
+				bodyWrap.classList.add("automodNoticeBody");
+				const bodyLabel = document.createElement("span");
+				bodyLabel.classList.add("automodNoticeBodyLabel");
+				bodyLabel.textContent =
+					automodAlert.decisionOutcome === "blocked"
+						? I18n.automod.alertMessageBlockedLabel()
+						: I18n.automod.alertMessageFlaggedLabel();
+				const bodyText = document.createElement("p");
+				bodyText.classList.add("automodNoticeContent");
+				bodyText.textContent = automodAlert.description;
+				bodyWrap.append(bodyLabel, bodyText);
+				notice.appendChild(bodyWrap);
+			}
+
+			const meta = document.createElement("dl");
+			meta.classList.add("automodNoticeMeta");
+			const addMeta = (label: string, value: string, extraClass?: string) => {
+				const item = document.createElement("div");
+				item.classList.add("automodNoticeMetaItem");
+				if (extraClass) item.classList.add(extraClass);
+				const dt = document.createElement("dt");
+				dt.textContent = `${label}:`;
+				const dd = document.createElement("dd");
+				dd.textContent = value;
+				item.append(dt, dd);
+				meta.appendChild(item);
+			};
+			if (automodAlert.ruleName) {
+				addMeta(I18n.automod.alertFieldRule(), isolate(automodAlert.ruleName));
+			}
+			if (automodAlert.keyword) {
+				addMeta(I18n.automod.alertFieldKeyword(), isolate(automodAlert.keyword));
+			}
+			if (automodAlert.keywordMatchedContent) {
+				addMeta(I18n.automod.alertFieldMatched(), isolate(automodAlert.keywordMatchedContent));
+			}
+			if (automodAlert.timeoutDurationSeconds !== null) {
+				addMeta(
+					I18n.automod.alertFieldTimeout(),
+					formatAutomodTimeout(automodAlert.timeoutDurationSeconds),
+					"automodNoticeMetaTimeout",
+				);
+			}
+			if (automodAlert.decisionId) {
+				addMeta(I18n.automod.alertFieldDecision(), automodAlert.decisionId);
+			}
+			if (meta.childElementCount > 0) {
+				notice.appendChild(meta);
+			}
+
+			const actions = document.createElement("div");
+			actions.classList.add("automodNoticeActions");
+			if (automodAlert.flaggedMessageId && targetChannel) {
+				const jumpBtn = document.createElement("button");
+				jumpBtn.type = "button";
+				jumpBtn.classList.add("automodNoticeBtn");
+				jumpBtn.textContent = I18n.automod.alertJump();
+				jumpBtn.onclick = () => {
+					void this.localuser.showChannel(targetChannel.id, automodAlert.flaggedMessageId);
+				};
+				actions.appendChild(jumpBtn);
+			}
+			if (!dupe && !this.ephemeral && this.canDelete()) {
+				const deleteBtn = document.createElement("button");
+				deleteBtn.type = "button";
+				deleteBtn.classList.add("automodNoticeBtn", "automodNoticeBtnDanger");
+				deleteBtn.textContent = I18n.automod.alertDelete();
+				deleteBtn.onclick = (e) => {
+					if (e.shiftKey) {
+						void this.delete();
+						return;
+					}
+					this.confirmDelete();
+				};
+				actions.appendChild(deleteBtn);
+			}
+			if (actions.childElementCount > 0) {
+				notice.appendChild(actions);
+			}
+
+			text.appendChild(notice);
+			div.classList.add("topMessage", "automodNoticeMessage");
+		} else if (messageTypes.has(this.type) || this.attachments.length !== 0) {
 			const pfpRow = document.createElement("div");
 			let current = true;
 			if (premessage !== undefined) {

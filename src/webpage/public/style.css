@@ -10336,6 +10336,243 @@ textarea.interactionModalInput {
 	}
 }
 
+/* AutoMod alert notices (message type 24, TASK-390). Uses high-contrast --channels-bg,
+   --primary-bg, and --button-bg surfaces with non-colour border styles and labels so every
+   signal meets WCAG AA across Dark, Light, WHITE, and Dark-Accent themes. */
+.automodNoticeIconCol {
+	display: flex;
+	align-items: flex-start;
+	justify-content: center;
+	padding-top: 8px;
+}
+
+.automodNoticeIcon {
+	width: 24px;
+	height: 24px;
+	background-color: var(--primary-text);
+}
+
+.automodReplyIcon {
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+	flex: 0 0 auto;
+	margin-right: 4px;
+	background-color: var(--primary-text-soft);
+}
+
+.automodNotice {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	max-width: 640px;
+	min-width: 0;
+	box-sizing: border-box;
+	padding: 10px 12px;
+	border: 1px solid var(--text-input-edge);
+	border-left: 4px solid var(--red);
+	border-radius: 6px;
+	background: var(--channels-bg);
+	color: var(--primary-text);
+}
+
+.automodNotice[data-outcome="flagged"] {
+	border-left: 4px dashed var(--link);
+}
+
+.automodNotice[data-outcome="other"] {
+	border-left: 4px double var(--primary-text-soft);
+}
+
+.automodNoticeHeader {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.automodNoticeTag,
+.automodNoticeOutcome {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 8px;
+	border: 1px solid var(--text-input-edge);
+	background: var(--primary-bg);
+	color: var(--primary-text);
+	font-size: 12px;
+	line-height: 1.3;
+}
+
+.automodNoticeTag {
+	border-radius: 4px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+}
+
+.automodNoticeOutcome {
+	border-radius: 999px;
+	font-weight: 600;
+}
+
+.automodNoticeOutcomeBlocked {
+	border-left: 4px solid var(--red);
+}
+
+.automodNoticeOutcomeFlagged {
+	border-left: 4px dashed var(--link);
+}
+
+.automodNoticeOutcomeOther {
+	border-left: 4px double var(--primary-text-soft);
+}
+
+.automodNoticeHeadline {
+	margin: 0;
+	line-height: 1.45;
+	color: var(--primary-text);
+	overflow-wrap: anywhere;
+}
+
+.automodNoticeLink {
+	display: inline;
+	padding: 1px 4px;
+	margin: 0 1px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--link);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	text-align: left;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.automodNoticeLink:hover,
+.automodNoticeLink:focus-visible {
+	background: var(--primary-bg);
+}
+
+.automodNoticeLink:focus-visible {
+	outline: 2px solid var(--focus, var(--primary-text));
+	outline-offset: 2px;
+}
+
+.automodNoticeChannelDeleted {
+	font-weight: 600;
+	color: var(--primary-text-soft);
+}
+
+.automodNoticeBody {
+	padding: 8px 10px;
+	border: 1px solid var(--text-input-edge);
+	border-radius: 4px;
+	background: var(--primary-bg);
+	color: var(--primary-text);
+}
+
+.automodNoticeBodyLabel {
+	display: block;
+	margin-bottom: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--primary-text-soft);
+}
+
+.automodNoticeContent {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	line-height: 1.45;
+	color: var(--primary-text);
+}
+
+.automodNoticeMeta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	margin: 0;
+}
+
+.automodNoticeMetaItem {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px;
+	min-width: 0;
+	max-width: 100%;
+	font-size: 13px;
+}
+
+.automodNoticeMetaItem dt {
+	margin: 0;
+	font-weight: 600;
+	color: var(--primary-text-soft);
+}
+
+.automodNoticeMetaItem dd {
+	margin: 0;
+	color: var(--primary-text);
+	overflow-wrap: anywhere;
+}
+
+.automodNoticeMetaTimeout dd {
+	font-weight: 700;
+}
+
+.automodNoticeActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.automodNoticeBtn {
+	padding: 6px 12px;
+	min-height: 36px;
+	border: 1px solid var(--text-input-edge);
+	border-radius: 6px;
+	background: var(--button-bg);
+	color: var(--primary-text);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.automodNoticeBtn:hover:not(:disabled),
+.automodNoticeBtn:focus-visible:not(:disabled) {
+	background: var(--button-hover);
+}
+
+.automodNoticeBtn:focus-visible {
+	outline: 2px solid var(--focus, var(--primary-text));
+	outline-offset: 2px;
+}
+
+.automodNoticeBtnDanger {
+	border-left: 4px solid var(--red);
+}
+
+@media screen and (max-width: 600px) {
+	.automodNotice {
+		max-width: 100%;
+		padding: 10px;
+	}
+
+	.automodNoticeBtn {
+		min-height: 44px;
+		padding: 10px 14px;
+	}
+
+	.automodNoticeLink {
+		padding: 4px;
+	}
+}
+
 /* Reduced-motion hover-transform overrides sit at the end of style.css so they win the
    cascade over .reaction:hover and .emojiSelect &:hover (TASK-220). */
 @media (prefers-reduced-motion: reduce) {
