@@ -71,6 +71,10 @@ let activeAccountOwner: object | undefined;
  * another key, the test reset. A route claimed under one registration never fires under the
  * next. */
 let activeAccountGen = 0;
+/** Invoked when a post-auth 403 refusal for the active account says email verification is
+ * required (code 40002 or required_action = REQUIRE_VERIFIED_EMAIL). Cleared on account switch,
+ * unload, and test reset. */
+let verifyEmailRequiredHandler: (() => void) | undefined;
 
 /** Registers the account the page now runs: a dead session routes to /login only while its
  * account is the active one. Passing `owner` pins the registration to that live instance so
@@ -79,7 +83,26 @@ let activeAccountGen = 0;
 export function noteActiveAccount(uid: string, owner?: object): void {
 	activeAccountUid = uid;
 	activeAccountOwner = owner;
+	verifyEmailRequiredHandler = undefined;
 	activeAccountGen++;
+}
+
+/** Registers the callback that opens the confirm-email gate on a 403 verification refusal for
+ * the active account. Ignored if another account already became active. */
+export function setVerifyEmailRequiredHandler(
+	uid: string,
+	owner: object,
+	handler: () => void,
+): void {
+	if (activeAccountUid !== uid) return;
+	if (activeAccountOwner !== undefined && activeAccountOwner !== owner) return;
+	verifyEmailRequiredHandler = handler;
+}
+
+/** Clears the verification-refusal callback when its owning session unloads. */
+export function clearVerifyEmailRequiredHandler(owner?: object): void {
+	if (owner && activeAccountOwner !== undefined && activeAccountOwner !== owner) return;
+	verifyEmailRequiredHandler = undefined;
 }
 
 /** Moves the registration when it names the account that moved: a recovery on a
@@ -166,8 +189,42 @@ export function resetUnauthorizedNavForTests(): void {
 	loginNavScheduled = false;
 	activeAccountUid = undefined;
 	activeAccountOwner = undefined;
+	verifyEmailRequiredHandler = undefined;
 	activeAccountGen++;
 	unauthorizedNavGen++;
+}
+
+/** True when a 403 JSON body says the account must verify its email before acting. */
+export function isEmailVerificationRefusal(body: unknown): boolean {
+	if (!body || typeof body !== "object") return false;
+	const obj = body as {code?: unknown; required_action?: unknown};
+	return obj.code === 40002 || obj.required_action === "REQUIRE_VERIFIED_EMAIL";
+}
+
+function handleVerifyRequired(input: RequestInfo | URL, res: Response, init?: RequestInit): void {
+	const handler = verifyEmailRequiredHandler;
+	if (!handler || isPreAuthEndpoint(input)) return;
+	const account = accountOf(init);
+	if (!account || account.uid !== activeAccountUid) return;
+	const gen = activeAccountGen;
+	let clone: Response;
+	try {
+		clone = res.clone();
+	} catch {
+		return;
+	}
+	void readBodyBounded(clone, 4096)
+		.then((text) => {
+			if (!text || gen !== activeAccountGen || verifyEmailRequiredHandler !== handler) return;
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(text);
+			} catch {
+				return;
+			}
+			if (isEmailVerificationRefusal(parsed)) handler();
+		})
+		.catch(() => {});
 }
 
 /** What the instance says about the session behind a 401'd request: its auth middleware
@@ -461,6 +518,7 @@ export async function apiFetch(
 		// Untimed (an upload): the caller's own signal, if any, is fetch's own problem.
 		const res = await fetch(input, {...sendInit, redirect: "error", signal: initSignal});
 		if (res.status === 401) handleUnauthorized(input, restInit);
+		if (res.status === 403) handleVerifyRequired(input, res, restInit);
 		if (res.status === 429) await armRateLimitFrom429(input, res, restInit.method);
 		return res;
 	}
@@ -498,6 +556,9 @@ export async function apiFetch(
 
 	if (res.status === 401) {
 		handleUnauthorized(input, restInit);
+	}
+	if (res.status === 403) {
+		handleVerifyRequired(input, res, restInit);
 	}
 	if (res.status === 429) await armRateLimitFrom429(input, res, restInit.method);
 	return res;

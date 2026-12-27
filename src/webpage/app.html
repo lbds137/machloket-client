@@ -52,6 +52,25 @@
 				</button>
 			</div>
 		</div>
+		<div
+			id="verifyEmailScreen"
+			class="verifyEmailScreen"
+			role="region"
+			aria-labelledby="verifyEmailTitle"
+			hidden
+		>
+			<div class="verifyEmailCard">
+				<h1 id="verifyEmailTitle"></h1>
+				<p id="verifyEmailText"></p>
+				<p id="verifyEmailAddress" hidden></p>
+				<p id="verifyEmailStatus" role="status" aria-live="polite" hidden></p>
+				<div class="verifyEmailActions">
+					<button id="verifyEmailResend" type="button" class="primary"></button>
+					<button id="verifyEmailChange" type="button"></button>
+					<button id="verifyEmailLogout" type="button"></button>
+				</div>
+			</div>
+		</div>
 		<div id="recoveryBanner" class="flexltr" hidden>
 			<span id="recoveryBannerText" role="alert"></span>
 			<span id="recoveryBannerWhen"></span>
