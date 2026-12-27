@@ -182,6 +182,8 @@ export async function makeLogin(
 		return status;
 	});
 
+	// The server the password goes to, in plain view above the fields.
+	form.addHTMLArea(picker.server.elm);
 	const email = form.addTextInput(I18n.htmlPages.emailField(), "login");
 	const password = form.addTextInput(I18n.htmlPages.pwField(), "password", {password: true});
 	form.addCaptcha();

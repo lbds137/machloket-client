@@ -120,6 +120,8 @@ export async function makeRegister(
 	picker.giveButton(button);
 	button?.classList.add("createAccount");
 
+	// The server the new account and its password go to, above the fields (as login).
+	form.addHTMLArea(picker.server.elm);
 	const email = form.addTextInput(I18n.htmlPages.emailField(), "email");
 	const user = form.addTextInput(I18n.htmlPages.userField(), "username");
 	const p1 = form.addTextInput(I18n.htmlPages.pwField(), "password", {password: true});

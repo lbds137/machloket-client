@@ -996,3 +996,27 @@ for (const {theme, accent} of cases) {
 		expect(contrast(over(color, fill), fill)).toBeGreaterThanOrEqual(4.5);
 	});
 }
+
+for (const [theme, accents] of themeAccents) {
+	it(`the warning under a server that isn't listed reads at 4.5:1 in a dialog on ${theme}`, () => {
+		document.body.className = theme + "-theme";
+		const dialog = new Dialog("");
+		const line = document.createElement("div");
+		line.className = "instanceServer";
+		line.innerHTML = `<span>Server: other.example</span><p class="instanceUnlisted">other.example isn't a listed server.</p>`;
+		dialog.options.addHTMLArea(line);
+		dialog.show();
+		const page = dialog.background.deref()!;
+		const failures: string[] = [];
+		for (const accent of accents) {
+			document.documentElement.style.setProperty("--accent-color", accent);
+			for (const part of ["span", ".instanceUnlisted"]) {
+				const elm = page.querySelector(part)!;
+				const ratio = contrast(shownColor(elm), backdrop(elm));
+				if (ratio < 4.5) failures.push(`${part} at ${accent}: ${ratio.toFixed(2)}`);
+			}
+		}
+		page.remove();
+		expect(failures).toEqual([]);
+	});
+}

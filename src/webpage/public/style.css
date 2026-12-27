@@ -3055,6 +3055,18 @@ span.instanceStatus {
 	color: var(--primary-text-soft);
 }
 
+/* The server a sign-in, sign-up or reset sends to (utils/serverLine.ts). */
+.instanceServer {
+	margin: 4px 0 8px;
+	overflow-wrap: anywhere;
+}
+/* The warning is in the words; the bar marks it. Red text fails 4.5:1 on most themes. */
+.instanceUnlisted {
+	margin: 4px 0 0;
+	padding: 6px 8px;
+	border-left: 3px solid var(--red);
+}
+
 #TOS {
 	margin-bottom: 4px;
 	vertical-align: middle;

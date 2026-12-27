@@ -628,6 +628,9 @@
 	"leaveGuild": "Leave server",
 	"leaving": "You're leaving Spacebar",
 	"listUnreadable": "The server sent this list in a form Machloket can't read.",
+	"ownSiteLink": "Open this page of the app?",
+	"ownSiteLinkServer": "This link opens a sign-in or invite page set to use the server $1. Only sign in there if you trust that server.",
+	"ownSiteLinkUnknownServer": "This link opens a sign-in or invite page set to use a server whose address can't be shown. Only sign in there if you trust the link's sender.",
 	"loaded": "Loaded",
 	"loading": "Loading…",
 	"localuser": {
@@ -768,6 +771,9 @@
 		"pasteInfo": "Paste the recovery link here:",
 		"recover": "Forgot password?",
 		"recovery": "Forgotten password",
+		"server": "Server: $1",
+		"serverWithApi": "Server: $1 (sign-ins go to $2)",
+		"unlisted": "$1 isn't on this app's list of servers. Only continue if you trust it: what you type here goes to that server.",
 		"waiting": "Waiting to check instance"
 	},
 	"logout": {

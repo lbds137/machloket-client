@@ -10,6 +10,8 @@ import {fieldAt} from "./utils/inputTarget.js";
 import {showChatOnOpen} from "./utils/phoneLayout.js";
 import {readItem, saveSetting} from "./utils/storage/settingOverlay.js";
 import {TLDS} from "./utils/tlds.js";
+import {instanceAddress} from "./utils/instanceLabel.js";
+import {getDefaultInstanceUrl, getStringURLMap, isDefaultInstance} from "./utils/utils.js";
 
 // The trusted-hosts default before owner ruling 11-10 (TASK-18): the upstream short-link host.
 const OLD_SHORT_LINK_DEFAULT = "*.sbar.fyi";
@@ -1612,6 +1614,8 @@ class MarkDown {
 				console.warn("trustedDomains store is malformed, using defaults", error);
 			}
 		}
+		// The own host stays listed for in-app /channels/ links; safeLink asks before any other
+		// page of this origin (see ownSiteServer).
 		return new Set([location.host]);
 	}
 	static isTrustedHost(host: string) {
@@ -1635,6 +1639,33 @@ class MarkDown {
 
 		saveSetting("trustedDomains", domains);
 		saveSetting(SHORT_LINK_DROPPED, "1");
+	}
+	/**
+	 * The server an own-site page link is set to use, as a host fit to show: its ?instance=
+	 * (a URL, a bare host as the lookup reads one, or a listed name), else the default instance.
+	 * Undefined when the value is none of those: it's the link writer's text, not an address.
+	 */
+	static ownSiteServer(Url: URL): string | undefined {
+		const asked = Url.searchParams.get("instance")?.trim();
+		const names = getStringURLMap();
+		if (!asked) {
+			const fallback = getDefaultInstanceUrl();
+			return fallback ? instanceAddress(fallback, names) : undefined;
+		}
+		const label = instanceAddress(asked, names);
+		if (label) return label;
+		// A bare host ("evil.example" or "evil.example:8443") is looked up as https://<it>.
+		return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i.test(asked) ? asked.toLowerCase() : undefined;
+	}
+	/**
+	 * Whether an own-site page link opens on this deployment's default server: any page but
+	 * /reset, with no ?instance= or one that is the default instance's own address (the pages
+	 * read the first ?instance=, as this does). Such a link needs no question.
+	 */
+	static opensOnDefaultServer(Url: URL): boolean {
+		if (Url.pathname.startsWith("/reset")) return false;
+		const asked = Url.searchParams.get("instance");
+		return !asked || isDefaultInstance(asked);
 	}
 	/** A link activation that should act: not a right click, not inside a spoiler still hidden,
 	 * and not a primary-button pointer click finishing a drag-selection overlapping the link. */
@@ -1737,7 +1768,16 @@ class MarkDown {
 					}
 				}
 			}
-			const trusted = !masked && this.isTrustedHost(Url.host);
+			// A link to another page of this client (login, register, invite) asks first and names
+			// the server that page is set to use, whatever the stored trust list says (every
+			// install has this host stored). A /channels/ link carrying ?instance= counts too: with
+			// no account yet, the app's login card reads it. A page on the default server is the
+			// exception (see opensOnDefaultServer): it opens like any other link to this client.
+			const ownSitePage =
+				Url.host === location.host &&
+				(root !== "channels" || Url.searchParams.has("instance")) &&
+				!MarkDown.opensOnDefaultServer(Url);
+			const trusted = !masked && !ownSitePage && this.isTrustedHost(Url.host);
 			if (elm instanceof HTMLAnchorElement && trusted) {
 				elm.href = url;
 				elm.target = "_blank";
@@ -1793,8 +1833,25 @@ class MarkDown {
 						window.focus();
 					}
 				}
-				if (!masked && this.isTrustedHost(Url.host)) {
+				if (!masked && !ownSitePage && this.isTrustedHost(Url.host)) {
 					open();
+				} else if (ownSitePage) {
+					const full = new Dialog("");
+					full.options.addTitle(I18n.ownSiteLink());
+					const server = MarkDown.ownSiteServer(Url);
+					full.options.addText(
+						server ? I18n.ownSiteLinkServer(server) : I18n.ownSiteLinkUnknownServer(),
+					);
+					// No "trust" choice: trusting this host would skip the question for every
+					// ?instance= after it.
+					const options = full.options.addOptions("", {ltr: true});
+					options.addButtonInput("", I18n.nevermind(), () => full.hide());
+					options.addButtonInput("", I18n.goThere(), () => {
+						open();
+						full.hide();
+					});
+					full.show();
+					full.background.deref()!.style.zIndex = "300";
 				} else {
 					const full = new Dialog("");
 					full.options.addTitle(I18n.leaving());

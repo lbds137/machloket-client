@@ -288,6 +288,65 @@ describe("login, submitted twice", () => {
 	});
 });
 
+// The server a password goes to is shown on the card itself (not inside the collapsed Advanced
+// section, not only for the 3 s the check message lasts), above the fields, with a warning when
+// it isn't one of the listed instances.
+describe("the server a sign-in goes to", () => {
+	/** The newest card's server line once it names `host` (asserted, so a card without one
+	 * fails on that assertion rather than on a wait). */
+	async function serverLine(host: string) {
+		const names = () => newest<HTMLElement>(".instanceServer")?.textContent?.includes(host);
+		await vi.waitUntil(names, {timeout: 2000}).catch(() => {});
+		const line = newest<HTMLElement>(".instanceServer");
+		expect(line?.textContent).toContain(host);
+		return line;
+	}
+	const warned = (line: HTMLElement) =>
+		line.querySelector<HTMLElement>(".instanceUnlisted")?.hidden === false;
+	const above = (line: HTMLElement, field: Element) =>
+		!!(line.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+	it("login names an unlisted server in plain view and warns above the fields", async () => {
+		addInstance("http://picked.test", 0);
+		makeLogin(false, "", () => {});
+		await pickInstance("http://picked.test");
+		await new Promise((r) => setTimeout(r, 3100));
+
+		const line = newest<HTMLElement>(".instanceServer");
+		expect(line?.textContent).toContain("picked.test");
+		expect(line?.closest("details")).toBeNull();
+		expect(line && warned(line)).toBe(true);
+		expect(line && above(line, newest('input[type="password"]'))).toBe(true);
+	});
+
+	it("a listed server is named without the warning", async () => {
+		addInstance("http://other.test", 0);
+		makeLogin(false, "", () => {});
+		await pickInstance("http://other.test");
+
+		expect(warned(await serverLine("other.test"))).toBe(false);
+	});
+
+	it("a path on a listed host is not the listed server", async () => {
+		addInstance("http://other.test/tenant", 0);
+		makeLogin(false, "", () => {});
+		await pickInstance("http://other.test/tenant");
+
+		// Named with its path: "other.test" alone would read as the listed server.
+		expect(warned(await serverLine("other.test/tenant"))).toBe(true);
+	});
+
+	it("register names the server and warns above the fields too", async () => {
+		addInstance("http://picked.test", 0);
+		makeRegister(false, "", () => {});
+		await pickInstance("http://picked.test");
+
+		const line = await serverLine("picked.test");
+		expect(warned(line)).toBe(true);
+		expect(above(line, newest('input[type="password"]'))).toBe(true);
+	});
+});
+
 describe("register", () => {
 	it("saves the new account against the instance it posted to", async () => {
 		addInstance("http://register.test", 0);
@@ -399,7 +458,9 @@ describe("InstancePicker gate edges (GLM-week audit)", () => {
 		expect(button.disabled).toBe(true);
 	});
 
-	it("a locked (?instance=) picker ignores suggestion rows", async () => {
+	// Ruled 11-10 (E3): a link may suggest the server, never lock it — a link-set server the
+	// user can't change is how a genuine-origin page posts credentials to someone else's.
+	it("a ?instance= link fills the picker but never locks it", async () => {
 		await instancefetch;
 		const before = location.href;
 		history.replaceState(history.state, "", "?instance=http%3A%2F%2Flocked.test");
@@ -407,10 +468,11 @@ describe("InstancePicker gate edges (GLM-week audit)", () => {
 			const {picker} = pickerWithButton();
 			const div = picker.generateHTML();
 			const input = div.querySelector<HTMLInputElement>("input")!;
-			expect(input.readOnly).toBe(true);
+			expect(input.value).toBe("http://locked.test");
+			expect(input.readOnly).toBe(false);
 			const row = div.querySelector<HTMLDivElement>(".instancesuggest div");
 			row?.dispatchEvent(new MouseEvent("mousedown", {bubbles: true}));
-			expect(input.value).toBe("http://locked.test");
+			expect(input.value).toBe("https://spacebar.test");
 		} finally {
 			history.replaceState(history.state, "", before);
 		}

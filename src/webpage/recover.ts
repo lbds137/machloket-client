@@ -1,11 +1,27 @@
 import {I18n} from "./i18n.js";
 import {pageNav} from "./utils/netUtils.js";
 import {Dialog, FormError} from "./settings.js";
+import {ServerLine} from "./utils/serverLine.js";
 import {getapiurls, getDefaultInstanceUrl, instancefetch} from "./utils/utils.js";
+/**
+ * A reset link's token (`#token=…`), taken out of the address bar. It works like a password
+ * until it's used: it must not stay in history, bookmarks or anything that shows the URL.
+ */
+export function takeLinkToken(): string | null {
+	const token = new URLSearchParams(window.location.hash.slice(1)).get("token");
+	if (token) {
+		history.replaceState(history.state, "", window.location.pathname + window.location.search);
+	}
+	return token;
+}
+// Before any await: the page may wait on translations or the network, or find no instance.
+const resetLinkToken = window.location.pathname.startsWith("/reset") ? takeLinkToken() : null;
 await I18n.done;
+/** An instance to recover on: its URLs, and `value`, the address it was picked by. */
+type RecoveryInstance = {api: string; wellknown?: string; value?: string};
 /** The instance to recover on: the one last picked on the login page, else the list's default
  * (a reset link opened on a fresh browser has no picked instance). */
-export async function recoveryInstance(): Promise<{api: string} | null> {
+export async function recoveryInstance(): Promise<RecoveryInstance | null> {
 	const raw = localStorage.getItem("instanceinfo");
 	if (raw) {
 		try {
@@ -16,7 +32,7 @@ export async function recoveryInstance(): Promise<{api: string} | null> {
 				typeof (picked as {api?: unknown}).api === "string" &&
 				(picked as {api: string}).api
 			) {
-				return picked as {api: string};
+				return picked as RecoveryInstance;
 			}
 			console.warn("instanceinfo store is unusable, using default instance");
 		} catch (error) {
@@ -25,9 +41,17 @@ export async function recoveryInstance(): Promise<{api: string} | null> {
 	}
 	await instancefetch;
 	const url = getDefaultInstanceUrl();
-	return url ? await getapiurls(url) : null;
+	const urls = url ? await getapiurls(url) : null;
+	return urls && {...urls, value: url};
 }
-let info: {api: string};
+let info: RecoveryInstance;
+
+/** The server this page is set to use, in plain view above the step's fields. */
+function addServerLine(opt: {addHTMLArea(html: HTMLElement): unknown}) {
+	const line = new ServerLine();
+	opt.addHTMLArea(line.elm);
+	line.show(info.value ?? info.wellknown, info);
+}
 
 /** The new-password step: after the forgot step (`email` given, the link is pasted in) or from
  * the link itself (`linkToken`, already taken out of the address bar). */
@@ -51,6 +75,7 @@ function makeMenu2(email: string | void, linkToken?: string) {
 			headers,
 		},
 	);
+	addServerLine(opt);
 	if (email !== undefined) {
 		opt.addTextInput(I18n.login.pasteInfo(), "token");
 	}
@@ -94,18 +119,17 @@ function makeMenu1() {
 			},
 		},
 	);
+	addServerLine(opt);
 	const email = opt.addTextInput(I18n.htmlPages.emailField(), "login");
 	d.show(false);
 }
 /** Opens the /reset page's flow on `found`: the new-password step for a link that carries its
- * token, else the forgot-password step. */
-export function openRecovery(found: {api: string}) {
+ * token, else the forgot-password step. The step's form waits for the instance list, so its
+ * server line (and any warning) is up before anything can be sent. */
+export async function openRecovery(found: RecoveryInstance, linkToken = takeLinkToken()) {
 	info = found;
-	const linkToken = new URLSearchParams(window.location.hash.slice(1)).get("token");
+	await instancefetch;
 	if (linkToken) {
-		// The token works like a password until it's used: keep it out of history, bookmarks
-		// and anything that shows the address bar. The step below keeps it in memory.
-		history.replaceState(history.state, "", window.location.pathname + window.location.search);
 		makeMenu2(undefined, linkToken);
 	} else {
 		makeMenu1();
@@ -116,6 +140,6 @@ if (window.location.pathname.startsWith("/reset")) {
 	if (!found) {
 		new Dialog(I18n.requestFailed("no instance")).show(false);
 	} else {
-		openRecovery(found);
+		await openRecovery(found, resetLinkToken);
 	}
 }
