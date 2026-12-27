@@ -7775,7 +7775,8 @@ fieldset input[type="radio"] {
 	> button,
 	> div > button,
 	> div > .fileinputdiv > button,
-	> div > input[type="checkbox"]
+	> div > input[type="checkbox"],
+	> div > label > input[type="checkbox"]
 ),
 .optionElement:has(.optionElement):not(:has(.Buttons)) {
 	min-width: 0;

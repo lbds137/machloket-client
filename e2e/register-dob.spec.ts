@@ -12,6 +12,9 @@ async function openRegisterForm(page: Page) {
 	await expect(
 		registerForm.getByRole("button", {name: "Create account", exact: true}),
 	).toBeEnabled();
+	await expect(
+		registerForm.locator("label", {has: page.locator('input[type="checkbox"]')}),
+	).toContainText(/\S/);
 	return registerForm;
 }
 

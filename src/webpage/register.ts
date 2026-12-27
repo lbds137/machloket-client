@@ -37,7 +37,11 @@ export async function makeRegister(
 			registerInstance = info;
 			form.fetchURL = trimTrailingSlashes(info.api) + "/auth/register";
 			form.api = trimTrailingSlashes(info.api);
-			tosLogic(md, info);
+			if (!hasTokenParam) {
+				form.setHidden(signupCode, true);
+			}
+			md.textContent = "";
+			tosLogic(md, info, () => registerInstance === info);
 			apiFetch(trimTrailingSlashes(info.api) + "/policies/instance/config")
 				.then((r) =>
 					r.ok
@@ -143,6 +147,7 @@ export async function makeRegister(
 		form.setHidden(signupCode, true);
 	}
 	form.onErrorBody = (body, status) => {
+		// Spacebar's ErrorHandler.ts maps TypeORM EntityNotFoundError for ValidRegistrationToken to 404.
 		if (
 			status === 404 &&
 			typeof body?.message === "string" &&
@@ -182,11 +187,13 @@ export async function makeRegister(
 		};
 	};
 	const toshtml = document.createElement("div");
+	const tosLabel = document.createElement("label");
 	const md = document.createElement("span");
 	const check = document.createElement("input");
 	check.type = "checkbox";
 
-	toshtml.append(md, check);
+	tosLabel.append(md, check);
+	toshtml.append(tosLabel);
 	const checkbox = form.addHTMLArea(toshtml);
 	form.addCaptcha();
 	const a = document.createElement("a");
@@ -197,17 +204,17 @@ export async function makeRegister(
 	a.textContent = I18n.htmlPages.alreadyHave();
 	form.addHTMLArea(a);
 }
-async function tosLogic(box: HTMLElement, instanceInfo: InstanceInfo) {
+async function tosLogic(box: HTMLElement, instanceInfo: InstanceInfo, isCurrent: () => boolean) {
 	const apiurl = new URL(instanceInfo.api);
 	const urlstr = apiurl.toString();
 	// Budgeted: an unreachable instance leaves the TOS area empty instead of hanging the
 	// registration form forever.
 	const response = await pingResponse(urlstr);
-	if (!response) return;
+	if (!response || !isCurrent()) return;
 	// An answer that isn't the ping's JSON reads like an unreachable instance: the area stays
 	// empty. This runs unawaited, so a throw here would be an unhandled rejection.
 	const data = response.ok ? await response.json().catch(() => null) : null;
-	if (!data?.instance) return;
+	if (!data?.instance || !isCurrent()) return;
 	const tosPage = data.instance.tosPage;
 	if (!box) return;
 	if (tosPage) {

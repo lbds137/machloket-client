@@ -89,7 +89,14 @@ it("hides the signup-code field on an open instance and omits Referrer on submit
 	submitRegister();
 	await vi.waitUntil(() => regs.length > 0, {timeout: 2000});
 	expect(regs[0].headers.get("Referrer")).toBeNull();
-	expect(Object.keys(regs[0].body as object)).not.toContain("");
+	expect(Object.keys(regs[0].body as object).sort()).toEqual([
+		"consent",
+		"date_of_birth",
+		"email",
+		"invite",
+		"password",
+		"username",
+	]);
 });
 
 it("pre-fills and shows the signup-code field from ?token= and sends Referrer with the code", async () => {
@@ -192,6 +199,33 @@ it("hides the field and does not leak a typed code when switching from a closed 
 
 	await pickInstance("http://open-dst.test");
 	await vi.waitUntil(() => signupCodeInput()?.checkVisibility() === false, {timeout: 2000});
+
+	submitRegister();
+	await vi.waitUntil(() => regs.length > 0, {timeout: 2000});
+	expect(regs[0].headers.get("Referrer")).toBeNull();
+});
+
+it("hides the signup-code field immediately on instance change before the new config settles (L178)", async () => {
+	addInstance("http://closed-fast.test", 0);
+	addInstance("http://pending-dst.test", 0);
+	captureRequests("http://closed-fast.test/api/v9/policies/instance/config", () =>
+		Response.json({register_allowNewRegistration: false}),
+	);
+	captureRequests(
+		"http://pending-dst.test/api/v9/policies/instance/config",
+		() => new Promise<Response>(() => {}),
+	);
+	const regs = recordRequests("http://pending-dst.test/api/v9/auth/register", () => {
+		return new Promise<Response>(() => {});
+	});
+
+	makeRegister(false, "", () => {});
+	await pickInstance("http://closed-fast.test");
+	await vi.waitUntil(() => signupCodeInput()?.checkVisibility() === true, {timeout: 2000});
+	setInputValue(signupCodeInput()!, "SECRET-OLD-INSTANCE");
+
+	await pickInstance("http://pending-dst.test");
+	expect(signupCodeInput()?.checkVisibility()).toBe(false);
 
 	submitRegister();
 	await vi.waitUntil(() => regs.length > 0, {timeout: 2000});
