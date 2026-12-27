@@ -375,9 +375,10 @@ export const MOCK_BOT_USER: userjson = {
 // visible - an ADMINISTRATOR skips the per-command filter (channelCommandAccess).
 export const MOCK_EVERYONE_ROLE: rolesjson = {
 	id: MOCK_GUILD_ID,
-	guild_id: MOCK_GUILD_ID,
 	name: "@everyone",
 	color: 0,
+	colors: {primary_color: 0},
+	description: null,
 	hoist: false,
 	position: 0,
 	permissions: "2147585024",
@@ -402,13 +403,11 @@ export const MOCK_CHANNEL: channeljson & {name: string} = {
 	rate_limit_per_user: 0,
 	permission_overwrites: [],
 	default_auto_archive_duration: 1440,
-	created_at: "2025-01-01T00:00:00.000Z",
 	icon: "",
 	owner_id: MOCK_USER_ID,
 	parent_id: "",
 	last_pin_timestamp: "",
 	video_quality_mode: null,
-	retention_policy_id: "",
 	flags: 0,
 	default_thread_rate_limit_per_user: 0,
 };
@@ -487,7 +486,9 @@ export const MOCK_GUILD: guildjson = {
 	large: false,
 	lazy: false,
 	member_count: 2,
+	members: [],
 	premium_subscription_count: 0,
+	presences: [],
 	properties: {
 		name: "Mock Guild",
 		description: "Fixture guild for e2e tests",
