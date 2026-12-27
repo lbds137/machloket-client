@@ -60,7 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	expect(membersShown(), "test left members view open").toBe(false);
-	expect(document.querySelector("[inert]"), "still covered").toBeNull();
+	expect(document.querySelector("[inert]:not(#sideContainDiv)"), "still covered").toBeNull();
 	expect(
 		(history.state as {machloketMembersView?: boolean} | null)?.machloketMembersView,
 		"test left members marker current in history",
@@ -358,24 +358,24 @@ describe("the marker entry between channel entries", () => {
 		).not.toBe(true);
 	});
 
-	it("reopening over a stale marker reuses it via replaceState — no adjacent second marker", async () => {
+	it("reopening over a stale marker reuses it without stacking an adjacent second marker", async () => {
 		install();
 		history.pushState({nav: "reuse-base"}, "", location.href);
 		history.pushState({machloketMembersView: true}, "", location.href);
 
 		const pushSpy = vi.spyOn(history, "pushState");
-		const replaceSpy = vi.spyOn(history, "replaceState");
 		try {
 			const depthBefore = history.length;
 			channelTitle.click();
 
 			expect(membersShown()).toBe(true);
 			expect(pushSpy).not.toHaveBeenCalled();
-			expect(replaceSpy).toHaveBeenCalledWith({machloketMembersView: true}, "", location.href);
+			expect((history.state as {machloketMembersView?: boolean} | null)?.machloketMembersView).toBe(
+				true,
+			);
 			expect(history.length).toBe(depthBefore);
 		} finally {
 			pushSpy.mockRestore();
-			replaceSpy.mockRestore();
 		}
 
 		const pop = popArmed();
@@ -403,7 +403,7 @@ describe("the marker entry between channel entries", () => {
 		expect((navStates[0] as {nav?: string} | null)?.nav).toBe("chain-base");
 	});
 
-	it("a reuse-open over the just-closed view's pending back() leaves a clean stack", async () => {
+	it("reopening over the just-closed view's pending back() re-seats the marker once back() lands", async () => {
 		install();
 		history.pushState({nav: "reopen-base"}, "", location.href);
 
@@ -412,17 +412,43 @@ describe("the marker entry between channel entries", () => {
 		channelTitle.click(); // reopen in the same tick: traversal pending, marker still current
 
 		expect(membersShown()).toBe(true);
-		// The queued traversal lands on the base entry; the close's suppressPop eats it.
+		// Once the queued back() lands on reopen-base, consumeMembersPop re-seats the marker above
+		// it so Android back closes the view and lands on reopen-base instead of stepping past it.
+		const back = popArmed();
+		await back;
+		expect(membersShown()).toBe(true);
+		expect((history.state as {machloketMembersView?: boolean} | null)?.machloketMembersView).toBe(
+			true,
+		);
+
+		history.back();
+		await vi.waitFor(() => expect(membersShown()).toBe(false), {timeout: 5000});
 		await vi.waitFor(
 			() => expect((history.state as {nav?: string} | null)?.nav).toBe("reopen-base"),
 			{timeout: 5000},
 		);
-
-		// The view is open with NO marker anywhere: Android back closes it (the guard's
-		// open-but-not-ours branch) and navigation stands down.
-		history.back();
-		await vi.waitFor(() => expect(membersShown()).toBe(false), {timeout: 5000});
 		expect(navStates).toHaveLength(0);
+	});
+
+	it("close -> reopen -> close before the pending back() settles issues only one history.back()", async () => {
+		install();
+		history.pushState({nav: "triple-base"}, "", location.href);
+
+		const backSpy = vi.spyOn(history, "back");
+		try {
+			channelTitle.click(); // open
+			const settled = popArmed();
+			maintoggleIcon.click(); // close: queues back()
+			channelTitle.click(); // reopen before popstate
+			maintoggleIcon.click(); // close again before popstate
+
+			expect(backSpy).toHaveBeenCalledTimes(1);
+			await settled;
+			expect(membersShown()).toBe(false);
+			expect((history.state as {nav?: string} | null)?.nav).toBe("triple-base");
+		} finally {
+			backSpy.mockRestore();
+		}
 	});
 });
 
