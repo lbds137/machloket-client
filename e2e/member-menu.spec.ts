@@ -15,9 +15,10 @@ import {
 } from "./fixtures";
 import type {memberjson, messagejson, rolesjson, userjson} from "../src/webpage/jsontypes";
 
-// The member list's right-click menu (src/webpage/user.ts setUpContextMenu): moderation block,
-// then roles, then copy-id, split by dividers, with the moderation rows in red. The unit pin
-// (userMenuOrder.test.ts) reads the row array; this reads the rendered menu.
+// The member list's right-click menu (src/webpage/user.ts setUpContextMenu): roles,
+// then moderation block, then copy-id, split by dividers, with Block and the moderation
+// rows in red. The unit pin (userMenuOrder.test.ts) reads the row array; this reads the
+// rendered menu.
 //
 // The viewer must outrank the target (Member.canActOn) and the target must not hold
 // MODERATE_MEMBERS itself (the Timeout row hides for a moderator), so the permissions ride on a
@@ -78,7 +79,7 @@ test.beforeEach(({mockInstance}) => {
 	void mockInstance;
 });
 
-test("the member menu orders moderation, then roles, then copy-id, with dividers and red moderation rows", async ({
+test("the member menu orders roles, then moderation, then copy-id, with dividers and red destructive rows", async ({
 	page,
 }) => {
 	await openMockChannel(page);
@@ -96,26 +97,26 @@ test("the member menu orders moderation, then roles, then copy-id, with dividers
 				child.tagName === "HR" ? "---" : (child.textContent ?? "").trim(),
 			),
 		);
-	const {timeout, kick, ban, addRole, removeRole, copyId} = EN.user;
+	const {block, timeout, kick, ban, addRole, removeRole, copyId} = EN.user;
 	// Wait for the member-dependent rows: the menu is built once member resolution settled.
 	await expect(menu.getByRole("button", {name: timeout, exact: true})).toBeVisible();
 
 	const seen = await rows();
-	const start = seen.indexOf(timeout);
-	expect(start, `Timeout row in ${JSON.stringify(seen)}`).toBeGreaterThan(-1);
-	expect(seen.slice(start, start + 8), `rows after Timeout in ${JSON.stringify(seen)}`).toEqual([
+	const start = seen.indexOf(addRole);
+	expect(start, `Add roles row in ${JSON.stringify(seen)}`).toBeGreaterThan(-1);
+	expect(seen.slice(start, start + 8), `rows from Add roles in ${JSON.stringify(seen)}`).toEqual([
+		addRole,
+		removeRole,
+		"---",
 		timeout,
 		kick,
 		ban,
 		"---",
-		addRole,
-		removeRole,
-		"---",
 		copyId,
 	]);
 
-	// Red: the moderation rows resolve to what `color: "red"` sets (var(--red)), and the
-	// non-moderation rows do not.
+	// Red: Block and the moderation rows resolve to what `color: "red"` sets (var(--red)),
+	// and the non-destructive rows do not.
 	const expectedRed = await page.evaluate(() => {
 		const probe = document.createElement("span");
 		probe.style.color = "var(--red)";
@@ -127,9 +128,10 @@ test("the member menu orders moderation, then roles, then copy-id, with dividers
 	const colorOf = (name: string) =>
 		menu.getByRole("button", {name, exact: true}).evaluate((el) => getComputedStyle(el).color);
 	const plain = await colorOf(copyId);
-	expect(plain, "a non-moderation row is not red").not.toBe(expectedRed);
+	expect(plain, "a non-destructive row is not red").not.toBe(expectedRed);
 	expect(await colorOf(addRole), "Add roles is not red").toBe(plain);
-	for (const name of [timeout, kick, ban]) {
+	expect(await colorOf(removeRole), "Remove roles is not red").toBe(plain);
+	for (const name of [block, timeout, kick, ban]) {
 		expect(await colorOf(name), `"${name}" renders red`).toBe(expectedRed);
 	}
 });
