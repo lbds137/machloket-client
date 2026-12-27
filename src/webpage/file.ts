@@ -23,7 +23,7 @@ class File {
 	url: string;
 	size: number;
 	files?: File[];
-	/** Whether its sender marked it as a spoiler. An upload's name carries that. */
+	/** Whether its sender marked it as a spoiler. An upload's name carries that; upHTML and bot components also set it. */
 	spoiler: boolean;
 	constructor(fileJSON: filejson, owner: Message | null) {
 		this.owner = owner;
@@ -346,6 +346,7 @@ class File {
 			}
 			map.set(file, div);
 			contained.remove();
+			this.filename = file.name;
 			this.spoiler = file.name.startsWith("SPOILER_");
 			contained = this.getHTML(true);
 			div.append(contained);
@@ -387,12 +388,17 @@ class File {
 		const nametd = document.createElement("td");
 		if (src) {
 			const a = document.createElement("a");
+			const setLink = (href: string) => {
+				a.href = href;
+				a.target = "_blank";
+				a.rel = "noopener noreferrer";
+			};
 			const safeSrc = attachmentUrl(src);
-			if (safeSrc) a.href = safeSrc;
+			if (safeSrc) setLink(safeSrc);
 			if (url)
 				url.then((_) => {
 					const refreshed = attachmentUrl(_);
-					if (refreshed) a.href = refreshed;
+					if (refreshed) setLink(refreshed);
 				});
 			a.textContent = this.filename;
 			nametd.append(a);
