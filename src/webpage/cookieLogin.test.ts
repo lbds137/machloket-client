@@ -1339,11 +1339,11 @@ describe("logout", () => {
 		});
 	});
 
-	it("removing a cookie account over an unreadable store warns that its pending logout is lost", () => {
+	it("removing a cookie account over an unreadable store warns that its pending logout is lost", async () => {
 		const u = storeAccount("http://unreadable.test", "u@x", "cookie");
 		localStorage.setItem("userinfos", "{");
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-		u.remove(u.serverurls.api);
+		await u.remove(u.serverurls.api);
 		expect(warn.mock.calls.some((c) => String(c[0]).includes("pending logout"))).toBe(true);
 		warn.mockRestore();
 	});

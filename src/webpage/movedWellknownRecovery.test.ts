@@ -850,7 +850,7 @@ it("a refreshed token still saves at the old key through the refused window", ()
 	expect(warn).not.toHaveBeenCalled();
 });
 
-it("remove() through the refused window deletes the old-key record", () => {
+it("remove() through the refused window deletes the old-key record", async () => {
 	const error = vi.spyOn(console, "error").mockImplementation(() => {});
 	const suser = makeAccount();
 	const oldUid = suser.uid;
@@ -886,7 +886,7 @@ it("remove() through the refused window deletes the old-key record", () => {
 	});
 
 	expect(suser.adoptMovedInstanceUrls(movedUrls())).toBe(false);
-	suser.remove();
+	await suser.remove();
 
 	const raw = JSON.parse(localStorage.getItem("userinfos")!);
 	// The account is gone under both keys — the raw store's old key and the overlay's new one.
