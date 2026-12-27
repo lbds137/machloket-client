@@ -4,7 +4,7 @@ title: 'Review lows: keyboard menus, panels and account pickers (PRs #457, #458,
 status: To Do
 assignee: []
 created_date: '2026-12-26T20:56:08Z'
-updated_date: '2026-12-27T11:04:05Z'
+updated_date: '2026-12-27T22:57:37Z'
 labels:
   - review-lows
   - accessibility
@@ -32,4 +32,6 @@ Split from TASK-350 (verified open on main; shipped PR #457/#458 items dropped):
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-27 (PR #517, 7b5a1069): Shipped Guild.contextmenu.findRebuilt, Channel.contextmenu.findRebuilt active-control/forum-post matching, mouse-opened Pins+Inbox notePanelOpener Escape return, profile-over-Settings Escape test, bot picker log-in-or-create keyboard test, AccountSwitcher Create account keyboard test, and setServerHeader late-close aria-expanded test. Remaining original items: shared account-row builder (templatePage.ts/oauth2/auth.ts/utils/switcher.ts) and AccountSwitcher.show settling when closed without a pick. Added PR #517 r1 PASS (0M/6L) lows for this area: (4) make Channel.contextmenu.findRebuilt byClass fallback independent of state classes and consider scoping forum-post lookup; (6) add tests for Inbox notePanelOpener and disconnected Guild.HTMLicon, and consider driving profile-over-Settings through the production profile opener.
+
+2026-12-27 (PR #531, TASK-351 r1 PASS 0M/5L): (1) if a third menu opener tracks aria-expanded + Contextmenu.onClose, extract a shared trackMenuExpanded helper beside enterMenu (channel.ts + serverHeader.ts); (2) visually check .muteOptDiv overlap over mute button on a phone; (3) assert visible focus outline on voice buttons in CSS test; (4) replace two-microtask waits in voiceControlsKeys.test.ts stale-open tests with a macrotask wait and compare theme CSS vars instead of hard-coded RGB; (5) keep aria-haspopup="dialog" aligned with Contextmenu role.
 <!-- SECTION:NOTES:END -->
