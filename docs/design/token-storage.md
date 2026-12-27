@@ -180,6 +180,7 @@ Today's global wrapper (before this design) sends credentials to every known API
   - **Dropped at start, instead of retried,** when a stored, logged-in cookie account exists on that host: the cookie then belongs to that account. This check runs before the retry.
   - **Runs first:** at start, the pending logout runs before migration.
   - **Session-only store:** the pending logout is written like the accounts. When the store refuses the write, it rides the same session overlay, so a refused store gives a pending logout that lasts the session, not one that is lost silently.
+  - **Deploy/rollback compatibility:** newer builds accept legacy string-valued `pendingLogouts` entries on read and upgrade them to `{api, attempts, since}` on the next write. Conversely, an older build rolled back onto a browser that already holds object-shaped entries will silently drop those entries on read (`validPendingLogouts` in pre-cap builds accepted strings only); any cookie that was still live then falls back to server revocation or expiry.
 
 ### When the record and the cookie disagree
 

@@ -7,8 +7,16 @@ import type {Specialuser as SpecialuserT} from "./utils/utils";
 // Same bootstrap order as the other suites: localuser first.
 const {Localuser} = await import("./localuser");
 const {Options, Captcha, InstancePicker} = await import("./settings");
-const {getapiurls, getBulkUsers, keepAuthCookie, Specialuser, runPendingLogouts, adduser} =
-	await import("./utils/utils");
+const {
+	getapiurls,
+	getBulkUsers,
+	keepAuthCookie,
+	Specialuser,
+	runPendingLogouts,
+	adduser,
+	PENDING_LOGOUT_MAX_ATTEMPTS,
+	PENDING_LOGOUT_MAX_AGE_MS,
+} = await import("./utils/utils");
 const {cookieModeHosts} = await import("./utils/accountHeaders");
 const {makeLogin} = await import("./login");
 const {makeRegister} = await import("./register");
@@ -1588,7 +1596,7 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 		);
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		try {
-			for (let i = 1; i <= 9; i++) {
+			for (let i = 1; i < PENDING_LOGOUT_MAX_ATTEMPTS; i++) {
 				await runPendingLogouts();
 				const entry = stored().pendingLogouts?.[host] as unknown as {
 					api: string;
@@ -1598,12 +1606,12 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 				expect(entry).toMatchObject({api: `http://${host}/api/v9`, attempts: i});
 				expect(cookieModeHosts.has(host)).toBe(true);
 			}
-			expect(sent).toHaveLength(9);
+			expect(sent).toHaveLength(PENDING_LOGOUT_MAX_ATTEMPTS - 1);
 
-			// 10th failed attempt hits the cap: dropped with a warning; cookieModeHosts stays
+			// Final failed attempt hits the cap: dropped with a warning; cookieModeHosts stays
 			// add-only for the rest of this session (the cookie may still be live).
 			await runPendingLogouts();
-			expect(sent).toHaveLength(10);
+			expect(sent).toHaveLength(PENDING_LOGOUT_MAX_ATTEMPTS);
 			expect(stored().pendingLogouts?.[host]).toBeUndefined();
 			expect(cookieModeHosts.has(host)).toBe(true);
 			expect(
@@ -1620,7 +1628,7 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 			getBulkUsers();
 			expect(cookieModeHosts.has(host)).toBe(false);
 			await runPendingLogouts();
-			expect(sent).toHaveLength(10);
+			expect(sent).toHaveLength(PENDING_LOGOUT_MAX_ATTEMPTS);
 		} finally {
 			warn.mockRestore();
 			cookieModeHosts.delete(host);
@@ -1646,7 +1654,11 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 			};
 			info1.users[uCap.uid] = uCap.toJSON();
 			info1.pendingLogouts = {
-				[capHost]: {api: `http://${capHost}/api/v9`, attempts: 10, since: Date.now()},
+				[capHost]: {
+					api: `http://${capHost}/api/v9`,
+					attempts: PENDING_LOGOUT_MAX_ATTEMPTS,
+					since: Date.now(),
+				},
 			};
 			localStorage.setItem("userinfos", JSON.stringify(info1));
 			getBulkUsers();
@@ -1682,7 +1694,7 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 				[ageHost]: {
 					api: `http://${ageHost}/api/v9`,
 					attempts: 2,
-					since: Date.now() - 30 * 24 * 60 * 60 * 1000,
+					since: Date.now() - PENDING_LOGOUT_MAX_AGE_MS,
 				},
 			};
 			localStorage.setItem("userinfos", JSON.stringify(info2));
@@ -1719,10 +1731,14 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 		}
 	});
 
-	it("counts network throws toward the attempt cap and drops after 10 failures", async () => {
+	it("counts network throws toward the attempt cap and drops after max failures", async () => {
 		const host = "neterr.test";
 		cookieModeHosts.add(host);
-		seedEntry(host, {api: `http://${host}/api/v9`, attempts: 9, since: Date.now()});
+		seedEntry(host, {
+			api: `http://${host}/api/v9`,
+			attempts: PENDING_LOGOUT_MAX_ATTEMPTS - 1,
+			since: Date.now(),
+		});
 		const sent = recordRequests(`http://${host}/api/v9/auth/logout`, () =>
 			Promise.reject(new TypeError("Failed to fetch")),
 		);
@@ -1746,14 +1762,13 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 		}
 	});
 
-	it("drops entries aged >= 30 days unsent with an age-cap warning", async () => {
+	it("drops entries aged >= max age unsent with an age-cap warning", async () => {
 		const host = "expired.test";
-		const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
 		cookieModeHosts.add(host);
 		seedEntry(host, {
 			api: `http://${host}/api/v9`,
 			attempts: 2,
-			since: Date.now() - thirtyDaysMs,
+			since: Date.now() - PENDING_LOGOUT_MAX_AGE_MS,
 		});
 		const sent = recordRequests(`http://${host}/api/v9/auth/logout`);
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -1776,10 +1791,14 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 		}
 	});
 
-	it("drops entries pre-seeded at attempts >= 10 unsent with a retry-cap warning", async () => {
+	it("drops entries pre-seeded at attempts >= cap unsent with a retry-cap warning", async () => {
 		const host = "already-capped.test";
 		cookieModeHosts.add(host);
-		seedEntry(host, {api: `http://${host}/api/v9`, attempts: 10, since: Date.now()});
+		seedEntry(host, {
+			api: `http://${host}/api/v9`,
+			attempts: PENDING_LOGOUT_MAX_ATTEMPTS,
+			since: Date.now(),
+		});
 		const sent = recordRequests(`http://${host}/api/v9/auth/logout`);
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		try {
@@ -1801,10 +1820,14 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 		}
 	});
 
-	it("re-populates cookieModeHosts on a fresh start only while another port's pending logout or a cookie-mode account still holds the hostname", async () => {
+	it("re-populates cookieModeHosts on a fresh start from another port's pending logout or a live cookie-mode account", async () => {
 		const slot = "shared-prune.test";
 		cookieModeHosts.add(slot);
-		seedEntry(`${slot}:3001`, {api: `http://${slot}:3001/api/v9`, attempts: 10, since: Date.now()});
+		seedEntry(`${slot}:3001`, {
+			api: `http://${slot}:3001/api/v9`,
+			attempts: PENDING_LOGOUT_MAX_ATTEMPTS,
+			since: Date.now(),
+		});
 		seedEntry(`${slot}:3002`, {api: `http://${slot}:3002/api/v9`, attempts: 0, since: Date.now()});
 		recordRequests(
 			`http://${slot}:3002/api/v9/auth/logout`,
@@ -1819,7 +1842,9 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 			getBulkUsers();
 			expect(cookieModeHosts.has(slot)).toBe(true);
 
-			// Now drop the second port too, while a cookie-mode account remains on the hostname.
+			// Adding a cookie-mode account on :3003 makes runPendingLogouts() clear :3002 via
+			// slotHasCookieAccount (not via a cap); the live cookie-mode account still keeps the
+			// hostname in cookieModeHosts on a fresh start.
 			storeAccount(`http://${slot}:3003`, "c@x", "cookie");
 			await runPendingLogouts();
 			expect(stored().pendingLogouts?.[`${slot}:3002`]).toBeUndefined();
@@ -1864,7 +1889,11 @@ describe("pending logout retry and age caps (TASK-162)", () => {
 		const host = "same-api-newer.test";
 		const oldSince = Date.now() - 10_000;
 		const newSince = Date.now();
-		seedEntry(host, {api: `http://${host}/api/v9`, attempts: 9, since: oldSince});
+		seedEntry(host, {
+			api: `http://${host}/api/v9`,
+			attempts: PENDING_LOGOUT_MAX_ATTEMPTS - 1,
+			since: oldSince,
+		});
 		recordRequests(`http://${host}/api/v9/auth/logout`, () => {
 			seedEntry(host, {api: `http://${host}/api/v9`, attempts: 0, since: newSince});
 			return new Response(null, {status: 503});
