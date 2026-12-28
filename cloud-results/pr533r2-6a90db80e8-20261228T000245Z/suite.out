@@ -1,0 +1,87 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=6a90db80
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=6a90db80
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=6a90db80
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+stdout | cookieLogin.test.ts > register's cookie opt-in > completes once with the submitted fields and records a pending logout if an overlapping cookie register lands late
+Attempting to fetch .well-known's for http://reg-first.test
+stdout | cookieLogin.test.ts > register's cookie opt-in > completes once with the submitted fields and records a pending logout if an overlapping cookie register lands late
+Checking if we already know http://reg-first.test in our instance lists: {
+  stringURLMap: Map {
+    'spacebar' => 'https://spacebar.test',
+    'this host' => 'http://localhost:3001',
+    'other instance' => 'http://other.test',
+  },
+}
+stdout | cookieLogin.test.ts > register's cookie opt-in > completes once with the submitted fields and records a pending logout if an overlapping cookie register lands late
+Attempting to fetch .well-known's for http://reg-second.test
+stdout | cookieLogin.test.ts > register's cookie opt-in > completes once with the submitted fields and records a pending logout if an overlapping cookie register lands late
+Checking if we already know http://reg-second.test in our instance lists: {
+  stringURLMap: Map {
+    'spacebar' => 'https://spacebar.test',
+    'this host' => 'http://localhost:3001',
+    'other instance' => 'http://other.test',
+  },
+}
+ ❯ |unit (chromium)| cookieLogin.test.ts (72 tests | 1 failed) 5328ms
+   ❯ register's cookie opt-in (3)
+     × completes once with the submitted fields and records a pending logout if an overlapping cookie register lands late 773ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| cookieLogin.test.ts > register's cookie opt-in > completes once with the submitted fields and records a pending logout if an overlapping cookie register lands late
+AssertionError: expected [] to have a length of 1 but got +0
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/cookieLogin.test.ts/unit--chromium--register-s-cookie-opt-in---completes-once-with-the-submitted-fields-and-records-a-pending-logout-if-an-overlapping-cookie-register-lands-late.png
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1[39m
+[31m+ 0[39m
+
+ ❯ cookieLogin.test.ts:1231:23
+    1229|    form.names.get("username")!.value = "seconduser";
+    1230|    await form.submit();
+    1231|    expect(secondRegs).toHaveLength(1);
+       |                       ^
+    1232|    expect(users).toHaveLength(1);
+    1233|    expect(users[0].email).toBe("second-reg@example.test");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 379 passed (380)
+      Tests  1 failed | 4901 passed (4902)
+   Start at  00:03:46
+   Duration  138.30s (tests 87%, import 7%, worker 6%, setup 1%)
+
