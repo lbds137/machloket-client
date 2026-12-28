@@ -50,6 +50,14 @@ describe("gateway heartbeat and watchdog", () => {
 		});
 	});
 
+	it("a second HELLO on the same socket replaces the heartbeat timer instead of stacking intervals", async () => {
+		const ws = await connect(gatewayUser());
+		ws.emit("message", {data: JSON.stringify({op: 10, d: {heartbeat_interval: 5000}})});
+		await vi.advanceTimersByTimeAsync(0);
+		await vi.advanceTimersByTimeAsync(15_000);
+		expect(ws.sent.filter((m) => m.op === 40)).toHaveLength(3);
+	});
+
 	it("a Discord-shaped ACK (d: null) still marks the connection good", async () => {
 		const user = gatewayUser();
 		const ws = await connect(user);

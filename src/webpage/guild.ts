@@ -1016,7 +1016,7 @@ class Guild extends SnowFlake {
 	}
 	welcomeScreen?: welcomeScreen;
 	/** Sends `body` to the welcome-screen endpoint, says why when refused, true when saved. */
-	private async saveWelcomeScreen(body: unknown): Promise<boolean> {
+	private async patchWelcomeScreen(body: unknown): Promise<{ok: boolean; screen?: welcomeScreen}> {
 		const res = await apiFetch(this.info.api + "/guilds/" + this.id + "/welcome-screen", {
 			method: "PATCH",
 			headers: this.headers,
@@ -1024,9 +1024,20 @@ class Guild extends SnowFlake {
 		}).catch(() => undefined);
 		if (!res?.ok) {
 			await showRefusal(res);
-			return false;
+			return {ok: false};
 		}
-		return true;
+		const parsed: unknown = await res.json().catch(() => null);
+		const screen =
+			parsed && typeof parsed === "object" && !Array.isArray(parsed)
+				? (parsed as welcomeScreen)
+				: undefined;
+		if (screen && !Array.isArray(screen.welcome_channels)) {
+			screen.welcome_channels = [];
+		}
+		return {ok: true, screen};
+	}
+	private async saveWelcomeScreen(body: unknown): Promise<boolean> {
+		return (await this.patchWelcomeScreen(body)).ok;
 	}
 	/** Saves the welcome screen as edited. A refused save puts its description and row descriptions
 	 * back to `saved` and `savedRows`, so a later channel add, removal, or emoji pick doesn't send
@@ -1618,24 +1629,7 @@ class Guild extends SnowFlake {
 		if (this.member?.hasPermission("MANAGE_GUILD")) {
 			const onboard = settings.addButton(I18n.onboarding.name());
 			let onboardNote: HTMLElement | undefined;
-			const genOnboard = async () => {
-				const res = await apiFetch(this.info.api + "/guilds/" + this.id + "/welcome-screen", {
-					headers: this.headers,
-				}).catch(() => undefined);
-				if (!res?.ok) {
-					// The section keeps its previous state; no rebuild from an answer we don't have.
-					if (!onboardNote) {
-						onboardNote = document.createElement("p");
-						onboard.addHTMLArea(onboardNote);
-					}
-					onboardNote.textContent = await refusalText(res);
-					return;
-				}
-				this.welcomeScreen = (await res.json().catch(() => null)) ?? undefined;
-				if (typeof this.welcomeScreen !== "object") this.welcomeScreen = undefined;
-				if (this.welcomeScreen && !Array.isArray(this.welcomeScreen.welcome_channels)) {
-					this.welcomeScreen.welcome_channels = [];
-				}
+			const renderOnboard = () => {
 				onboard.removeAll();
 				onboardNote = undefined;
 				if (this.welcomeScreen?.enabled) {
@@ -1654,9 +1648,10 @@ class Guild extends SnowFlake {
 						if (disabling) return;
 						disabling = true;
 						try {
-							if (await this.saveWelcomeScreen({enabled: false})) {
-								this.welcomeScreen = undefined;
-								await genOnboard();
+							const result = await this.patchWelcomeScreen({enabled: false});
+							if (result.ok) {
+								this.welcomeScreen = result.screen ?? {...welcomeScreen, enabled: false};
+								renderOnboard();
 							}
 						} finally {
 							disabling = false;
@@ -1789,9 +1784,18 @@ class Guild extends SnowFlake {
 						const d = new Dialog("");
 						const form = d.options.addForm("", async (o) => {
 							const obj = o as {description: string};
-							if (await this.saveWelcomeScreen({enabled: true, description: obj.description})) {
+							const result = await this.patchWelcomeScreen({
+								enabled: true,
+								description: obj.description,
+							});
+							if (result.ok) {
 								d.hide();
-								genOnboard();
+								if (result.screen) {
+									this.welcomeScreen = result.screen;
+									renderOnboard();
+								} else {
+									await genOnboard();
+								}
 							}
 						});
 						form.addTextInput(I18n.onboarding.desc(), "description", {
@@ -1800,6 +1804,26 @@ class Guild extends SnowFlake {
 						d.show();
 					});
 				}
+			};
+			const genOnboard = async () => {
+				const res = await apiFetch(this.info.api + "/guilds/" + this.id + "/welcome-screen", {
+					headers: this.headers,
+				}).catch(() => undefined);
+				if (!res?.ok) {
+					// The section keeps its previous state; no rebuild from an answer we don't have.
+					if (!onboardNote) {
+						onboardNote = document.createElement("p");
+						onboard.addHTMLArea(onboardNote);
+					}
+					onboardNote.textContent = await refusalText(res);
+					return;
+				}
+				this.welcomeScreen = (await res.json().catch(() => null)) ?? undefined;
+				if (typeof this.welcomeScreen !== "object") this.welcomeScreen = undefined;
+				if (this.welcomeScreen && !Array.isArray(this.welcomeScreen.welcome_channels)) {
+					this.welcomeScreen.welcome_channels = [];
+				}
+				renderOnboard();
 			};
 			genOnboard();
 		}

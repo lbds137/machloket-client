@@ -44,6 +44,8 @@ test("the codes fit a phone and survive a tap outside and Escape, until I've sav
 
 	const screen = page.locator(".dialogModal", {has: page.locator(".backupCodeGrid")});
 	await expect(screen).toBeVisible();
+	await expect(screen).toContainText("Save your backup codes");
+	await expect(screen).toContainText("Each code works once.");
 	await expect(screen.locator(".backupCodeGrid code")).toHaveText(CODES);
 
 	const {width, height} = page.viewportSize()!;
@@ -65,6 +67,7 @@ test("the codes fit a phone and survive a tap outside and Escape, until I've sav
 	await page.mouse.click(2, 2);
 	await page.keyboard.press("Escape");
 	await expect(screen).toBeVisible();
+	await expect(screen.locator("xpath=..")).not.toHaveClass(/removeElm/);
 
 	const download = page.waitForEvent("download");
 	await screen.getByRole("button", {name: "Download codes", exact: true}).tap();
@@ -120,10 +123,13 @@ test("viewing codes from the security grid shows them; regenerate replaces them 
 
 	const screen = page.locator(".dialogModal", {has: page.locator(".backupCodeGrid")});
 	await expect(screen).toBeVisible();
+	await expect(screen).toContainText("Save your backup codes");
+	await expect(screen).toContainText("Each code works once.");
 	await expect(screen.locator(".backupCodeGrid code")).toHaveText(CODES);
 	await page.mouse.click(2, 2);
 	await page.keyboard.press("Escape");
 	await expect(screen).toBeVisible();
+	await expect(screen.locator("xpath=..")).not.toHaveClass(/removeElm/);
 
 	await screen.getByRole("button", {name: "Regenerate codes", exact: true}).tap();
 	const confirm = page.locator(".dialogModal", {hasText: "Regenerate backup codes?"});

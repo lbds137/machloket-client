@@ -1176,9 +1176,9 @@ class Channel extends SnowFlake {
 			headers: this.headers,
 		});
 		if (!res.ok) throw new Error(`Loading pins answered ${res.status}`);
-		const pinnedM = (await res.json()) as messagejson[];
+		const pinnedM: unknown = await res.json().catch(() => null);
 		if (!Array.isArray(pinnedM)) throw new Error("Loading pins answered a non-list");
-		return pinnedM;
+		return pinnedM as messagejson[];
 	}
 	/** Shows on the header's pin whether there are pins not looked at yet. */
 	static markPins(unread: boolean) {
@@ -1483,13 +1483,13 @@ class Channel extends SnowFlake {
 			}
 		}
 		div.draggable = canManageChannels && !this.isThread();
-		div.addEventListener("dragstart", (e) => {
+		div.ondragstart = (e) => {
 			Channel.dragged = [this, div];
 			e.stopImmediatePropagation();
-		});
-		div.addEventListener("dragend", () => {
+		};
+		div.ondragend = () => {
 			Channel.dragged = [];
-		});
+		};
 		const childrendiv = document.createElement("div");
 		childrendiv.classList.add("channels");
 		if (this.type === 4) this.sortchildren();
@@ -3269,7 +3269,7 @@ class Channel extends SnowFlake {
 					again.textContent = I18n.tryAgain();
 					again.onclick = () => {
 						again.disabled = true;
-						void this.forumSearch(text, div);
+						void this.forumSearch(text, div).catch(console.error);
 					};
 					div.replaceChildren(why, again);
 					return;
@@ -3386,7 +3386,7 @@ class Channel extends SnowFlake {
 				opts.sortby.recent(),
 				() => {
 					this.forumFilters.sortActive = true;
-					refilter();
+					void refilter().catch(console.error);
 				},
 				{
 					icon: {
@@ -3398,7 +3398,7 @@ class Channel extends SnowFlake {
 				opts.sortby.posted(),
 				() => {
 					this.forumFilters.sortActive = false;
-					refilter();
+					void refilter().catch(console.error);
 				},
 				{
 					icon: {
@@ -3413,7 +3413,7 @@ class Channel extends SnowFlake {
 				opts.sortOrder.recent(),
 				() => {
 					this.forumFilters.recentFirst = true;
-					refilter();
+					void refilter().catch(console.error);
 				},
 				{
 					icon: {
@@ -3426,7 +3426,7 @@ class Channel extends SnowFlake {
 				opts.sortOrder.old(),
 				() => {
 					this.forumFilters.recentFirst = false;
-					refilter();
+					void refilter().catch(console.error);
 				},
 				{
 					icon: {
@@ -3441,7 +3441,7 @@ class Channel extends SnowFlake {
 				opts.tagMatch.some(),
 				() => {
 					this.forumFilters.tagMatchAll = false;
-					refilter();
+					void refilter().catch(console.error);
 				},
 				{
 					icon: {css: this.forumFilters.tagMatchAll ? "svg-noSelect" : "svg-select"},
@@ -3451,7 +3451,7 @@ class Channel extends SnowFlake {
 				opts.tagMatch.all(),
 				() => {
 					this.forumFilters.tagMatchAll = true;
-					refilter();
+					void refilter().catch(console.error);
 				},
 				{
 					icon: {
@@ -3490,7 +3490,7 @@ class Channel extends SnowFlake {
 						this.forumFilters.tags.push(tag.id);
 						this.forumFilters.tags.sort();
 					}
-					refilter();
+					void refilter().catch(console.error);
 				};
 				const html = tag.makeButton(pick);
 				html.dataset.filter = tag.id;
@@ -3791,9 +3791,9 @@ class Channel extends SnowFlake {
 			const thisid = ++curidsearch;
 			await new Promise((res) => setTimeout(res, 120));
 			if (thisid !== curidsearch) return;
-			this.forumSearch(text.value, theadList);
+			void this.forumSearch(text.value, theadList).catch(console.error);
 		};
-		this.forumSearch("", theadList);
+		void this.forumSearch("", theadList).catch(console.error);
 	}
 	async getHTML(addstate = true, getMessages: boolean | void = undefined, aroundMessage?: string) {
 		if (!this.visible) {
@@ -3937,7 +3937,9 @@ class Channel extends SnowFlake {
 			// While the skeleton is up the build in flight does its own focus when it finishes.
 			const building = document.getElementById("loadingdiv")?.classList.contains("loading");
 			if (this.lastmessageid && !building)
-				this.infinite.focus(aroundMessage || this.lastmessageid, !!aroundMessage, true);
+				void this.infinite
+					.focus(aroundMessage || this.lastmessageid, !!aroundMessage, true)
+					.catch(console.error);
 			return;
 		}
 		// Past the re-tap above: a build of this channel still in flight must stay the newest, or
@@ -4584,7 +4586,10 @@ class Channel extends SnowFlake {
 			}
 			Channel.clearScrollWrapLeaks();
 			const div = await this.infinite.getDiv(id, flash);
-			if (!this.isCurrentBuild(gid)) return abandon();
+			if (!this.isCurrentBuild(gid)) {
+				if (this.buildGen === gid) void this.infinite.delete?.().catch(console.error);
+				return abandon();
+			}
 			messages.append(div);
 			/*
 			await this.infinite.watchForChange().then(async (_) => {
@@ -5207,7 +5212,7 @@ class Channel extends SnowFlake {
 				await this.infinite.addedBottom();
 				// Not while the user reads history, and not if they changed channel meanwhile.
 				if (inView && this === this.localuser.channelfocus) {
-					this.focus(m.id, false, {openIfClosed: false});
+					void this.focus(m.id, false, {openIfClosed: false}).catch(console.error);
 				}
 			},
 			void: () => {
@@ -5243,7 +5248,7 @@ class Channel extends SnowFlake {
 				await this.tryfocusinfinate();
 			}
 			await this.infinite.addedBottom();
-			this.focus(m.id, false, {openIfClosed: false});
+			void this.focus(m.id, false, {openIfClosed: false}).catch(console.error);
 		}
 
 		return handle;
@@ -5263,14 +5268,21 @@ class Channel extends SnowFlake {
 			method: "POST",
 		});
 		if (!slots.ok) throw new Error("attachment upload failed: " + slots.status);
-		const urls = (await slots.json()) as {
-			attachments: {
+		const urls = (await slots.json().catch(() => null)) as {
+			attachments?: {
 				id: string;
 				upload_url: string;
 				upload_filename: string;
 				original_content_type?: string;
 			}[];
-		};
+		} | null;
+		if (
+			!Array.isArray(urls?.attachments) ||
+			urls.attachments.length !== files.length ||
+			urls.attachments.some((a) => !a || typeof a.upload_url !== "string")
+		) {
+			throw new Error("attachment upload failed: invalid slot response");
+		}
 		// Resolve only once every byte stream landed: a caller that submits while the PUTs are
 		// still in flight loses the upload (the server pairs by id at submit time, once).
 		await Promise.all(

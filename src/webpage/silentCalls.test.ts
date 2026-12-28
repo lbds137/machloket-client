@@ -95,6 +95,42 @@ it("an accepted guild channel create navigates to the new channel id", async () 
 	expect(sent).toEqual([{name: "general", type: 0}]);
 });
 
+it("a guild channel create ok-but-unusable 200 renders the server reason and does not navigate", async () => {
+	captureRequests(CHANNELS, () => Response.json({message: "channel cap reached"}, {status: 200}));
+	const g = guild();
+	const goTo = vi.spyOn(g, "goToChannelDelay");
+
+	const ok = await g.createChannel("general", 0);
+
+	expect(ok).toBe(false);
+	expect(goTo).not.toHaveBeenCalled();
+	expect(document.body.textContent).toContain(I18n.requestFailed("channel cap reached"));
+});
+
+it("an accepted category channel create sends the full wire shape and navigates to the new id", async () => {
+	const sent = captureRequests(CHANNELS, () => Response.json({id: "c9"}));
+	const g = guild();
+	const goTo = vi.spyOn(g, "goToChannelDelay");
+
+	const ok = await channel(g).createChannel("notes", 0);
+
+	expect(goTo).toHaveBeenCalledWith("c9");
+	expect(ok).toBe(true);
+	expect(sent).toEqual([{name: "notes", type: 0, parent_id: "c1", permission_overwrites: []}]);
+});
+
+it("a category channel create ok-but-unusable 200 renders the server reason and does not navigate", async () => {
+	captureRequests(CHANNELS, () => Response.json({message: "channel cap reached"}, {status: 200}));
+	const g = guild();
+	const goTo = vi.spyOn(g, "goToChannelDelay");
+
+	const ok = await channel(g).createChannel("notes", 0);
+
+	expect(ok).toBe(false);
+	expect(goTo).not.toHaveBeenCalled();
+	expect(document.body.textContent).toContain(I18n.requestFailed("channel cap reached"));
+});
+
 it("a refused category channel create says why and does not navigate", async () => {
 	captureRequests(CHANNELS, refused);
 	const g = guild();

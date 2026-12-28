@@ -3481,7 +3481,9 @@ class Form implements OptionsElement<object> {
 				// base the app's own calls use (info.api), not one guessed from fetchURL.
 				const mfaApi = this.api;
 				let mfaAttempted = false;
-				let mfaAuthHeader: Record<string, string> | undefined;
+				const initialCachedMfa = mfaApi ? (this.mfaRetry?.token?.() ?? null) : null;
+				let mfaAuthHeader: Record<string, string> | undefined =
+					initialCachedMfa !== null ? {"X-Discord-MFA-Authorization": initialCachedMfa} : undefined;
 				const onSubmit = async (json: any) => {
 					// Saved: from here a field put back to its old value is a change again.
 					for (const [name, value] of values) this.baseline.set(name, value);
@@ -3585,11 +3587,19 @@ class Form implements OptionsElement<object> {
 							if (mfaAttempted) {
 								this.mfaRetry.store?.(null);
 							} else {
+								if (mfaAuthHeader) {
+									// Cached token rejected (expired/stale): clear it and prompt once.
+									this.mfaRetry.store?.(null);
+									mfaAuthHeader = undefined;
+								}
 								mfaAttempted = true;
-								const cached = this.mfaRetry.token?.() ?? null;
-								const token =
-									cached ??
-									(await promptMfa(this.mfaRetry, mfaApi, this.headers, onRefused, prompts.signal));
+								const token = await promptMfa(
+									this.mfaRetry,
+									mfaApi,
+									this.headers,
+									onRefused,
+									prompts.signal,
+								);
 								// Superseded by a re-submit: that one answers for the form. A token
 								// minted meanwhile is kept (promptMfa stores it) for the re-submit,
 								// and this submit's stale body isn't sent again.

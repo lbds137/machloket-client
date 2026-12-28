@@ -533,6 +533,7 @@ class InfiniteScroller {
 		await Promise.all(proms);
 	}
 
+	private attachPollDiv?: HTMLDivElement;
 	private filling?: Promise<void>;
 	private async fillIn(refill = false) {
 		if (this.filling && !refill) {
@@ -562,17 +563,25 @@ class InfiniteScroller {
 		await fill;
 
 		// Once the list is on the page, check whether it fills it. A list deleted or replaced
-		// meanwhile (a channel switch) never will be: stop waiting for it.
+		// meanwhile (a channel switch) never will be: stop waiting for it, and cap waiting for a
+		// detached list at 5 s (50 * 100 ms) so an orphaned scroller cannot poll forever.
 		const div = this.div;
-		(async () => {
-			while (div && this.div === div) {
-				if (div.parentElement) {
-					if (div.parentElement.clientHeight !== div.clientHeight) this.reachesBottom();
-					break;
+		if (div && this.attachPollDiv !== div) {
+			this.attachPollDiv = div;
+			(async () => {
+				try {
+					for (let attempts = 0; attempts < 50 && this.div === div; attempts++) {
+						if (div.parentElement) {
+							if (div.parentElement.clientHeight !== div.clientHeight) this.reachesBottom();
+							break;
+						}
+						await new Promise((res) => setTimeout(res, 100));
+					}
+				} finally {
+					if (this.attachPollDiv === div) this.attachPollDiv = undefined;
 				}
-				await new Promise((res) => setTimeout(res, 100));
-			}
-		})();
+			})();
+		}
 
 		return;
 	}

@@ -1480,6 +1480,9 @@ class Message extends SnowFlake {
 				this.channel.lastmessageid = undefined;
 			}
 		}
+		if (this.channel.topid === this.id) {
+			this.channel.topid = next ?? "";
+		}
 		if (this.channel.lastreadmessageid === this.id) {
 			if (prev) {
 				this.channel.lastreadmessageid = prev;
@@ -1818,7 +1821,7 @@ class Message extends SnowFlake {
 			reply.onclick = (_) => {
 				if (!this.message_reference || replyline.dataset.replyDeleted === "1") return;
 				// TODO: FIX this
-				this.channel.focus(this.message_reference.message_id as string);
+				void this.channel.focus(this.message_reference.message_id as string).catch(console.error);
 			};
 			div.appendChild(replyline);
 		}
@@ -2340,7 +2343,9 @@ class Message extends SnowFlake {
 			afterText.textContent = m[0];
 			afterText.onclick = (_) => {
 				if (!this.message_reference) return;
-				this.channel.infinite.focus(this.message_reference.message_id as string);
+				void this.channel.infinite
+					.focus(this.message_reference.message_id as string)
+					.catch(console.error);
 			};
 			afterText.classList.add("pinText");
 			pinText.append(afterText);
@@ -2401,7 +2406,9 @@ class Message extends SnowFlake {
 			const poll = document.createElement("span");
 			poll.classList.add("pollText", "username");
 			poll.onclick = () => {
-				this.channel.focus(this.message_reference?.message_id!, true);
+				const targetId = this.message_reference?.message_id;
+				if (!targetId) return;
+				void this.channel.focus(targetId, true).catch(console.error);
 			};
 			this.channel
 				.getmessage(this.message_reference?.message_id!)
@@ -2454,7 +2461,9 @@ class Message extends SnowFlake {
 			const view = document.createElement("button");
 			view.textContent = I18n.poll.view();
 			view.onclick = () => {
-				this.channel.focus(this.message_reference?.message_id!, true);
+				const targetId = this.message_reference?.message_id;
+				if (!targetId) return;
+				void this.channel.focus(targetId, true).catch(console.error);
 			};
 			resBody.append(res, view);
 

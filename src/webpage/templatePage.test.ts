@@ -69,7 +69,7 @@ async function openTemplate(
 ) {
 	const saved = localStorage.getItem("userinfos");
 	onTestFinished(() => {
-		if (saved) localStorage.setItem("userinfos", saved);
+		if (saved !== null) localStorage.setItem("userinfos", saved);
 		else localStorage.removeItem("userinfos");
 	});
 	document.body.append(document.importNode(servedCard(), true));
@@ -253,7 +253,7 @@ it("a template link whose path code climbs out of /guilds/templates/ sends no re
 	const saved = localStorage.getItem("userinfos");
 	onTestFinished(() => {
 		vi.restoreAllMocks();
-		if (saved) localStorage.setItem("userinfos", saved);
+		if (saved !== null) localStorage.setItem("userinfos", saved);
 		else localStorage.removeItem("userinfos");
 	});
 	document.body.append(document.importNode(servedCard(), true));

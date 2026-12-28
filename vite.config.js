@@ -307,6 +307,7 @@ const buildPlugin = () => ({
 		// build register nothing, and prod serves the real file.
 		if (process.env.VITEST) {
 			let swUpdatesOverride;
+			const swFailRules = new Map();
 			let swFilesHits = 0;
 			let swTraceHits = 0;
 			let swTraceFailHits = 0;
@@ -466,6 +467,35 @@ const buildPlugin = () => ({
 					res.end(swUpdatesOverride.body);
 					return;
 				}
+				if (url.pathname === "/__test/sw-fail") {
+					const path = url.searchParams.get("path");
+					if (!path) {
+						swFailRules.clear();
+					} else if (url.searchParams.has("clear")) {
+						swFailRules.delete(path);
+					} else {
+						const mode = url.searchParams.get("mode") || "destroy";
+						swFailRules.set(path, {
+							mode,
+							body: url.searchParams.get("body") ?? "sw-fail-body",
+						});
+					}
+					res.setHeader("Content-Type", "application/json");
+					res.end(JSON.stringify({ok: true, count: swFailRules.size}));
+					return;
+				}
+				const swFailRule = swFailRules.get(url.pathname);
+				if (swFailRule) {
+					if (swFailRule.mode === "destroy") {
+						res.socket?.destroy();
+						return;
+					}
+					const status = Number.parseInt(swFailRule.mode, 10);
+					res.statusCode = Number.isFinite(status) ? status : 500;
+					res.setHeader("Content-Type", "text/plain");
+					res.end(swFailRule.body);
+					return;
+				}
 				next();
 			});
 			// Reserved missing-emoji id: a real 404 from the CDN (empty body) for
@@ -608,7 +638,10 @@ const buildRevisionPlugin = () => ({
 			/^(raw|url|inline)(&|$)/.test(query || "")
 		)
 			return;
-		return code.replaceAll("__BUILD_REVISION__", JSON.stringify(buildVersion));
+		return {
+			code: code.replaceAll("__BUILD_REVISION__", JSON.stringify(buildVersion)),
+			map: null,
+		};
 	},
 });
 
