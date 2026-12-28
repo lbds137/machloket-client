@@ -3,7 +3,7 @@ import {Dialog, type MfaRetry} from "./settings.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {setCovered} from "./utils/covers.js";
 import {pageNav} from "./utils/netUtils.js";
-import {getBulkInfo} from "./utils/utils.js";
+import {getBulkInfo, rotatedTokenOf} from "./utils/utils.js";
 
 export const REQUIRE_VERIFIED_EMAIL = "REQUIRE_VERIFIED_EMAIL";
 // Keep #loading (z-index 110, above #verifyEmailScreen at 105) interactive so its splash
@@ -254,10 +254,8 @@ export class VerifyEmailScreen {
 			"",
 			(res, sent) => {
 				if (stops !== this.stops) return;
-				const body = res as {newToken?: unknown; token?: unknown; email?: unknown} | null;
-				this.deps.adoptRotatedToken(
-					typeof body?.newToken === "string" && body.newToken ? body.newToken : body?.token,
-				);
+				const body = res as {email?: unknown} | null;
+				this.deps.adoptRotatedToken(rotatedTokenOf(res));
 				const sentEmail = (sent as {email?: unknown} | undefined)?.email;
 				const updated =
 					typeof body?.email === "string" && body.email.trim()

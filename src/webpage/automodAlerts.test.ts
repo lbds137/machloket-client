@@ -564,6 +564,20 @@ describe("AutoMod alert messages (type 24) — TASK-390", () => {
 			div.remove();
 		}
 	});
+
+	it("uses cached msg.member.name on first paint for the AutoMod notice author button and aria-label", async () => {
+		const {msg} = makeAlertMessage({resolvedMemberName: "LaterNick"});
+		(msg as unknown as {member?: {name: string}}).member = {name: "CachedNick"};
+		const html = msg.generateMessage()!;
+		const authorBtn = html.querySelector<HTMLButtonElement>(".automodNoticeAuthor")!;
+		const notice = html.querySelector<HTMLElement>(".automodNotice")!;
+		expect(authorBtn.textContent).toContain("CachedNick");
+		expect(notice.getAttribute("aria-label")).toContain("CachedNick");
+		await vi.waitFor(() => {
+			expect(authorBtn.textContent).toContain("LaterNick");
+			expect(notice.getAttribute("aria-label")).toContain("LaterNick");
+		});
+	});
 });
 
 // TASK-390 also verifies that 429 answers on AutoMod-checked message edits (PATCH messages) and

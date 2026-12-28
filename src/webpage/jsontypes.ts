@@ -569,7 +569,7 @@ type guildjson = {
 	member_count: number;
 	members?: memberjson[];
 	premium_subscription_count: number;
-	presences?: unknown[];
+	presences?: presencejson[];
 	properties: {
 		/** Only on a whole guild (GUILD_UPDATE, discovery): the `properties` of READY and
 		 * GUILD_CREATE don't carry it. */

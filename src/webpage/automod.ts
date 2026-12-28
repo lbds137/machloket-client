@@ -182,6 +182,7 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 
 	let editor: EditorState | null = null;
 	let editorEnabledSync: ((ruleId: string, nextEnabled: boolean) => void) | null = null;
+	let editorToggleSettled: ((ruleId: string, err: string | null) => void) | null = null;
 
 	const restoreFocusAfterClose = (
 		target: {kind: "add-keyword" | "add-mention"} | {kind: "rule"; id: string} | null,
@@ -237,7 +238,6 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 			headers: guild.headers,
 			body: JSON.stringify(payload),
 		}).catch(() => undefined);
-		toggling.delete(rule.id);
 		if (!res?.ok) {
 			const body = res
 				? await res
@@ -245,14 +245,21 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 						.json()
 						.catch(() => null)
 				: null;
+			let err: string;
 			if (res && isMissingPermissionsError(body, res.status)) {
-				bannerError = I18n.automod.errModerateMembers();
+				err = I18n.automod.errModerateMembers();
 			} else if (res?.status === 400 && isDeletedAlertChannelError(body)) {
-				bannerError = I18n.automod.actionAlertChannelDeletedError();
+				err = I18n.automod.actionAlertChannelDeletedError();
 			} else {
-				bannerError = await refusalText(res);
+				err = await refusalText(res);
 			}
-			if (!editor) render({focusToggleRuleId: rule.id});
+			toggling.delete(rule.id);
+			if (editor && editor.mode === "edit" && editor.rule.id === rule.id) {
+				editorToggleSettled?.(rule.id, err);
+			} else {
+				bannerError = err;
+				if (!editor) render({focusToggleRuleId: rule.id});
+			}
 			return;
 		}
 		const updated = await res.json().catch(() => null);
@@ -261,11 +268,13 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 				? normalizeRule(updated as automodRuleJson)
 				: {...rule, enabled: nextEnabled};
 		rules = rules.map((r) => (r.id === rule.id ? normalized : r));
+		toggling.delete(rule.id);
 		if (editor) {
 			if (editor.mode === "edit" && editor.rule.id === rule.id) {
 				editor.rule = normalized;
 			}
 			editorEnabledSync?.(rule.id, normalized.enabled);
+			editorToggleSettled?.(rule.id, null);
 			return;
 		}
 		render({focusToggleRuleId: rule.id});
@@ -448,7 +457,7 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 			toggle.checked = rule.enabled;
 			toggle.disabled = toggling.has(rule.id);
 			toggle.dataset.automodToggle = rule.id;
-			toggle.setAttribute("aria-label", I18n.automod.toggleRuleLabel(rule.name));
+			toggle.setAttribute("aria-label", I18n.automod.toggleRuleLabel(isolate(rule.name)));
 			toggle.onchange = () => {
 				void toggleRuleEnabled(rule, toggle.checked);
 			};
@@ -527,14 +536,16 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 		topBar.classList.add("automodEditorHeader");
 
 		const backBtn = document.createElement("button");
-		backBtn.type = "button";
-		backBtn.classList.add("automodBtn");
-		backBtn.textContent = I18n.automod.backToRules();
-		backBtn.onclick = () => {
+		const closeEditor = () => {
 			editor = null;
 			render();
 			restoreFocusAfterClose(returnTarget);
 		};
+
+		backBtn.type = "button";
+		backBtn.classList.add("automodBtn");
+		backBtn.textContent = I18n.automod.backToRules();
+		backBtn.onclick = closeEditor;
 
 		const heading = document.createElement("h3");
 		heading.classList.add("automodEditorTitle");
@@ -1009,24 +1020,28 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 		saveBtn.type = "submit";
 		saveBtn.classList.add("automodBtn", "automodBtnPrimary");
 		saveBtn.textContent = I18n.automod.saveRule();
+		saveBtn.disabled = isEdit && toggling.has(state.rule.id);
 
 		const cancelBtn = document.createElement("button");
 		cancelBtn.type = "button";
 		cancelBtn.classList.add("automodBtn");
 		cancelBtn.textContent = I18n.automod.cancel();
-		cancelBtn.onclick = () => {
-			editor = null;
-			render();
-			restoreFocusAfterClose(returnTarget);
-		};
+		cancelBtn.onclick = closeEditor;
 
 		footer.append(saveBtn, cancelBtn);
 		form.append(footer);
 
 		let saving = false;
+		editorToggleSettled = isEdit
+			? (ruleId, err) => {
+					if (ruleId !== state.rule.id) return;
+					if (!saving) saveBtn.disabled = false;
+					if (err) showFormError(err);
+				}
+			: null;
 		form.onsubmit = async (ev) => {
 			ev.preventDefault();
-			if (saving) return;
+			if (saving || (isEdit && toggling.has(state.rule.id))) return;
 			showFormError(null);
 			setAlertChannelError(null);
 
@@ -1085,6 +1100,7 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 			const actions: automodActionJson[] = [];
 			if (blockCheck.checked) {
 				const customMsg = customInput.value.trim();
+				// Measured in UTF-16 code units, matching HTML input maxlength and JS string length.
 				if (customMsg.length > MAX_CUSTOM_MESSAGE_LENGTH) {
 					showFormError(I18n.automod.errCustomMessageTooLong(String(MAX_CUSTOM_MESSAGE_LENGTH)));
 					customInput.focus();
@@ -1230,6 +1246,7 @@ function createAutomodSettings(guild: Guild, {autoLoad}: {autoLoad: boolean}) {
 			renderEditor(editor);
 		} else {
 			editorEnabledSync = null;
+			editorToggleSettled = null;
 			renderList(opts);
 		}
 	};

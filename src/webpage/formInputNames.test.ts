@@ -43,4 +43,43 @@ describe("TextInput and DateInput accessible names (TASK-393)", () => {
 		expect(inputs[1].hasAttribute("aria-label")).toBe(false);
 		expect(inputs[2].hasAttribute("aria-label")).toBe(false);
 	});
+
+	it("ColorInput, MDInput, FileInput, and ImageInput set aria-label when label is non-empty and omit it when empty", () => {
+		const dialog = new Dialog("Test");
+		const form = dialog.options.addForm("", () => {});
+		form.addColorInput("  Role color:  ", "color");
+		form.addColorInput("   ", "blank_color");
+		form.addMDInput("Channel topic:", "topic");
+		form.addMDInput("", "blank_topic");
+		form.addFileInput("Upload file:", "file");
+		form.addFileInput(" ", "blank_file");
+		const imageNamed = form.addImageInput("Server icon:", "icon");
+		const imageBlank = form.addImageInput("", "blank_icon");
+
+		const el = form.generateHTML();
+		const colors = [...el.querySelectorAll<HTMLInputElement>('input[type="color"]')];
+		expect(colors).toHaveLength(2);
+		expect(colors[0].getAttribute("aria-label")).toBe("Role color:");
+		expect(colors[1].hasAttribute("aria-label")).toBe(false);
+
+		const textareas = [...el.querySelectorAll<HTMLTextAreaElement>("textarea")];
+		expect(textareas).toHaveLength(2);
+		expect(textareas[0].getAttribute("aria-label")).toBe("Channel topic:");
+		expect(textareas[1].hasAttribute("aria-label")).toBe(false);
+
+		const files = [...el.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+		expect(files).toHaveLength(2);
+		expect(files[0].getAttribute("aria-label")).toBe("Upload file:");
+		expect(files[1].hasAttribute("aria-label")).toBe(false);
+
+		// ImageInput keeps its <input type="file"> detached and triggers it from a button-role image container.
+		expect(imageNamed.input.deref()?.getAttribute("aria-label")).toBe("Server icon:");
+		expect(imageNamed.img.getAttribute("role")).toBe("button");
+		expect(imageNamed.img.tabIndex).toBe(0);
+		expect(imageNamed.img.getAttribute("aria-label")).toBe("Server icon:");
+		expect(imageBlank.input.deref()?.hasAttribute("aria-label")).toBe(false);
+		expect(imageBlank.img.getAttribute("role")).toBe("button");
+		expect(imageBlank.img.tabIndex).toBe(0);
+		expect(imageBlank.img.hasAttribute("aria-label")).toBe(false);
+	});
 });

@@ -3865,6 +3865,12 @@ export function runningAccountId(info: {
 	if (pick && Object.hasOwn(info.users, pick)) return pick;
 	return info.currentuser ?? null;
 }
+/** Extracts a rotated auth token (`newToken` preferred over `token`) from an account-update response. */
+export function rotatedTokenOf(body: unknown): unknown {
+	const rec = body as {newToken?: unknown; token?: unknown} | null | undefined;
+	return typeof rec?.newToken === "string" && rec.newToken ? rec.newToken : rec?.token;
+}
+
 function requestStoragePersistence(): void {
 	// Best-effort persistence hint; Safari/WebKit ephemeral contexts can reject or omit persist().
 	try {
@@ -3891,7 +3897,6 @@ class Directory {
 		this.handle = handle;
 	}
 	static async createHome(): Promise<Directory> {
-		requestStoragePersistence();
 		const home = new Directory(await navigator.storage.getDirectory());
 		return home;
 	}

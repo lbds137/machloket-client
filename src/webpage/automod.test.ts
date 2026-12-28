@@ -26,6 +26,7 @@ const {
 } = await import("./automod");
 const {automodRefusalText, isAutomodRefusal, refusalText, serverReason} =
 	await import("./utils/refusalText");
+const {isolate} = await import("./utils/bidi");
 
 await I18n.done;
 
@@ -705,6 +706,69 @@ describe("Guild AutoMod settings UI", () => {
 		await vi.waitFor(() => expect(patches).toHaveLength(2));
 		expect((patches[1] as {name: string; enabled: boolean}).name).toBe("Renamed while toggling");
 		expect((patches[1] as {name: string; enabled: boolean}).enabled).toBe(false);
+	});
+
+	it("isolates rule name in toggle aria-label, disables Save while toggling, surfaces toggle failure in editor, and clears stale bannerError on close", async () => {
+		const rule = {
+			id: "r-bidi",
+			guild_id: "g1",
+			name: "RTL \u05d0\u05d1\u05d2 rule",
+			event_type: 1,
+			trigger_type: AUTOMOD_TRIGGER_KEYWORD,
+			trigger_metadata: {keyword_filter: ["bad"], allow_list: []},
+			actions: [{type: AUTOMOD_ACTION_BLOCK}],
+			enabled: true,
+			exempt_roles: [],
+			exempt_channels: [],
+		};
+		const guild = makeGuild(["MANAGE_GUILD", "MODERATE_MEMBERS"]);
+		let resolveToggle!: (res: Response) => void;
+		const patches: unknown[] = [];
+		mockApiFetch((req) => {
+			if (req.method === "GET" && req.url === `${API}/guilds/g1/auto-moderation/rules`) {
+				return Response.json([rule]);
+			}
+			if (req.method === "PATCH" && req.url === `${API}/guilds/g1/auto-moderation/rules/r-bidi`) {
+				patches.push(req.json);
+				return new Promise<Response>((resolve) => {
+					resolveToggle = resolve;
+				});
+			}
+			return new Response(null, {status: 404});
+		});
+
+		const root = makeAutomodSettings(guild);
+		document.body.append(root);
+		await vi.waitFor(() => expect(root.querySelectorAll(".automodRuleCard")).toHaveLength(1));
+
+		const toggle = root.querySelector<HTMLInputElement>('[data-automod-toggle="r-bidi"]')!;
+		expect(toggle.getAttribute("aria-label")).toBe(
+			I18n.automod.toggleRuleLabel(isolate(rule.name)),
+		);
+
+		// Kick off toggle PATCH, then open Edit before it settles.
+		toggle.checked = false;
+		toggle.dispatchEvent(new Event("change"));
+		await vi.waitFor(() => expect(patches).toHaveLength(1));
+
+		root.querySelector<HTMLButtonElement>('[data-automod-edit="r-bidi"]')!.click();
+		const saveBtn = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+		expect(saveBtn.disabled).toBe(true);
+		saveBtn.click();
+		expect(patches).toHaveLength(1);
+
+		// Toggle fails while editor is open: error surfaces in the open editor and Save re-enables.
+		resolveToggle(Response.json({code: 50013, message: "Missing Permissions"}, {status: 403}));
+		await vi.waitFor(() => {
+			expect(saveBtn.disabled).toBe(false);
+			expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+				I18n.automod.errModerateMembers(),
+			);
+		});
+
+		// Returning to the list does not leave a stale bannerError visible.
+		root.querySelector<HTMLButtonElement>(".automodEditorHeader button")!.click();
+		expect(root.querySelector(".automodAlert")).toBeNull();
 	});
 
 	it("meets WCAG AA (>= 4.5:1) contrast on AutoMod cards, soft text, badges, alerts, and buttons in Dark and Light themes", () => {

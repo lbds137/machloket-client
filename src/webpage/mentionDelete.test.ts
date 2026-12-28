@@ -159,3 +159,12 @@ it("deletes the whole mention in a plaintext-only box", async () => {
 	await frame();
 	expect(boxText()).toBe("hi ");
 });
+
+it("updates an unfocused box cleanly when selection rangeCount is 0 and computedLength is given", () => {
+	box.blur();
+	getSelection()?.removeAllRanges();
+	expect(getSelection()?.rangeCount).toBe(0);
+	md.txt = "hello world";
+	expect(() => md.boxupdate(0, false, 5)).not.toThrow();
+	expect(boxText()).toBe("hello world");
+});

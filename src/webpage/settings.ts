@@ -18,6 +18,7 @@ import {errorPaths, nodeMessages, serverReason} from "./utils/refusalText.js";
 import {ServerLine} from "./utils/serverLine.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
 import {deriveHeaders} from "./utils/accountHeaders.js";
+import {actAsButton} from "./utils/viewKeys.js";
 import packageJson from "./../../package.json";
 
 let initialBootHash = typeof window !== "undefined" ? window.location.hash : "";
@@ -538,6 +539,11 @@ export class Buttons implements OptionsElement<unknown> {
 	submit() {}
 }
 
+function setAccessibleLabel(el: HTMLElement, label: string) {
+	const accessibleLabel = label.trim();
+	if (accessibleLabel) el.setAttribute("aria-label", accessibleLabel);
+}
+
 class TextInput implements OptionsElement<string> {
 	readonly label: string;
 	readonly owner: Options;
@@ -565,8 +571,7 @@ class TextInput implements OptionsElement<string> {
 		span.textContent = this.label;
 		div.append(span);
 		const input = document.createElement("input");
-		const accessibleLabel = this.label.trim();
-		if (accessibleLabel) input.setAttribute("aria-label", accessibleLabel);
+		setAccessibleLabel(input, this.label);
 		input.value = this.value;
 		input.type = this.password ? "password" : "text";
 		input.oninput = this.onChange.bind(this);
@@ -617,19 +622,12 @@ class DateInput extends TextInput {
 		this.dateValue = initDate;
 	}
 	generateHTML(): HTMLDivElement {
-		const div = document.createElement("div");
-		const span = document.createElement("span");
-		span.textContent = this.label;
-		div.append(span);
-		const input = document.createElement("input");
-		const accessibleLabel = this.label.trim();
-		if (accessibleLabel) input.setAttribute("aria-label", accessibleLabel);
-		input.value = this.value;
-		input.type = "date";
-		if (this.dateValue) input.valueAsDate = this.dateValue;
-		input.oninput = this.onChange.bind(this);
-		this.input = new WeakRef(input);
-		div.append(input);
+		const div = super.generateHTML();
+		const input = this.input.deref();
+		if (input) {
+			input.type = "date";
+			if (this.dateValue) input.valueAsDate = this.dateValue;
+		}
 		return div;
 	}
 	onChange() {
@@ -853,6 +851,7 @@ export class ColorInput implements OptionsElement<string> {
 		span.textContent = this.label;
 		div.append(span);
 		const input = document.createElement("input");
+		setAccessibleLabel(input, this.label);
 		input.value = this.colorContent;
 		input.type = "color";
 		input.oninput = this.onChange.bind(this);
@@ -1173,6 +1172,7 @@ class MDInput implements OptionsElement<string> {
 		div.append(span);
 		div.append(document.createElement("br"));
 		const input = document.createElement("textarea");
+		setAccessibleLabel(input, this.label);
 		input.value = this.value;
 		input.oninput = this.onChange.bind(this);
 		this.input = new WeakRef(input);
@@ -1333,6 +1333,7 @@ class FileInput implements OptionsElement<FileList | null | undefined> {
 		const innerDiv = document.createElement("div");
 		innerDiv.classList.add("flexltr", "fileinputdiv");
 		const input = document.createElement("input");
+		setAccessibleLabel(input, this.label);
 		input.type = "file";
 		input.oninput = this.onChange.bind(this);
 		this.input = new WeakRef(input);
@@ -1391,6 +1392,7 @@ class ImageInput extends FileInput {
 
 		let hasimg = "" !== initImg;
 		const input = document.createElement("input");
+		setAccessibleLabel(input, this.label);
 		input.type = "file";
 		input.oninput = this.onChange.bind(this);
 		this.input = new WeakRef(input);
@@ -1428,6 +1430,7 @@ class ImageInput extends FileInput {
 			reader.readAsDataURL(input.files[0]);
 		});
 		const div = document.createElement("div");
+		actAsButton(div, true, this.label.trim() || undefined);
 		const span = document.createElement("span");
 		span.textContent = I18n.settings.img();
 		const genImg = () => {

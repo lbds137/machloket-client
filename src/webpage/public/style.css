@@ -3674,7 +3674,9 @@ span.instanceStatus {
 .servericon:focus-visible,
 .serveropen .servericon,
 #sentdms .pfp:hover,
-#sentdms .pfp:focus-visible {
+#sentdms .pfp:focus-visible,
+#sentdms .groupDmDiv:hover,
+#sentdms .groupDmDiv:focus-visible {
 	border-radius: 30%;
 }
 
@@ -9480,11 +9482,6 @@ img.error::after {
 		border-radius: 50%;
 		background: transparent;
 		transition: border-radius 0.2s;
-	}
-
-	&:hover,
-	&:focus-visible {
-		border-radius: 30%;
 	}
 
 	img {
