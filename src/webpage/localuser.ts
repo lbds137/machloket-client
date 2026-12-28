@@ -58,6 +58,7 @@ import {
 	fetchKlipyCategories,
 	fetchKlipySearch,
 	fetchKlipyTrending,
+	hasKlipyProvider,
 	isKlipyMediaUrl,
 } from "./utils/klipy.js";
 import {
@@ -381,10 +382,12 @@ class Localuser {
 	guildids: Map<string, Guild> = new Map();
 	user!: User;
 	gifProviders: string[] = [];
+	gifProvidersLoaded = false;
 	// Defensive `?? 0` / `Boolean()` reads on this and the reconnect flags below are intentional:
 	// unit test harnesses build lightweight instances with `Object.create(Localuser.prototype)`,
 	// which skips class field initializers (#274 low).
 	private gifProvidersReq = 0;
+	private gifProvidersInFlight = false;
 	private klipyKeyNotConfigured = false;
 	private klipyKeyPromise: Promise<{key: string; gen: number} | null> | undefined;
 	private klipyKeyGen = 0;
@@ -397,7 +400,7 @@ class Localuser {
 		this.klipyKeyNotConfigured = false;
 		this.klipyKeyPromise = undefined;
 	}
-	private getKlipyKey(): Promise<{key: string; gen: number} | null> {
+	private getKlipyKey(allowRetry = true): Promise<{key: string; gen: number} | null> {
 		if (this.klipyKeyNotConfigured) return Promise.resolve(null);
 		if (this.klipyKeyPromise) return this.klipyKeyPromise;
 		let keyUrl: string;
@@ -411,7 +414,9 @@ class Localuser {
 		const pending = (async (): Promise<{key: string; gen: number} | null> => {
 			try {
 				const res = await apiFetch(keyUrl, {headers: this.headers});
-				if (!isCurrent()) return null;
+				if (!isCurrent()) {
+					return allowRetry && !this.swapped ? this.getKlipyKey(false) : null;
+				}
 				if (res.status === 404) {
 					this.klipyKeyNotConfigured = true;
 					this.klipyKeyPromise = undefined;
@@ -422,7 +427,9 @@ class Localuser {
 					return null;
 				}
 				const data = (await res.json()) as {api_key?: unknown};
-				if (!isCurrent()) return null;
+				if (!isCurrent()) {
+					return allowRetry && !this.swapped ? this.getKlipyKey(false) : null;
+				}
 				const key =
 					typeof data?.api_key === "string" && data.api_key.trim() ? data.api_key.trim() : null;
 				if (!key) {
@@ -1036,9 +1043,11 @@ class Localuser {
 		this.refreshGifProviders();
 	}
 	/** Refreshes available GIF providers off the serialized gateway frame pipeline so a slow or
-	 * hanging request never blocks READY or later frames (TASK-10). */
-	private refreshGifProviders() {
-		this.invalidateKlipyKey();
+	 * hanging request never blocks READY or later frames (TASK-10). When KLIPY eligibility changes
+	 * after messages have already rendered, redraws media-bearing messages in the focused channel
+	 * so KLIPY embeds/attachments switch between direct load and the media gate without a reload. */
+	private refreshGifProviders(invalidateKey = true) {
+		if (invalidateKey) this.invalidateKlipyKey();
 		let integrationsUrl: string;
 		try {
 			integrationsUrl = new URL("/_spacebar/api/v1/integrations/gif", this.info.api).href;
@@ -1048,6 +1057,7 @@ class Localuser {
 		}
 		const req = (this.gifProvidersReq ?? 0) + 1;
 		this.gifProvidersReq = req;
+		this.gifProvidersInFlight = true;
 		void apiFetch(integrationsUrl)
 			.then(async (res) => {
 				if (!res.ok) return;
@@ -1055,15 +1065,36 @@ class Localuser {
 					providers?: Record<string, {available?: boolean}>;
 				};
 				if (req !== this.gifProvidersReq || this.swapped) return;
+				const wasKlipy = hasKlipyProvider(this.gifProviders);
 				const providers = data && typeof data === "object" ? data.providers : undefined;
 				this.gifProviders =
 					providers && typeof providers === "object"
 						? Object.keys(providers).filter((p) => providers[p]?.available)
 						: [];
+				this.gifProvidersLoaded = true;
+				if (hasKlipyProvider(this.gifProviders) !== wasKlipy) {
+					this.redrawFocusedMediaMessages();
+				}
 			})
 			.catch((e) => {
 				console.warn("Failed to fetch GIF providers", e);
+			})
+			.finally(() => {
+				if (req === this.gifProvidersReq) this.gifProvidersInFlight = false;
 			});
+	}
+	private redrawFocusedMediaMessages() {
+		const focused = this.channelfocus;
+		if (!focused?.messages) return;
+		for (const msg of focused.messages.values()) {
+			const carrier = msg.forwardSnapshot ?? msg;
+			if (
+				msg.div &&
+				(carrier.embeds?.length || carrier.attachments?.length || carrier.components?.hasMedia)
+			) {
+				msg.generateMessage();
+			}
+		}
 	}
 	inrelation = new Set<User>();
 	/** Releases the focused channel cleanly: collects its composer files and draft back onto it,
@@ -6973,19 +7004,10 @@ class Localuser {
 			}
 		};
 
-		const providers = this.gifProviders.length ? this.gifProviders : ["klipy"];
-		let selectedProvider = providers[0];
-		const isKlipy = (provider: string) => provider.toLowerCase() === "klipy";
-
-		let tabBar: HTMLDivElement | undefined;
-		const tabButtons: HTMLButtonElement[] = [];
-		const markPicked = (btn: HTMLButtonElement, picked: boolean) => {
-			btn.classList.toggle("active", picked);
-			btn.setAttribute("aria-pressed", String(picked));
-		};
-
 		const makeNoticeDiv = (text: string) => {
 			const div = document.createElement("div");
+			div.setAttribute("role", "status");
+			div.setAttribute("aria-live", "polite");
 			div.style.margin = "auto";
 			div.style.padding = "16px";
 			div.style.textAlign = "center";
@@ -6996,6 +7018,25 @@ class Localuser {
 		};
 		const makeErrorDiv = (unavailable: boolean) =>
 			makeNoticeDiv(unavailable ? I18n.gifsUnavailable() : I18n.failedToLoadGifs());
+
+		if (this.gifProvidersLoaded && !this.gifProviders.length) {
+			menu.append(makeErrorDiv(true));
+			return;
+		}
+		if (!this.gifProvidersLoaded && !this.gifProviders.length && !this.gifProvidersInFlight) {
+			this.refreshGifProviders(false);
+		}
+
+		const providers = this.gifProviders.length ? this.gifProviders : ["klipy"];
+		let selectedProvider = providers[0];
+		const isKlipy = (provider: string) => provider.toLowerCase() === "klipy";
+
+		let tabBar: HTMLDivElement | undefined;
+		const tabButtons: HTMLButtonElement[] = [];
+		const markPicked = (btn: HTMLButtonElement, picked: boolean) => {
+			btn.classList.toggle("active", picked);
+			btn.setAttribute("aria-pressed", String(picked));
+		};
 
 		const clearBody = () => {
 			for (const child of [...menu.children]) {
