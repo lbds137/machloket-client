@@ -1,0 +1,37 @@
+---
+id: TASK-395
+title: 'Review lows: remaining UI, settings, MFA test helpers, and PR #537 follow-ups'
+status: To Do
+assignee: []
+created_date: '2026-12-28T04:38:03Z'
+labels:
+  - review-lows
+  - ui
+dependencies: []
+priority: low
+type: chore
+ordinal: 319960
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Split from closed TASK-370 (PR #537 shipped user-visible & core items) plus PR #537 r1 PASS (0M/6L) lows:
+
+From TASK-370 (remaining actionable):
+- Deduplicate capturePrompts/stubUserSettings/makeSettingsUser across mfaFormRetry.test.ts and changeUsernameForm.test.ts; add HTTP method to RecordedRequest in test/setup.ts; use a stable handle in fillPasswordChange; optional mfa_enabled=false label-span cleanup.
+- Drop redundant inline zIndex='200' in Dialog.show (after updating checkURLs.test.ts), migrate backupCodes/login/register to .aboveOverlay or document exclusions, and decide/comment #loading + #recoveryBanner in VERIFY_EMAIL_COVERED.
+- Share change-email form builder between verifyEmailScreen.ts and localuser.ts; propagate or comment stale localuser.user.verified after 400 -> /users/@me re-check; tighten verifyEmailScreen.test.ts gottenReady test, add untimed upload 403 test, and add e2e mock spec for REQUIRE_VERIFIED_EMAIL.
+- Optional openInNewTab(a) helper in utils/, confirmDialog helper for backupCodes/authorizedApps, and vi.waitFor in file.test.ts refreshed-URL test.
+- Optional normalizeVerificationLevel move out of utils/refusalText.ts, share 50009 short-circuit in commands.ts, note/decide stored level 4 save behavior, and add unit tests for thread-from-message, forum post create, poll vote/expire, and context-command 50009 paths.
+- e2e/session-401.spec.ts: release memberHeld in try/finally and verify phone/width clip assertions; e2e coverage for channel.focus 404 when target deleted without MESSAGE_DELETE; optional re-read MFA factor at submit time; optional move of 429 message-edit/thread-rename tests out of automodAlerts.test.ts.
+- Optional RoleList non-channel test/comment, returnFromSub cleanup, hasCachedMiss mention-budget exemption, and .friendTab --tab-pad-x scoping.
+
+From PR #537 (844391ca, r1 PASS 0M/6L):
+- (1) Give ImageInput's button container a fallback accessible name (e.g. I18n.settings.img()) or img alt when label is empty (settings.ts:1433).
+- (2) Add a keyboard-activation assertion (Enter/Space triggering hidden file input click) for ImageInput in formInputNames.test.ts.
+- (3) Rename onFocus -> onActivate in wireSearchResultActivation (utils/searchView.ts:37).
+- (4) Rename AutoMod test at automod.test.ts:711 ('clears stale bannerError on close' -> 'does not leave a list banner after closing').
+- (5) Rename *Deleted* AutoMod alert-channel translation keys (actionAlertChannelDeleted / actionAlertChannelDeletedError / summaryActionAlertDeleted) or flag the copy change for translators.
+- (6) Comment why searchView.test.ts afterEach viewport reset is conditional (or make it unconditional).
+<!-- SECTION:DESCRIPTION:END -->

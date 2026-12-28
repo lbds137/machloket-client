@@ -3,10 +3,10 @@ id: TASK-370
 title: >-
   Review lows: initials, RoleList/settings, markdown cache and pfp comments (PRs
   #478, #481, #487, #496)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-26T20:56:13Z'
-updated_date: '2026-12-28T02:25:35Z'
+updated_date: '2026-12-28T04:38:29Z'
 labels:
   - review-lows
   - ui
@@ -72,4 +72,6 @@ PR #515 (TASK-126, r1 PASS 0M/4L, merged 01c2c46a — folded PR #504 user.ts MAN
 2026-12-27 (PR #528 TASK-390 r3 PASS 0M/3L, merged e63213b3): (1) optionally move the 429 message-edit / thread-rename tests out of automodAlerts.test.ts next to existing edit/channel-settings tests; (2) start the AutoMod notice author button and aria-label from this.member?.name ?? this.author.name on first paint (matching reply chip and notification); (3) make the e2e #channelw overflow check fail loudly if #channelw is missing instead of returning 0.
 
 2026-12-27 (PR #535 TASK-393 r1 PASS 0M/6L, a193c76d): (3) consider aria-labelledby or <label> instead of copying label text into aria-label on TextInput/DateInput; (4) deduplicate generateHTML between TextInput and DateInput; (5) check/name remaining settings.ts inputs (MDInput, ColorInput, FileInput, EmojiInput).
+
+2026-12-27: Closed after PR #537 (844391ca, r1 PASS 0M/6L) shipped user-visible AutoMod, settings input names, message hydration, token rotation, and CSS items; remaining actionable items + PR #537 lows moved to TASK-395, external waits moved to Deferred TASK-396.
 <!-- SECTION:NOTES:END -->

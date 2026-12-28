@@ -1,10 +1,10 @@
 ---
 id: TASK-368
 title: 'Review lows: membersView and searchView history markers (PR #467)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-26T20:56:11Z'
-updated_date: '2026-12-27T15:55:58Z'
+updated_date: '2026-12-28T04:38:26Z'
 labels:
   - review-lows
   - navigation
@@ -32,4 +32,6 @@ PR #516 (TASK-383, r1 PASS 0M/4L, merged 1ce491da): (1) break or document the me
 2026-12-27 (PR #517, 7b5a1069): Shipped all four PR #516 lows (broke membersView <-> searchView cycle via setBeforeMembersOpen, added teardown closeTimer inline comment, asserted .searchViewClosing cleared on members open, and tested Enter activation focus on search result). Added PR #517 r1 PASS (0M/6L) lows for this area: (5) consider making setBeforeMembersOpen warn or append if a second caller registers; (6) drive the search-result Enter focus test through the production click handler.
 
 2026-12-27 (PR #522, 2fa21ae3): Shipped close->reopen history marker race fix (suppressPop re-seat in consumeMembersPop/consumeSearchPop) and aligned marker reuse across membersView and searchView. Added PR #522 r1 PASS (0M/8L) low (5): tighten afterEach inert check in membersView.test.ts:63 and searchView.test.ts:66 to assert panel.inert === inPhoneLayout() instead of excluding #sideContainDiv.
+
+2026-12-27: Closed — all remaining items shipped in PR #537 (844391ca, r1 PASS 0M/6L).
 <!-- SECTION:NOTES:END -->
