@@ -378,3 +378,40 @@ it("unsorted server tags do not send a no-op PATCH when toggled back", async () 
 	expect(sent).toEqual([{applied_tags: ["t1", "t2", "t3"]}]);
 	expect(picked()).toEqual(["Bug", "Docs"]);
 });
+
+it("editTags drops deleted tag ids no longer in the parent forum's availableTags", async () => {
+	const {answers, sent, tagElms, picked} = openTagDialog(["t1", "deleted-tag"]);
+
+	expect(picked()).toEqual(["Bug"]);
+	// Adding Docs sends only available tags, dropping "deleted-tag" that has no button.
+	tagElms[1].click();
+	await vi.waitFor(() => expect(sent).toHaveLength(1));
+	expect(sent[0]).toEqual({applied_tags: ["t1", "t2"]});
+	answers[0](Response.json({}));
+	await settle();
+	expect(picked()).toEqual(["Bug", "Docs"]);
+});
+
+it("editTags preserves applied moderated tags for non-moderators while still dropping deleted ids", async () => {
+	const sent = captureRequests(`${API}/channels/th1`, () => Response.json({}));
+	const parent = Object.create(Channel.prototype) as InstanceType<typeof Channel>;
+	parent.availableTags = [
+		new Tag({id: "t1", name: "Bug", moderated: false}, parent),
+		new Tag({id: "t-mod", name: "Triaged", moderated: true}, parent),
+	];
+	const thread = Object.assign(Object.create(Channel.prototype), {
+		id: "th1",
+		headers: {},
+		appliedTags: ["t-mod", "deleted-tag", "t-mod"],
+		parent,
+		owner: {info: {api: API}},
+		hasPermission: () => false,
+	}) as InstanceType<typeof Channel>;
+
+	thread.editTags();
+	const tagElms = document.querySelectorAll<HTMLElement>(".forumTagSelect .forumTag");
+	expect(tagElms).toHaveLength(1); // moderated tag is hidden from non-moderators
+	tagElms[0].click();
+	await vi.waitFor(() => expect(sent).toHaveLength(1));
+	expect(sent[0]).toEqual({applied_tags: ["t-mod", "t1"]});
+});
