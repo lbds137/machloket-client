@@ -304,6 +304,42 @@ it("TASK-375: late bfcache carry restores notifiedThisSession so a second sign-i
 	expect(dialogTexts()).toEqual([]);
 });
 
+it("TASK-399: expired late bfcache carry keeps notifiedThisSession cleared so a later sign-in shows one Dialog", async () => {
+	stubFullLocalStorage();
+	const u = adduser(account("before-expired-late@example.test"));
+	await vi.waitFor(() => {
+		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+	});
+	document.querySelectorAll(".background").forEach((el) => el.remove());
+
+	// Chromium bfcache ordering: pageshow sees null, then an expired late carry arrives.
+	sessionStorage.removeItem(HANDOFF_KEY);
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+	const staleAt = String(Date.now() - 60_000);
+	sessionStorage.setItem(
+		HANDOFF_KEY,
+		JSON.stringify({
+			currentuser: u.uid,
+			users: {[u.uid]: account("before-expired-late@example.test")},
+		}),
+	);
+	sessionStorage.setItem("machloket.sessionAccountsBase", "n");
+	sessionStorage.setItem("machloket.sessionAccountsAt", staleAt);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: "machloket.sessionAccountsAt",
+			newValue: staleAt,
+			storageArea: sessionStorage,
+		}),
+	);
+
+	// Expired carry dropped: a later session-only sign-in must show exactly one Dialog.
+	adduser(account("after-expired-late@example.test"));
+	await vi.waitFor(() => {
+		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+	});
+});
+
 it("PR #499 r3: markAccountSessionNotified after Dialog settlement does not roll back on a later chunk-load failure", async () => {
 	stubFullLocalStorage();
 	let a!: InstanceType<typeof Specialuser>;

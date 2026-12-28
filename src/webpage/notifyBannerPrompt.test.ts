@@ -99,5 +99,5 @@ it("the bar stays up when the message's prompt resolves default (no decision yet
 it("the bar hides when the message's prompt is denied", async () => {
 	const banner = await promptSettlesWith("denied");
 
-	expect(banner.hidden).toBe(true);
+	await vi.waitFor(() => expect(banner.hidden).toBe(true));
 });

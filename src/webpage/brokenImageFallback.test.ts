@@ -808,4 +808,78 @@ describe("image fallback recovery on window online", () => {
 			parent?.remove();
 		}
 	});
+
+	it("TASK-399: inplace recovery drops instead of overwriting a newer src or unhidden img", async () => {
+		const {onImgBroken} = await import("./utils/imgFallback");
+		const RealImage = globalThis.Image;
+		FakeProbeImage.last = [];
+		globalThis.Image = FakeProbeImage as unknown as typeof Image;
+		const container = document.createElement("div");
+		document.body.append(container);
+		try {
+			const swapped = document.createElement("img");
+			swapped.src = `${CDN}/old-inplace.png`;
+			container.append(swapped);
+			onImgBroken(swapped, () => {
+				swapped.src = `${CDN}/fb-inplace.png`;
+			});
+			swapped.dispatchEvent(new Event("error"));
+			expect(swapped.src).toBe(`${CDN}/fb-inplace.png`);
+
+			// Caller navigates/updates the img to a newer source before online fires.
+			swapped.src = `${CDN}/newer-inplace.png`;
+
+			const unhid = document.createElement("img");
+			unhid.src = `${CDN}/old-hidden.png`;
+			container.append(unhid);
+			onImgBroken(unhid, () => {
+				unhid.hidden = true;
+			});
+			unhid.dispatchEvent(new Event("error"));
+			expect(unhid.hidden).toBe(true);
+			unhid.hidden = false;
+
+			window.dispatchEvent(new Event("online"));
+			const probedSrcs = FakeProbeImage.last.map((p) => p.src);
+			expect(probedSrcs).not.toContain(`${CDN}/old-inplace.png`);
+			expect(probedSrcs).not.toContain(`${CDN}/old-hidden.png`);
+			expect(swapped.src).toBe(`${CDN}/newer-inplace.png`);
+		} finally {
+			globalThis.Image = RealImage;
+			container.remove();
+		}
+	});
+
+	it("TASK-399: caps online recovery probes after 5 consecutive failures", async () => {
+		const {onImgBroken} = await import("./utils/imgFallback");
+		const RealImage = globalThis.Image;
+		FakeProbeImage.last = [];
+		globalThis.Image = FakeProbeImage as unknown as typeof Image;
+		const container = document.createElement("div");
+		document.body.append(container);
+		try {
+			const img = document.createElement("img");
+			img.src = `${CDN}/capped.png`;
+			container.append(img);
+			onImgBroken(img, () => {
+				img.src = `${CDN}/capped-fb.png`;
+			});
+			img.dispatchEvent(new Event("error"));
+
+			for (let i = 0; i < 5; i++) {
+				window.dispatchEvent(new Event("online"));
+				const latest = FakeProbeImage.last.at(-1)!;
+				expect(latest.src).toBe(`${CDN}/capped.png`);
+				latest.onerror?.();
+			}
+			expect(FakeProbeImage.last).toHaveLength(5);
+
+			// 6th online event must not issue another probe.
+			window.dispatchEvent(new Event("online"));
+			expect(FakeProbeImage.last).toHaveLength(5);
+		} finally {
+			globalThis.Image = RealImage;
+			container.remove();
+		}
+	});
 });

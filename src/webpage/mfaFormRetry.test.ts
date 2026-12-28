@@ -15,6 +15,7 @@ type SubForm = {
 	submit(): Promise<void>;
 	names: Map<string, {value: string}>;
 	owner: InstanceType<typeof Options>;
+	options: {container: WeakRef<HTMLDivElement>};
 };
 type CapturedMeta = {method: string; headers: Headers};
 
@@ -155,8 +156,10 @@ async function openSecuritySubForm(
 
 function fillPasswordChange(sub: SubForm, oldPw: string, newPw: string) {
 	sub.names.get("password")!.value = oldPw;
+	const root = sub.options.container.deref();
+	if (!root) throw new Error("Missing sub-form container");
 	for (const label of [I18n.localuser["newPassword:"](), I18n.login.enterPAgain()]) {
-		const input = document.querySelector<HTMLInputElement>(
+		const input = root.querySelector<HTMLInputElement>(
 			`input[type="password"][aria-label="${CSS.escape(label)}"]`,
 		);
 		if (!input) throw new Error(`Missing password input: ${label}`);

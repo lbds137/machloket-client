@@ -188,13 +188,42 @@ async function captureMockAuthState(
 			)
 			.toBe(true);
 		await drain(page);
-		expect(escaped, `${OFF_PREVIEW_MESSAGE} during shared login`).toEqual([]);
-		expect(handle.unmocked, "same-origin requests during shared login").toEqual([]);
-		expect(handle.contract.wrong, "mock answers the server never sends").toEqual([]);
-		expect(violations, CSP_VIOLATIONS).toEqual([]);
+		assertContextGuards({escaped, violations, handle, label: "during shared login"});
 		return await context.storageState();
 	} finally {
 		await context.close();
+	}
+}
+
+export function assertContextGuards({
+	escaped,
+	violations,
+	handle,
+	label,
+}: {
+	escaped?: string[];
+	violations?: CspViolation[];
+	handle?: MockInstanceHandle;
+	label?: string;
+}): void {
+	const suffix = label ? ` ${label}` : "";
+	if (escaped) {
+		expect(escaped, `${OFF_PREVIEW_MESSAGE}${suffix}`).toEqual([]);
+	}
+	if (handle) {
+		expect(
+			handle.unmocked,
+			label ? `same-origin requests${suffix}` : "same-origin requests the mock doesn't answer",
+		).toEqual([]);
+		expect(handle.contract.wrong, "mock answers the server never sends").toEqual([]);
+		// A spec for a new mock answer has to see whether that answer was read at all.
+		const {unchecked} = handle.contract;
+		if (unchecked.length) {
+			console.log(`not covered by the server's schemas:\n  ${unchecked.join("\n  ")}`);
+		}
+	}
+	if (violations) {
+		expect(violations, CSP_VIOLATIONS).toEqual([]);
 	}
 }
 
@@ -226,13 +255,7 @@ export const test = base.extend<{
 	mockInstance: async ({page, mockInstanceOptions}, use) => {
 		const handle = await mountMockInstance(page, mockInstanceOptions);
 		await use(handle);
-		expect(handle.unmocked, "same-origin requests the mock doesn't answer").toEqual([]);
-		expect(handle.contract.wrong, "mock answers the server never sends").toEqual([]);
-		// A spec for a new mock answer has to see whether that answer was read at all.
-		const {unchecked} = handle.contract;
-		if (unchecked.length) {
-			console.log(`not covered by the server's schemas:\n  ${unchecked.join("\n  ")}`);
-		}
+		assertContextGuards({handle});
 	},
 });
 

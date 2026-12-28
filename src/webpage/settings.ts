@@ -3350,6 +3350,7 @@ class Form implements OptionsElement<object> {
 			this.options.subOptions.submit();
 			return;
 		}
+		// Queued edits are intentionally dropped if a successful save closes the form.
 		if (this.closed) return;
 		const active = this.inFlight.get(this.fetchURL);
 		if (active) {
@@ -3388,13 +3389,9 @@ class Form implements OptionsElement<object> {
 				}
 			}
 			const promises: Promise<void>[] = [];
-			const values = new Map<string, unknown>();
+			const values = this.currentVisibleValues();
 			const changed = new Set<string>();
-			for (const [name, input] of this.names) {
-				// Not sent, so an edit to it is still unsaved after this.
-				if (this.hiddenInputs.has(input)) continue;
-				const value = this.fieldValue(input);
-				values.set(name, value);
+			for (const [name, value] of values) {
 				if (value !== this.baseline.get(name)) changed.add(name);
 			}
 			for (const thing of this.names.keys()) {
