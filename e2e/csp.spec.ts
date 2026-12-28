@@ -142,6 +142,7 @@ test("the sign-up page loads hCaptcha script, subdomain asset, stylesheet, and f
 }) => {
 	void mockInstance;
 	let frameRequested = false;
+	let apexFrameRequested = false;
 	await page.route("**/api/v9/auth/register", (route) =>
 		route.fulfill({
 			status: 400,
@@ -156,7 +157,15 @@ test("the sign-up page loads hCaptcha script, subdomain asset, stylesheet, and f
 		route.fulfill({
 			contentType: "text/javascript",
 			body: `
-				window.__hc = {api: true, apex: false, sub: false, style: false, frame: false};
+				window.__hc = {
+					api: true,
+					apex: false,
+					sub: false,
+					style: false,
+					apexStyle: false,
+					frame: false,
+					apexFrame: false,
+				};
 				const apex = document.createElement("script");
 				apex.src = "https://hcaptcha.com/1/apex.js";
 				document.head.append(apex);
@@ -168,10 +177,19 @@ test("the sign-up page loads hCaptcha script, subdomain asset, stylesheet, and f
 				link.href = "https://newassets.hcaptcha.com/c/test/widget.css";
 				link.onload = () => { window.__hc.style = true; };
 				document.head.append(link);
+				const apexLink = document.createElement("link");
+				apexLink.rel = "stylesheet";
+				apexLink.href = "https://hcaptcha.com/c/test/apex.css";
+				apexLink.onload = () => { window.__hc.apexStyle = true; };
+				document.head.append(apexLink);
 				const iframe = document.createElement("iframe");
 				iframe.src = "https://assets.hcaptcha.com/captcha/v1/challenge.html";
 				iframe.onload = () => { window.__hc.frame = true; };
 				document.body.append(iframe);
+				const apexIframe = document.createElement("iframe");
+				apexIframe.src = "https://hcaptcha.com/captcha/v1/apex-challenge.html";
+				apexIframe.onload = () => { window.__hc.apexFrame = true; };
+				document.body.append(apexIframe);
 			`,
 		}),
 	);
@@ -193,11 +211,24 @@ test("the sign-up page loads hCaptcha script, subdomain asset, stylesheet, and f
 			body: ".h-captcha { outline: none; }",
 		}),
 	);
+	await page.route("https://hcaptcha.com/c/test/apex.css", (route) =>
+		route.fulfill({
+			contentType: "text/css",
+			body: ".h-captcha-apex { outline: none; }",
+		}),
+	);
 	await page.route("https://assets.hcaptcha.com/captcha/v1/challenge.html", (route) => {
 		frameRequested = true;
 		return route.fulfill({
 			contentType: "text/html",
 			body: "<!doctype html><html><body>challenge</body></html>",
+		});
+	});
+	await page.route("https://hcaptcha.com/captcha/v1/apex-challenge.html", (route) => {
+		apexFrameRequested = true;
+		return route.fulfill({
+			contentType: "text/html",
+			body: "<!doctype html><html><body>apex challenge</body></html>",
 		});
 	});
 
@@ -233,13 +264,30 @@ test("the sign-up page loads hCaptcha script, subdomain asset, stylesheet, and f
 				() =>
 					(
 						window as {
-							__hc?: {api: boolean; apex: boolean; sub: boolean; style: boolean; frame: boolean};
+							__hc?: {
+								api: boolean;
+								apex: boolean;
+								sub: boolean;
+								style: boolean;
+								apexStyle: boolean;
+								frame: boolean;
+								apexFrame: boolean;
+							};
 						}
 					).__hc,
 			),
 		)
-		.toEqual({api: true, apex: true, sub: true, style: true, frame: true});
+		.toEqual({
+			api: true,
+			apex: true,
+			sub: true,
+			style: true,
+			apexStyle: true,
+			frame: true,
+			apexFrame: true,
+		});
 	expect(frameRequested).toBe(true);
+	expect(apexFrameRequested).toBe(true);
 });
 
 test("a non-hCaptcha third-party script URL is still refused", async ({page, cspViolations}) => {
@@ -331,5 +379,50 @@ test("the sound editor parses its formulas and loads its worklet under the polic
 	// module rejects there, as a page error.
 	await page.locator("body").click();
 	await drain(page);
+	expect(errors).toEqual([]);
+});
+
+// The WebKit OPFS file-writing fallback worker (utils/utils.ts Directory.initWorker ->
+// utils/dirrWorker.ts) loads as a bundled same-origin classic Worker and writes via
+// FileSystemFileHandle.createSyncAccessHandle(). Runs under both chromium-phone and webkit-phone.
+test("the bundled dirrWorker loads and writes to OPFS under the policy", async ({page}) => {
+	const errors: string[] = [];
+	page.on("pageerror", (error) => errors.push(error.message));
+	await page.goto("/");
+	await expect(page.locator("body")).toBeAttached();
+	const workerFiles = readdirSync(new URL("../dist/webpage/assets/", import.meta.url)).filter(
+		(name) => /^dirrWorker-[\w-]+\.js$/.test(name),
+	);
+	expect(workerFiles).toHaveLength(1);
+	const outcome = await page.evaluate(async (url) => {
+		const fileName = `csp-dirr-worker-${Math.random().toString(36).slice(2)}.txt`;
+		const root = await navigator.storage.getDirectory();
+		const file = await root.getFileHandle(fileName, {create: true});
+		let worker: Worker | undefined;
+		try {
+			worker = new Worker(url);
+			const payload = new TextEncoder().encode("written by dirrWorker");
+			const token = 42;
+			const reply = await new Promise<unknown>((resolve) => {
+				const timer = setTimeout(() => resolve("no reply in 5 s"), 5000);
+				worker!.onmessage = (event) => {
+					clearTimeout(timer);
+					resolve(event.data);
+				};
+				worker!.onerror = (event) => {
+					clearTimeout(timer);
+					resolve(`worker error: ${event.message || "unknown"}`);
+				};
+				worker!.postMessage([file, payload.buffer, token]);
+			});
+			const text =
+				Array.isArray(reply) && reply[1] === true ? await (await file.getFile()).text() : null;
+			return {reply, text};
+		} finally {
+			worker?.terminate();
+			await root.removeEntry(fileName).catch(() => {});
+		}
+	}, `/assets/${workerFiles[0]}`);
+	expect(outcome).toEqual({reply: [42, true], text: "written by dirrWorker"});
 	expect(errors).toEqual([]);
 });
