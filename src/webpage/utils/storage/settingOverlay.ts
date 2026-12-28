@@ -632,7 +632,8 @@ function onSessionStorage(event: StorageEvent): void {
 	try {
 		if (event.storageArea !== sessionStorage) return;
 		if (!awaitingLateCarry) return;
-		if (lateCarryArmedAt === undefined || Date.now() - lateCarryArmedAt > HANDOFF_TTL_MS) {
+		const now = Date.now();
+		if (lateCarryArmedAt === undefined || !isFreshStamp(lateCarryArmedAt, HANDOFF_TTL_MS, now)) {
 			awaitingLateCarry = false;
 			lateCarryArmedAt = undefined;
 			clearedAccountNotifiedOnPageShow = false;
@@ -650,7 +651,7 @@ function onSessionStorage(event: StorageEvent): void {
 		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
 		awaitingLateCarry = false;
 		lateCarryArmedAt = undefined;
-		if (!isFreshHandoff(handoffAt)) {
+		if (!isFreshHandoff(handoffAt, now)) {
 			clearedAccountNotifiedOnPageShow = false;
 			notifiedThisSession.delete("account");
 			endSessionOnlyHandoff();

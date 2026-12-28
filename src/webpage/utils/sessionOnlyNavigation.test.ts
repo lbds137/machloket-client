@@ -719,7 +719,7 @@ it("TASK-375: expired late sessionStorage hand-off clears keys when awaiting car
 	// Subcase 2: live overlay active (not awaiting late carry, e.g. same-origin iframe write or
 	// newer sign-in during task gap) -> never overwrites live overlay or clears the other frame's carry.
 	const live = adduser(account("still-live@session-nav.test"));
-	const freshAt = String(clock.start + 11);
+	const freshAt = String(clock.start + 10);
 	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, expiredPayload);
 	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
 	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, freshAt);

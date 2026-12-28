@@ -5,13 +5,12 @@ export interface GatewayJsonFramer {
 /**
  * Incrementally frames balanced top-level JSON objects from a stream of decoded gateway chunks.
  * Consecutive zlib-stream flushes can coalesce into `{...}{...}` in one chunk while `handleEvent`
- * awaits, or split mid-string/mid-object across many chunks. Keeping scan state across `push()`
- * calls avoids quadratic rescanning of large split payloads like `READY`.
+ * awaits, or split mid-string/mid-object across many chunks. Scanning only each incoming chunk
+ * and joining buffered segments on frame close avoids both quadratic rescanning and repeated
+ * string flattening on large split payloads like `READY`.
  */
 export function createGatewayJsonFramer(): GatewayJsonFramer {
-	let buf = "";
-	let objStart = -1;
-	let scanPos = 0;
+	let parts: string[] = [];
 	let depth = 0;
 	let inStr = false;
 	let esc = false;
@@ -19,37 +18,50 @@ export function createGatewayJsonFramer(): GatewayJsonFramer {
 	return {
 		push(chunk: string): string[] {
 			if (!chunk) return [];
-			buf += chunk;
 			const frames: string[] = [];
+			let pos = 0;
 
-			while (buf.length) {
-				if (objStart === -1) {
-					let i = 0;
-					while (i < buf.length && buf.charCodeAt(i) <= 32) i++;
-					if (i >= buf.length) {
-						buf = "";
-						break;
-					}
-					if (buf[i] !== "{") {
-						const nextObj = buf.indexOf("{", i);
-						if (nextObj === -1) {
-							buf = "";
-							break;
-						}
-						buf = buf.slice(nextObj);
-						continue;
-					}
-					if (i > 0) buf = buf.slice(i);
-					objStart = 0;
-					scanPos = 1;
+			while (pos < chunk.length) {
+				if (depth === 0) {
+					const start = chunk.indexOf("{", pos);
+					if (start === -1) break;
+					pos = start + 1;
 					depth = 1;
 					inStr = false;
 					esc = false;
+					const openStart = start;
+					let end = -1;
+					for (; pos < chunk.length; pos++) {
+						const ch = chunk[pos];
+						if (inStr) {
+							if (esc) esc = false;
+							else if (ch === "\\") esc = true;
+							else if (ch === '"') inStr = false;
+						} else if (ch === '"') {
+							inStr = true;
+						} else if (ch === "{") {
+							depth++;
+						} else if (ch === "}") {
+							depth--;
+							if (depth === 0) {
+								end = pos + 1;
+								pos = end;
+								break;
+							}
+						}
+					}
+					if (end !== -1) {
+						frames.push(chunk.slice(openStart, end));
+					} else {
+						parts.push(chunk.slice(openStart));
+					}
+					continue;
 				}
 
+				const segStart = pos;
 				let end = -1;
-				for (let j = scanPos; j < buf.length; j++) {
-					const ch = buf[j];
+				for (; pos < chunk.length; pos++) {
+					const ch = chunk[pos];
 					if (inStr) {
 						if (esc) esc = false;
 						else if (ch === "\\") esc = true;
@@ -61,21 +73,19 @@ export function createGatewayJsonFramer(): GatewayJsonFramer {
 					} else if (ch === "}") {
 						depth--;
 						if (depth === 0) {
-							end = j + 1;
+							end = pos + 1;
+							pos = end;
 							break;
 						}
 					}
 				}
-
-				if (end === -1) {
-					scanPos = buf.length;
-					break;
+				if (end !== -1) {
+					parts.push(chunk.slice(segStart, end));
+					frames.push(parts.join(""));
+					parts = [];
+				} else {
+					parts.push(chunk.slice(segStart));
 				}
-
-				frames.push(buf.slice(objStart, end));
-				buf = buf.slice(end);
-				objStart = -1;
-				scanPos = 0;
 			}
 
 			return frames;
