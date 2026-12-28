@@ -2,7 +2,13 @@ import {mkdtempSync, readFileSync, readdirSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {expect, type BrowserContext} from "@playwright/test";
-import {test, drain} from "./fixtures";
+import {
+	test,
+	drain,
+	OFF_PREVIEW_MESSAGE,
+	projectContextOptions,
+	watchOffPreviewNetwork,
+} from "./fixtures";
 import {CSP_VIOLATIONS, watchCspViolations} from "./cspNet";
 
 // The Content-Security-Policy the client ships (src/webpage/utils/contentSecurityPolicy.ts).
@@ -394,13 +400,15 @@ test("the sound editor parses its formulas and loads its worklet under the polic
 // The bundled asset that Directory.initWorker loads on WebKit (utils/dirrWorker.ts) runs as a
 // same-origin classic Worker and writes via FileSystemFileHandle.createSyncAccessHandle().
 // Playwright's default WebKit context is ephemeral (OPFS getDirectory() rejects with UnknownError),
-// so WebKit uses a persistent profile directory to exercise the real OPFS write path under CSP.
+// so WebKit uses a persistent profile directory (leaving the fixture `page` for Chromium only) with
+// the shared project device options, blocked service workers, off-preview net, and CSP watcher.
+// Note: dedicated-worker CSP violations don't fire on the document (e2e/cspNet.ts); worker-side
+// refusals are caught via the `[42, true]` reply check.
 test("the bundled dirrWorker loads and writes to OPFS under the policy", async ({
 	page,
 	browser,
 	browserName,
-	baseURL,
-}) => {
+}, testInfo) => {
 	const workerFile = builtAsset("dirrWorker");
 	let persistent: BrowserContext | undefined;
 	let userDataDir: string | undefined;
@@ -409,17 +417,16 @@ test("the bundled dirrWorker loads and writes to OPFS under the policy", async (
 			browserName === "webkit"
 				? await (async () => {
 						userDataDir = mkdtempSync(join(tmpdir(), "machloket-webkit-opfs-"));
-						persistent = await browser.browserType().launchPersistentContext(userDataDir, {
-							baseURL,
-						});
-						const previewOrigin = new URL(baseURL!).origin;
-						await persistent.route(
-							(url) => url.origin !== previewOrigin,
-							(route) => route.abort(),
-						);
+						persistent = await browser
+							.browserType()
+							.launchPersistentContext(
+								userDataDir,
+								projectContextOptions(testInfo.project.use, {serviceWorkers: "block"}),
+							);
 						return persistent.pages()[0] ?? (await persistent.newPage());
 					})()
 				: page;
+		const persistentEscaped = persistent ? await watchOffPreviewNetwork(persistent) : null;
 		const persistentViolations = persistent ? await watchCspViolations(persistent) : null;
 		const errors: string[] = [];
 		targetPage.on("pageerror", (error) => errors.push(error.message));
@@ -456,6 +463,9 @@ test("the bundled dirrWorker loads and writes to OPFS under the policy", async (
 		}, `/assets/${workerFile}`);
 		expect(outcome).toEqual({reply: [42, true], text: "written by dirrWorker"});
 		expect(errors).toEqual([]);
+		if (persistentEscaped) {
+			expect(persistentEscaped, OFF_PREVIEW_MESSAGE).toEqual([]);
+		}
 		if (persistentViolations) {
 			expect(persistentViolations, CSP_VIOLATIONS).toEqual([]);
 		}

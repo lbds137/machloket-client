@@ -116,18 +116,17 @@ async function loginViaUI(page: Page): Promise<void> {
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
 }
 
-/** Runs the real UI login once per Playwright worker against the default mock and captures
- * its storageState so deep-link specs reuse the exact localStorage written by the built app.
- * Mirrors the active project's device profile so any UA/viewport-dependent storage matches. */
-async function captureMockAuthState(
-	browser: Browser,
+/** Builds BrowserContext / launchPersistentContext options mirroring the active project's
+ * device profile, keeping service workers blocked unless overridden by the caller. */
+export function projectContextOptions(
 	projectUse: WorkerInfo["project"]["use"],
-): Promise<CachedStorageState> {
+	overrides?: {serviceWorkers?: "allow" | "block"},
+) {
 	// Playwright rejects deviceScaleFactor and isMobile when viewport is explicitly null.
 	const hasViewport = projectUse?.viewport !== null;
-	const context = await browser.newContext({
+	return {
 		baseURL: projectUse?.baseURL ?? MOCK_INSTANCE_ORIGIN,
-		serviceWorkers: projectUse?.serviceWorkers ?? "block",
+		serviceWorkers: overrides?.serviceWorkers ?? projectUse?.serviceWorkers ?? "block",
 		locale: projectUse?.locale ?? "en-US",
 		timezoneId: projectUse?.timezoneId ?? "UTC",
 		...(projectUse?.userAgent !== undefined ? {userAgent: projectUse.userAgent} : {}),
@@ -138,17 +137,38 @@ async function captureMockAuthState(
 			: {}),
 		...(projectUse?.isMobile !== undefined && hasViewport ? {isMobile: projectUse.isMobile} : {}),
 		...(projectUse?.hasTouch !== undefined ? {hasTouch: projectUse.hasTouch} : {}),
+	};
+}
+
+export const OFF_PREVIEW_MESSAGE = `requests that left ${PREVIEW}`;
+
+/** Installs the harness's off-preview HTTP and WebSocket abort net on a BrowserContext and
+ * returns the live list of escaped URLs for teardown assertions. */
+export async function watchOffPreviewNetwork(context: BrowserContext): Promise<string[]> {
+	const escaped: string[] = [];
+	await context.route(OFF_PREVIEW, (route) => {
+		escaped.push(route.request().url());
+		return route.abort();
 	});
+	// Registered at context level, so the mock's page-level gateway route wins for its
+	// own socket; every other socket lands here.
+	await context.routeWebSocket(/.*/, (ws) => {
+		escaped.push(ws.url());
+		ws.close().catch(() => {});
+	});
+	return escaped;
+}
+
+/** Runs the real UI login once per Playwright worker against the default mock and captures
+ * its storageState so deep-link specs reuse the exact localStorage written by the built app.
+ * Mirrors the active project's device profile so any UA/viewport-dependent storage matches. */
+async function captureMockAuthState(
+	browser: Browser,
+	projectUse: WorkerInfo["project"]["use"],
+): Promise<CachedStorageState> {
+	const context = await browser.newContext(projectContextOptions(projectUse));
 	try {
-		const escaped: string[] = [];
-		await context.route(OFF_PREVIEW, (route) => {
-			escaped.push(route.request().url());
-			return route.abort();
-		});
-		await context.routeWebSocket(/.*/, (ws) => {
-			escaped.push(ws.url());
-			ws.close().catch(() => {});
-		});
+		const escaped = await watchOffPreviewNetwork(context);
 		const violations = await watchCspViolations(context);
 		const page = await context.newPage();
 		const handle = await mountMockInstance(page);
@@ -197,19 +217,9 @@ export const test = base.extend<{
 	],
 	network: [
 		async ({context}, use) => {
-			const escaped: string[] = [];
-			await context.route(OFF_PREVIEW, (route) => {
-				escaped.push(route.request().url());
-				return route.abort();
-			});
-			// Registered at context level, so the mock's page-level gateway route wins for its
-			// own socket; every other socket lands here.
-			await context.routeWebSocket(/.*/, (ws) => {
-				escaped.push(ws.url());
-				ws.close().catch(() => {});
-			});
+			const escaped = await watchOffPreviewNetwork(context);
 			await use();
-			expect(escaped, `requests that left ${PREVIEW}`).toEqual([]);
+			expect(escaped, OFF_PREVIEW_MESSAGE).toEqual([]);
 		},
 		{auto: true},
 	],
