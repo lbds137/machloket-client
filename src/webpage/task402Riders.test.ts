@@ -86,9 +86,15 @@ describe("TASK-402 riders", () => {
 		ch.createguildHTML();
 		ch.createguildHTML();
 
-		const dragAdds = addSpy.mock.calls.filter(
-			([type]) => type === "dragstart" || type === "dragend",
-		);
+		const dragEvents = new Set([
+			"dragstart",
+			"dragend",
+			"dragenter",
+			"dragover",
+			"dragleave",
+			"drop",
+		]);
+		const dragAdds = addSpy.mock.calls.filter(([type]) => dragEvents.has(String(type)));
 		expect(dragAdds).toHaveLength(0);
 
 		div.dispatchEvent(new Event("dragstart"));
@@ -132,6 +138,42 @@ describe("TASK-402 riders", () => {
 
 		m2.deleteEvent();
 		expect(ch.topid).toBe("m3");
+	});
+
+	it("Message.deleteEvent leaves topid alone when prev exists so grabBefore(prev) still fetches", async () => {
+		const captured: string[] = [];
+		const ch = stubChannel({
+			beforeProms: new Map(),
+			fetchHistoryPage: vi.fn(async (query: string) => {
+				captured.push(query);
+				return [];
+			}),
+		});
+		(ch.owner as unknown as {localuser: {rebuildGen: number}}).localuser.rebuildGen = 0;
+		const m1 = Object.assign(Object.create(Message.prototype), {
+			id: "m1",
+			owner: ch,
+			message_reference: undefined,
+			generateMessage: vi.fn(),
+		}) as InstanceType<typeof Message>;
+		const m2 = Object.assign(Object.create(Message.prototype), {
+			id: "m2",
+			owner: ch,
+			message_reference: undefined,
+			generateMessage: vi.fn(),
+		}) as InstanceType<typeof Message>;
+		ch.messages.set(m1.id, m1);
+		ch.messages.set(m2.id, m2);
+		ch.idToNext.set(m1.id, m2.id);
+		ch.idToPrev.set(m2.id, m1.id);
+		// Full 100-message page sets topid to the 99th message (m2) while m1 is older (prev).
+		ch.topid = m2.id;
+
+		m2.deleteEvent();
+		expect(ch.topid).toBe(m2.id);
+
+		await ch.grabBefore(m1.id);
+		expect(captured).toEqual(["before=m1"]);
 	});
 
 	it("re-tapping the open channel catches a rejected focus() without unhandledrejection", async () => {

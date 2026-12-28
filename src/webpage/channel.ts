@@ -1739,9 +1739,9 @@ class Channel extends SnowFlake {
 	static lastDragDiv = document.createElement("div");
 	coatDropDiv(div: HTMLDivElement, container: HTMLElement | false = false) {
 		div.style.position = "relative";
-		div.addEventListener("dragenter", (event) => {
+		div.ondragenter = (event) => {
 			event.preventDefault();
-		});
+		};
 		const dragDiv = () => {
 			if (Channel.lastDragDiv !== div) {
 				Channel.lastDragDiv.classList.remove("dragTopView");
@@ -1755,7 +1755,7 @@ class Channel extends SnowFlake {
 		const upperHalf = (event: MouseEvent) =>
 			inUpperHalf(event, div.querySelector<HTMLElement>(":scope > .channelbutton") ?? div);
 
-		div.addEventListener("dragover", (event) => {
+		div.ondragover = (event) => {
 			if (!Channel.dragged[0]) return;
 			dragDiv();
 			if (upperHalf(event)) {
@@ -1766,13 +1766,13 @@ class Channel extends SnowFlake {
 				div.classList.add("dragBottomView");
 			}
 			event.preventDefault();
-		});
-		div.addEventListener("dragleave", () => {
+		};
+		div.ondragleave = () => {
 			dragDiv();
 			div.classList.remove("dragTopView");
 			div.classList.remove("dragBottomView");
-		});
-		div.addEventListener("drop", (event) => {
+		};
+		div.ondrop = (event) => {
 			dragDiv();
 			div.classList.remove("dragTopView");
 			div.classList.remove("dragBottomView");
@@ -1861,7 +1861,7 @@ class Channel extends SnowFlake {
 				}
 			}
 			void this.guild.calculateReorder(that.id, restore);
-		});
+		};
 
 		return div;
 	}

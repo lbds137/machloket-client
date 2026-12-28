@@ -3481,6 +3481,8 @@ class Form implements OptionsElement<object> {
 				// base the app's own calls use (info.api), not one guessed from fetchURL.
 				const mfaApi = this.api;
 				let mfaAttempted = false;
+				// mfaRetry forms must keep fetchURL on the mfaApi instance so the cached MFA
+				// token sent on the first request never leaks cross-instance.
 				const initialCachedMfa = mfaApi ? (this.mfaRetry?.token?.() ?? null) : null;
 				let mfaAuthHeader: Record<string, string> | undefined = initialCachedMfa
 					? {"X-Discord-MFA-Authorization": initialCachedMfa}

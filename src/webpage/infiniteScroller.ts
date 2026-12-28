@@ -564,7 +564,8 @@ class InfiniteScroller {
 
 		// Once the list is on the page, check whether it fills it. A list deleted or replaced
 		// meanwhile (a channel switch) never will be: stop waiting for it, and cap waiting for a
-		// detached list at 5 s (50 * 100 ms) so an orphaned scroller cannot poll forever.
+		// detached list at 5 s (50 * 100 ms; reachesBottom() is skipped if still detached)
+		// so an orphaned scroller cannot poll forever.
 		const div = this.div;
 		if (div && this.attachPollDiv !== div) {
 			this.attachPollDiv = div;

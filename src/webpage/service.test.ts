@@ -2539,24 +2539,30 @@ it("offlineOnly resets failure count on success and flips offline after >5 conse
 		for (let i = 0; i < 4; i++) {
 			expect((await frame.contentWindow!.fetch("/__test/sw-fail-probe")).status).toBe(500);
 		}
-		// Confirm still online (network 200 is served, not the cached body) on a separate
-		// probe path so the worker's unawaited putInCache cannot overwrite /robots.txt.
+		// Seed a cached copy on a dedicated probe path so this assertion fails if the
+		// reset did not happen (an offline worker would serve the cached copy instead).
+		await (
+			await caches.open("cache")
+		).put("/__test/sw-online-probe", new Response("cached-still-online"));
 		await setSwFail("/__test/sw-online-probe", "200", "network-still-online");
 		const stillOnline = await frame.contentWindow!.fetch("/__test/sw-online-probe");
 		expect(stillOnline.status).toBe(200);
 		expect(await stillOnline.text()).toBe("network-still-online");
 
-		// Re-seed cached marker, then trigger 6 consecutive failures (>5) -> markOffline()
-		await (await caches.open("cache")).put("/robots.txt", new Response("cached-threshold-robots"));
+		// Seed a separate cached probe path so putInCache from the online check cannot race it,
+		// then trigger 6 consecutive failures (>5) -> markOffline().
+		await (
+			await caches.open("cache")
+		).put("/__test/sw-offline-probe", new Response("cached-threshold-offline"));
 		for (let i = 0; i < 6; i++) {
 			expect((await frame.contentWindow!.fetch("/__test/sw-fail-probe")).status).toBe(500);
 		}
 
 		// Even though the server now answers 200, isOffline() serves the cached copy
-		await setSwFail("/robots.txt", "200", "network-recovered");
-		const offlineHit = await frame.contentWindow!.fetch("/robots.txt");
+		await setSwFail("/__test/sw-offline-probe", "200", "network-recovered");
+		const offlineHit = await frame.contentWindow!.fetch("/__test/sw-offline-probe");
 		expect(offlineHit.ok).toBe(true);
-		expect(await offlineHit.text()).toBe("cached-threshold-robots");
+		expect(await offlineHit.text()).toBe("cached-threshold-offline");
 	} finally {
 		await setSwFail();
 		controller.postMessage({data: "disabled", code: "setMode"});
@@ -2615,7 +2621,9 @@ it("writes the /getupdates marker only after downloadAllFiles finishes (TASK-40c
 			"old marker deleted before download",
 			async () => (await markerText()) === undefined,
 		);
-		// While /files.json is still delayed, the new marker must not be written yet.
+		// Wait partway through the 1200 ms /files.json delay and confirm the new marker
+		// has not been written yet while the download is still in flight.
+		await new Promise((r) => setTimeout(r, 400));
 		expect(await markerText()).toBeUndefined();
 		await until(
 			"updates:true broadcast after download",

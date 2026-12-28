@@ -1028,7 +1028,10 @@ class Guild extends SnowFlake {
 		}
 		const parsed: unknown = await res.json().catch(() => null);
 		const screen =
-			parsed && typeof parsed === "object" && !Array.isArray(parsed)
+			parsed &&
+			typeof parsed === "object" &&
+			!Array.isArray(parsed) &&
+			typeof (parsed as {enabled?: unknown}).enabled === "boolean"
 				? (parsed as welcomeScreen)
 				: undefined;
 		if (screen && !Array.isArray(screen.welcome_channels)) {
