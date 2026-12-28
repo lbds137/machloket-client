@@ -603,9 +603,10 @@ if (typeof window !== "undefined") {
 	window.addEventListener("pagehide", onPageHide);
 }
 
-/** Whether the browser's store itself holds the account, not only this session's overlay: a
- * hand-off can carry a stored account beside a session-only one, and only a session-only
- * account is lost on reload. An unreadable store holds none. */
+/** Whether the browser's store itself holds an active session for the account (not only this
+ * session's overlay, and not a signed-out `loggedin: false` or non-object entry): a hand-off
+ * can carry a stored account beside a session-only one, and only a session-only account is
+ * lost on reload. An unreadable store holds none. */
 export function isAccountStored(uid: string): boolean {
 	try {
 		const raw = localStorage.getItem("userinfos");
