@@ -859,6 +859,7 @@
 		"dataAndPrivacy": "Data & privacy",
 		"downloadData": "Download your data",
 		"downloadingData": "Downloading…",
+		"exportPasswordPrompt": "Enter your password to download a copy of your data. Leave it blank if your account has no password.",
 		"exportFailed": "Couldn't download your data: $1",
 		"exportUnexpected": "unexpected error",
 		"dataDeletion": "Data deletion",

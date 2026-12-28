@@ -2900,15 +2900,20 @@ export async function fetchWithMfa(
 	headers: Record<string, string>,
 	send: (mfaHeaders: Record<string, string>) => Promise<Response | undefined>,
 	onRefused: (message: string) => void,
+	cancelled?: AbortSignal,
 ): Promise<Response | undefined> {
+	if (cancelled?.aborted) return undefined;
 	const cached = retry.token?.() ?? null;
 	const res = await send(cached !== null ? {"X-Discord-MFA-Authorization": cached} : {});
+	if (cancelled?.aborted) return undefined;
 	if (!(await isMfaRequired(res))) return res;
 	if (cached !== null) retry.store?.(null);
-	const token = await promptMfa(retry, api, headers, onRefused);
+	const token = await promptMfa(retry, api, headers, onRefused, cancelled);
+	if (cancelled?.aborted) return undefined;
 	if (token === null) return res;
 	const retryRes = await send({"X-Discord-MFA-Authorization": token});
 	if (await isMfaRequired(retryRes)) retry.store?.(null);
+	if (cancelled?.aborted) return undefined;
 	return retryRes;
 }
 export {FormError};
