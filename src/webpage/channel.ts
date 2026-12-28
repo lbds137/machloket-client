@@ -2970,8 +2970,10 @@ class Channel extends SnowFlake {
 		const mark = () => {
 			for (const [id, elm] of tagElms) Tag.markPicked(elm, edit.picked.includes(id));
 		};
+		const availableIds = new Set(this.parent.availableTags.map((tag) => tag.id));
 		// Closed and opened again with a request still out: goes on from its clicks.
-		const current = [...this.appliedTags].sort();
+		// Drop ids the parent forum no longer offers: they have no toggle button to remove them.
+		const current = [...new Set(this.appliedTags.filter((id) => availableIds.has(id)))].sort();
 		const edit = this.tagSave ?? {picked: current, accepted: current, mark};
 		edit.mark = mark;
 
@@ -3614,23 +3616,53 @@ class Channel extends SnowFlake {
 
 		post.onclick = () => {
 			let posting = false;
+			let pendingError: number | undefined;
+			const errorText = document.createElement("span");
+			errorText.classList.add("forumPostError");
+			errorText.setAttribute("role", "alert");
+			const clearError = () => {
+				if (pendingError !== undefined) {
+					cancelAnimationFrame(pendingError);
+					pendingError = undefined;
+				}
+				errorText.textContent = "";
+			};
+			const showError = (msg: string, repeat = false) => {
+				if (pendingError !== undefined) {
+					cancelAnimationFrame(pendingError);
+					pendingError = undefined;
+				}
+				if (repeat) {
+					// Let the cleared state commit for a frame so screen readers re-announce identical text.
+					errorText.textContent = "";
+					pendingError = requestAnimationFrame(() => {
+						pendingError = undefined;
+						errorText.textContent = msg;
+					});
+					return;
+				}
+				errorText.textContent = msg;
+			};
 			const postF = async () => {
+				// One post per tap: a second tap while this one is out would post it twice.
+				if (posting) return;
+				const prevError = errorText.textContent || "";
+				clearError();
+				const failSync = (msg: string) => showError(msg, msg === prevError);
 				if (this.flags & (1 << 4) && !tagList.length) {
-					showError(I18n.forum.errors.tagsReq());
+					failSync(I18n.forum.errors.tagsReq());
 					return;
 				}
 				const content = md.rawString;
 				if (!content) {
-					showError(I18n.forum.errors.requireText());
+					failSync(I18n.forum.errors.requireText());
 					return;
 				}
 				const tooLong = tooLongReason(content, this.localuser.messageLimit);
 				if (tooLong) {
-					showError(tooLong);
+					failSync(tooLong);
 					return;
 				}
-				// One post per tap: a second tap while this one is out would post it twice.
-				if (posting) return;
 				posting = true;
 				post.disabled = true;
 				let created: string | undefined;
@@ -3689,7 +3721,10 @@ class Channel extends SnowFlake {
 			area.addEventListener("keydown", (event) => {
 				this.localuser.keydown(event);
 			});
+			text.addEventListener("input", clearError);
+			area.addEventListener("input", clearError);
 			md.giveBox(area, (str, pre) => {
+				clearError();
 				this.localuser.search(search, md, str, pre);
 			});
 			sb.append(search);
@@ -3728,6 +3763,7 @@ class Channel extends SnowFlake {
 								tagList.sort();
 							}
 							Tag.markPicked(html, tagList.includes(tag.id));
+							clearError();
 						});
 						Tag.markPicked(html, tagList.includes(tag.id));
 						return html;
@@ -3740,15 +3776,6 @@ class Channel extends SnowFlake {
 				if (tags.isConnected) drawTags();
 				else this.newPostTagsChanged = undefined;
 			};
-			function showError(text: string) {
-				errorText.textContent = text;
-				setTimeout(() => {
-					errorText.textContent = "";
-				}, 5000);
-			}
-
-			const errorText = document.createElement("span");
-			errorText.classList.add("forumPostError");
 			superContainer.append(errorText);
 		};
 

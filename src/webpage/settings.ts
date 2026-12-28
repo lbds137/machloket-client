@@ -565,6 +565,8 @@ class TextInput implements OptionsElement<string> {
 		span.textContent = this.label;
 		div.append(span);
 		const input = document.createElement("input");
+		const accessibleLabel = this.label.trim();
+		if (accessibleLabel) input.setAttribute("aria-label", accessibleLabel);
 		input.value = this.value;
 		input.type = this.password ? "password" : "text";
 		input.oninput = this.onChange.bind(this);
@@ -620,6 +622,8 @@ class DateInput extends TextInput {
 		span.textContent = this.label;
 		div.append(span);
 		const input = document.createElement("input");
+		const accessibleLabel = this.label.trim();
+		if (accessibleLabel) input.setAttribute("aria-label", accessibleLabel);
 		input.value = this.value;
 		input.type = "date";
 		if (this.dateValue) input.valueAsDate = this.dateValue;
