@@ -3,10 +3,12 @@ import {afterEach, expect, it, vi} from "vitest";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("./localuser");
+const {Localuser} = await import("./localuser");
 const {Channel} = await import("./channel");
 const {Contextmenu} = await import("./contextmenu");
 const {I18n} = await import("./i18n");
 const {resetHeldKeyForTests} = await import("./utils/heldKey");
+const {closeMenuInFront, enterMenu} = await import("./utils/panelFocus");
 await I18n.done;
 
 const API = "https://pins.test/api/v9";
@@ -27,7 +29,7 @@ const settle = () => new Promise((res) => setTimeout(res, 0));
 afterEach(() => {
 	while (Contextmenu.currentmenu) Contextmenu.declareMenu();
 	document
-		.querySelectorAll(".pinnedMessages, .contextmenu, #pinnedMDiv")
+		.querySelectorAll(".pinnedMessages, .inboxMenu, .contextmenu, #pinnedMDiv, #inboxMDiv")
 		.forEach((el) => el.remove());
 	resetHeldKeyForTests();
 	vi.restoreAllMocks();
@@ -136,4 +138,55 @@ it("pins opened with the mouse, then menu key on a pinned message: Escape return
 		new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
 	);
 	expect(document.activeElement).toBe(pinsButton);
+});
+
+it("inbox opened with the mouse records #inboxMDiv via notePanelOpener for Escape / submenu return", async () => {
+	const inboxButton = document.createElement("button");
+	inboxButton.id = "inboxMDiv";
+	inboxButton.textContent = "Inbox";
+	document.body.append(inboxButton);
+
+	const lu = Object.assign(Object.create(Localuser.prototype), {
+		inboxTab: "unread",
+		inboxBuildToken: 0,
+		inboxMenu: undefined,
+		guilds: [],
+		guildids: new Map(),
+		channelids: new Map(),
+		direct: {channels: []},
+		user: {id: "me"},
+		info: {api: API},
+		headers: {},
+		inboxKey: () => "k",
+		unreads: () => {},
+		generateFavicon: () => {},
+	}) as InstanceType<typeof Localuser>;
+
+	// 1. Opened with the mouse: closing the panel in front hands focus back to #inboxMDiv.
+	await lu.inboxClick(new DOMRect(0, 0, 10, 10));
+	const menu = document.querySelector<HTMLElement>(".inboxMenu")!;
+	expect(menu).not.toBeNull();
+	const tab = menu.querySelector<HTMLButtonElement>(".inboxTab")!;
+	tab.focus();
+	expect(closeMenuInFront()).toBe(true);
+	expect(document.activeElement).toBe(inboxButton);
+
+	// 2. Opened with the mouse, then a submenu opened by key inside it replaces Inbox: Escape returns to #inboxMDiv.
+	await lu.inboxClick(new DOMRect(0, 0, 10, 10));
+	const menu2 = document.querySelector<HTMLElement>(".inboxMenu:not(.removeElm)")!;
+	expect(menu2).not.toBeNull();
+	expect(menu2).not.toBe(menu);
+	const tab2 = menu2.querySelector<HTMLButtonElement>(".inboxTab")!;
+	tab2.focus();
+	const sub = document.createElement("div");
+	sub.classList.add("contextmenu");
+	document.body.append(sub);
+	Contextmenu.declareMenu(sub);
+	enterMenu(sub, tab2);
+	expect(document.activeElement).toBe(sub);
+
+	document.dispatchEvent(
+		new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
+	);
+	expect(document.activeElement).toBe(inboxButton);
 });

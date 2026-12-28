@@ -2,6 +2,7 @@ import {Contextmenu} from "../contextmenu";
 import {pageNav} from "./netUtils.js";
 import {I18n} from "../i18n.js";
 import {Localuser} from "../localuser.js";
+import {buildAccountRow} from "./accountRow.js";
 import {fromMenuKey} from "./menuKey.js";
 import {enterFromTrigger, enterMenu, leavePanel, namePanel} from "./panelFocus.js";
 import {createImg, getBulkInfo, runningAccountId, Specialuser} from "./utils.js";
@@ -42,41 +43,29 @@ export class AccountSwitcher {
 		this.loginurl = loginurl;
 		this.registerurl = registerurl;
 	}
-	/** Resolves with the account that is picked. `from`: where the key was pressed that opened the
-	 * switcher, if one did: the focus goes in, and back there when the switcher closes. */
-	async show(from?: HTMLElement): Promise<Specialuser> {
+	/** Resolves with the account that is picked, or `undefined` when closed without a pick.
+	 * `from`: where the key was pressed that opened the switcher, if one did: the focus goes in,
+	 * and back there when the switcher closes. */
+	async show(from?: HTMLElement): Promise<Specialuser | undefined> {
 		const table = document.createElement("div");
 		table.classList.add("flexttb", "accountSwitcher");
-		return new Promise<Specialuser>((res) => {
+		return new Promise<Specialuser | undefined>((res) => {
+			let settled = false;
+			const settle = (value: Specialuser | undefined) => {
+				if (settled) return;
+				settled = true;
+				res(value);
+			};
 			for (const user of Object.values(Localuser.users.users)) {
 				const specialUser = user as Specialuser;
 				// The list was loaded with the page: an account logged out since is still in it.
 				if (specialUser.removed || !this.filter(specialUser)) continue;
-				const userInfo = document.createElement("div");
-
-				userInfo.classList.add("flexltr", "switchtable");
-				// Tells one log-out button from the next.
-				userInfo.setAttribute("role", "group");
-				userInfo.setAttribute("aria-label", specialUser.username ?? specialUser.email);
-
-				const pfp = createImg(specialUser.pfpsrc);
-				pfp.classList.add("pfp");
-				pfp.alt = "";
-				userInfo.append(pfp);
-
-				// The button for the keyboard, as the row holds another: its click reaches the row's handler.
-				const userDiv = document.createElement("div");
-				actAsButton(userDiv);
-				userDiv.classList.add("userinfo");
-				userDiv.textContent = specialUser.username;
-				userDiv.append(document.createElement("br"));
-
-				const span = document.createElement("span");
-				span.textContent = specialUser.serverurls.wellknown
-					.replace("https://", "")
-					.replace("http://", "");
-				span.classList.add("serverURL");
-				userDiv.append(span);
+				// The inner `.userinfo` is the button for the keyboard, as the row holds Log out too:
+				// its click reaches the row's handler.
+				const {row: userInfo, info: userDiv} = buildAccountRow(specialUser, {
+					button: "info",
+					makeImg: (src) => createImg(src),
+				});
 
 				const logoutButton = document.createElement("button");
 				logoutButton.type = "button";
@@ -116,7 +105,7 @@ export class AccountSwitcher {
 					void logOut().catch(console.error);
 				});
 
-				userInfo.append(userDiv, logoutButton);
+				userInfo.append(logoutButton);
 				table.append(userInfo);
 				const openMenu = (e: MouseEvent) => {
 					if (!this.canLogOut) return;
@@ -140,7 +129,7 @@ export class AccountSwitcher {
 					}
 					if (loggingOut || loggedOut) return;
 					leavePanel(table);
-					res(specialUser);
+					settle(specialUser);
 					// Gone from the switcher, the row counts as a click outside it, which closes it.
 					userInfo.remove();
 				});
@@ -159,6 +148,7 @@ export class AccountSwitcher {
 			if (this.createOpt) addLink(I18n.createAccount(), this.registerurl);
 			if (this.canHide) {
 				Contextmenu.declareMenu(table);
+				Contextmenu.onClose(table, () => settle(undefined));
 			}
 			document.body.append(table);
 			table.tabIndex = -1;

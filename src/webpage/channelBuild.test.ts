@@ -184,14 +184,14 @@ it("clearChannelFocus abandons an in-flight openMessages before buildmessages ru
 it("tryfocusinfinate's focus does not reopen the channel or clear another view's skeleton after leaving", async () => {
 	const {channel, localuser, infiniteFocus, getHTML} = realFocusChannel();
 	let finishGetMessages!: () => void;
-	vi.spyOn(channel, "getMessages").mockReturnValueOnce(
-		new Promise<void>((res) => (finishGetMessages = res)),
-	);
+	const getMessages = vi
+		.spyOn(channel, "getMessages")
+		.mockReturnValueOnce(new Promise<void>((res) => (finishGetMessages = res)));
 	const loading = document.getElementById("loadingdiv")!;
 	loading.classList.add("loading");
 
 	const build = channel.tryfocusinfinate();
-	await vi.waitFor(() => expect(finishGetMessages).toBeTypeOf("function"));
+	await vi.waitFor(() => expect(getMessages).toHaveBeenCalled());
 
 	// User navigates to another view (or another channel that has its own skeleton up).
 	localuser.clearChannelFocus();

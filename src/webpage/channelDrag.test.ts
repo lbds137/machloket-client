@@ -88,10 +88,11 @@ function chan(
 
 /** A guild member holding VIEW_CHANNEL and MANAGE_CHANNELS so real channel rows coat drops. */
 function manager(g: InstanceType<typeof Guild>) {
-	const bits = (["VIEW_CHANNEL", "MANAGE_CHANNELS"] as const).reduce(
-		(total, name) => total | (1n << BigInt(Permissions.permisions.indexOf(name))),
-		0n,
-	);
+	const bits = (["VIEW_CHANNEL", "MANAGE_CHANNELS"] as const).reduce((total, name) => {
+		const idx = Permissions.permisions.indexOf(name);
+		if (idx < 0) throw new Error(`Unknown permission: ${name}`);
+		return total | (1n << BigInt(idx));
+	}, 0n);
 	const member = Object.assign(Object.create(Member.prototype), {
 		id: "u1",
 		owner: g,

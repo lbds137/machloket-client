@@ -130,6 +130,8 @@ it("the new-post error is announced via role=alert and stays visible past 5 seco
 
 it("the new-post error clears on the next submit try or when title, body, or tags change", async () => {
 	let releaseRetry!: () => void;
+	// Mocks correspond 1:1 to the five submit clicks below: steps 1–4 each fail with 403,
+	// then step 4's retry resolves with the created post id "302".
 	vi.spyOn(globalThis, "fetch")
 		.mockResolvedValueOnce(Response.json({message: "Missing Permissions"}, {status: 403}))
 		.mockResolvedValueOnce(Response.json({message: "Missing Permissions"}, {status: 403}))
@@ -171,7 +173,7 @@ it("the new-post error clears on the next submit try or when title, body, or tag
 	await vi.waitFor(() => expect(goTo).toHaveBeenCalledWith("302"));
 });
 
-it("repeating the same validation error clears for a frame before re-announcing, and paste clears it", async () => {
+it("repeating the same validation error clears briefly before re-announcing, and paste clears it", async () => {
 	const {post, error} = await newPostEditor();
 	const area = document.querySelector<HTMLElement>(".editMessage")!;
 	area.textContent = "";
@@ -181,7 +183,7 @@ it("repeating the same validation error clears for a frame before re-announcing,
 	const firstMsg = error();
 	expect(firstMsg).not.toBe("");
 
-	// Clicking Post again with the same validation failure clears synchronously and re-sets next frame.
+	// Clicking Post again with the same validation failure clears synchronously and re-sets on the next tick.
 	post.click();
 	expect(error()).toBe("");
 	await vi.waitFor(() => expect(error()).toBe(firstMsg));
