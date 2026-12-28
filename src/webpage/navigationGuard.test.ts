@@ -102,19 +102,18 @@ it("the real tree navigates only through pageNav", () => {
 	expect(rawNavigations(sources)).toEqual([]);
 });
 
-// A browser reload drops session-only accounts, so the app reloads the browser directly only
-// where the user pressed a refresh or update button (whether those should keep the accounts is
-// TASK-131), each listed with how many times its line appears. A reload the app starts on its
-// own (the 404 page's service-worker recovery) goes through pageNav.reload, which keeps them.
+// A browser reload drops session-only accounts, so every app-initiated reload (404 recovery and
+// the app's own refresh buttons: update icon, post-update-check Refresh page, and developer
+// clear-well-knowns; TASK-131) goes through pageNav.reload, which carries session-only accounts
+// across that one reload. Only pageNav.reload's own browser call and notFoundReload's injected
+// step may call `.reload(` directly.
 // Matched across lines (`.` then a line break), and through `?.(`; pageNav.reload( is the way
 // through, so it isn't one.
 const RELOAD = /(?<!\bpageNav\s*)\.\s*reload\s*(?:\?\.)?\(/g;
-const USER_RELOADS: {file: string; line: string; count: number}[] = [
-	{file: "./index.ts", line: "window.location.reload();", count: 1},
-	{file: "./localuser.ts", line: "window.location.reload();", count: 1},
-	{file: "./localuser.ts", line: "window.location.reload(true);", count: 1},
+const ALLOWED_RELOADS: {file: string; line: string; count: number}[] = [
 	// pageNav.reload's own step, after it carries the accounts.
 	{file: "./utils/netUtils.ts", line: "window.location.reload();", count: 1},
+	{file: "./utils/netUtils.ts", line: "window.location.reload(true);", count: 1},
 	// notFoundReload's injected step: 404.ts decides what it does.
 	{file: "./utils/notFoundReload.ts", line: "env.reload();", count: 1},
 ];
@@ -130,14 +129,14 @@ function appReloads(sources: Record<string, string>): string[] {
 			const line = lines[at].trim();
 			const n = (seen.get(line) ?? 0) + 1;
 			seen.set(line, n);
-			const allowed = USER_RELOADS.find((a) => a.file === file && a.line === line);
+			const allowed = ALLOWED_RELOADS.find((a) => a.file === file && a.line === line);
 			if (!allowed || n > allowed.count) found.push(`${file}:${at + 1}: ${line}`);
 		}
 	}
 	return found;
 }
 
-it("reports a reload outside the listed user-started ones", () => {
+it("reports a reload outside the allowed ones", () => {
 	expect(appReloads({"./a.ts": "reload: () => window.location.reload(),"})).toEqual([
 		"./a.ts:1: reload: () => window.location.reload(),",
 	]);
@@ -145,7 +144,9 @@ it("reports a reload outside the listed user-started ones", () => {
 
 it("reports a listed line that appears more often than listed", () => {
 	const twice = ["window.location.reload();", "window.location.reload();"].join("\n");
-	expect(appReloads({"./index.ts": twice})).toEqual(["./index.ts:2: window.location.reload();"]);
+	expect(appReloads({"./utils/netUtils.ts": twice})).toEqual([
+		"./utils/netUtils.ts:2: window.location.reload();",
+	]);
 });
 
 it("reports an optional call and a call split across lines", () => {
@@ -154,8 +155,8 @@ it("reports an optional call and a call split across lines", () => {
 	).toEqual(["./a.ts:1: location.reload?.();", "./a.ts:3: reload();"]);
 });
 
-it("every listed user-started reload still exists", () => {
-	for (const a of USER_RELOADS) {
+it("every listed reload still exists", () => {
+	for (const a of ALLOWED_RELOADS) {
 		expect(
 			sources[a.file]?.split("\n").filter((l) => l.trim() === a.line).length,
 			`${a.file}: ${a.line}`,
@@ -163,7 +164,7 @@ it("every listed user-started reload still exists", () => {
 	}
 });
 
-it("the real tree reloads only where the user asked to", () => {
+it("the real tree reloads only through pageNav.reload", () => {
 	expect(appReloads(sources)).toEqual([]);
 });
 

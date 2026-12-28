@@ -108,14 +108,15 @@ describe("hosted-build gating", () => {
 		expect(section.hidden).toBe(false);
 	});
 
-	it("omits login.explorerNotice on hosted builds and keeps it on self-hosted builds", async () => {
-		vi.spyOn(hostedBuild, "isHosted").mockReturnValue(true);
-		await makeLogin(false, "");
-		expect(document.body.textContent).not.toContain(I18n.login.explorerNotice());
-		document.body.replaceChildren();
+	it("omits the stale explorer notice on both hosted and self-hosted builds (TASK-124)", async () => {
+		expect("explorerNotice" in enLocale.login).toBe(false);
 
-		vi.spyOn(hostedBuild, "isHosted").mockReturnValue(false);
-		await makeLogin(false, "");
-		expect(document.body.textContent).toContain(I18n.login.explorerNotice());
+		for (const hosted of [true, false]) {
+			vi.spyOn(hostedBuild, "isHosted").mockReturnValue(hosted);
+			await makeLogin(false, "");
+			expect(document.body.textContent).not.toMatch(/explorer/i);
+			expect(document.querySelectorAll("div.verify:not(.loginInstanceStatus)")).toHaveLength(0);
+			document.body.replaceChildren();
+		}
 	});
 });

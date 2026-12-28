@@ -965,7 +965,7 @@ export async function initChannelsPage() {
 	if (updateIcon) {
 		new Hover(() => I18n.updateAv()).addEvent(updateIcon);
 		updateIcon.onclick = () => {
-			window.location.reload();
+			pageNav.reload();
 		};
 	}
 }
