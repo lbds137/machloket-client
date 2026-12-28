@@ -3350,7 +3350,7 @@ class Form implements OptionsElement<object> {
 			this.options.subOptions.submit();
 			return;
 		}
-		// Queued edits are intentionally dropped if a successful save closes the form.
+		// Closed forms ignore further submits, including any queued edits.
 		if (this.closed) return;
 		const active = this.inFlight.get(this.fetchURL);
 		if (active) {

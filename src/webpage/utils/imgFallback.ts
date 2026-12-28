@@ -222,6 +222,7 @@ export function onImgBroken(
 							kind: "inplace",
 							anchorRef: new WeakRef(img),
 							originalSrc,
+							// Async `setSrcs` hasn't committed a URL yet, so skip `fallbackSrc` equality checks.
 							fallbackSrc: becamePending ? undefined : img.src,
 							unhide,
 							probing: false,
