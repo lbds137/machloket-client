@@ -1481,7 +1481,7 @@ class Message extends SnowFlake {
 			}
 		}
 		if (this.channel.topid === this.id) {
-			this.channel.topid = next ?? "";
+			this.channel.topid = prev ?? next ?? "";
 		}
 		if (this.channel.lastreadmessageid === this.id) {
 			if (prev) {
@@ -2405,20 +2405,22 @@ class Message extends SnowFlake {
 			content.append(b1s);
 			const poll = document.createElement("span");
 			poll.classList.add("pollText", "username");
+			const pollTargetId = this.message_reference?.message_id;
 			poll.onclick = () => {
-				const targetId = this.message_reference?.message_id;
-				if (!targetId) return;
-				void this.channel.focus(targetId, true).catch(console.error);
+				if (!pollTargetId) return;
+				void this.channel.focus(pollTargetId, true).catch(console.error);
 			};
-			this.channel
-				.getmessage(this.message_reference?.message_id!)
-				.then((_) => {
-					if (!_) return;
-					poll.textContent = _.poll?.question?.text ?? "";
-				})
-				.catch((err) => {
-					console.error("[Message] failed to load poll message", err);
-				});
+			if (pollTargetId) {
+				this.channel
+					.getmessage(pollTargetId)
+					.then((_) => {
+						if (!_) return;
+						poll.textContent = _.poll?.question?.text ?? "";
+					})
+					.catch((err) => {
+						console.error("[Message] failed to load poll message", err);
+					});
+			}
 
 			if (a1) {
 				content.append(poll);

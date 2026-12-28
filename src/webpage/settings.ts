@@ -3482,8 +3482,9 @@ class Form implements OptionsElement<object> {
 				const mfaApi = this.api;
 				let mfaAttempted = false;
 				const initialCachedMfa = mfaApi ? (this.mfaRetry?.token?.() ?? null) : null;
-				let mfaAuthHeader: Record<string, string> | undefined =
-					initialCachedMfa !== null ? {"X-Discord-MFA-Authorization": initialCachedMfa} : undefined;
+				let mfaAuthHeader: Record<string, string> | undefined = initialCachedMfa
+					? {"X-Discord-MFA-Authorization": initialCachedMfa}
+					: undefined;
 				const onSubmit = async (json: any) => {
 					// Saved: from here a field put back to its old value is a change again.
 					for (const [name, value] of values) this.baseline.set(name, value);
