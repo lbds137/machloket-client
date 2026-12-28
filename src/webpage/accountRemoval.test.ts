@@ -5,7 +5,7 @@ import {afterEach, beforeEach, expect, it, vi} from "vitest";
 const {Localuser} = await import("./localuser");
 const {SW, Specialuser, getBulkUsers, setDefaults} = await import("./utils/utils");
 const {I18n} = await import("./i18n");
-const {captureRequests} = await import("./test/setup");
+const {captureRequests, drain} = await import("./test/setup");
 const {FakeWebSocket} = await import("./test/gateway");
 await I18n.done;
 
@@ -203,7 +203,8 @@ it("a custom status is sent to the instance and kept nowhere on this device", as
 
 	await vi.waitFor(() => expect(patch).toHaveLength(1));
 	expect(patch[0]).toEqual({custom_status: {text: "out to lunch"}});
-	await vi.waitFor(() => expect(sessionStorage.getItem("cstatus")).toBeNull());
+	await drain();
+	expect(sessionStorage.getItem("cstatus")).toBeNull();
 });
 
 it("logging out from the switcher's menu does what its button does", async () => {

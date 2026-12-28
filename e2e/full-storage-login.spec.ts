@@ -607,18 +607,29 @@ async function withBfcachePage(
 		const handle = await mountMockInstance(bfPage);
 		const uncaught: string[] = [];
 		bfPage.on("pageerror", (error) => uncaught.push(String(error.stack ?? error)));
+		let runError: unknown;
+		let hasRunError = false;
 		try {
 			await run(bfPage);
-		} finally {
+		} catch (error) {
+			runError = error;
+			hasRunError = true;
+		}
+		if (!hasRunError) {
 			expect(escaped, OFF_PREVIEW_MESSAGE).toEqual([]);
 			expect(handle.unmocked, "same-origin requests the mock doesn't answer").toEqual([]);
 			expect(handle.contract.wrong, "mock answers the server never sends").toEqual([]);
 			expect(violations, CSP_VIOLATIONS).toEqual([]);
 			expect(uncaught).toEqual([]);
+		} else {
+			throw runError;
 		}
 	} finally {
-		await bfContext?.close();
-		await bfBrowser.close();
+		try {
+			await bfContext?.close();
+		} finally {
+			await bfBrowser.close();
+		}
 	}
 }
 
@@ -667,15 +678,19 @@ test.describe("TASK-375 real Chromium bfcache", () => {
 			await bfPage.goBack({waitUntil: "commit"});
 			await expect(bfPage).toHaveURL(/\/login\.html$/);
 			await expect.poll(() => readBfcacheProbe(bfPage)).toEqual({doc: "login", persisted: [true]});
-			// Wait until /404.html's late pagehide carry has been adopted into memory AND cleared
-			// from sessionStorage (via onSessionStorage), proving zero tokens remain at rest.
+			// Wait until /404.html's late pagehide carry has been adopted into memory AND all
+			// three hand-off keys are cleared from sessionStorage.
 			await expect
 				.poll(async () => ({
-					handoff: await readHandoff(bfPage),
+					handoffKeys: await bfPage.evaluate(() => [
+						sessionStorage.getItem("machloket.sessionAccounts"),
+						sessionStorage.getItem("machloket.sessionAccountsBase"),
+						sessionStorage.getItem("machloket.sessionAccountsAt"),
+					]),
 					overlay: await readLiveOverlay(bfPage),
 				}))
 				.toEqual({
-					handoff: null,
+					handoffKeys: [null, null, null],
 					overlay: expect.stringContaining("sessiononly@example.test"),
 				});
 			await drain(bfPage);

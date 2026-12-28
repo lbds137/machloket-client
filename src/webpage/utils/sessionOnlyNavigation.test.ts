@@ -685,7 +685,7 @@ it("TASK-375: storage event ignores localStorage, unrelated keys, and null newVa
 	expect(active.users[otherUid]).toBeUndefined();
 });
 
-it("TASK-375: expired late sessionStorage hand-off clears keys without adopting or wiping live overlay", () => {
+it("TASK-375: expired late sessionStorage hand-off clears keys when awaiting carry and ignores events when not awaiting or live", () => {
 	stubFullLocalStorage();
 	const clock = mockClock();
 
@@ -696,7 +696,8 @@ it("TASK-375: expired late sessionStorage hand-off clears keys without adopting 
 	});
 	const staleAt = String(clock.start);
 
-	// Subcase 1: no active overlay -> clears handoff keys and notified uids without adopting.
+	// Subcase 1: awaiting late carry with no active overlay -> clears handoff keys and notified uids.
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
 	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, expiredPayload);
 	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
 	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, staleAt);
@@ -715,22 +716,78 @@ it("TASK-375: expired late sessionStorage hand-off clears keys without adopting 
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
 	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBeNull();
 
-	// Subcase 2: live overlay active -> clears stale handoff keys without wiping live overlay.
+	// Subcase 2: live overlay active (not awaiting late carry, e.g. same-origin iframe write or
+	// newer sign-in during task gap) -> never overwrites live overlay or clears the other frame's carry.
 	const live = adduser(account("still-live@session-nav.test"));
+	const freshAt = String(clock.start + HANDOFF_TTL_MS + 2);
 	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, expiredPayload);
 	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
-	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, staleAt);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, freshAt);
 	window.dispatchEvent(
 		new StorageEvent("storage", {
 			key: ACCOUNT_HANDOFF_AT_KEY,
-			newValue: staleAt,
+			newValue: freshAt,
 			storageArea: sessionStorage,
 		}),
 	);
-	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
-	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY)).toBeNull();
-	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBe(expiredPayload);
 	const stillActive = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
 	expect(stillActive.users[live.uid]).toBeDefined();
 	expect(stillActive.users[expiredUid]).toBeUndefined();
+});
+
+it("TASK-375: late sessionStorage event with missing live timestamp does not bypass TTL", () => {
+	stubFullLocalStorage();
+	const clock = mockClock();
+
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+	const uid = "no-ts@session-nav.testhttp://session-nav.test";
+	const payload = JSON.stringify({
+		currentuser: uid,
+		users: {[uid]: account("no-ts@session-nav.test")},
+	});
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, payload);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
+	sessionStorage.removeItem(ACCOUNT_HANDOFF_AT_KEY);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: ACCOUNT_HANDOFF_AT_KEY,
+			newValue: String(clock.start),
+			storageArea: sessionStorage,
+		}),
+	);
+
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBe(payload);
+});
+
+it("TASK-375: fresh late carry does not overwrite a newer session-only sign-in in the bfcache task gap", () => {
+	stubFullLocalStorage();
+	const clock = mockClock();
+
+	// Restore sees null and arms awaitingLateCarry, then user signs in as newer account B before
+	// the outgoing page's late storage event delivers older account A.
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+	const newer = adduser(account("newer@session-nav.test"));
+	const olderUid = "older@session-nav.testhttp://session-nav.test";
+	const olderPayload = JSON.stringify({
+		currentuser: olderUid,
+		users: {[olderUid]: account("older@session-nav.test")},
+	});
+	const at = String(clock.start + 10);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, olderPayload);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, at);
+	clock.set(clock.start + 20);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: ACCOUNT_HANDOFF_AT_KEY,
+			newValue: at,
+			storageArea: sessionStorage,
+		}),
+	);
+
+	const active = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
+	expect(active.users[newer.uid]).toBeDefined();
+	expect(active.users[olderUid]).toBeUndefined();
 });
