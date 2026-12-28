@@ -140,7 +140,7 @@ describe("markAsRead includes threads in ack-bulk (TASK-65)", () => {
 	});
 });
 
-describe("PRESENCE_UPDATE refreshes Friends list and READY clears presences (TASK-65)", () => {
+describe("PRESENCE_UPDATE and READY_SUPPLEMENTAL refresh Friends list, READY clears presences (TASK-65)", () => {
 	it("calls relationshipsUpdate when a related user's presence updates", async () => {
 		const relationshipsUpdate = vi.fn();
 		const user = Object.assign(Object.create(Localuser.prototype), {
@@ -165,6 +165,42 @@ describe("PRESENCE_UPDATE refreshes Friends list and READY clears presences (TAS
 				op: 0,
 				t: "PRESENCE_UPDATE",
 				d: {user: {id: "u-friend"}, status: "online"},
+			} as never,
+			{} as WebSocket,
+		);
+
+		expect(relationshipsUpdate).toHaveBeenCalledTimes(1);
+	});
+
+	it("calls relationshipsUpdate once after READY_SUPPLEMENTAL updates friend presences", async () => {
+		const relationshipsUpdate = vi.fn();
+		const user = Object.assign(Object.create(Localuser.prototype), {
+			presences: new Map(),
+			inrelation: new Set(),
+			userMap: new Map(),
+			guilds: [],
+			serverurls: TEST_SERVER_URLS,
+			userinfo: {uid: "u-me", email: "me@test", serverurls: TEST_SERVER_URLS},
+			generateFavicon: vi.fn(),
+			relationshipsUpdate,
+			user: {id: "u-me"},
+		}) as InstanceType<typeof Localuser>;
+		const friend = new User(
+			{id: "u-friend", username: "friend", discriminator: "0001"} as never,
+			user,
+		);
+		user.inrelation.add(friend);
+
+		await user.handleEvent(
+			{
+				op: 0,
+				t: "READY_SUPPLEMENTAL",
+				d: {
+					guilds: [],
+					merged_presences: {
+						friends: [{user: {id: "u-friend"}, status: "online"}],
+					},
+				},
 			} as never,
 			{} as WebSocket,
 		);
@@ -197,14 +233,71 @@ describe("PRESENCE_UPDATE refreshes Friends list and READY clears presences (TAS
 });
 
 describe("READY consults joinedGuild after reconnect (TASK-65)", () => {
-	it("opens a guild joined mid-reconnect once READY lists it", async () => {
-		const loadGuildAndOpenChannel = vi.fn();
+	it("opens a guild joined mid-reconnect in resolveUrl instead of the stale URL", async () => {
+		const prevUrl = location.pathname + location.search + location.hash;
+		history.replaceState(null, "", "/channels/g-old/c-old");
+		const openResolvedGuild = vi.fn().mockResolvedValue(undefined);
 		const user = setupReadyStub({
 			joinedGuild: {id: "g-join", until: Date.now() + 15_000, focus: undefined},
-			loadGuildAndOpenChannel,
+			buildservers: vi.fn(),
+			generateFavicon: vi.fn(),
+			openResolvedGuild,
 		});
 		vi.spyOn(user, "makeGuildIcon").mockReturnValue(document.createElement("div"));
 		vi.spyOn(Guild.prototype, "showWelcome").mockResolvedValue(undefined);
+
+		try {
+			await user.gottenReady({
+				op: 0,
+				t: "READY",
+				d: {
+					user: {id: "u-me", username: "me", discriminator: "0001"},
+					user_settings: {guild_folders: []},
+					guilds: [
+						{
+							id: "g-join",
+							properties: {name: "Joined", owner_id: "u-me"},
+							channels: [],
+							roles: [],
+							emojis: [],
+							stickers: [],
+							threads: [],
+						},
+					],
+					private_channels: [],
+					relationships: [],
+					merged_members: [[{guild_id: "g-join", user_id: "u-me", roles: []}]],
+					read_state: {entries: []},
+					session_id: "s1",
+				},
+			} as never);
+
+			expect(openResolvedGuild).not.toHaveBeenCalled();
+
+			await (user as unknown as {resolveUrl: (landing: boolean) => Promise<void>}).resolveUrl(
+				false,
+			);
+
+			expect(openResolvedGuild).toHaveBeenCalledTimes(1);
+			expect(openResolvedGuild).toHaveBeenCalledWith("g-join", undefined, undefined, false);
+		} finally {
+			history.replaceState(null, "", prevUrl);
+		}
+	});
+
+	it("keeps joinedGuild alive across Spacebar guilds:[] READY until GUILD_CREATE arrives", async () => {
+		const fallbackGuild = {loadChannel: vi.fn().mockResolvedValue(undefined)};
+		const loadGuildAndOpenChannel = vi.fn();
+		const user = setupReadyStub({
+			joinedGuild: {id: "g-join", until: Date.now() + 15_000, focus: undefined},
+			buildservers: vi.fn(),
+			generateFavicon: vi.fn(),
+			openResolvedGuild: vi.fn().mockResolvedValue(undefined),
+			loadGuild: vi.fn(() => fallbackGuild),
+			lookingguild: fallbackGuild,
+			channelfocus: undefined,
+			loadGuildAndOpenChannel,
+		});
 
 		await user.gottenReady({
 			op: 0,
@@ -212,25 +305,22 @@ describe("READY consults joinedGuild after reconnect (TASK-65)", () => {
 			d: {
 				user: {id: "u-me", username: "me", discriminator: "0001"},
 				user_settings: {guild_folders: []},
-				guilds: [
-					{
-						id: "g-join",
-						properties: {name: "Joined", owner_id: "u-me"},
-						channels: [],
-						roles: [],
-						emojis: [],
-						stickers: [],
-						threads: [],
-					},
-				],
+				guilds: [],
 				private_channels: [],
 				relationships: [],
-				merged_members: [[{guild_id: "g-join", user_id: "u-me", roles: []}]],
+				merged_members: [],
 				read_state: {entries: []},
 				session_id: "s1",
 			},
 		} as never);
 
+		await (user as unknown as {resolveUrl: (landing: boolean) => Promise<void>}).resolveUrl(false);
+
+		expect(loadGuildAndOpenChannel).not.toHaveBeenCalled();
+
+		user.guildArrived("g-join");
+
+		expect(loadGuildAndOpenChannel).toHaveBeenCalledTimes(1);
 		expect(loadGuildAndOpenChannel).toHaveBeenCalledWith("g-join");
 	});
 });
@@ -260,6 +350,7 @@ describe("channel getHTML: duplicate pushState and throw window (TASK-65)", () =
 
 	it("does not push a duplicate history entry when re-tapping the open channel", async () => {
 		setupMinimalDom();
+		const prevUrl = location.pathname + location.search + location.hash;
 		const pushSpy = vi.spyOn(history, "pushState");
 		history.replaceState(null, "", "/channels/g1/c1");
 		const fileExtange = vi.fn((): [Blob[], WeakMap<Blob, HTMLElement>] => [[], new WeakMap()]);
@@ -304,14 +395,18 @@ describe("channel getHTML: duplicate pushState and throw window (TASK-65)", () =
 		}) as InstanceType<typeof Channel>;
 		localuser.lookingguild = guild;
 
-		await channel.getHTML(true);
-		expect(pushSpy).toHaveBeenCalledTimes(1);
+		try {
+			await channel.getHTML(true);
+			expect(pushSpy).toHaveBeenCalledTimes(1);
 
-		await channel.getHTML(true);
-		expect(pushSpy).toHaveBeenCalledTimes(1);
+			await channel.getHTML(true);
+			expect(pushSpy).toHaveBeenCalledTimes(1);
 
-		await channel.getHTML(true, undefined, "m-99");
-		expect(pushSpy).toHaveBeenCalledTimes(2);
+			await channel.getHTML(true, undefined, "m-99");
+			expect(pushSpy).toHaveBeenCalledTimes(2);
+		} finally {
+			history.replaceState(null, "", prevUrl);
+		}
 	});
 
 	it("does not install this channel's files into fileExtange if getHTML throws before taking focus", async () => {

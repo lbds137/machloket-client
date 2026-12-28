@@ -4445,6 +4445,7 @@ export async function getApiUrlsV1(str: string): Promise<InstanceUrls | null> {
 	}
 	if (urls) {
 		const check = await checkURLs(str, urls);
+		if (check === null) return null;
 		if (check) {
 			urls = check;
 		}

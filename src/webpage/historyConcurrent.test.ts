@@ -199,3 +199,46 @@ it("putmessages does not mark allthewayup when building a short first page throw
 	await expect(channel.putmessages()).rejects.toThrow();
 	expect(channel.allthewayup).toBe(false);
 });
+
+it("grabAfter still fetches newer messages when called with topid", async () => {
+	const channel = channelWith(["2"]);
+	Object.assign(channel, {topid: "1"});
+	const queries: string[] = [];
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+		queries.push(new URL(String(input)).searchParams.get("after") ?? "");
+		return Response.json([{id: "2"}]);
+	});
+
+	await channel.grabAfter("1");
+
+	expect(queries).toEqual(["1"]);
+	expect(channel.idToNext.get("1")).toBe("2");
+});
+
+it("grabAfter does not drop a concurrent caller waiting on the 100th message of a full page", async () => {
+	const page1Ids = Array.from({length: 100}, (_, i) => String(101 + i)); // 101..200
+	const page2Ids = ["201", "202"];
+	const channel = channelWith([...page1Ids, ...page2Ids]);
+	let releaseFirst!: () => void;
+	const firstGate = new Promise<void>((res) => (releaseFirst = res));
+	const queries: string[] = [];
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+		const after = new URL(String(input)).searchParams.get("after")!;
+		queries.push(after);
+		if (after === "100") {
+			await firstGate;
+			return Response.json(page1Ids.map((id) => ({id})));
+		}
+		if (after === "200") return Response.json(page2Ids.map((id) => ({id})));
+		return Response.json([]);
+	});
+
+	const first = channel.grabAfter("100");
+	const second = channel.grabAfter("200"); // the 100th message of page 1
+	releaseFirst();
+	await first;
+	await Promise.race([second, new Promise((res) => setTimeout(res, 1500))]);
+
+	expect(queries).toEqual(["100", "200"]);
+	expect(channel.idToNext.get("200")).toBe("201");
+});

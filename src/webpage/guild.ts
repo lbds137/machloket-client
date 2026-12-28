@@ -1656,7 +1656,7 @@ class Guild extends SnowFlake {
 						try {
 							if (await this.saveWelcomeScreen({enabled: false})) {
 								this.welcomeScreen = undefined;
-								genOnboard();
+								await genOnboard();
 							}
 						} finally {
 							disabling = false;

@@ -6,7 +6,7 @@ import {captureRequests} from "./test/setup";
 await import("./localuser");
 const {I18n} = await import("./i18n");
 await I18n.done;
-const {getapiurls} = await import("./utils/utils");
+const {getapiurls, getApiUrlsV1} = await import("./utils/utils");
 
 const WELLKNOWN = "http://typed.test";
 
@@ -125,6 +125,39 @@ describe("checkURLs", () => {
 			// removeAni completes on an animation the CSS-less test page never runs, so a
 			// hiding dialog can sit in .removeElm; hard-remove leftovers to keep the page
 			// clean for any later test.
+			document.querySelectorAll(".background.removeElm").forEach((elm) => elm.remove());
+		}
+	});
+
+	it("getApiUrlsV1 propagates checkURLs null instead of pinging the unrewritten loopback URL", async () => {
+		const v1WellKnown = "http://typed-v1.test";
+		const seen: string[] = [];
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			const url = String(input instanceof Request ? input.url : input);
+			seen.push(url);
+			if (url === `${v1WellKnown}/.well-known/spacebar`) {
+				return Response.json({api: `${v1WellKnown}/api`});
+			}
+			if (url === `${v1WellKnown}/api/policies/instance/domains`) {
+				return Response.json({
+					apiEndpoint: "http://127.0.0.1:3001/api",
+					gateway: "ws://127.0.0.1:3001",
+					cdn: "http://127.0.0.1:3001",
+				});
+			}
+			return new Response("not found", {status: 404});
+		});
+		try {
+			const result = getApiUrlsV1(v1WellKnown);
+			await vi.waitFor(() => clickDialogButton(I18n.yes()));
+			await expect(result).resolves.toBeNull();
+			expect(seen).toEqual([
+				`${v1WellKnown}/.well-known/spacebar`,
+				`${v1WellKnown}/api/policies/instance/domains`,
+				`${v1WellKnown}/api/ping`,
+			]);
+		} finally {
+			fetchSpy.mockRestore();
 			document.querySelectorAll(".background.removeElm").forEach((elm) => elm.remove());
 		}
 	});

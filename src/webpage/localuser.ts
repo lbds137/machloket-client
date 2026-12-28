@@ -1042,11 +1042,16 @@ class Localuser {
 			const user = new User(relationship.user, this);
 			user.handleRelationship(relationship);
 		}
-		const waiting = this.joinedGuild;
-		if (waiting) {
-			this.joinedGuild = undefined;
-			if (Date.now() <= waiting.until && this.guildids.has(waiting.id)) {
-				this.loadGuildAndOpenChannel(waiting.id);
+		if (this.joinedGuild) {
+			if (Date.now() > this.joinedGuild.until) {
+				this.joinedGuild = undefined;
+			} else {
+				this.joinedGuild = {
+					id: this.joinedGuild.id,
+					until: this.joinedGuild.until,
+					focus: undefined,
+					awaitingResolve: true,
+				};
 			}
 		}
 
@@ -2305,12 +2310,18 @@ class Localuser {
 						// Friends' presences come only here, not as PRESENCE_UPDATEs: without them every
 						// friend reads offline until their status next changes. The server sends the
 						// user object, Discord a user_id.
+						let friendUpdated = false;
 						for (const presence of temp.d.merged_presences?.friends ?? []) {
 							const id = presence.user?.id ?? presence.user_id;
 							if (!id) continue;
 							this.presences.set(id, presence);
-							this.userMap.get(id)?.setstatus(presence.status);
+							const user = this.userMap.get(id);
+							if (user) {
+								user.setstatus(presence.status);
+								if (this.inrelation.has(user)) friendUpdated = true;
+							}
 						}
+						if (friendUpdated) this.relationshipsUpdate();
 					}
 					break;
 				case "VOICE_STATE_UPDATE":
@@ -3295,6 +3306,37 @@ class Localuser {
 		const parts = window.location.pathname.split("/");
 		this.buildservers();
 		this.generateFavicon();
+		const waiting = this.joinedGuild;
+		if (waiting) {
+			if (Date.now() > waiting.until) {
+				this.joinedGuild = undefined;
+			} else if (this.guildids.has(waiting.id)) {
+				this.joinedGuild = undefined;
+				await this.openResolvedGuild(waiting.id, undefined, undefined, landing);
+				return;
+			} else {
+				// Spacebar sends READY with guilds: [] and streams GUILD_CREATE frames.
+				// Show @me while waiting without dropping joinedGuild, and re-anchor focus
+				// to post-reconnect state so guildArrived() opens it when it lands.
+				const fallback = this.loadGuild("@me");
+				this.joinedGuild = {
+					id: waiting.id,
+					until: waiting.until,
+					focus: this.channelfocus,
+				};
+				if (fallback) {
+					await fallback.loadChannel(undefined, false);
+				}
+				if (this.swapped || this.lookingguild !== fallback || this.channelfocus) {
+					return;
+				}
+				if (this.guildids.has(waiting.id) && this.joinedGuild?.id === waiting.id) {
+					this.joinedGuild = undefined;
+					await this.openResolvedGuild(waiting.id, undefined, undefined, landing);
+				}
+				return;
+			}
+		}
 		if (parts[1] === "channels") {
 			const guildId = parts[2] ?? "";
 			const channelId = parts[3] || undefined;
@@ -3397,7 +3439,12 @@ class Localuser {
 	}
 
 	/** A guild just joined, waiting for its GUILD_CREATE. */
-	private joinedGuild?: {id: string; until: number; focus: Channel | undefined};
+	private joinedGuild?: {
+		id: string;
+		until: number;
+		focus: Channel | undefined;
+		awaitingResolve?: boolean;
+	};
 	/** A deep-link URL guild whose GUILD_CREATE had not arrived yet when resolveUrl() ran. */
 	private pendingUrlGuild?: {
 		id: string;
@@ -3433,6 +3480,7 @@ class Localuser {
 	guildArrived(id: string) {
 		const waiting = this.joinedGuild;
 		if (waiting?.id === id) {
+			if (waiting.awaitingResolve) return;
 			this.joinedGuild = undefined;
 			// Object identity on purpose: any change of focus during the wait (another channel
 			// opened, or the focus cleared by a guild switch, the discovery view or a reset) means
