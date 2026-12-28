@@ -7,6 +7,7 @@ await import("./localuser");
 const {I18n} = await import("./i18n");
 const {makeRegister} = await import("./register");
 const {pageNav} = await import("./utils/netUtils");
+const {cookieModeHosts} = await import("./utils/accountHeaders");
 await I18n.done;
 
 const INITIAL_URL = window.location.pathname + window.location.search + window.location.hash;
@@ -51,12 +52,14 @@ function submitRegister() {
 }
 
 beforeEach(() => {
+	cookieModeHosts.clear();
 	localStorage.removeItem("instanceinfo");
 	localStorage.setItem("userinfos", JSON.stringify({currentuser: null, users: {}}));
 	sessionStorage.removeItem("activeuser");
 });
 
 afterEach(() => {
+	cookieModeHosts.clear();
 	window.history.replaceState(null, "", INITIAL_URL);
 	if (SAVED_USERINFOS === null) localStorage.removeItem("userinfos");
 	else localStorage.setItem("userinfos", SAVED_USERINFOS);

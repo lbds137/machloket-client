@@ -69,6 +69,7 @@ test("?token= pre-fills and shows the signup-code field and sends Referrer", asy
 	const seen: {headers: Record<string, string>; body: unknown}[] = [];
 	await page.route("**/api/v9/auth/register", async (route) => {
 		seen.push({headers: route.request().headers(), body: route.request().postDataJSON()});
+		// Return 204 intentionally so the spec checks the outbound request without navigating to /channels/@me.
 		await route.fulfill({status: 204, body: ""});
 	});
 
@@ -85,7 +86,7 @@ test("?token= pre-fills and shows the signup-code field and sends Referrer", asy
 	await expect.poll(() => seen.length).toBe(1);
 	const origin = new URL(page.url()).origin;
 	expect(seen[0].headers["referrer"]).toBe(`${origin}/register?token=E2ETOKEN99`);
-	expect(Object.values(seen[0].body as object)).not.toContain("E2ETOKEN99");
+	expect(JSON.stringify(seen[0].body)).not.toContain("E2ETOKEN99");
 });
 
 test("?token=&invite= sends both signup token in Referrer and invite code in request body", async ({
@@ -117,7 +118,7 @@ test("?token=&invite= sends both signup token in Referrer and invite code in req
 	expect(seen[0].headers["referrer"]).toBe(`${origin}/register?token=E2ETOKEN99`);
 	const body = seen[0].body as {invite?: unknown};
 	expect(body.invite).toBe("E2EINVITE77");
-	expect(Object.values(body)).not.toContain("E2ETOKEN99");
+	expect(JSON.stringify(body)).not.toContain("E2ETOKEN99");
 });
 
 test.describe("when register_allowNewRegistration is false", () => {

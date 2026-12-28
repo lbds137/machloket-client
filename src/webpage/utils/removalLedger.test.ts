@@ -99,11 +99,16 @@ it("the keys being tombstoned are never the ones evicted, even when kept tombsto
 	expect(Object.keys(kept)).toHaveLength(REMOVAL_CAP);
 });
 
-it("a __proto__ key is a junk entry, not a prototype write", () => {
-	const kept = readRemovals(JSON.parse('{"removals": {"__proto__": {"at": 1}, "a": {"at": 2}}}'));
+it("a __proto__, constructor, or prototype key is a junk entry, not a prototype write", () => {
+	const kept = readRemovals(
+		JSON.parse(
+			'{"removals": {"__proto__": {"at": 1}, "constructor": {"at": 2}, "prototype": {"at": 3}, "a": {"at": 4}}}',
+		),
+	);
 	expect(Object.getPrototypeOf(kept)).not.toEqual({at: 1});
 	expect((kept as Record<string, unknown>).at).toBeUndefined();
-	expect(kept.a).toEqual({at: 2});
+	expect(Object.keys(kept)).toEqual(["a"]);
+	expect(kept.a).toEqual({at: 4});
 });
 
 it("inherited properties are neither present users nor tombstones", () => {

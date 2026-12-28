@@ -5,8 +5,8 @@ import {expect, it} from "vitest";
 //
 // Unlike navigationGuard.test.ts (which scans comments too), this strips block/line comments
 // before matching so JSDoc references to `*ForTests` helpers do not trip the guard. It scans
-// source text without a full JS/TS lexer: a dynamic bracket lookup or a regex literal containing
-// quote characters is not parsed as code/regex.
+// source text without a full JS/TS lexer: a dynamic bracket lookup, a regex literal containing
+// quote characters, or nested template literals inside `${...}` are not parsed as full JS syntax.
 
 // Every non-test source file, as text.
 // @ts-expect-error import.meta.glob is Vite's; its vite/client types aren't loaded here

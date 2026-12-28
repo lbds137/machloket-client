@@ -1,10 +1,13 @@
 /** The removal ledger (design doc D8): a top-level `removals` map inside `userinfos`, written
  * by `remove()` in the same write as the deletion, so a stale tab can tell "this account was
  * logged out" from "this key was never written". Pure functions over the parsed blob — like
- * `rekeyLedger`, this module imports nothing from the app, so it can never join an import cycle.
+ * `rekeyLedger`, this module imports only the pure leaf `isSafeKey` helper, so it can never join
+ * an import cycle.
  *
  * Invariant: a tombstone at key `k` means the last live event at `k` was a removal. Every live
  * landing at `k` clears it (`clearTombstones`) in its own write. */
+
+import {isSafeKey} from "./safeKey.js";
 
 /** One removal: the key and when. No token: the uid (email + wellknown) is the anchor. */
 export type Removals = Record<string, {at: number}>;
@@ -26,9 +29,8 @@ export function readRemovals(info: {removals?: unknown}): Removals {
 	const raw = info.removals;
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return valid;
 	for (const [uid, entry] of Object.entries(raw as Record<string, unknown>)) {
-		// A parsed "__proto__" key would be a prototype write on assignment, not an entry; no
-		// uid (email + URL) is ever spelled that way.
-		if (uid === "__proto__") continue;
+		// Skip prototype-chain keys (`__proto__`, `constructor`, `prototype`); no uid is spelled that way.
+		if (!isSafeKey(uid)) continue;
 		if (validTombstone(entry)) valid[uid] = {at: entry.at};
 	}
 	return valid;

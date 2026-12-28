@@ -556,7 +556,9 @@ it("TASK-373: onPageHide leaves zero cleanup timers even if a later syncPendingH
 
 	adduser(account("pagehide-no-timer@session-nav.test"));
 	window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}));
+	const firstAt = sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY);
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).not.toBeNull();
+	expect(firstAt).not.toBeNull();
 	expect(vi.getTimerCount()).toBe(0);
 
 	// A rebase after pagehide updates the carry without re-arming a cleanup timer.
@@ -571,7 +573,11 @@ it("TASK-373: onPageHide leaves zero cleanup timers even if a later syncPendingH
 			},
 		}),
 	);
-	readItem("userinfos");
+	const merged = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
+	expect(merged.users["sibling@session-nav.testhttp://session-nav.test"]).toBeDefined();
+	const secondAt = sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY);
 	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).not.toBeNull();
+	expect(secondAt).not.toBeNull();
+	expect(secondAt).not.toBe(firstAt);
 	expect(vi.getTimerCount()).toBe(0);
 });

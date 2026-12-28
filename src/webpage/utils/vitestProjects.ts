@@ -6,6 +6,8 @@
 // with a stale Vitest session id (TASK-374) and keeps sibling fetches and concurrent SW
 // unregistrations from contending with service-worker tests (TASK-71).
 
+// Add any new test file that registers `/service.js` to this list so it runs isolated in the
+// single-worker `service-worker` project instead of intercepting sibling test iframes.
 export const SERVICE_WORKER_TEST_FILES = [
 	"**/service.test.ts",
 	"**/notificationHandler.test.ts",

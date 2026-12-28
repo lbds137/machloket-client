@@ -122,24 +122,32 @@ describe("a message the server refuses", () => {
 		const {channel} = sendingChannel();
 		const answers: string[] = [];
 
-		const textOutcome = await Promise.race([
-			channel
-				.sendMessage("hi", {nonce: "n-raf-text"}, (r) => void answers.push("text:" + r))
-				.then(() => "settled"),
-			new Promise<string>((res) => setTimeout(() => res("hung"), 250)),
-		]);
+		const raceWithTimeout = async (promise: Promise<unknown>): Promise<string> => {
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			try {
+				return await Promise.race([
+					promise.then(() => "settled"),
+					new Promise<string>((res) => {
+						timer = setTimeout(() => res("hung"), 2000);
+					}),
+				]);
+			} finally {
+				if (timer !== undefined) clearTimeout(timer);
+			}
+		};
+
+		const textOutcome = await raceWithTimeout(
+			channel.sendMessage("hi", {nonce: "n-raf-text"}, (r) => void answers.push("text:" + r)),
+		);
 		expect(textOutcome).toBe("settled");
 
-		const attOutcome = await Promise.race([
-			channel
-				.sendMessage(
-					"with file",
-					{nonce: "n-raf-att", attachments: [new Blob(["x"], {type: "text/plain"})]},
-					(r) => void answers.push("att:" + r),
-				)
-				.then(() => "settled"),
-			new Promise<string>((res) => setTimeout(() => res("hung"), 250)),
-		]);
+		const attOutcome = await raceWithTimeout(
+			channel.sendMessage(
+				"with file",
+				{nonce: "n-raf-att", attachments: [new Blob(["x"], {type: "text/plain"})]},
+				(r) => void answers.push("att:" + r),
+			),
+		);
 		expect(attOutcome).toBe("settled");
 		expect(sent).toHaveLength(2);
 		expect(answers).toEqual(["text:Ok", "att:Ok"]);

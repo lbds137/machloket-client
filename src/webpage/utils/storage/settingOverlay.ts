@@ -3,6 +3,8 @@ import {isStoreRefusal} from "./trySetItem.js";
 
 export {isNewerLoginRecord, mintLoginGen};
 
+// Update reloads can cross app versions, so readers of persisted hand-off keys must fail safe
+// on unexpected or changed formats.
 export const ACCOUNT_HANDOFF_KEY = "machloket.sessionAccounts";
 /** The overlay's base store, carried beside the handoff across a navigation: it knew which of
  * the handoff view's accounts were stored then, which boot-time raw can't say. */
@@ -109,7 +111,10 @@ function clearHandoffKeys(): void {
 
 function syncPendingHandoff(value: string, base: string | null | undefined): void {
 	try {
-		if (sessionStorage.getItem(ACCOUNT_HANDOFF_KEY) === null) return;
+		if (sessionStorage.getItem(ACCOUNT_HANDOFF_KEY) === null) {
+			carryFromPageHide = false;
+			return;
+		}
 		const at = String(Date.now());
 		sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, value);
 		sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, encodeHandoffBase(base));
@@ -214,7 +219,8 @@ function pageWasReloaded(): boolean {
 
 /** Set by pageNav.reload to `{href, at}` for the URL it reloads: that one reload is the app's,
  * not the user's, and keeps the hand-off when it lands within APP_RELOAD_TTL_MS. Read and
- * cleared by the next page load that evaluates this module. */
+ * cleared by the next page load that evaluates this module. Update reloads can cross app versions,
+ * so readers must fail safe on format changes. */
 export const APP_RELOAD_KEY = "machloket.appReload";
 
 /** Marks `href` as an app-initiated reload with a timestamp bounded by APP_RELOAD_TTL_MS. */

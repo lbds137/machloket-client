@@ -1,4 +1,5 @@
 import type {NotificationSoundConfig} from "../notificationSound.js";
+import {isSafeKey} from "../safeKey.js";
 import {
 	clearSettingOverlay,
 	notePartialAccountsWrite,
@@ -185,7 +186,7 @@ export async function updatePreferences(patch: Partial<UserPreferences>): Promis
 	const merged: Record<string, unknown> = {};
 	if (raw) {
 		for (const key of Object.keys(raw)) {
-			if (key !== "__proto__" && key !== "constructor" && key !== "prototype") {
+			if (isSafeKey(key)) {
 				merged[key] = raw[key];
 			}
 		}
