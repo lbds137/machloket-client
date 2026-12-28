@@ -235,7 +235,7 @@ it("a refused token reset keeps the token it had", async () => {
 	expect(user.botTokens.has("a1")).toBe(false);
 });
 
-it("a fresh cached MFA token retries with the header without opening the prompt", async () => {
+it("a fresh cached MFA token is sent on the first request without opening the prompt", async () => {
 	const {bodies: sent, headers} = captureWithHeaders(
 		API + "/applications/a1/delete",
 		({headers}) =>
@@ -264,11 +264,8 @@ it("a fresh cached MFA token retries with the header without opening the prompt"
 
 	expect(promptForms).toHaveLength(0);
 	expect(totpSent).toEqual([]);
-	expect(sent).toEqual([{}, {}]);
-	expect(headers.map((h) => h.get("x-discord-mfa-authorization"))).toEqual([
-		null,
-		"cached-mfa-tok",
-	]);
+	expect(sent).toEqual([{}]);
+	expect(headers.map((h) => h.get("x-discord-mfa-authorization"))).toEqual(["cached-mfa-tok"]);
 	expect(onDelete).toHaveBeenCalledOnce();
 });
 
@@ -312,11 +309,12 @@ it("an expired cached MFA token opens the prompt instead of retrying with the st
 	expect(headers.map((h) => h.get("x-discord-mfa-authorization"))).toEqual([null, "fresh-tok"]);
 });
 
-it("a cached MFA token refused with 60003 on retry is forgotten, shows the refusal, and stops after two requests", async () => {
+it("a cached MFA token refused with 60003 is forgotten, prompts once, and stops after two requests", async () => {
 	const {bodies: sent, headers} = captureWithHeaders(API + "/applications/a1/delete", () =>
 		Response.json({code: 60003, message: "Two factor required"}, {status: 400}),
 	);
-	const {user, buttons, subForms} = await manageApp({
+	captureRequests(API + "/users/@me/mfa/totp", () => Response.json({token: "fresh-tok"}));
+	const {user, buttons, subForms, promptForms} = await manageApp({
 		id: "a1",
 		name: "App",
 		bot: null,
@@ -332,11 +330,23 @@ it("a cached MFA token refused with 60003 on retry is forgotten, shows the refus
 	const sub = subForms.at(-1)!;
 	const mfaRetry = (sub as unknown as {mfaRetry?: {store?: (t: string | null) => void}}).mfaRetry;
 	const storeSpy = mfaRetry?.store ? vi.spyOn(mfaRetry, "store") : undefined;
-	await sub.submit();
-
-	expect(sent).toEqual([{}, {}]);
-	expect(headers.map((h) => h.get("x-discord-mfa-authorization"))).toEqual([null, "rejected-tok"]);
+	const done = sub.submit();
+	const prompt = await vi.waitFor(() => {
+		const p = promptForms.at(-1);
+		if (!p) throw new Error("MFA prompt never opened");
+		return p;
+	});
 	expect(storeSpy).toHaveBeenCalledWith(null);
+	prompt.names.get("code")!.value = "123456";
+	await prompt.submit();
+	await done;
+
+	expect(promptForms).toHaveLength(1);
+	expect(sent).toEqual([{}, {}]);
+	expect(headers.map((h) => h.get("x-discord-mfa-authorization"))).toEqual([
+		"rejected-tok",
+		"fresh-tok",
+	]);
 	expect((user as unknown as {mfaAuth?: unknown}).mfaAuth).toBeUndefined();
 	expect(document.body.textContent).toContain("Two factor required");
 	expect(onDelete).not.toHaveBeenCalled();

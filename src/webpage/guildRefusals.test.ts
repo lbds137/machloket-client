@@ -299,17 +299,38 @@ it("a second onboarding failure replaces the first note", async () => {
 		return b!;
 	});
 	const queue = [
-		new Response(null, {status: 204}),
+		new Response(null, {status: 204}), // disable PATCH (reuses state locally, no GET)
+		new Response(null, {status: 204}), // enable PATCH #1 (no body -> falls back to GET)
 		Response.json({message: "first"}, {status: 500}),
-		new Response(null, {status: 204}),
+		new Response(null, {status: 204}), // enable PATCH #2 (no body -> falls back to GET)
 		Response.json({message: "second"}, {status: 500}),
 	];
 	captureRequests(API + "/guilds/g1/welcome-screen", () => queue.shift()!);
 
-	disable.click();
-	await vi.waitFor(() => expect(document.body.textContent).toContain(I18n.requestFailed("first")));
+	const clickByText = (text: string, root: ParentNode = document) => {
+		const b = [...root.querySelectorAll("button")].find((el) => el.textContent === text);
+		expect(b, `button ${text} renders`).not.toBeUndefined();
+		b!.click();
+	};
+	const submitEnable = () => {
+		clickByText(I18n.onboarding.enable());
+		const dialog = [...document.querySelectorAll(".dialogModal")].at(-1)!;
+		clickByText(I18n.submit(), dialog);
+	};
 
 	disable.click();
+	await vi.waitFor(() =>
+		expect(
+			[...document.querySelectorAll("button")].some(
+				(el) => el.textContent === I18n.onboarding.enable(),
+			),
+		).toBe(true),
+	);
+
+	submitEnable();
+	await vi.waitFor(() => expect(document.body.textContent).toContain(I18n.requestFailed("first")));
+
+	submitEnable();
 	await vi.waitFor(() => expect(document.body.textContent).toContain(I18n.requestFailed("second")));
 	expect(document.body.textContent).not.toContain(I18n.requestFailed("first"));
 });
