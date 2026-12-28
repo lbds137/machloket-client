@@ -4222,6 +4222,7 @@ export async function getApiUrlsV2(str: string): Promise<InstanceUrls | null> {
 		console.log("getApiUrlsV2:", str, "is not a parseable url");
 		return null;
 	}
+	str = trimTrailingSlashes(str);
 	try {
 		const info = asRecord(await discoveryJson(str + "/.well-known/spacebar/client"));
 		const apiBase = baseUrlOf(info?.api);
@@ -4238,6 +4239,7 @@ export async function getApiUrlsV2(str: string): Promise<InstanceUrls | null> {
 			wellknown: str,
 		};
 		const check = await checkURLs(str, urls);
+		if (check === null) return null;
 		if (check) {
 			urls = check;
 		}
@@ -4305,7 +4307,6 @@ export async function checkURLs(
 			opt.addButtonInput("", I18n.yes(), async () => {
 				if (clicked) return;
 				clicked = true;
-				if (urls == null) throw new Error("Unexpected undefined, exiting");
 				try {
 					const temp = new URL(wellknown);
 					const newOrigin = temp.hostname;
@@ -4350,7 +4351,6 @@ export async function checkURLs(
 			const no = opt.addButtonInput("", I18n.no(), async () => {
 				if (clicked) return;
 				clicked = true;
-				if (urls == null) throw new Error("URLs is undefined");
 				try {
 					if (!(await pingOK(urls.api, budgetMs))) {
 						res(null);
@@ -4379,8 +4379,12 @@ export async function checkURLs(
 	return undefined;
 }
 export async function getApiUrlsV1(str: string): Promise<InstanceUrls | null> {
-	function appendApi(str: string) {
-		return str.includes("api") ? str : str.endsWith("/") ? str + "api" : str + "/api";
+	function appendApi(path: string) {
+		return /(?:^|\/)api(?:\/|$)/i.test(path)
+			? path
+			: path.endsWith("/")
+				? path + "api"
+				: path + "/api";
 	}
 	// `localhost:3001` parses as a URL (scheme `localhost:`), so a parse alone doesn't say the
 	// address names a web scheme.
@@ -4419,9 +4423,7 @@ export async function getApiUrlsV1(str: string): Promise<InstanceUrls | null> {
 
 	try {
 		const info = asRecord(
-			await discoveryJson(
-				`${api}${url.pathname.includes("api") ? "" : "/api"}/policies/instance/domains`,
-			),
+			await discoveryJson(`${url.origin}${appendApi(url.pathname)}/policies/instance/domains`),
 		);
 		if (
 			typeof info?.apiEndpoint !== "string" ||

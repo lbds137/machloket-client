@@ -22,7 +22,6 @@ describe("received forwarded messages (message_snapshots)", () => {
 			bind: () => {},
 			subName: () => {},
 			getpfpsrc: () => "",
-			getCustomBadges: async () => [],
 			userupdate: () => {},
 			members: new Map(),
 		};

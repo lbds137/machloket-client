@@ -340,7 +340,6 @@ function stubAuthor(id: string, username: string) {
 		bind: () => {},
 		subName: () => {},
 		getpfpsrc: () => "",
-		getCustomBadges: async () => [],
 		userupdate: () => {},
 		members: new Map(),
 	};

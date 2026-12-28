@@ -66,7 +66,6 @@ function makeAlertMessage(opts: {
 		buildpfp: () => document.createElement("img"),
 		getpfpsrc: () => "https://cdn.example/self.png",
 		subName: vi.fn(),
-		getCustomBadges: async () => [],
 	};
 	const offender = opts.authorIsSelf
 		? selfUser
@@ -79,7 +78,6 @@ function makeAlertMessage(opts: {
 				buildpfp: () => document.createElement("img"),
 				getpfpsrc: () => "https://cdn.example/offender.png",
 				subName: vi.fn(),
-				getCustomBadges: async () => [],
 			};
 	vi.spyOn(Member, "resolveMember").mockResolvedValue(
 		opts.resolvedMemberName

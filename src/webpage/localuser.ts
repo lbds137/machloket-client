@@ -945,6 +945,7 @@ class Localuser {
 		this.inrelation.clear();
 		this.userMap.clear();
 		this.userNotFoundMap?.clear();
+		this.presences?.clear();
 		this.guildFolders = ready.d.user_settings.guild_folders;
 		this.acceptedFolders = this.guildFolders;
 		document.body.style.setProperty("--view-rest", I18n.message.viewrest());
@@ -1040,6 +1041,13 @@ class Localuser {
 		for (const relationship of ready.d.relationships) {
 			const user = new User(relationship.user, this);
 			user.handleRelationship(relationship);
+		}
+		const waiting = this.joinedGuild;
+		if (waiting) {
+			this.joinedGuild = undefined;
+			if (Date.now() <= waiting.until && this.guildids.has(waiting.id)) {
+				this.loadGuildAndOpenChannel(waiting.id);
+			}
 		}
 
 		this.pingEndpoint();
@@ -2394,6 +2402,7 @@ class Localuser {
 						this.presences.set(temp.d.user.id, temp.d);
 						user.setstatus(temp.d.status);
 						if (user === this.user) this.loaduser();
+						if (this.inrelation.has(user)) this.relationshipsUpdate();
 					}
 					break;
 				}
@@ -7876,7 +7885,9 @@ class Localuser {
 	async findCommands(search: string, box: HTMLDivElement, md: MarkDown) {
 		const guild = this.lookingguild;
 		if (!guild) return;
-		const commands = await guild.getCommands(this.channelfocus?.id);
+		const {commands, apps} = guild.getCommandsWithApps
+			? await guild.getCommandsWithApps(this.channelfocus?.id)
+			: {commands: await guild.getCommands(this.channelfocus?.id), apps: guild.apps};
 		if (this.channelfocus?.threadData?.archived) {
 			// The gate filters every command out of an archived thread (channelCommandAccess);
 			// an empty list would read as breakage, so the verdict says why. The check sits
@@ -7898,7 +7909,7 @@ class Localuser {
 		// the list BACKWARDS (it prepends each row), so the top ten is picked first, then
 		// reversed for render.
 		if (search === "") {
-			renderCommandPanel(this, box, commands, guild.apps);
+			renderCommandPanel(this, box, commands, apps);
 			return;
 		}
 		const top = commands
@@ -7924,7 +7935,7 @@ class Localuser {
 				return [
 					"",
 					"",
-					this.commandRow({command, inv}, guild.apps),
+					this.commandRow({command, inv}, apps),
 					() => {
 						bumpCommandRecency(invocationKey(command, inv));
 						this.channelfocus?.startCommand(command, inv.branch);

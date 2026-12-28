@@ -75,12 +75,12 @@ describe("checkURLs", () => {
 			throw new Error("offline");
 		});
 
-		// getApiUrlsV2 swallows checkURLs' null (filed defect), so the promise's value
-		// says nothing; the dialog coming down with the refusal is the observable.
-		getapiurls(WELLKNOWN);
+		// getApiUrlsV2 must propagate checkURLs' null rejection instead of returning unverified urls.
+		const result = getapiurls(WELLKNOWN);
 		await vi.waitFor(() => clickDialogButton(I18n.no()));
 
 		expect(pings.length).toBe(1);
+		await expect(result).resolves.toBeNull();
 		await vi.waitFor(() => expect(document.querySelector(".background")).toBeNull());
 	});
 

@@ -38,7 +38,9 @@ async function recover(e: InstanceInfo, recover = document.getElementById("recov
 					throw Error("can't recover");
 				}
 				recMap.set(e.api, prom);
-				const json = (await (await apiFetch(e.api + "/policies/instance/config")).json()) as {
+				const json = (await (
+					await apiFetch(trimTrailingSlashes(e.api) + "/policies/instance/config")
+				).json()) as {
 					can_recover_account: boolean;
 				};
 				if (!json || !json.can_recover_account) throw Error("can't recover account");

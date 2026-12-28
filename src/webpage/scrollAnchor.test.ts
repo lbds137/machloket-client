@@ -26,7 +26,6 @@ const authorOf = (id: string, username: string, relationshipType?: number) => ({
 	},
 	bind: () => {},
 	subName: () => {},
-	getCustomBadges: async () => [],
 	members: new Map(),
 });
 
