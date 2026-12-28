@@ -509,3 +509,69 @@ it("TASK-364: non-unloading pageNav.go clears its untouched carry after HANDOFF_
 	// The live in-memory overlay stays intact so a later unload can still carry it.
 	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
 });
+
+it("TASK-373: rebasing via syncPendingHandoff re-arms the cleanup timer without the old timer clearing the new carry", () => {
+	vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+	const full = stubFullLocalStorage();
+	vi.spyOn(pageNav, "load").mockImplementation(() => {});
+	const clock = mockClock();
+
+	const u = adduser(account("rebase-timer@session-nav.test"));
+	pageNav.go("/channels/@me#fragment");
+	const firstAt = sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY);
+	expect(firstAt).not.toBeNull();
+
+	// Advance halfway through the first TTL, then simulate a sibling tab updating localStorage so
+	// readAccounts() rebases and calls syncPendingHandoff() with a newer timestamp.
+	const half = HANDOFF_TTL_MS / 2;
+	clock.advance(half);
+	vi.advanceTimersByTime(half);
+	full.mockRestore();
+	const raw = JSON.parse(localStorage.getItem("userinfos") ?? '{"users":{}}') as {
+		users: Record<string, unknown>;
+	};
+	raw.users["other@session-nav.testhttp://session-nav.test"] = account("other@session-nav.test");
+	localStorage.setItem("userinfos", JSON.stringify(raw));
+
+	expect(JSON.parse(readItem("userinfos")!).users[u.uid]).toBeDefined();
+	const secondAt = sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY);
+	expect(secondAt).not.toBeNull();
+	expect(secondAt).not.toBe(firstAt);
+
+	// Past the first timer's deadline (but still inside the second timer's TTL), the rebased carry stays.
+	vi.advanceTimersByTime(half + 1);
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).not.toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBe(secondAt);
+
+	// Once the second timer expires, the carry is cleared.
+	vi.advanceTimersByTime(half - 1);
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+});
+
+it("TASK-373: onPageHide leaves zero cleanup timers even if a later syncPendingHandoff rebases the carry", () => {
+	vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+	const full = stubFullLocalStorage();
+	const clock = mockClock();
+
+	adduser(account("pagehide-no-timer@session-nav.test"));
+	window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).not.toBeNull();
+	expect(vi.getTimerCount()).toBe(0);
+
+	// A rebase after pagehide updates the carry without re-arming a cleanup timer.
+	clock.advance(100);
+	full.mockRestore();
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				"sibling@session-nav.testhttp://session-nav.test": account("sibling@session-nav.test"),
+			},
+		}),
+	);
+	readItem("userinfos");
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).not.toBeNull();
+	expect(vi.getTimerCount()).toBe(0);
+});
