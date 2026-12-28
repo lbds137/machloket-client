@@ -1480,8 +1480,8 @@ class Message extends SnowFlake {
 				this.channel.lastmessageid = undefined;
 			}
 		}
-		if (this.channel.topid === this.id) {
-			this.channel.topid = prev ?? next ?? "";
+		if (this.channel.topid === this.id && !prev) {
+			this.channel.topid = next ?? "";
 		}
 		if (this.channel.lastreadmessageid === this.id) {
 			if (prev) {
