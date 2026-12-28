@@ -36,12 +36,12 @@ export function wireSearchResultActivation(
 	html: HTMLElement,
 	sideDiv: HTMLElement,
 	sideContainDiv: HTMLElement,
-	onFocus: () => Promise<void>,
+	onActivate: () => Promise<void>,
 ) {
 	html.addEventListener("click", async (event) => {
 		try {
 			sideContainDiv.classList.add("hideSearchDiv");
-			await onFocus();
+			await onActivate();
 		} catch (e) {
 			console.error(e);
 		}

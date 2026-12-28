@@ -2,7 +2,6 @@ import {afterEach, expect, it, vi} from "vitest";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
-await import("./localuser");
 const {Localuser} = await import("./localuser");
 const {Channel} = await import("./channel");
 const {Contextmenu} = await import("./contextmenu");

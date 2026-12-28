@@ -9,6 +9,10 @@ export interface AccountRowOptions {
 	makeImg?: (src: string) => HTMLImageElement;
 }
 
+export function stripScheme(url: string): string {
+	return url.replace(/^https?:\/\//i, "");
+}
+
 /** Shared account-picker row DOM (`templatePage.ts`, `oauth2/auth.ts`, `utils/switcher.ts`). */
 export function buildAccountRow(
 	user: Pick<Specialuser, "pfpsrc" | "username" | "email" | "serverurls">,
@@ -37,7 +41,7 @@ export function buildAccountRow(
 	info.append(document.createElement("br"));
 
 	const span = document.createElement("span");
-	span.textContent = user.serverurls.wellknown.replace(/^https?:\/\//i, "");
+	span.textContent = stripScheme(user.serverurls.wellknown);
 	span.classList.add("serverURL");
 	info.append(span);
 

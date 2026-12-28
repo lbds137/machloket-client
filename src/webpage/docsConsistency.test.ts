@@ -53,7 +53,7 @@ function markdownHeadingAnchors(markdown: string): Set<string> {
 	let fenceLen = 0;
 	let prevLine = "";
 	for (const line of markdown.split(/\r?\n/)) {
-		const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+		const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/);
 		if (fenceMatch) {
 			const marker = fenceMatch[1];
 			const rest = line.slice(fenceMatch[0].length);
@@ -80,7 +80,12 @@ function markdownHeadingAnchors(markdown: string): Set<string> {
 			prevLine = "";
 			continue;
 		}
-		if (prevLine.trim() && /^\s*(?:=+|-+)\s*$/.test(line)) {
+		const prevIsSetextCandidate =
+			prevLine.trim().length > 0 &&
+			!/^\s*(?:[-*+]|\d+[.)])\s/.test(prevLine) &&
+			!/^\s*>/.test(prevLine) &&
+			!/^\s*\|/.test(prevLine);
+		if (prevIsSetextCandidate && /^\s*(?:=+|-+)\s*$/.test(line)) {
 			addHeading(prevLine);
 			prevLine = "";
 			continue;
@@ -169,6 +174,8 @@ describe("public docs consistency", () => {
 			"## snake_case heading",
 			"```inline``` text",
 			"## After inline triple backticks",
+			"    ```",
+			"## After 4-space indented backticks",
 			"```md",
 			"### Inside backticks",
 			"~~~",
@@ -178,14 +185,27 @@ describe("public docs consistency", () => {
 			"===",
 			"Setext Sub",
 			"---",
+			"- List item",
+			"---",
+			"1. Ordered item",
+			"---",
+			"> Blockquote",
+			"---",
+			"| a | b |",
+			"---",
 		].join("\n");
 		const anchors = markdownHeadingAnchors(sample);
 		expect(anchors.has("foo--bar")).toBe(true);
 		expect(anchors.has("snake_case-heading")).toBe(true);
 		expect(anchors.has("after-inline-triple-backticks")).toBe(true);
+		expect(anchors.has("after-4-space-indented-backticks")).toBe(true);
 		expect(anchors.has("inside-backticks")).toBe(false);
 		expect(anchors.has("still-inside-backticks")).toBe(false);
 		expect(anchors.has("setext-title")).toBe(true);
 		expect(anchors.has("setext-sub")).toBe(true);
+		expect(anchors.has("--list-item")).toBe(false);
+		expect(anchors.has("1-ordered-item")).toBe(false);
+		expect(anchors.has("-blockquote")).toBe(false);
+		expect(anchors.has("-a--b-")).toBe(false);
 	});
 });

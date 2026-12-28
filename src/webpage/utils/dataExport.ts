@@ -85,7 +85,7 @@ export async function exportUserData(
 			signal: opts?.signal,
 		}).catch(() => undefined);
 
-	let mfaRefused: string | null = null;
+	let mfaRefused = null as string | null;
 	let res = opts?.withMfa
 		? await opts.withMfa(sendPost, (m) => {
 				mfaRefused = m;
@@ -93,8 +93,19 @@ export async function exportUserData(
 		: await sendPost({});
 	if (opts?.signal?.aborted) return {ok: false, cancelled: true};
 
-	// Compatibility fallback for servers that only serve the older GET route.
-	if (res && (res.status === 404 || res.status === 405)) {
+	// Compatibility fallback for older servers that only serve GET /users/@me/export (note: GET
+	// skips password verification because it carries no body). A 404 carrying a numeric Spacebar
+	// error code is a real API error rather than an unmapped route, so do not fall back on it.
+	let fallbackToGet = res?.status === 405;
+	if (res?.status === 404) {
+		const err404 = (await res
+			.clone()
+			.json()
+			.catch(() => null)) as {code?: unknown} | null;
+		if (opts?.signal?.aborted) return {ok: false, cancelled: true};
+		fallbackToGet = typeof err404?.code !== "number";
+	}
+	if (fallbackToGet) {
 		res = await apiFetch(url, {
 			method: "GET",
 			headers: buildGetHeaders(headers),

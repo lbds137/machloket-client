@@ -118,7 +118,7 @@ describe("hosted-build gating", () => {
 			expect(document.querySelector("a[href*='spacebar' i], a[href*='explorer' i]")).toBeNull();
 			const notices = [...document.querySelectorAll("div.verify:not(.loginInstanceStatus)")];
 			expect(notices.map((el) => el.textContent?.trim() ?? "")).toEqual([]);
-			expect(document.body.textContent).not.toMatch(/spacebar explorer/i);
+			expect(document.body.textContent).not.toMatch(/explorer/i);
 			document.body.replaceChildren();
 		}
 	});

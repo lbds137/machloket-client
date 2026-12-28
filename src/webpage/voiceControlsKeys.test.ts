@@ -454,8 +454,10 @@ describe("voice control CSS target sizes and icon colours", () => {
 			// .svg-stream in #VoiceButtons uses var(--primary-text).
 			expect(getComputedStyle(dockShareIcon).backgroundColor).toBe(primaryText);
 
-			// Keyboard focus renders a visible focus outline on voice buttons.
-			await userEvent.tab();
+			// Keyboard focus renders a visible focus outline on voice buttons (independent of tab order).
+			for (let i = 0; i < 10 && document.activeElement !== mute; i++) {
+				await userEvent.tab();
+			}
 			expect(document.activeElement).toBe(mute);
 			const muteFocus = getComputedStyle(mute);
 			expect(muteFocus.outlineStyle).not.toBe("none");

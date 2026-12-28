@@ -137,8 +137,13 @@ export function captureRequests(
 	captures.set(url, {bodies, respond});
 	return bodies;
 }
-/** One request `recordRequests` saw: its parsed JSON body, headers and credentials mode. */
-export type RecordedRequest = {body: unknown; headers: Headers; credentials?: RequestCredentials};
+/** One request `recordRequests` saw: its HTTP method, parsed JSON body, headers and credentials mode. */
+export type RecordedRequest = {
+	method: string;
+	body: unknown;
+	headers: Headers;
+	credentials?: RequestCredentials;
+};
 /**
  * Like captureRequests, but keeps each request's headers and `credentials` too (as the app's
  * fetch wrapper left them), for asserts on what a request carried.
@@ -166,6 +171,7 @@ vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
 	const recorder = recorders.get(url.origin + url.pathname);
 	if (recorder) {
 		recorder.requests.push({
+			method: (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
 			body: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body,
 			headers: new Headers(init?.headers),
 			credentials: init?.credentials,

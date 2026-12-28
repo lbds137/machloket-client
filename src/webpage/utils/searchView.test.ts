@@ -530,6 +530,7 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		await changed;
 	};
 	afterEach(async () => {
+		// layout() awaits a phoneLayoutQuery change event, which never fires if already in phone layout.
 		if (!inPhoneLayout()) await layout(PHONE);
 	});
 

@@ -1,9 +1,12 @@
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
+import {userEvent} from "vitest/browser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 await import("./localuser");
 const {Dialog} = await import("./settings");
+const {I18n} = await import("./i18n");
+await I18n.done;
 
 afterEach(() => {
 	document.querySelectorAll(".background, .PopUp").forEach((el) => el.remove());
@@ -80,6 +83,23 @@ describe("TextInput and DateInput accessible names (TASK-393)", () => {
 		expect(imageBlank.input.deref()?.hasAttribute("aria-label")).toBe(false);
 		expect(imageBlank.img.getAttribute("role")).toBe("button");
 		expect(imageBlank.img.tabIndex).toBe(0);
-		expect(imageBlank.img.hasAttribute("aria-label")).toBe(false);
+		expect(imageBlank.img.getAttribute("aria-label")).toBe(I18n.settings.img());
+	});
+
+	it("ImageInput activates its hidden file input via Enter and Space keys", async () => {
+		const dialog = new Dialog("Test");
+		const form = dialog.options.addForm("", () => {});
+		const imageNamed = form.addImageInput("Server icon:", "icon");
+		const el = form.generateHTML();
+		document.body.append(el);
+		try {
+			const clickSpy = vi.spyOn(imageNamed.input.deref()!, "click").mockImplementation(() => {});
+			imageNamed.img.focus();
+			await userEvent.keyboard("{Enter}");
+			await userEvent.keyboard(" ");
+			expect(clickSpy).toHaveBeenCalledTimes(2);
+		} finally {
+			el.remove();
+		}
 	});
 });

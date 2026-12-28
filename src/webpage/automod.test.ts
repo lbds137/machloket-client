@@ -708,7 +708,7 @@ describe("Guild AutoMod settings UI", () => {
 		expect((patches[1] as {name: string; enabled: boolean}).enabled).toBe(false);
 	});
 
-	it("isolates rule name in toggle aria-label, disables Save while toggling, surfaces toggle failure in editor, and clears stale bannerError on close", async () => {
+	it("isolates rule name in toggle aria-label, disables Save while toggling, surfaces toggle failure in editor, and does not leave a list banner after closing", async () => {
 		const rule = {
 			id: "r-bidi",
 			guild_id: "g1",

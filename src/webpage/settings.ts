@@ -1430,7 +1430,7 @@ class ImageInput extends FileInput {
 			reader.readAsDataURL(input.files[0]);
 		});
 		const div = document.createElement("div");
-		actAsButton(div, true, this.label.trim() || undefined);
+		actAsButton(div, true, this.label.trim() || I18n.settings.img());
 		const span = document.createElement("span");
 		span.textContent = I18n.settings.img();
 		const genImg = () => {
@@ -3638,6 +3638,12 @@ class Form implements OptionsElement<object> {
 		} else {
 			console.warn(formElm + " is not a valid form property");
 		}
+	}
+	clearError(formElm: string) {
+		const elm = this.names.get(formElm);
+		const html = elm ? this.options.html.get(elm)?.deref() : undefined;
+		if (!html) return;
+		for (const el of html.querySelectorAll(".suberror, .suberrora")) el.remove();
 	}
 	makeError(e: HTMLDivElement, message: string) {
 		let element = e.getElementsByClassName("suberror")[0] as HTMLElement;
