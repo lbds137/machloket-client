@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {addInstance, recordRequests, withoutWebLocks} from "./test/setup";
+import {addInstance, drain, recordRequests, withoutWebLocks} from "./test/setup";
 
 // Migrating existing sessions to the cookie (TASK-150, docs/design/token-storage.md "Migrating
 // existing sessions" and "401 handling"): the migration at start, and a header account's 401
@@ -1293,7 +1293,7 @@ describe("Localuser after its session moved into the cookie", () => {
 		expect(reconnect).toHaveBeenCalledTimes(1);
 
 		answer(Response.json({id: "id-live@x"}));
-		await new Promise((r) => setTimeout(r, 50));
+		await drain();
 		expect(reconnect).toHaveBeenCalledTimes(1);
 		expect(l.gatewayAuthRetried).toBe(false);
 	});

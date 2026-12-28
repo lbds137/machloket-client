@@ -51,12 +51,15 @@ function stubPings(ping: () => Response | "hang") {
 }
 
 async function clickDialogButton(label: string) {
-	const dialog = document.querySelector(".dialogModal");
-	const button = [...(dialog?.querySelectorAll("button") ?? [])].find(
-		(b) => b.textContent?.trim() === label,
-	);
-	expect(button, `dialog button "${label}"`).toBeDefined();
-	button!.click();
+	const button = await vi.waitFor(() => {
+		const dialog = document.querySelector(".dialogModal");
+		const found = [...(dialog?.querySelectorAll("button") ?? [])].find(
+			(b) => b.textContent?.trim() === label,
+		);
+		expect(found, `dialog button "${label}"`).toBeDefined();
+		return found!;
+	});
+	button.click();
 }
 
 /**
@@ -100,7 +103,6 @@ it("pingOK: an ok ping is true and a non-ok ping is false", async () => {
 it("checkURLs: a hung ping still resolves null after the No button", HANG_IT, async () => {
 	stubPings(() => "hang");
 	const p = checkURLs(WELLKNOWN, URLS, BUDGET);
-	await new Promise((r) => setTimeout(r, 50));
 	await clickDialogButton(I18n.no());
 	expect(await withinBudget(p)).toBe("settled");
 	expect(await p).toBeNull();
@@ -109,7 +111,6 @@ it("checkURLs: a hung ping still resolves null after the No button", HANG_IT, as
 it("checkURLs: a hung ping still resolves null after the Yes button", HANG_IT, async () => {
 	stubPings(() => "hang");
 	const p = checkURLs(WELLKNOWN, URLS, BUDGET);
-	await new Promise((r) => setTimeout(r, 50));
 	await clickDialogButton(I18n.yes());
 	expect(await withinBudget(p)).toBe("settled");
 	expect(await p).toBeNull();
@@ -118,7 +119,6 @@ it("checkURLs: a hung ping still resolves null after the Yes button", HANG_IT, a
 it("checkURLs: answered pings resolve the urls (the control)", async () => {
 	stubPings(() => Response.json({}));
 	const p = checkURLs(WELLKNOWN, URLS);
-	await new Promise((r) => setTimeout(r, 50));
 	await clickDialogButton(I18n.yes());
 	// The Yes button's contract: the announced api is rewritten to the well-known origin.
 	expect(await p).toMatchObject({api: "http://127.0.0.1:3001/api"});

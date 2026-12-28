@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {recordRequests} from "./test/setup";
+import {drain, recordRequests} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -128,7 +128,7 @@ describe("apiFetch sends an account's credential only to that account's API orig
 			Response.json({message: "401: Unauthorized"}, {status: 401}),
 		);
 		await apiFetch(FOREIGN, {headers: buildAccountHeaders(user)});
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await drain();
 		expect(probe).toHaveLength(0);
 		expect(nav).not.toHaveBeenCalled();
 		expect(user.loggedin).toBe(true);

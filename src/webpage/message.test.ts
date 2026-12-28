@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {drain} from "./test/setup";
 await import("./localuser");
 const {Message} = await import("./message");
 const {Components} = await import("./interactions/compontents");
@@ -186,7 +187,7 @@ describe("single-choice polls", () => {
 		yes.click();
 		no.click();
 		refuseFirst();
-		await new Promise((r) => setTimeout(r, 50));
+		await drain();
 
 		expect(checks(div)).toEqual([true, true]);
 		expect(document.body.textContent).not.toContain("Missing Permissions");

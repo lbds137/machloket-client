@@ -325,7 +325,7 @@ it("a later good connections answer clears the note", async () => {
 		expect(reread).toBe(true);
 		expect(document.querySelector(".connection-container")?.children.length).toBe(1);
 	});
-	await new Promise((r) => setTimeout(r, 50));
+	await drain();
 	expect(document.body.textContent).not.toContain(I18n.requestFailed("boom"));
 });
 
@@ -354,10 +354,8 @@ it("a refused connection authorize click says why and opens no window", async ()
 	const {open, row} = await connectionRow();
 
 	row.click();
-	await new Promise((r) => setTimeout(r, 50));
-
+	await vi.waitFor(() => expect(document.body.textContent).toContain(I18n.requestFailed("boom")));
 	expect(open).not.toHaveBeenCalled();
-	expect(document.body.textContent).toContain(I18n.requestFailed("boom"));
 });
 
 it("an offline connection authorize click says the network failed and opens no window", async () => {
@@ -368,10 +366,10 @@ it("an offline connection authorize click says the network failed and opens no w
 	const {open, row} = await connectionRow();
 
 	row.click();
-	await new Promise((r) => setTimeout(r, 50));
-
+	await vi.waitFor(() =>
+		expect(document.body.textContent).toContain(I18n.requestFailed("offline")),
+	);
 	expect(open).not.toHaveBeenCalled();
-	expect(document.body.textContent).toContain(I18n.requestFailed("offline"));
 });
 
 it("an accepted connection authorize click opens the external authorize URL", async () => {
@@ -382,9 +380,7 @@ it("an accepted connection authorize click opens the external authorize URL", as
 	const {open, row} = await connectionRow();
 
 	row.click();
-	await new Promise((r) => setTimeout(r, 50));
-
-	expect(open).toHaveBeenCalledTimes(1);
+	await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
 	expect(open).toHaveBeenCalledWith("https://x.test/a", "_blank", "noopener noreferrer");
 });
 

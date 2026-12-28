@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {captureRequests, recordRequests, snapshotUserinfos} from "./test/setup";
+import {captureRequests, drain, recordRequests, snapshotUserinfos} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -1184,7 +1184,7 @@ describe("apiFetch wrapper", () => {
 			body: JSON.stringify({status: "idle"}),
 		});
 		await vi.waitFor(() => expect(probes).toBe(1));
-		await new Promise((r) => setTimeout(r, 50));
+		await drain();
 
 		expect(user.loggedin).toBe(true);
 		expect(JSON.parse(localStorage.getItem("userinfos")!).users[user.uid].loggedin).toBe(true);
@@ -1331,7 +1331,7 @@ describe("apiFetch wrapper", () => {
 
 		await fetchRetryOnce(FOREIGN + "/rooms", {headers: buildAccountHeaders(user)});
 		// Let any probe the 401 path would start reach the interceptor.
-		await new Promise((r) => setTimeout(r, 50));
+		await drain();
 
 		expect(foreignProbes).toBe(0);
 		expect(user.loggedin).toBe(true);

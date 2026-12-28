@@ -1,4 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {drain} from "./test/setup";
 // @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
 import indexHtml from "./index.html?raw";
 // @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
@@ -1233,7 +1234,7 @@ describe("an invite embed", () => {
 
 	it("to another instance contacts it only after a tap", async () => {
 		const {html, fetchSpy} = await render("https://other.example");
-		await new Promise((res) => setTimeout(res, 50));
+		await drain();
 		expect(fetchSpy).not.toHaveBeenCalled();
 		expect(html.textContent).toContain("other.example");
 		const show = html.querySelector("button");

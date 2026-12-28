@@ -1,6 +1,6 @@
 import {afterEach, expect, it, vi} from "vitest";
 import {userEvent} from "vitest/browser";
-import {captureRequests} from "./test/setup";
+import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -281,7 +281,7 @@ function openTagDialog(appliedTags = ["t1"]) {
 }
 const refusal = () => new Response(null, {status: 403});
 /** Long enough for a request that shouldn't go out to have gone. */
-const settle = () => new Promise((res) => setTimeout(res, 50));
+const settle = drain;
 
 it("two tag clicks, both refused, end on the tags the server still holds", async () => {
 	const {answers, shown, tagElms, picked} = openTagDialog();

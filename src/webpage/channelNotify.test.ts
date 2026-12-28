@@ -1,4 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
+import {drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -22,9 +23,9 @@ it("a message that asks for notification permission, refused or dismissed, sound
 	}) as InstanceType<typeof Channel>;
 
 	channel.notify({author: {relationshipType: 0}} as never);
-	await new Promise((res) => setTimeout(res, 50));
+	await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+	await drain();
 
-	expect(asked).toHaveBeenCalled();
 	expect(sounds).toHaveBeenCalledTimes(1);
 });
 
@@ -47,9 +48,9 @@ it("a message whose permission prompt is granted shows its notification, with on
 	const message = {author: {relationshipType: 0}};
 
 	channel.notify(message as never);
-	await new Promise((res) => setTimeout(res, 50));
+	await vi.waitFor(() => expect(shown).toHaveBeenCalledExactlyOnceWith(message));
+	await drain();
 
-	expect(shown).toHaveBeenCalledExactlyOnceWith(message);
 	expect(sounds).toHaveBeenCalledTimes(1);
 });
 
@@ -69,10 +70,10 @@ it("a burst while permission is unset asks the browser once", async () => {
 
 	channel.notify({author: {relationshipType: 0}} as never);
 	channel.notify({author: {relationshipType: 0}} as never);
-	await new Promise((res) => setTimeout(res, 50));
+	await vi.waitFor(() => expect(shown).toHaveBeenCalledTimes(2));
+	await drain();
 
 	expect(asked).toHaveBeenCalledTimes(1);
-	expect(shown).toHaveBeenCalledTimes(2);
 });
 
 it("a channel muted while the permission prompt is open stays silent on grant", async () => {
@@ -96,7 +97,7 @@ it("a channel muted while the permission prompt is open stays silent on grant", 
 	// The prompt is up; the channel is muted before it is answered.
 	channel.mute_config = {end_time: Date.now() + 60_000, selected_time_window: 0};
 	release("granted");
-	await new Promise((res) => setTimeout(res, 50));
+	await drain();
 
 	expect(asked).toHaveBeenCalledTimes(1);
 	expect(shown).not.toHaveBeenCalled();
