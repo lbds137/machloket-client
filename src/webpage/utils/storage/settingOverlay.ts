@@ -53,6 +53,7 @@ let lastCarryFailed = false;
 let lastCarryAt: string | undefined = undefined;
 let carryFromPageHide = false;
 let awaitingLateCarry = false;
+let lateCarryArmedAt: number | undefined = undefined;
 let clearedAccountNotifiedOnPageShow = false;
 let carryCleanupTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 const notifiedThisSession = new Set<"setting" | "account">();
@@ -144,6 +145,7 @@ function endSessionOnlyHandoff(): void {
 	lastCarryAt = undefined;
 	carryFromPageHide = false;
 	awaitingLateCarry = false;
+	lateCarryArmedAt = undefined;
 	clearedAccountNotifiedOnPageShow = false;
 }
 
@@ -397,6 +399,7 @@ export function clearSettingOverlay(key: string): void {
 		accountsOverlay = undefined;
 		accountOverlayBase = undefined;
 		awaitingLateCarry = false;
+		lateCarryArmedAt = undefined;
 		clearedAccountNotifiedOnPageShow = false;
 		return;
 	}
@@ -477,6 +480,7 @@ export function writeAccounts(value: string): boolean {
 	} catch (error) {
 		if (!isStoreRefusal(error)) throw error;
 		awaitingLateCarry = false;
+		lateCarryArmedAt = undefined;
 		clearedAccountNotifiedOnPageShow = false;
 		if (accountsOverlay === undefined) accountOverlayBase = currentRaw;
 		accountsOverlay = toWrite;
@@ -561,6 +565,7 @@ function onPageShow(event: PageTransitionEvent): void {
 	clearCarryCleanupTimer();
 	carryFromPageHide = false;
 	awaitingLateCarry = false;
+	lateCarryArmedAt = undefined;
 	clearedAccountNotifiedOnPageShow = false;
 	try {
 		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
@@ -579,6 +584,7 @@ function onPageShow(event: PageTransitionEvent): void {
 			loadedFromHandoff = false;
 			lastCarryAt = undefined;
 			awaitingLateCarry = true;
+			lateCarryArmedAt = Date.now();
 			clearedAccountNotifiedOnPageShow = notifiedThisSession.delete("account");
 			return;
 		}
@@ -607,14 +613,17 @@ function onPageShow(event: PageTransitionEvent): void {
 function onPageHide(): void {
 	clearCarryCleanupTimer();
 	awaitingLateCarry = false;
+	lateCarryArmedAt = undefined;
 	clearedAccountNotifiedOnPageShow = false;
 	carryFromPageHide = writeAccountHandoff() !== undefined;
 }
 
 /** Adopts a leaving page's late `pagehide` hand-off when Chromium restores a bfcached page
  * (`pageshow` persisted) before the outgoing document's `pagehide` runs. Only runs while
- * `awaitingLateCarry` is armed by `onPageShow` and no new `accountsOverlay` exists, so
- * same-origin iframes and newer sign-ins in the task gap are never clobbered. Triggering on
+ * `awaitingLateCarry` is armed by `onPageShow` within `HANDOFF_TTL_MS` and no new
+ * `accountsOverlay` exists, so expired arms and newer sign-ins in the task gap are ignored.
+ * Ignored-event branches intentionally leave `sessionStorage` keys untouched so a newer sign-in,
+ * malformed out-of-band write, or same-origin frame's carry is not clobbered. Triggering on
  * `ACCOUNT_HANDOFF_AT_KEY` (written last by `writeAccountHandoff` / `syncPendingHandoff`)
  * ensures all three hand-off keys are present; reading live `sessionStorage` makes queued
  * events from earlier navigations harmless no-ops once already consumed. */
@@ -623,8 +632,15 @@ function onSessionStorage(event: StorageEvent): void {
 	try {
 		if (event.storageArea !== sessionStorage) return;
 		if (!awaitingLateCarry) return;
+		if (lateCarryArmedAt === undefined || Date.now() - lateCarryArmedAt > HANDOFF_TTL_MS) {
+			awaitingLateCarry = false;
+			lateCarryArmedAt = undefined;
+			clearedAccountNotifiedOnPageShow = false;
+			return;
+		}
 		if (accountsOverlay !== undefined) {
 			awaitingLateCarry = false;
+			lateCarryArmedAt = undefined;
 			clearedAccountNotifiedOnPageShow = false;
 			return;
 		}
@@ -633,6 +649,7 @@ function onSessionStorage(event: StorageEvent): void {
 		if (handoff === null || handoffAt === null) return;
 		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
 		awaitingLateCarry = false;
+		lateCarryArmedAt = undefined;
 		if (!isFreshHandoff(handoffAt)) {
 			clearedAccountNotifiedOnPageShow = false;
 			notifiedThisSession.delete("account");
@@ -755,6 +772,7 @@ export function resetSettingOverlayMemoryForTests(): void {
 	lastCarryAt = undefined;
 	carryFromPageHide = false;
 	awaitingLateCarry = false;
+	lateCarryArmedAt = undefined;
 	clearedAccountNotifiedOnPageShow = false;
 	notifiedThisSession.clear();
 	accountNotifyInFlight = false;

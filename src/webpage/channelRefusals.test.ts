@@ -280,7 +280,7 @@ function openTagDialog(appliedTags = ["t1"]) {
 	return {answers, sent, shown, reopen, ...first};
 }
 const refusal = () => new Response(null, {status: 403});
-/** Long enough for a request that shouldn't go out to have gone. */
+/** See `drain` in `test/setup.ts`: lets a request that shouldn't go out settle before asserting. */
 const settle = drain;
 
 it("two tag clicks, both refused, end on the tags the server still holds", async () => {

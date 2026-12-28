@@ -1,18 +1,23 @@
 // No imports on purpose: modules on both sides of the app's import cycles use this; importing utils.ts from them shifts evaluation order (TASK-78).
 
+const MAX_RECOVERY_PROBES = 5;
+
 type RecoveryEntry =
 	| {
 			kind: "replace";
 			anchorRef: WeakRef<HTMLElement>;
 			originalSrc: string;
 			probing: boolean;
+			failures: number;
 	  }
 	| {
 			kind: "inplace";
 			anchorRef: WeakRef<HTMLImageElement>;
 			originalSrc: string;
+			fallbackSrc: string | undefined;
 			unhide: boolean;
 			probing: boolean;
+			failures: number;
 	  }
 	| {
 			kind: "removed";
@@ -20,6 +25,7 @@ type RecoveryEntry =
 			nextRef?: WeakRef<ChildNode>;
 			originalSrc: string;
 			probing: boolean;
+			failures: number;
 	  };
 
 type EntryData = {
@@ -57,6 +63,13 @@ function restoreSrc(img: HTMLImageElement, originalSrc: string) {
 	}
 }
 
+function isStillInFallbackState(entry: RecoveryEntry, img: HTMLImageElement): boolean {
+	if (entry.kind !== "inplace") return true;
+	if (entry.unhide && !img.hidden) return false;
+	if (entry.fallbackSrc !== undefined && img.src !== entry.fallbackSrc) return false;
+	return true;
+}
+
 function handleOnline() {
 	for (const entry of [...recoveryEntries]) {
 		const anchor = entry.anchorRef.deref();
@@ -70,6 +83,10 @@ function handleOnline() {
 			if (!anchor.isConnected) continue;
 		} else if (entry.kind === "inplace") {
 			if (!img.isConnected) continue;
+			if (!isStillInFallbackState(entry, img)) {
+				dropEntry(entry, anchor);
+				continue;
+			}
 		} else {
 			if (!anchor.isConnected || img.isConnected) continue;
 		}
@@ -101,7 +118,7 @@ function handleOnline() {
 				restoreSrc(liveImg, entry.originalSrc);
 				replacement.replaceWith(liveImg);
 			} else if (entry.kind === "inplace") {
-				if (!liveImg.isConnected) {
+				if (!liveImg.isConnected || !isStillInFallbackState(entry, liveImg)) {
 					dropEntry(entry, liveAnchor);
 					return;
 				}
@@ -125,6 +142,10 @@ function handleOnline() {
 		};
 		probe.onerror = () => {
 			entry.probing = false;
+			entry.failures++;
+			if (entry.failures >= MAX_RECOVERY_PROBES) {
+				dropEntry(entry, entry.anchorRef.deref());
+			}
 		};
 		probe.src = entry.originalSrc;
 	}
@@ -181,6 +202,7 @@ export function onImgBroken(
 							anchorRef: new WeakRef(replacement),
 							originalSrc,
 							probing: false,
+							failures: 0,
 						},
 						img,
 						fallback,
@@ -200,8 +222,10 @@ export function onImgBroken(
 							kind: "inplace",
 							anchorRef: new WeakRef(img),
 							originalSrc,
+							fallbackSrc: becamePending ? undefined : img.src,
 							unhide,
 							probing: false,
+							failures: 0,
 						},
 						img,
 						fallback,
@@ -216,6 +240,7 @@ export function onImgBroken(
 						nextRef: nextSibling ? new WeakRef(nextSibling) : undefined,
 						originalSrc,
 						probing: false,
+						failures: 0,
 					},
 					img,
 					fallback,

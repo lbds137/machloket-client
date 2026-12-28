@@ -3,13 +3,13 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {expect, type BrowserContext} from "@playwright/test";
 import {
+	assertContextGuards,
 	test,
 	drain,
-	OFF_PREVIEW_MESSAGE,
 	projectContextOptions,
 	watchOffPreviewNetwork,
 } from "./fixtures";
-import {CSP_VIOLATIONS, watchCspViolations} from "./cspNet";
+import {watchCspViolations} from "./cspNet";
 
 // The Content-Security-Policy the client ships (src/webpage/utils/contentSecurityPolicy.ts).
 // The preview server sends it on every response (vite.config.js, preview.headers), and the
@@ -460,12 +460,10 @@ test("the bundled dirrWorker loads and writes to OPFS under the policy", async (
 			}
 		}, `/assets/${workerFile}`);
 		// Check network, CSP, and page errors before outcome so a refusal reports its root cause first.
-		if (persistentEscaped) {
-			expect(persistentEscaped, OFF_PREVIEW_MESSAGE).toEqual([]);
-		}
-		if (persistentViolations) {
-			expect(persistentViolations, CSP_VIOLATIONS).toEqual([]);
-		}
+		assertContextGuards({
+			escaped: persistentEscaped ?? undefined,
+			violations: persistentViolations ?? undefined,
+		});
 		expect(errors).toEqual([]);
 		expect(outcome).toEqual({reply: [42, true], text: "written by dirrWorker"});
 	} finally {

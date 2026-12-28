@@ -85,6 +85,7 @@ export async function exportUserData(
 			signal: opts?.signal,
 		}).catch(() => undefined);
 
+	// Cast prevents TypeScript from narrowing to `null` across the `withMfa` callback closure.
 	let mfaRefused = null as string | null;
 	let res = opts?.withMfa
 		? await opts.withMfa(sendPost, (m) => {

@@ -1,4 +1,5 @@
 import {isolate} from "./utils/bidi.js";
+import {createGatewayJsonFramer} from "./utils/gatewayJsonFramer.js";
 import {Guild} from "./guild.js";
 import {mountAuthorizedApps} from "./oauth2/authorizedApps.js";
 import {foldIntentFlags, intentShown, INTENT_LIMITED_BITS, isFlagsValue} from "./intentFlags.js";
@@ -1522,51 +1523,9 @@ class Localuser {
 
 			if (doComp) {
 				(async () => {
-					let build = "";
+					const framer = createGatewayJsonFramer();
 					for await (const data of ds.readable.pipeThrough(new TextDecoderStream())) {
-						build += data;
-						// Consecutive zlib-stream flushes can coalesce into `{...}{...}` in one chunk
-						// while handleEvent awaits, so frame one balanced JSON object at a time.
-						while (build.length) {
-							let i = 0;
-							while (i < build.length && build.charCodeAt(i) <= 32) i++;
-							if (i >= build.length) {
-								build = "";
-								break;
-							}
-							if (build[i] !== "{") {
-								const nextObj = build.indexOf("{", i);
-								build = nextObj === -1 ? "" : build.slice(nextObj);
-								continue;
-							}
-							let depth = 0;
-							let inStr = false;
-							let esc = false;
-							let end = -1;
-							for (let j = i; j < build.length; j++) {
-								const ch = build[j];
-								if (inStr) {
-									if (esc) esc = false;
-									else if (ch === "\\") esc = true;
-									else if (ch === '"') inStr = false;
-								} else if (ch === '"') {
-									inStr = true;
-								} else if (ch === "{") {
-									depth++;
-								} else if (ch === "}") {
-									depth--;
-									if (depth === 0) {
-										end = j + 1;
-										break;
-									}
-								}
-							}
-							if (end === -1) {
-								if (i > 0) build = build.slice(i);
-								break;
-							}
-							const raw = build.slice(i, end);
-							build = build.slice(end);
+						for (const raw of framer.push(data)) {
 							try {
 								const temp = JSON.parse(raw);
 								await this.handleEvent(temp, ws);
@@ -3480,6 +3439,7 @@ class Localuser {
 	guildArrived(id: string) {
 		const waiting = this.joinedGuild;
 		if (waiting?.id === id) {
+			// `awaitingResolve` relies on `resolveUrl()` running after `READY` to clear the flag.
 			if (waiting.awaitingResolve) return;
 			this.joinedGuild = undefined;
 			// Object identity on purpose: any change of focus during the wait (another channel

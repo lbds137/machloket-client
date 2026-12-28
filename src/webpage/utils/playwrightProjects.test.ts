@@ -17,6 +17,7 @@ describe("requestedWebKitProject", () => {
 
 	it("supports variadic --project values (consuming non-flag args) and stops at the next flag", () => {
 		expect(requestedWebKitProject(["--project", "chromium-phone", "webkit-phone"])).toBe(true);
+		expect(requestedWebKitProject(["--project", "chromium-phone", "webkit*"])).toBe(true);
 		expect(requestedWebKitProject(["--project", "chromium-phone", "--headed"])).toBe(false);
 		expect(requestedWebKitProject(["--project", "chromium-phone"])).toBe(false);
 		// Variadic --project swallows a following positional spec path if it is not separated by `--` or `=`.

@@ -694,15 +694,15 @@ it("TASK-375: expired late sessionStorage hand-off clears keys when awaiting car
 		currentuser: expiredUid,
 		users: {[expiredUid]: account("expired@session-nav.test")},
 	});
-	const staleAt = String(clock.start);
-
-	// Subcase 1: awaiting late carry with no active overlay -> clears handoff keys and notified uids.
+	// Subcase 1: awaiting late carry (arm still within HANDOFF_TTL_MS) with an already-expired
+	// hand-off timestamp -> clears handoff keys and notified uids.
+	const staleAt = String(clock.start - HANDOFF_TTL_MS - 1);
 	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
 	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, expiredPayload);
 	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
 	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, staleAt);
 	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([expiredUid]));
-	clock.set(clock.start + HANDOFF_TTL_MS + 1);
+	clock.set(clock.start + 10);
 	window.dispatchEvent(
 		new StorageEvent("storage", {
 			key: ACCOUNT_HANDOFF_AT_KEY,
@@ -719,7 +719,7 @@ it("TASK-375: expired late sessionStorage hand-off clears keys when awaiting car
 	// Subcase 2: live overlay active (not awaiting late carry, e.g. same-origin iframe write or
 	// newer sign-in during task gap) -> never overwrites live overlay or clears the other frame's carry.
 	const live = adduser(account("still-live@session-nav.test"));
-	const freshAt = String(clock.start + HANDOFF_TTL_MS + 2);
+	const freshAt = String(clock.start + 11);
 	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, expiredPayload);
 	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
 	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, freshAt);
@@ -790,4 +790,37 @@ it("TASK-375: fresh late carry does not overwrite a newer session-only sign-in i
 	const active = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
 	expect(active.users[newer.uid]).toBeDefined();
 	expect(active.users[olderUid]).toBeUndefined();
+});
+
+it("TASK-399: awaitingLateCarry expires after HANDOFF_TTL_MS even if a later storage event carries a fresh timestamp", () => {
+	stubFullLocalStorage();
+	const clock = mockClock();
+
+	// Restore sees null and arms awaitingLateCarry at clock.start.
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+
+	// Advance past HANDOFF_TTL_MS; another same-origin frame writes a fresh carry.
+	const lateTime = clock.start + HANDOFF_TTL_MS + 1;
+	clock.set(lateTime);
+	const otherUid = "iframe@session-nav.testhttp://session-nav.test";
+	const otherPayload = JSON.stringify({
+		currentuser: otherUid,
+		users: {[otherUid]: account("iframe@session-nav.test")},
+	});
+	const freshAt = String(lateTime);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, otherPayload);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, freshAt);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: ACCOUNT_HANDOFF_AT_KEY,
+			newValue: freshAt,
+			storageArea: sessionStorage,
+		}),
+	);
+
+	// The arm expired: overlay stays empty and the other frame's carry keys stay untouched.
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBe(otherPayload);
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBe(freshAt);
 });

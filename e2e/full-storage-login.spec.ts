@@ -5,15 +5,15 @@ import {
 	type Page,
 	type TestInfo,
 } from "@playwright/test";
-import {CSP_VIOLATIONS, watchCspViolations} from "./cspNet";
+import {watchCspViolations} from "./cspNet";
 import {
+	assertContextGuards,
 	drain,
 	loginAndOpenChannel,
 	MOCK_GATEWAY_ORIGIN,
 	MOCK_INSTANCE_NAME,
 	MOCK_INSTANCE_ORIGIN,
 	mountMockInstance,
-	OFF_PREVIEW_MESSAGE,
 	projectContextOptions,
 	stubFullLocalStorage,
 	test,
@@ -589,7 +589,8 @@ async function withBfcachePage(
 	run: (page: Page) => Promise<void>,
 ): Promise<void> {
 	// Default chromium_headless_shell disables bfcache (BackForwardCacheDisabledForDelegate),
-	// so launch full Chromium with --disable-back-forward-cache removed.
+	// so launch full Chromium with --disable-back-forward-cache removed (requires the full
+	// Chromium Playwright build from `npx playwright install chromium`, not just headless shell).
 	const bfBrowser = await browser.browserType().launch({
 		channel: "chromium",
 		ignoreDefaultArgs: ["--disable-back-forward-cache"],
@@ -616,10 +617,7 @@ async function withBfcachePage(
 			hasRunError = true;
 		}
 		if (!hasRunError) {
-			expect(escaped, OFF_PREVIEW_MESSAGE).toEqual([]);
-			expect(handle.unmocked, "same-origin requests the mock doesn't answer").toEqual([]);
-			expect(handle.contract.wrong, "mock answers the server never sends").toEqual([]);
-			expect(violations, CSP_VIOLATIONS).toEqual([]);
+			assertContextGuards({escaped, violations, handle});
 			expect(uncaught).toEqual([]);
 		} else {
 			throw runError;
