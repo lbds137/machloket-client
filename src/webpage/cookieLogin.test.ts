@@ -1224,7 +1224,9 @@ describe("register's cookie opt-in", () => {
 			await vi.waitUntil(() => firstRegs.length === 1, {timeout: 3000});
 
 			// Switch instance and edit fields; second submit wins first with a token.
+			// Switching instances resets the TOS agreement checkbox for the new instance.
 			await pickInstance("http://reg-second.test");
+			terms.checked = true;
 			form.names.get("email")!.value = "second-reg@example.test";
 			form.names.get("username")!.value = "seconduser";
 			await form.submit();
