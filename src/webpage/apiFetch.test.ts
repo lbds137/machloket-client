@@ -2314,9 +2314,10 @@ describe("U-api 2e: the tail on apiFetch", () => {
 			.spyOn(globalThis, "fetch")
 			.mockResolvedValueOnce(new Response("boom", {status: 500}));
 
-		expect(await exportUserData(API, {Authorization: "fake-export-token"}, "u1")).toEqual(
-			expect.any(String),
-		);
+		expect(await exportUserData(API, {Authorization: "fake-export-token"}, "u1")).toEqual({
+			ok: false,
+			message: expect.any(String),
+		});
 
 		const init = fetchSpy.mock.calls[0][1] as RequestInit;
 		expect(init.redirect).toBe("error");
@@ -2985,14 +2986,17 @@ describe("TASK-2 U-api riders", () => {
 						});
 					}),
 			);
-			let outcome: {verdict: string; result?: string | null} = {verdict: "unsettled"};
+			let outcome: {verdict: string; result?: unknown} = {verdict: "unsettled"};
 			void exportUserData(API, {Authorization: "fake-export-token"}, "u1").then((result) => {
 				outcome = {verdict: "settled", result};
 			});
 
 			await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1_000);
 			expect(outcome.verdict).toBe("settled");
-			expect(outcome.result).toBe(I18n.localuser.exportFailed(I18n.requestFailed("offline")));
+			expect(outcome.result).toEqual({
+				ok: false,
+				message: I18n.localuser.exportFailed(I18n.requestFailed("offline")),
+			});
 		} finally {
 			vi.useRealTimers();
 		}

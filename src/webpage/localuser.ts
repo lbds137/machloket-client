@@ -5504,42 +5504,104 @@ class Localuser {
 		{
 			const privacy = settings.addButton(I18n.localuser.privacy(), {noSubmit: true});
 			privacy.addTitle(I18n.localuser.dataAndPrivacy());
-			const exportRefusal = document.createElement("div");
-			exportRefusal.classList.add("dataExportRefusal", "suberror");
-			exportRefusal.hidden = true;
-			let exportInFlight = false;
-			const exportBtn = privacy.addButtonInput("", I18n.localuser.downloadData(), async () => {
-				if (exportInFlight) return;
-				exportInFlight = true;
-				exportRefusal.textContent = "";
+			let activeExportDialog: Dialog | null = null;
+			privacy.addButtonInput("", I18n.localuser.downloadData(), () => {
+				if (activeExportDialog) return;
+				const dialog = new Dialog("");
+				activeExportDialog = dialog;
+				const controller = new AbortController();
+				const opt = dialog.options;
+				opt.addTitle(I18n.localuser.downloadData());
+				opt.addText(I18n.localuser.exportPasswordPrompt());
+				const exportRefusal = document.createElement("div");
+				exportRefusal.classList.add("dataExportRefusal");
+				exportRefusal.setAttribute("role", "alert");
 				exportRefusal.hidden = true;
-				exportBtn.textContent = I18n.localuser.downloadingData();
-				if (exportBtn.buttonHtml) {
-					exportBtn.buttonHtml.disabled = true;
-					exportBtn.buttonHtml.setAttribute("aria-busy", "true");
-				}
-				try {
-					const err = await exportUserData(this.info.api, this.headers, this.user.id);
-					if (err) {
-						exportRefusal.textContent = err;
-						exportRefusal.hidden = false;
-					}
-				} catch {
-					// onClickEvent drops rejections, so the refusal line is the only surface.
-					exportRefusal.textContent = I18n.localuser.exportFailed(
-						I18n.localuser.exportUnexpected(),
-					);
-					exportRefusal.hidden = false;
-				} finally {
-					exportInFlight = false;
-					exportBtn.textContent = I18n.localuser.downloadData();
-					if (exportBtn.buttonHtml) {
-						exportBtn.buttonHtml.disabled = false;
-						exportBtn.buttonHtml.removeAttribute("aria-busy");
-					}
+				const cleanup = () => {
+					controller.abort();
+					form.close();
+					if (activeExportDialog === dialog) activeExportDialog = null;
+				};
+				const form = opt.addForm(
+					"",
+					async (values) => {
+						const password =
+							typeof (values as {password?: unknown}).password === "string"
+								? (values as {password: string}).password
+								: "";
+						exportRefusal.textContent = "";
+						exportRefusal.hidden = true;
+						form.options.html.get(passwordInput)?.deref()?.querySelector(".suberror")?.remove();
+						const submitBtn = form.button?.deref();
+						if (submitBtn) submitBtn.textContent = I18n.localuser.downloadingData();
+						try {
+							const result = await exportUserData(this.info.api, this.headers, this.user.id, {
+								password,
+								signal: controller.signal,
+								withMfa: (send, onRefused) =>
+									fetchWithMfa(
+										this.mfaRetry(),
+										this.info.api,
+										this.headers,
+										send,
+										onRefused,
+										controller.signal,
+									),
+							});
+							if (result.ok) {
+								cleanup();
+								void dialog.hide();
+								return;
+							}
+							if (result.cancelled) return;
+							let handledField = false;
+							if (result.fieldErrors) {
+								for (const [field, message] of result.fieldErrors) {
+									if (form.names.has(field)) {
+										form.error(field, message);
+										handledField = true;
+									}
+								}
+							}
+							if (!handledField) {
+								exportRefusal.textContent = result.message;
+								exportRefusal.hidden = false;
+							}
+						} catch {
+							if (!controller.signal.aborted) {
+								exportRefusal.textContent = I18n.localuser.exportFailed(
+									I18n.localuser.exportUnexpected(),
+								);
+								exportRefusal.hidden = false;
+							}
+						} finally {
+							const btn = form.button?.deref();
+							if (btn) btn.textContent = I18n.localuser.downloadData();
+						}
+					},
+					{
+						submitText: I18n.localuser.downloadData(),
+						vsmaller: true,
+					},
+				);
+				const passwordInput = form.addTextInput(I18n.localuser["password:"](), "password", {
+					password: true,
+				});
+				form.addHTMLArea(exportRefusal);
+				dialog.onhide = cleanup;
+				dialog.show(true);
+				const pwEl = passwordInput.input?.deref();
+				if (pwEl) {
+					pwEl.autocomplete = "current-password";
+					pwEl.addEventListener("keydown", (e) => {
+						if (e.key === "Enter" && !e.isComposing) {
+							e.preventDefault();
+							void form.submit();
+						}
+					});
+					pwEl.focus();
 				}
 			});
-			privacy.addHTMLArea(exportRefusal);
 			privacy.addButtonInput("", I18n.localuser.dataDeletion(), () => {
 				const deleteLabel = I18n.localuser.deleteAccount();
 				const deleteCardId = "card-" + deleteLabel.replace(/\s+/g, "-").toLowerCase();

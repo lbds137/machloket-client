@@ -10608,6 +10608,18 @@ textarea.interactionModalInput {
 	}
 }
 
+.dataExportRefusal {
+	margin-top: 8px;
+	padding: 8px 10px;
+	border: 1px solid var(--text-input-edge);
+	border-left: 4px solid var(--red);
+	border-radius: 6px;
+	background: var(--primary-bg);
+	color: var(--primary-text);
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
 /* Reduced-motion hover-transform overrides sit at the end of style.css so they win the
    cascade over .reaction:hover and .emojiSelect &:hover (TASK-220). */
 @media (prefers-reduced-motion: reduce) {

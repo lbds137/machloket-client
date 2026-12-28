@@ -50,7 +50,7 @@
  * - GET  /api/v9/oauth2/tokens                      -> list of authorized OAuth2 apps for User Settings
  * - DELETE /api/v9/oauth2/tokens/:id                -> 204 revokes an authorized OAuth2 app (404 if unknown)
  * - GET  /api/v9/channels/:channelId                -> a fixture channel, else 404 10003
- * - GET  /api/v9/users/@me/export                   -> MOCK_USER_EXPORT (attachment download)
+ * - POST /api/v9/users/@me/export                   -> MOCK_USER_EXPORT (password-checked attachment download)
  * - *    /api/v9/users/@me/mfa/recovery             -> 404 (no hold pending)
  * - GET  http://127.0.0.1:4173/e2e-assets/*          -> the embed fixture's inline SVGs
  * - Any other /api/*, /.well-known/*, /_spacebar/*  -> route.abort("failed") so missed routes fail loudly
@@ -244,6 +244,7 @@ export const MOCK_APPLICATIONS: {
 }[] = [];
 
 export const MOCK_EXPORT_FILENAME = `machloket-export-${MOCK_USER_ID}-20261026.json`;
+export const MOCK_EXPORT_PASSWORD = "mock-export-password";
 
 export const MOCK_USER_EXPORT = {
 	format_version: 1,
@@ -2211,7 +2212,41 @@ export async function mountMockInstance(
 			}
 
 			// 19. User settings routes (src/webpage/localuser.ts showusersettings)
-			if (method === "GET" && pathname === "/api/v9/users/@me/export") {
+			if (method === "POST" && pathname === "/api/v9/users/@me/export") {
+				let body: {password?: unknown} | null = null;
+				try {
+					body = route.request().postDataJSON() as {password?: unknown} | null;
+				} catch {
+					body = null;
+				}
+				if (typeof body?.password !== "string" || body.password === "") {
+					return fulfillJson(
+						{
+							code: 50035,
+							message: "Invalid Form Body",
+							errors: {
+								password: {
+									_errors: [{code: "BASE_TYPE_REQUIRED", message: "This field is required"}],
+								},
+							},
+						},
+						400,
+					);
+				}
+				if (body.password !== MOCK_EXPORT_PASSWORD) {
+					return fulfillJson(
+						{
+							code: 50035,
+							message: "Invalid Form Body",
+							errors: {
+								password: {
+									_errors: [{code: "INVALID_PASSWORD", message: "Password does not match."}],
+								},
+							},
+						},
+						400,
+					);
+				}
 				return fulfillJson(MOCK_USER_EXPORT, 200, {
 					"Content-Disposition": `attachment; filename="${MOCK_EXPORT_FILENAME}"`,
 				});
