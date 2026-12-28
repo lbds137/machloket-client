@@ -85,6 +85,7 @@ import type {
 	mainuserjson,
 	memberjson,
 	messagejson,
+	presencejson,
 	readStateEntry,
 	readyjson,
 	rolesjson,
@@ -1272,6 +1273,8 @@ export interface MockInstanceOptions {
 	 * REST member lookup and the `member` of every message by that user all answer with
 	 * them. An id the fixture doesn't know is served too (a third person for the member list). */
 	members?: memberjson[];
+	/** Presences served on GUILD_CREATE, GUILD_MEMBERS_CHUNK, and as PRESENCE_UPDATE after GUILD_CREATE. */
+	presences?: presencejson[];
 	/** Channels served in GUILD_CREATE in place of `MOCK_GUILD.channels` when provided. */
 	channels?: channeljson[];
 	/** Channels served in GUILD_CREATE after the fixture's own (MOCK_VOICE_CHANNEL, MOCK_FORUM_CHANNEL). */
@@ -1378,6 +1381,7 @@ export async function mountMockInstance(
 		stickers,
 		extraRoles,
 		members: memberOverrides,
+		presences,
 		channels: channelOverrides,
 		extraChannels,
 		archivedThread = false,
@@ -1400,6 +1404,13 @@ export async function mountMockInstance(
 		[MOCK_BOT_USER_ID, MOCK_BOT_MEMBER],
 	]);
 	for (const memb of memberOverrides ?? []) memberById.set(memb.id, memb);
+	const normalizedPresences = presences?.map((p) =>
+		p.user ? {...p, user: partialUser(p.user)} : p,
+	);
+	const presenceById = new Map<string, presencejson>();
+	for (const p of normalizedPresences ?? []) {
+		if (p.user?.id) presenceById.set(p.user.id, p);
+	}
 	// A message carries its author's member (PublicMessageMember, no nested user) and a
 	// PartialUser author: keep it aligned with any memberOverrides and the server contract.
 	const messages = baseMessages.map((m) => {
@@ -1431,7 +1442,8 @@ export async function mountMockInstance(
 		channelOverrides !== undefined ||
 		(extraChannels && extraChannels.length > 0) ||
 		archivedThread ||
-		guildName !== undefined
+		guildName !== undefined ||
+		presences !== undefined
 	) {
 		let roles = MOCK_GUILD.roles;
 		const extraPerms = [
@@ -1462,6 +1474,7 @@ export async function mountMockInstance(
 				roles,
 				channels: [...(channelOverrides ?? MOCK_GUILD.channels), ...(extraChannels ?? [])],
 				...(stickers !== undefined ? {stickers} : {}),
+				...(normalizedPresences !== undefined ? {presences: normalizedPresences} : {}),
 			},
 		};
 	}
@@ -1589,6 +1602,14 @@ export async function mountMockInstance(
 					},
 				});
 				sendFrame(send, guildCreateFrame);
+				for (const presence of normalizedPresences ?? []) {
+					sendFrame(send, {
+						op: 0,
+						t: "PRESENCE_UPDATE",
+						s: ++seq,
+						d: presence,
+					});
+				}
 				const readyCloseCode = handle.readyThenCloses;
 				if (readyCloseCode !== undefined) {
 					closeAfterReady = () => {
@@ -1625,7 +1646,9 @@ export async function mountMockInstance(
 						nonce,
 						members: found,
 						not_found: notFound,
-						presences: [],
+						presences: found
+							.map((m) => presenceById.get(m.id))
+							.filter((p): p is presencejson => p !== undefined),
 					},
 				});
 			}
