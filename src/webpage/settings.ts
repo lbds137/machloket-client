@@ -3299,11 +3299,10 @@ class Form implements OptionsElement<object> {
 	subbmitting = false;
 	/** URLs with a request still unanswered: a second tap waits, but a form re-pointed at
 	 * another URL (login after picking another instance) may send there. */
-	private readonly inFlight = new Set<string>();
-	/** Field values captured when an in-flight PATCH/PUT started, so a save with new edits queues
-	 * instead of being dropped like an accidental double-click. */
-	private inFlightValues?: Map<string, unknown>;
-	private queuedResubmit?: Array<() => void>;
+	private readonly inFlight = new Map<
+		string,
+		{values?: Map<string, unknown>; queued: Array<() => void>}
+	>();
 	/** This form's submits not yet settled. */
 	private readonly running = new Set<Promise<void>>();
 	private currentVisibleValues(): Map<string, unknown> {
@@ -3314,12 +3313,12 @@ class Form implements OptionsElement<object> {
 		}
 		return values;
 	}
-	private hasEditSinceInFlight(): boolean {
-		if (!this.inFlightValues) return false;
+	private hasEditSinceInFlight(inFlightValues?: Map<string, unknown>): boolean {
+		if (!inFlightValues) return false;
 		const now = this.currentVisibleValues();
-		if (now.size !== this.inFlightValues.size) return true;
+		if (now.size !== inFlightValues.size) return true;
 		for (const [name, value] of now) {
-			if (value !== this.inFlightValues.get(name)) return true;
+			if (value !== inFlightValues.get(name)) return true;
 		}
 		return false;
 	}
@@ -3352,10 +3351,14 @@ class Form implements OptionsElement<object> {
 			return;
 		}
 		if (this.closed) return;
-		if (this.inFlight.has(this.fetchURL)) {
-			if ((this.method === "PATCH" || this.method === "PUT") && this.hasEditSinceInFlight()) {
+		const active = this.inFlight.get(this.fetchURL);
+		if (active) {
+			if (
+				(this.method === "PATCH" || this.method === "PUT") &&
+				this.hasEditSinceInFlight(active.values)
+			) {
 				await new Promise<void>((resolve) => {
-					(this.queuedResubmit ??= []).push(resolve);
+					active.queued.push(resolve);
 				});
 			}
 			return;
@@ -3509,15 +3512,17 @@ class Form implements OptionsElement<object> {
 					await onSubmit({});
 					return;
 				}
-				const doFetch = async (): Promise<void> => {
+				const queued: Array<() => void> = [];
+				const doFetch = async (): Promise<boolean> => {
 					let json: any;
 					let status: number;
 					// A second tap waits for the answer; the captcha and 2FA prompts after it don't
 					// hold the guard, so closing one leaves the form sendable.
-					this.inFlight.add(fetchURL);
-					if (this.method === "PATCH" || this.method === "PUT") {
-						this.inFlightValues = values;
-					}
+					const flightEntry = {
+						values: this.method === "PATCH" || this.method === "PUT" ? values : undefined,
+						queued,
+					};
+					this.inFlight.set(fetchURL, flightEntry);
 					this.syncBusy();
 					// A payload carrying a file/image data URL (avatar, banner, icon) is an upload:
 					// untimed like the attachment PUTs — the 30 s budget would refuse a large
@@ -3546,17 +3551,19 @@ class Form implements OptionsElement<object> {
 							throw new TypeError("expected a JSON object, got " + text.slice(0, 40));
 						}
 					} catch (e) {
-						if (prompts.signal.aborted) return;
+						if (prompts.signal.aborted) return false;
 						// No answer, or one that isn't a JSON object (a proxy's error page).
 						console.error(e);
 						this.showPrimError(I18n.requestFailed(e instanceof Error ? e.message : String(e)));
-						return;
+						return false;
 					} finally {
-						this.inFlight.delete(fetchURL);
+						if (this.inFlight.get(fetchURL) === flightEntry) {
+							this.inFlight.delete(fetchURL);
+						}
 						this.syncBusy();
 					}
 					const captcha = await handleCaptcha(json, build, this.captcha, prompts.signal);
-					if (captcha === "dismissed") return;
+					if (captcha === "dismissed") return false;
 					if (captcha === "solved") return await doFetch();
 					const onRefused = (m: string) => {
 						if (!prompts.signal.aborted) this.showPrimError(m);
@@ -3564,18 +3571,19 @@ class Form implements OptionsElement<object> {
 					if (mfaApi && this.tfaCheck) {
 						const tried = await handle2fa(json, mfaApi, onRefused, submitHeaders, prompts.signal);
 						if (tried) {
-							return await onSubmit(tried);
+							await onSubmit(tried);
+							return true;
 						}
 						// A second factor cancelled or refused: the first step alone isn't a success.
-						if (json.ticket) return;
+						if (json.ticket) return false;
 					}
 					if (json.errors) {
-						if (prompts.signal.aborted) return;
-						if (this.errors(json)) return;
+						if (prompts.signal.aborted) return false;
+						if (this.errors(json)) return false;
 					}
 					// An error answer is never a success: the form's own handler gets it first.
 					if (status < 200 || status >= 300) {
-						if (prompts.signal.aborted) return;
+						if (prompts.signal.aborted) return false;
 						if (mfaApi && this.mfaRetry && json?.code === 60003) {
 							if (mfaAttempted) {
 								this.mfaRetry.store?.(null);
@@ -3588,7 +3596,7 @@ class Form implements OptionsElement<object> {
 								// Superseded by a re-submit: that one answers for the form. A token
 								// minted meanwhile is kept (promptMfa stores it) for the re-submit,
 								// and this submit's stale body isn't sent again.
-								if (prompts.signal.aborted) return;
+								if (prompts.signal.aborted) return false;
 								if (token === null) {
 									// dismissed: fall through to the normal refusal display, form stays open
 								} else {
@@ -3598,32 +3606,27 @@ class Form implements OptionsElement<object> {
 							}
 						}
 						try {
-							if (this.onErrorBody?.(json, status)) return;
+							if (this.onErrorBody?.(json, status)) return false;
 						} catch (e) {
 							if (e instanceof FormError) {
 								this.handleError(e);
-								return;
+								return false;
 							}
 							console.error(e);
 						}
 						this.showPrimError(serverReason(json) ?? I18n.requestFailed(String(status)));
-						return;
+						return false;
 					}
 					await onSubmit(json);
+					return true;
 				};
 				// From here the per-URL guard in doFetch takes over.
 				ownsSubmitting = false;
 				this.subbmitting = false;
-				try {
-					await doFetch();
-				} finally {
-					this.inFlightValues = undefined;
-				}
-				const queued = this.queuedResubmit;
-				if (queued) {
-					this.queuedResubmit = undefined;
+				const succeeded = await doFetch();
+				if (queued.length) {
 					try {
-						if (!this.closed && !prompts.signal.aborted) {
+						if (succeeded && !this.closed && !prompts.signal.aborted) {
 							await this.submitOnce();
 						}
 					} finally {

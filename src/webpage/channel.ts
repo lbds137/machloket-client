@@ -4269,9 +4269,6 @@ class Channel extends SnowFlake {
 		}
 		if (!tempy) return;
 		id = tempy;
-		if (this.topid && id === this.topid) {
-			return;
-		}
 		if (this.idToNext.has(id) || id === this.lastmessage?.id) return;
 		// A page is already loading: wait for this id's turn under the id a page links from.
 		if (this.afterProm) return this.waitForAfter(id);
@@ -4290,12 +4287,14 @@ class Channel extends SnowFlake {
 			}
 			try {
 				let previd: string = id;
+				let linkedKnown = false;
 				for (const response of messages) {
 					let messager: Message;
 					let willbreak = false;
 					if (this.messages.has(response.id)) {
 						messager = this.messages.get(response.id) as Message;
 						willbreak = true;
+						linkedKnown = true;
 					} else {
 						messager = new Message(response, this);
 					}
@@ -4318,7 +4317,8 @@ class Channel extends SnowFlake {
 				if (messages.length === 0) {
 					this.idToNext.set(id, undefined);
 				}
-				{
+				// Leave a full page's last id in afterProms so a waiter on it chains another fetch.
+				if (messages.length < 100 || linkedKnown) {
 					const res = this.afterProms.get(previd);
 					if (res) {
 						res();

@@ -3,83 +3,95 @@
 type RecoveryEntry =
 	| {
 			kind: "replace";
-			imgRef: WeakRef<HTMLImageElement>;
-			replacementRef: WeakRef<HTMLElement>;
+			anchorRef: WeakRef<HTMLElement>;
 			originalSrc: string;
-			fallback: () => HTMLElement | void;
 			probing: boolean;
 	  }
 	| {
 			kind: "inplace";
-			imgRef: WeakRef<HTMLImageElement>;
+			anchorRef: WeakRef<HTMLImageElement>;
 			originalSrc: string;
 			unhide: boolean;
-			fallback: () => HTMLElement | void;
 			probing: boolean;
 	  }
 	| {
 			kind: "removed";
-			imgRef: WeakRef<HTMLImageElement>;
-			parentRef: WeakRef<Element>;
+			anchorRef: WeakRef<Element>;
 			nextRef?: WeakRef<ChildNode>;
 			originalSrc: string;
-			fallback: () => HTMLElement | void;
 			probing: boolean;
 	  };
 
+type EntryData = {
+	img: HTMLImageElement;
+	fallback: () => HTMLElement | void;
+};
+
 const recoveryEntries = new Set<RecoveryEntry>();
+const anchorData = new WeakMap<object, Map<RecoveryEntry, EntryData>>();
+const finalizer =
+	typeof FinalizationRegistry === "function"
+		? new FinalizationRegistry<RecoveryEntry>((entry) => {
+				recoveryEntries.delete(entry);
+			})
+		: undefined;
 let onlineListenerInstalled = false;
 
+function dropEntry(entry: RecoveryEntry, anchor?: object) {
+	recoveryEntries.delete(entry);
+	finalizer?.unregister(entry);
+	if (!anchor) return;
+	const entries = anchorData.get(anchor);
+	if (!entries) return;
+	entries.delete(entry);
+	if (entries.size === 0) anchorData.delete(anchor);
+}
+
 function restoreSrc(img: HTMLImageElement, originalSrc: string) {
+	img.removeAttribute("src");
 	const safe = img as HTMLImageElement & {setSrcs?: (src: string) => void};
 	if (typeof safe.setSrcs === "function") {
 		safe.setSrcs(originalSrc);
 	} else {
-		img.removeAttribute("src");
 		img.src = originalSrc;
 	}
 }
 
 function handleOnline() {
 	for (const entry of [...recoveryEntries]) {
-		const img = entry.imgRef.deref();
-		if (!img) {
-			recoveryEntries.delete(entry);
+		const anchor = entry.anchorRef.deref();
+		const data = anchor ? anchorData.get(anchor)?.get(entry) : undefined;
+		if (!anchor || !data) {
+			dropEntry(entry, anchor);
 			continue;
 		}
+		const img = data.img;
 		if (entry.kind === "replace") {
-			const replacement = entry.replacementRef.deref();
-			if (!replacement) {
-				recoveryEntries.delete(entry);
-				continue;
-			}
-			if (!replacement.isConnected) continue;
+			if (!anchor.isConnected) continue;
 		} else if (entry.kind === "inplace") {
 			if (!img.isConnected) continue;
 		} else {
-			const parent = entry.parentRef.deref();
-			if (!parent) {
-				recoveryEntries.delete(entry);
-				continue;
-			}
-			if (!parent.isConnected || img.isConnected) continue;
+			if (!anchor.isConnected || img.isConnected) continue;
 		}
 		if (entry.probing) continue;
 		entry.probing = true;
 		const probe = new Image();
 		probe.decoding = "async";
+		if (img.crossOrigin) probe.crossOrigin = img.crossOrigin;
 		probe.onload = () => {
 			entry.probing = false;
 			if (!recoveryEntries.has(entry)) return;
-			const liveImg = entry.imgRef.deref();
-			if (!liveImg) {
-				recoveryEntries.delete(entry);
+			const liveAnchor = entry.anchorRef.deref();
+			const liveData = liveAnchor ? anchorData.get(liveAnchor)?.get(entry) : undefined;
+			if (!liveAnchor || !liveData) {
+				dropEntry(entry, liveAnchor);
 				return;
 			}
+			const liveImg = liveData.img;
 			if (entry.kind === "replace") {
-				const replacement = entry.replacementRef.deref();
-				if (!replacement || !replacement.isConnected) {
-					recoveryEntries.delete(entry);
+				const replacement = liveAnchor as HTMLElement;
+				if (!replacement.isConnected) {
+					dropEntry(entry, replacement);
 					return;
 				}
 				const label = replacement.getAttribute("aria-label");
@@ -90,15 +102,15 @@ function handleOnline() {
 				replacement.replaceWith(liveImg);
 			} else if (entry.kind === "inplace") {
 				if (!liveImg.isConnected) {
-					recoveryEntries.delete(entry);
+					dropEntry(entry, liveAnchor);
 					return;
 				}
 				if (entry.unhide) liveImg.hidden = false;
 				restoreSrc(liveImg, entry.originalSrc);
 			} else {
-				const parent = entry.parentRef.deref();
-				if (!parent || !parent.isConnected) {
-					recoveryEntries.delete(entry);
+				const parent = liveAnchor as Element;
+				if (!parent.isConnected) {
+					dropEntry(entry, parent);
 					return;
 				}
 				if (!liveImg.isConnected) {
@@ -108,8 +120,8 @@ function handleOnline() {
 					else parent.appendChild(liveImg);
 				}
 			}
-			recoveryEntries.delete(entry);
-			onImgBroken(liveImg, entry.fallback);
+			dropEntry(entry, liveAnchor);
+			onImgBroken(liveImg, liveData.fallback);
 		};
 		probe.onerror = () => {
 			entry.probing = false;
@@ -118,8 +130,20 @@ function handleOnline() {
 	}
 }
 
-function registerRecovery(entry: RecoveryEntry) {
+function registerRecovery(
+	anchor: HTMLElement | Element,
+	entry: RecoveryEntry,
+	img: HTMLImageElement,
+	fallback: () => HTMLElement | void,
+) {
 	recoveryEntries.add(entry);
+	let entries = anchorData.get(anchor);
+	if (!entries) {
+		entries = new Map();
+		anchorData.set(anchor, entries);
+	}
+	entries.set(entry, {img, fallback});
+	finalizer?.register(anchor, entry, entry);
 	if (!onlineListenerInstalled && typeof window !== "undefined") {
 		onlineListenerInstalled = true;
 		window.addEventListener("online", handleOnline);
@@ -143,46 +167,59 @@ export function onImgBroken(
 		() => {
 			const originalSrc = img.currentSrc || img.src;
 			const wasHidden = img.hidden;
+			const wasPending = Boolean((img as {isPendingSource?: () => boolean}).isPendingSource?.());
 			const parent = img.parentNode;
 			const nextSibling = img.nextSibling;
 			const replacement = fallback();
 			if (replacement && parent) {
 				img.replaceWith(replacement);
 				if (opts?.recover !== false && originalSrc) {
-					registerRecovery({
-						kind: "replace",
-						imgRef: new WeakRef(img),
-						replacementRef: new WeakRef(replacement),
-						originalSrc,
+					registerRecovery(
+						replacement,
+						{
+							kind: "replace",
+							anchorRef: new WeakRef(replacement),
+							originalSrc,
+							probing: false,
+						},
+						img,
 						fallback,
-						probing: false,
-					});
+					);
 				}
 				return;
 			}
 			if (opts?.recover === false || !originalSrc) return;
 			if (img.isConnected) {
 				const unhide = !wasHidden && Boolean(img.hidden);
-				if (unhide || img.src !== originalSrc) {
-					registerRecovery({
-						kind: "inplace",
-						imgRef: new WeakRef(img),
-						originalSrc,
-						unhide,
+				const becamePending =
+					!wasPending && Boolean((img as {isPendingSource?: () => boolean}).isPendingSource?.());
+				if (unhide || becamePending || img.src !== originalSrc) {
+					registerRecovery(
+						img,
+						{
+							kind: "inplace",
+							anchorRef: new WeakRef(img),
+							originalSrc,
+							unhide,
+							probing: false,
+						},
+						img,
 						fallback,
-						probing: false,
-					});
+					);
 				}
 			} else if (parent instanceof Element && parent.isConnected) {
-				registerRecovery({
-					kind: "removed",
-					imgRef: new WeakRef(img),
-					parentRef: new WeakRef(parent),
-					nextRef: nextSibling ? new WeakRef(nextSibling) : undefined,
-					originalSrc,
+				registerRecovery(
+					parent,
+					{
+						kind: "removed",
+						anchorRef: new WeakRef(parent),
+						nextRef: nextSibling ? new WeakRef(nextSibling) : undefined,
+						originalSrc,
+						probing: false,
+					},
+					img,
 					fallback,
-					probing: false,
-				});
+				);
 			}
 		},
 		{once: true},

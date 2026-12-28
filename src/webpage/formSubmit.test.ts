@@ -1405,4 +1405,117 @@ describe("submitHeaders busy state and errors", () => {
 			document.querySelectorAll(".background").forEach((b) => b.remove());
 		}
 	});
+
+	it("does not let a superseded PATCH MFA unwind clobber the active snapshot or steal a queued resubmit", async () => {
+		const bodies: Record<string, unknown>[] = [];
+		let releaseSecondFetch!: () => void;
+		const secondFetchGate = new Promise<void>((res) => (releaseSecondFetch = res));
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+			const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+			bodies.push(body);
+			if (bodies.length === 1) {
+				return Response.json(
+					{
+						code: 60003,
+						message: "Two factor is required for this operation",
+						mfa: {ticket: "t1", methods: [{type: "totp"}]},
+					},
+					{status: 401},
+				);
+			}
+			if (bodies.length === 2) {
+				await secondFetchGate;
+			}
+			return Response.json({ok: true});
+		});
+
+		const dialog = new Dialog("");
+		const form = dialog.options.addSubForm("", () => {}, {
+			fetchURL: URL_,
+			api: "http://form.test/api",
+			method: "PATCH",
+			traditionalSubmit: true,
+			onlyChanged: true,
+			mfaRetry: {factor: "totp", token: () => null, store: () => {}},
+		});
+		const fieldA = form.addTextInput("A", "a", {initText: "a0"});
+		const fieldB = form.addTextInput("B", "b", {initText: "b0"});
+		const fieldC = form.addTextInput("C", "c", {initText: "c0"});
+		form.generateHTML();
+
+		try {
+			fieldA.value = "a1";
+			const first = form.submit();
+			// Wait until Submit #1 opens the MFA prompt (its fetch is done, inFlight cleared).
+			await vi.waitFor(() => {
+				expect(fetchSpy).toHaveBeenCalledTimes(1);
+				expect(document.querySelector(".background")).not.toBeNull();
+			});
+
+			// User edits field B and starts Submit #2, which aborts Submit #1's MFA prompt.
+			fieldB.value = "b1";
+			const second = form.submit();
+			await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+
+			// User edits field C while Submit #2 is still in flight (queues Submit #3).
+			fieldC.value = "c1";
+			const third = form.submit();
+
+			// Let Submit #1 finish unwinding from the aborted MFA prompt before Submit #2 answers.
+			await first;
+
+			releaseSecondFetch();
+			await Promise.all([second, third]);
+			await form.idle();
+
+			expect(bodies).toEqual([{a: "a1"}, {a: "a1", b: "b1"}, {c: "c1"}]);
+		} finally {
+			fetchSpy.mockRestore();
+			document.querySelectorAll(".background").forEach((b) => b.remove());
+		}
+	});
+
+	it("does not fire a queued PATCH resubmit when the first PATCH fails", async () => {
+		const bodies: Record<string, unknown>[] = [];
+		let releaseFirst!: () => void;
+		const firstGate = new Promise<void>((res) => (releaseFirst = res));
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+			bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+			if (bodies.length === 1) {
+				await firstGate;
+				return Response.json({message: "nope"}, {status: 400});
+			}
+			return Response.json({ok: true});
+		});
+
+		const dialog = new Dialog("");
+		const form = dialog.options.addSubForm("", () => {}, {
+			fetchURL: URL_,
+			api: "http://form.test/api",
+			method: "PATCH",
+			traditionalSubmit: true,
+			onlyChanged: true,
+		});
+		const fieldA = form.addTextInput("A", "a", {initText: "a0"});
+		const fieldB = form.addTextInput("B", "b", {initText: "b0"});
+		form.generateHTML();
+
+		try {
+			fieldA.value = "a1";
+			const first = form.submit();
+			await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+
+			fieldB.value = "b1";
+			const second = form.submit();
+
+			releaseFirst();
+			await Promise.all([first, second]);
+			await form.idle();
+
+			expect(bodies).toEqual([{a: "a1"}]);
+		} finally {
+			fetchSpy.mockRestore();
+			document.querySelectorAll(".background").forEach((b) => b.remove());
+		}
+	});
 });

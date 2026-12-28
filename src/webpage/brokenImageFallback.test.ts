@@ -591,6 +591,7 @@ describe("image fallback recovery on window online", () => {
 	class FakeProbeImage {
 		static last: FakeProbeImage[] = [];
 		decoding = "";
+		crossOrigin = "";
 		src = "";
 		onload: (() => void) | null = null;
 		onerror: (() => void) | null = null;
@@ -722,6 +723,89 @@ describe("image fallback recovery on window online", () => {
 		} finally {
 			globalThis.Image = RealImage;
 			container.remove();
+		}
+	});
+
+	it("clears src before safeImg.setSrcs on recovery and copies img.crossOrigin to the probe", async () => {
+		const RealImage = globalThis.Image;
+		FakeProbeImage.last = [];
+		globalThis.Image = FakeProbeImage as unknown as typeof Image;
+		const container = document.createElement("div");
+		document.body.append(container);
+		try {
+			const guild = Object.assign(Object.create(Guild.prototype), {
+				id: "450",
+				properties: {name: "Reload Guild", icon: "xyz"},
+				owner: {info: {cdn: CDN}, guildhtml: new Map()},
+			}) as InstanceType<typeof Guild>;
+			const guildEl = Guild.generateGuildIcon(guild, true);
+			container.append(guildEl);
+			const guildImg = guildEl.querySelector("img") as safeImg;
+			await vi.waitFor(() => expect(guildImg.src).toContain("/icons/450/xyz.png"));
+			const origSrc = guildImg.src;
+			guildImg.crossOrigin = "anonymous";
+
+			const removeAttrSpy = vi.spyOn(guildImg, "removeAttribute");
+			const setSrcsSpy = vi.spyOn(guildImg, "setSrcs");
+
+			guildImg.dispatchEvent(new Event("error"));
+			expect(guildEl.querySelector(".blankserver")).not.toBeNull();
+
+			window.dispatchEvent(new Event("online"));
+			const probe = FakeProbeImage.last.find((p) => p.src === origSrc);
+			expect(probe).toBeDefined();
+			expect(probe?.crossOrigin).toBe("anonymous");
+
+			probe!.onload?.();
+
+			expect(removeAttrSpy).toHaveBeenCalledWith("src");
+			expect(setSrcsSpy).toHaveBeenCalledWith(origSrc);
+			expect(removeAttrSpy.mock.invocationCallOrder[0]).toBeLessThan(
+				setSrcsSpy.mock.invocationCallOrder[0],
+			);
+			// Checked before awaiting: cdn.test fails immediately in Chromium and re-fires fallback.
+			expect(guildEl.querySelector("img")).toBe(guildImg);
+			await vi.waitFor(() => expect(guildImg.src).toBe(origSrc));
+		} finally {
+			globalThis.Image = RealImage;
+			container.remove();
+		}
+	});
+
+	it("registers Discovery.getIconURL async setSrcs fallback for online recovery", async () => {
+		const RealImage = globalThis.Image;
+		FakeProbeImage.last = [];
+		globalThis.Image = FakeProbeImage as unknown as typeof Image;
+		const discovery = Object.assign(Object.create(Discovery.prototype), {
+			owner: {info: {cdn: CDN}},
+		}) as InstanceType<typeof Discovery>;
+		const img = discovery.getIconURL({
+			id: "559",
+			icon: "origicon",
+			banner: null,
+		} as unknown as Parameters<InstanceType<typeof Discovery>["getIconURL"]>[0]);
+		let parent: HTMLDivElement | undefined;
+		try {
+			// Wait while detached so Chromium doesn't error on cdn.test before the test drives it.
+			await vi.waitFor(() => expect(img.src).toContain("/icons/559/origicon.png"));
+			const origSrc = img.src;
+			parent = mount(img);
+
+			img.dispatchEvent(new Event("error"));
+			await vi.waitFor(() => expect(img.src).toBe(`${CDN}/embed/avatars/3.png`));
+
+			window.dispatchEvent(new Event("online"));
+			const probe = FakeProbeImage.last.find((p) => p.src === origSrc);
+			expect(probe).toBeDefined();
+			const setSrcsSpy = vi.spyOn(img, "setSrcs");
+			probe!.onload?.();
+
+			// Spying confirms recovery queued origSrc even though cdn.test errors fast in Chromium.
+			expect(setSrcsSpy).toHaveBeenCalledWith(origSrc);
+			expect(img.isPendingSource()).toBe(true);
+		} finally {
+			globalThis.Image = RealImage;
+			parent?.remove();
 		}
 	});
 });
