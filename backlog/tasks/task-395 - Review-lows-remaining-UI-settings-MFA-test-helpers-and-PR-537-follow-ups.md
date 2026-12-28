@@ -4,6 +4,7 @@ title: 'Review lows: remaining UI, settings, MFA test helpers, and PR #537 follo
 status: To Do
 assignee: []
 created_date: '2026-12-28T04:38:03Z'
+updated_date: '2026-12-28T05:17:59Z'
 labels:
   - review-lows
   - ui
@@ -35,3 +36,9 @@ From PR #537 (844391ca, r1 PASS 0M/6L):
 - (5) Rename *Deleted* AutoMod alert-channel translation keys (actionAlertChannelDeleted / actionAlertChannelDeletedError / summaryActionAlertDeleted) or flag the copy change for translators.
 - (6) Comment why searchView.test.ts afterEach viewport reset is conditional (or make it unconditional).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-28 (PR #538 TASK-394 r1 PASS 0M/7L, eb96bcf3): (1) replace Form-internal .suberror removal in localuser.ts export submit handler with a Form.clearError(name) helper or .suberrora selector to avoid the 100ms makeError race; (2) comment that the GET fallback skips password verification and optionally narrow 404 fallback when body carries a Spacebar code; (3) note 400 field-error parsing duplicates Form's fetchURL path (optional); (4) add a mid-flight abort test checking {ok:false, cancelled:true} in dataExportFlow.test.ts (or rename existing test); (5) simplify export success path to dialog.hide() letting onhide run cleanup once; (6) widen mfaRefused declaration (null as string | null) so TS does not narrow it to null.
+<!-- SECTION:NOTES:END -->
