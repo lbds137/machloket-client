@@ -2539,9 +2539,10 @@ it("offlineOnly resets failure count on success and flips offline after >5 conse
 		for (let i = 0; i < 4; i++) {
 			expect((await frame.contentWindow!.fetch("/__test/sw-fail-probe")).status).toBe(500);
 		}
-		// Confirm still online (network 200 is served, not the cached body)
-		await setSwFail("/robots.txt", "200", "network-still-online");
-		const stillOnline = await frame.contentWindow!.fetch("/robots.txt");
+		// Confirm still online (network 200 is served, not the cached body) on a separate
+		// probe path so the worker's unawaited putInCache cannot overwrite /robots.txt.
+		await setSwFail("/__test/sw-online-probe", "200", "network-still-online");
+		const stillOnline = await frame.contentWindow!.fetch("/__test/sw-online-probe");
 		expect(stillOnline.status).toBe(200);
 		expect(await stillOnline.text()).toBe("network-still-online");
 
@@ -2605,7 +2606,7 @@ it("writes the /getupdates marker only after downloadAllFiles finishes (TASK-40c
 	await pingPort(port, messages);
 	await setUpdates("order-rev", "text/plain", 200, {
 		files: JSON.stringify({"robots.txt": "x"}),
-		filesDelayMs: 600,
+		filesDelayMs: 1200,
 	});
 	await seedMarker("old-order-rev");
 	try {
@@ -2645,7 +2646,7 @@ it("tryToClose completes cleanly when an update finishes with no ports connected
 	const {port, messages} = connectPort(reg.active!);
 	try {
 		const count = await pingPort(port, messages);
-		expect(count).toBeGreaterThanOrEqual(0);
+		expect(count).toBeGreaterThanOrEqual(1);
 	} finally {
 		port.close();
 		await clearAllCaches();

@@ -542,5 +542,10 @@ it("disabling and re-enabling the welcome screen reuse the PATCH result without 
 	descInput.dispatchEvent(new Event("input"));
 	clickButton(I18n.submit());
 	await vi.waitFor(() => expect(clickButtonAddChannelVisible()).toBeTruthy());
+	expect(
+		[...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].some(
+			(el) => el.value === "welcome back",
+		),
+	).toBe(true);
 	expect(gets).toBe(1);
 });

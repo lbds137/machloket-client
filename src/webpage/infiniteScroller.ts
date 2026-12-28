@@ -580,7 +580,7 @@ class InfiniteScroller {
 				} finally {
 					if (this.attachPollDiv === div) this.attachPollDiv = undefined;
 				}
-			})();
+			})().catch(console.error);
 		}
 
 		return;
