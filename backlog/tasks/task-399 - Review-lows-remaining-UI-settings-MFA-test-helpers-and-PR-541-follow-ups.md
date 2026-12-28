@@ -1,0 +1,38 @@
+---
+id: TASK-399
+title: 'Review lows: remaining UI, settings, MFA test helpers, and PR #541 follow-ups'
+status: To Do
+assignee: []
+created_date: '2026-12-28T07:37:44Z'
+labels:
+  - review-lows
+  - ui
+dependencies: []
+priority: low
+type: chore
+ordinal: 323960
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Remaining unbuilt/optional items split from closed TASK-395 (PR #541, db04e987) plus PR #541 r1 PASS (0M/6L) lows:
+
+From TASK-395 (remaining optional/unbuilt):
+- Deduplicate capturePrompts/stubUserSettings/makeSettingsUser across mfaFormRetry.test.ts and changeUsernameForm.test.ts; optional mfa_enabled=false label-span cleanup.
+- Migrate backupCodes/login/register to .aboveOverlay or document exclusions, and decide/comment #loading + #recoveryBanner in VERIFY_EMAIL_COVERED.
+- Share change-email form builder between verifyEmailScreen.ts and localuser.ts; propagate or comment stale localuser.user.verified after 400 -> /users/@me re-check; tighten verifyEmailScreen.test.ts gottenReady test, add untimed upload 403 test, and add e2e mock spec for REQUIRE_VERIFIED_EMAIL.
+- Optional openInNewTab(a) helper in utils/, confirmDialog helper for backupCodes/authorizedApps.
+- Optional normalizeVerificationLevel move out of utils/refusalText.ts, share 50009 short-circuit in commands.ts, note/decide stored level 4 save behavior, and add unit tests for thread-from-message, forum post create, poll vote/expire, and context-command 50009 paths.
+- e2e/session-401.spec.ts: verify phone/width clip assertions; e2e coverage for channel.focus 404 when target deleted without MESSAGE_DELETE; optional re-read MFA factor at submit time; optional move of 429 message-edit/thread-rename tests out of automodAlerts.test.ts.
+- Optional RoleList non-channel test/comment, returnFromSub cleanup, hasCachedMiss mention-budget exemption, and .friendTab --tab-pad-x scoping.
+- From TASK-365/367/376: Channel.contextmenu.findRebuilt byClass fallback / forum-post lookup scope, drive profile-over-Settings through production opener, extract shared trackMenuExpanded if a 3rd opener tracks aria-expanded + onClose, keep aria-haspopup='dialog' aligned with Contextmenu role, decide whether orphaned threads re-parent in Guild.createChannelpac, watch Localuser.createChannel repeat-create redraw frequency, shared source-scan glob helper in src/webpage/test/, optional registerSignupCode e2e helper, optional shared Localuser test factory in pinsPanel.test.ts, optional 400 field-error parsing dedup in dataExport.ts.
+
+From PR #541 (db04e987, r1 PASS 0M/6L):
+- (1) Make variadic-swallow test in playwrightProjects.test.ts:23 able to fail (e.g. ['--project', 'chromium-phone', 'webkit*'] -> true).
+- (2) Consider more descriptive blank ImageInput fallback label than I18n.settings.img() in settings.ts:1433.
+- (3) Add comment explaining 'null as string | null' cast in dataExport.ts:88.
+- (4) Note broader /explorer/i check in launchBranding.test.ts:427.
+- (5) Scope fillPasswordChange query in mfaFormRetry.test.ts to the sub-form root rather than document.querySelector.
+- (6) Optionally reuse stripScheme in user.ts:1609.
+<!-- SECTION:DESCRIPTION:END -->

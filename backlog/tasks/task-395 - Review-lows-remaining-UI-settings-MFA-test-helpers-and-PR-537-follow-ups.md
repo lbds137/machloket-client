@@ -1,10 +1,10 @@
 ---
 id: TASK-395
 title: 'Review lows: remaining UI, settings, MFA test helpers, and PR #537 follow-ups'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-28T04:38:03Z'
-updated_date: '2026-12-28T06:29:42Z'
+updated_date: '2026-12-28T07:37:58Z'
 labels:
   - review-lows
   - ui
@@ -45,4 +45,6 @@ From PR #537 (844391ca, r1 PASS 0M/6L):
 2026-12-28 (split from closed TASK-365/TASK-367 + PR #539 7305ec0b r1 PASS 0M/6L): From TASK-365: PR #517 (4) make Channel.contextmenu.findRebuilt byClass fallback independent of state classes / scope forum-post lookup, (6) drive profile-over-Settings through production opener; PR #531 (1) extract shared trackMenuExpanded if a 3rd opener tracks aria-expanded + onClose, (5) keep aria-haspopup='dialog' aligned with Contextmenu role. From TASK-367: PR #508 decide whether orphaned threads (parent arrives later) should be re-parented in Guild.createChannelpac; watch Localuser.createChannel repeat-create redraw frequency. From PR #539 r1: (1) share stripScheme between utils/accountRow.ts and oauth2/auth.ts and comment why .oauthAccountOption stays separate; (3) make voiceControlsKeys.test.ts focus-outline assertion independent of tab order; (4) drop redundant bare await import('./localuser') in pinsPanel.test.ts; (5) consider shared Localuser test factory in pinsPanel.test.ts; (6) assert Escape focus target in contextmenu.test.ts detached-HTMLicon case. Also note CI WebKit flake on PR #539: e2e/automod.spec.ts:49 timed out at 30s mid-pressSequentially on e2e (webkit, 1), passed on rerun.
 
 2026-12-28 (split from closed TASK-376 + PR #540 9286ab3c r1 PASS 0M/6L): From TASK-376 optional notes: shared source-scan glob helper in src/webpage/test/ (navigationGuard/rawFetch/hardcodedText/ownLinks/testOnlyExportsGuard); optional registerSignupCode e2e helper. From PR #540 r1: (1) requestedWebKitProject in utils/playwrightProjects.ts: drop ? glob and webkit* prefix shorthand (or comment why kept) to match Playwright CLI; (2) add test/comment that variadic --project swallows positional spec path; (3) tighten setext/fence detection in docsConsistency.test.ts (skip list/blockquote/table/ordered-list prevLine, cap fence indent at 3 spaces); (4) decide whether /spacebar explorer/i in launchBranding.test.ts should tighten back to /explorer/i; (5) optionally point favorites.ts/service.ts unsafe-key sets at utils/safeKey.ts and import safeKey.js directly in utils.ts (drop accountsRebase re-export); (6) add 'no app imports' note to utils/playwrightProjects.ts. Also 2nd sighting of GH CI WebKit flake: e2e/automod.spec.ts:49 timed out at 30s on line 150 click after Escape on e2e (webkit, 1) run 52237291810, passed on rerun.
+
+2026-12-28 (PR #541 db04e987, r1 PASS 0M/6L, first cloud run green): Resolved PR #537/#538/#539/#540 lows + AutoMod WebKit e2e split (e2e/automod.spec.ts split into CRUD test and 400 code 200000 refusal test) + RecordedRequest.method + fillPasswordChange aria-label + file.test.ts vi.waitFor + session-401.spec.ts try/finally. Dialog.show already had no inline zIndex='200'; *Deleted* AutoMod keys kept intentionally for translatewiki stability; Dialog.hide() does not invoke onhide so cleanup() kept on success path (commented). Remaining optional/unbuilt items and PR #541 lows moved to TASK-399.
 <!-- SECTION:NOTES:END -->
