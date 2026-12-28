@@ -4,7 +4,7 @@ title: 'Review lows: Playwright CLI project matching and source-scan guards (PR 
 status: To Do
 assignee: []
 created_date: '2026-12-27T04:53:16Z'
-updated_date: '2026-12-27T18:56:29Z'
+updated_date: '2026-12-28T04:15:37Z'
 labels:
   - review-lows
   - e2e
@@ -41,4 +41,6 @@ From PR #503 (TASK-369) claude-review round 2 (PASS, 0M/3L; item 2 confirmed gre
 2026-12-27 (PR #523 public docs r2 PASS 0M/3L): (1) note in docs/hosting.md that MACHLOKET_DEFAULT_INSTANCE_URL takes precedence over docs/local/instances.json; (2) drop /healthz from the static-host no-store list or mark Caddy-only; (3) optionally add docs/ops/railway-hosting.md and howToStaticallyHost.md to docsConsistency.test.ts link checks (and check heading anchors).
 
 2026-12-27: PR #527 (0b3d3173) folded all three PR #523 public docs lows (docs/hosting.md precedence note, Caddy-only /healthz note, docsConsistency.test.ts link + heading-anchor coverage for railway-hosting.md and howToStaticallyHost.md). New PR #527 r1 PASS lows (0M/7L): (1) slug whitespace with single \s instead of \s+ to match GitHub em-dash double-hyphens; (2) keep underscore _ in heading slugs; (3) match fence kind/length and consider setext headings; (4) decodeURIComponent anchors before comparing; (5) check same-document #anchor links or document exclusion; (6) name POST /interactions in docs/driving-the-composer.md attachment recipe; (7) reword 'When both are set' in docs/hosting.md.
+
+2026-12-27 (PR #536 TASK-144 r3 PASS 0M/4L, a0a202bc): (1) separate HCAPTCHA_APEX comment from module header or make JSDoc in contentSecurityPolicy.ts:22; (2) replace async IIFE inside ternary in e2e/csp.spec.ts:187-199 with plain if; (3) assert WebKit escaped-URL and CSP violation lists before outcome (or expect.soft outcome) in e2e/csp.spec.ts so failures report cause; (4) optionally derive captureMockAuthState escaped-request message from OFF_PREVIEW_MESSAGE in e2e/fixtures.ts:191.
 <!-- SECTION:NOTES:END -->
