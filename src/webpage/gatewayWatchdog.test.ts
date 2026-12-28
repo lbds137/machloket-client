@@ -294,8 +294,9 @@ describe("gateway heartbeat and watchdog", () => {
 
 	it("enables zlib-stream compression by default and respects gatewayCompression=true to disable it", () => {
 		localStorage.removeItem("developerSettings");
+		const user = gatewayUser();
+		const user2 = gatewayUser();
 		try {
-			const user = gatewayUser();
 			void user.initwebsocket();
 			const ws = FakeWebSocket.sockets[0];
 			expect(ws.url).toContain("compress=zlib-stream");
@@ -303,13 +304,43 @@ describe("gateway heartbeat and watchdog", () => {
 			expect(ws.sent.find((m) => m.op === 2)).toMatchObject({d: {compress: true}});
 
 			localStorage.setItem("developerSettings", JSON.stringify({gatewayCompression: true}));
-			const user2 = gatewayUser();
 			void user2.initwebsocket();
 			const ws2 = FakeWebSocket.sockets[1];
 			expect(ws2.url).not.toContain("compress");
 			ws2.emit("open", {});
 			expect(ws2.sent.find((m) => m.op === 2)).toMatchObject({d: {compress: false}});
 		} finally {
+			user.stopHeartbeat();
+			user2.stopHeartbeat();
+			localStorage.removeItem("developerSettings");
+		}
+	});
+
+	it("closes and reconnects when a corrupt zlib-stream binary frame breaks decompression", async () => {
+		vi.useRealTimers();
+		localStorage.removeItem("developerSettings");
+		const user = gatewayUser();
+		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			void user.initwebsocket();
+			const ws = FakeWebSocket.sockets[0];
+			expect(ws.url).toContain("compress=zlib-stream");
+
+			// Invalid zlib header followed by a sync-flush trailer triggers inflate failure.
+			const corrupt = new Uint8Array([0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0xff, 0xff]);
+			ws.emit("message", {data: new Blob([corrupt])});
+
+			await vi.waitFor(
+				() => {
+					expect(ws.closed).toBe(4000);
+					expect(FakeWebSocket.sockets.length).toBeGreaterThanOrEqual(2);
+					expect(user.ws).toBe(FakeWebSocket.sockets[1]);
+				},
+				{timeout: 2000},
+			);
+		} finally {
+			errSpy.mockRestore();
+			user.stopHeartbeat();
 			localStorage.removeItem("developerSettings");
 		}
 	});

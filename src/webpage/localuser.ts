@@ -1455,6 +1455,12 @@ class Localuser {
 
 			arr = new Uint8Array();
 		}
+		const failDecompress = (err: unknown) => {
+			if (this.ws !== ws) return; // dead/replaced socket: teardown error is expected
+			console.error(err);
+			ws.close(4000);
+			void this.socketClosed(ws, 4000);
+		};
 		const promise = new Promise<void>((res) => {
 			returny = res;
 			ws.addEventListener("open", (_event) => {
@@ -1564,9 +1570,10 @@ class Localuser {
 							}
 						}
 					}
-				})().catch(() => {
-					// Tearing the writer down on a dead socket errors the stream's readable
-					// end (truncated input); there is nothing left to drain.
+				})().catch((e) => {
+					// Tearing the writer down on a dead socket errors the stream's readable end
+					// (truncated input); on a live socket, close and reconnect so we don't wedge.
+					failDecompress(e);
 				});
 			}
 		});
@@ -1602,7 +1609,11 @@ class Localuser {
 						}
 						const chunk = arr;
 						arr = new Uint8Array();
-						await w.write(chunk.buffer);
+						try {
+							await w.write(chunk.buffer);
+						} catch (e) {
+							failDecompress(e);
+						}
 						return; //had to move the while loop due to me being dumb
 					} else {
 						temp = JSON.parse(event.data);
