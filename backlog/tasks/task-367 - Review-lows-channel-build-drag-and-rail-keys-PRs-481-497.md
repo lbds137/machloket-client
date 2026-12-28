@@ -1,10 +1,10 @@
 ---
 id: TASK-367
 title: 'Review lows: channel build, drag and rail-keys (PRs #481, #497)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-26T20:56:10Z'
-updated_date: '2026-12-28T02:25:34Z'
+updated_date: '2026-12-28T05:55:47Z'
 labels:
   - review-lows
   - channels
@@ -40,4 +40,6 @@ PR #508 (TASK-378, gateway THREAD_LIST_SYNC) round-2 review lows (all low):
 - (low) Add a test for deleting a known thread through delChannel/detachChannels.
 
 2026-12-27 (PR #535 TASK-393 r1 PASS 0M/6L, a193c76d): (1) consider setTimeout(0) instead of requestAnimationFrame for forum post error repeat-announce so hidden tabs also re-announce; (2) drop duplicate input listener on area in renderForum or comment why both area input and md.giveBox clearError stay; (6) add a comment mapping fetch mocks to steps in forumNewPost.test.ts retry test.
+
+2026-12-28: Shipped in PR #539 (7305ec0b). Remaining optional items (orphaned thread re-parenting decision, createChannel redraw frequency) folded into TASK-395.
 <!-- SECTION:NOTES:END -->

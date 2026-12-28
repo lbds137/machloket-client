@@ -1,10 +1,10 @@
 ---
 id: TASK-365
 title: 'Review lows: keyboard menus, panels and account pickers (PRs #457, #458, #496)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-26T20:56:08Z'
-updated_date: '2026-12-28T01:36:27Z'
+updated_date: '2026-12-28T05:55:46Z'
 labels:
   - review-lows
   - accessibility
@@ -36,4 +36,6 @@ Split from TASK-350 (verified open on main; shipped PR #457/#458 items dropped):
 2026-12-27 (PR #531, TASK-351 r1 PASS 0M/5L): (1) if a third menu opener tracks aria-expanded + Contextmenu.onClose, extract a shared trackMenuExpanded helper beside enterMenu (channel.ts + serverHeader.ts); (2) visually check .muteOptDiv overlap over mute button on a phone; (3) assert visible focus outline on voice buttons in CSS test; (4) replace two-microtask waits in voiceControlsKeys.test.ts stale-open tests with a macrotask wait and compare theme CSS vars instead of hard-coded RGB; (5) keep aria-haspopup="dialog" aligned with Contextmenu role.
 
 2026-12-27 (PR #533, r2 PASS 0M/5L, 3e93c360): (A) redrawFocusedMediaMessages only covers channelfocus — consider redrawing cached non-focused channels on focus or documenting focused-channel-only scope; (B) document or align picker/gate behaviour when /_spacebar/api/v1/integrations/gif fails (gifProvidersLoaded stays false); (C) manually check scroll position during one-time media redraw on a long channel; (D) share one single-string isKlipyProvider helper in utils/klipy.ts between makeGifBox and hasKlipyProvider; (E) optionally expose refreshGifProviders to tests without as-unknown casts.
+
+2026-12-28: Shipped in PR #539 (7305ec0b). Manual phone/scroll checks moved to TASK-396 (Deferred); remaining minor items + PR #539 r1 lows folded into TASK-395.
 <!-- SECTION:NOTES:END -->

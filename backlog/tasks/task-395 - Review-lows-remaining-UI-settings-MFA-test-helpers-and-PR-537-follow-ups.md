@@ -4,7 +4,7 @@ title: 'Review lows: remaining UI, settings, MFA test helpers, and PR #537 follo
 status: To Do
 assignee: []
 created_date: '2026-12-28T04:38:03Z'
-updated_date: '2026-12-28T05:17:59Z'
+updated_date: '2026-12-28T05:55:45Z'
 labels:
   - review-lows
   - ui
@@ -41,4 +41,6 @@ From PR #537 (844391ca, r1 PASS 0M/6L):
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-28 (PR #538 TASK-394 r1 PASS 0M/7L, eb96bcf3): (1) replace Form-internal .suberror removal in localuser.ts export submit handler with a Form.clearError(name) helper or .suberrora selector to avoid the 100ms makeError race; (2) comment that the GET fallback skips password verification and optionally narrow 404 fallback when body carries a Spacebar code; (3) note 400 field-error parsing duplicates Form's fetchURL path (optional); (4) add a mid-flight abort test checking {ok:false, cancelled:true} in dataExportFlow.test.ts (or rename existing test); (5) simplify export success path to dialog.hide() letting onhide run cleanup once; (6) widen mfaRefused declaration (null as string | null) so TS does not narrow it to null.
+
+2026-12-28 (split from closed TASK-365/TASK-367 + PR #539 7305ec0b r1 PASS 0M/6L): From TASK-365: PR #517 (4) make Channel.contextmenu.findRebuilt byClass fallback independent of state classes / scope forum-post lookup, (6) drive profile-over-Settings through production opener; PR #531 (1) extract shared trackMenuExpanded if a 3rd opener tracks aria-expanded + onClose, (5) keep aria-haspopup='dialog' aligned with Contextmenu role. From TASK-367: PR #508 decide whether orphaned threads (parent arrives later) should be re-parented in Guild.createChannelpac; watch Localuser.createChannel repeat-create redraw frequency. From PR #539 r1: (1) share stripScheme between utils/accountRow.ts and oauth2/auth.ts and comment why .oauthAccountOption stays separate; (3) make voiceControlsKeys.test.ts focus-outline assertion independent of tab order; (4) drop redundant bare await import('./localuser') in pinsPanel.test.ts; (5) consider shared Localuser test factory in pinsPanel.test.ts; (6) assert Escape focus target in contextmenu.test.ts detached-HTMLicon case. Also note CI WebKit flake on PR #539: e2e/automod.spec.ts:49 timed out at 30s mid-pressSequentially on e2e (webkit, 1), passed on rerun.
 <!-- SECTION:NOTES:END -->

@@ -4,6 +4,7 @@ title: Deferred UI/AutoMod/locale review waits (split from TASK-370)
 status: Deferred
 assignee: []
 created_date: '2026-12-28T04:38:07Z'
+updated_date: '2026-12-28T05:55:44Z'
 labels:
   - review-lows
   - ui
@@ -25,3 +26,9 @@ External waits split from closed TASK-370 (PR #537), each with its promotion tri
 - Opt-in real-server tier run (npm run test:e2e:real) with a TOTP account on change-password & change-email (PR #509): trigger = next local real-server e2e run.
 - Hosted-build e2e coverage for hidden #instanceSection (PR #512) and WebKit slide-in spill check for desktop #sideContainDiv overflow: visible (PR #522): trigger = next hosted/WebKit visual sweep.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-28 (split from closed TASK-365, PR #539): (1) visually check .muteOptDiv overlap over mute button on a phone (PR #531); (2) manually check scroll position during one-time media redraw on a long channel (PR #533). Trigger for both = next phone/visual sweep.
+<!-- SECTION:NOTES:END -->
