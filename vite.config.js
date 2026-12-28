@@ -98,6 +98,7 @@ function getBuildVersion() {
 		}
 	});
 }
+const buildVersion = getBuildVersion();
 
 function listFilesRecursive(dir) {
 	/** @type {string[]} */
@@ -191,7 +192,7 @@ function evalCallFiles(distDir) {
 function generateBuildFiles() {
 	const distDir = resolve(import.meta.dirname, "dist/webpage");
 	const srcDir = resolve(import.meta.dirname, "src/webpage");
-	const revision = getBuildVersion();
+	const revision = buildVersion;
 
 	writeFileSync(resolve(distDir, "getupdates"), revision);
 	writeFileSync(resolve(distDir, "instances.json"), servedInstances());
@@ -607,7 +608,7 @@ const buildRevisionPlugin = () => ({
 			/^(raw|url|inline)(&|$)/.test(query || "")
 		)
 			return;
-		return code.replaceAll("__BUILD_REVISION__", JSON.stringify(getBuildVersion()));
+		return code.replaceAll("__BUILD_REVISION__", JSON.stringify(buildVersion));
 	},
 });
 
@@ -654,10 +655,10 @@ export default defineConfig({
 	// The service worker logs its build revision (service.ts): with the worker served under a
 	// stable name, this one differing line is what makes the browser ever reinstall it.
 	define: {
-		__BUILD_REVISION__: JSON.stringify(getBuildVersion()),
+		__BUILD_REVISION__: JSON.stringify(buildVersion),
 		// Client information's "source for this build" (AGPL-3.0 section 13; utils/sourceOffer.ts).
 		// MACHLOKET_SOURCE_URL names the repository a modified build's source is published in.
-		__SOURCE_URL__: JSON.stringify(sourceUrl(process.env.MACHLOKET_SOURCE_URL, getBuildVersion())),
+		__SOURCE_URL__: JSON.stringify(sourceUrl(process.env.MACHLOKET_SOURCE_URL, buildVersion)),
 		// True when MACHLOKET_DEFAULT_INSTANCE_URL pins this build to a hosted instance.
 		__HOSTED_BUILD__: JSON.stringify(Boolean(envInstanceOverlay(process.env))),
 	},

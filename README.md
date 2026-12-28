@@ -24,6 +24,8 @@ Notifications arrive only while the client is running (browser Web Push is not i
 
 Requires Node.js 24 or later.
 
+Supported browsers: Chrome or Edge 120+, Firefox 115+, or Safari 17.0+ (matching `URL.canParse`).
+
 ```sh
 npm ci
 npm run dev -- --port 8080
@@ -45,4 +47,4 @@ Development of Machloket is AI-assisted (Claude Code), openly labeled as such. E
 
 ## Licence
 
-AGPL-3.0 — see [LICENSE](./LICENSE). Section 13 asks a program used over a network to offer its users the source of the version they run. Machloket makes that offer in the app, under Settings → Instance Info → Client information, linking the commit the build was made from. If you deploy a modified build, publish your source and set `MACHLOKET_SOURCE_URL` to its repository when you build (see [Hosting Machloket](./docs/hosting.md)).
+AGPL-3.0 — see [LICENSE](./LICENSE). Section 13 asks a program used over a network to offer its users the source of the version they run. Machloket makes that offer in the app, under Settings → Instance Info → Client information, linking the commit the build was made from (valid once that commit is pushed; an unpushed commit, dirty tree, or fork without `MACHLOKET_SOURCE_URL` will 404 until published). If you deploy a modified build, publish your source and set `MACHLOKET_SOURCE_URL` to its repository when you build (see [Hosting Machloket](./docs/hosting.md)).

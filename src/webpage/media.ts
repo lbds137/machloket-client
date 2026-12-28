@@ -463,6 +463,8 @@ class MediaPlayer {
 						i++;
 						const blob = new Blob([pic.slice(i, pic.length).buffer], {type: "image/jpeg"});
 						const urlmaker = window.URL || window.webkitURL;
+						// Intentionally retained for the lifetime of MediaPlayer.cache (consumed lazily
+						// by makePlayBox and the "More info" dialog, like staticImgMap in utils.ts).
 						const url = urlmaker.createObjectURL(blob);
 						output.img = {url, description};
 					}
@@ -643,6 +645,8 @@ class MediaPlayer {
 						i++;
 						const blob = new Blob([pic.slice(i, pic.length).buffer], {type: "image/jpeg"});
 						const urlmaker = window.URL || window.webkitURL;
+						// Intentionally retained for the lifetime of MediaPlayer.cache (consumed lazily
+						// by makePlayBox and the "More info" dialog, like staticImgMap in utils.ts).
 						const url = urlmaker.createObjectURL(blob);
 						output.img = {url, description};
 					}

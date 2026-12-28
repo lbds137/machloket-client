@@ -474,6 +474,8 @@ function combineSignals(signals: AbortSignal[]): {
 	if (signals.length === 1) {
 		return {signal: signals[0], detach: () => {}};
 	}
+	// Browser floor is Chrome 120 / Firefox 115 / Safari 17.0, while AbortSignal.any landed in
+	// Firefox 124 / Safari 17.4 — keep the manual AbortController fallback below.
 	if (AbortSignal.any) {
 		return {signal: AbortSignal.any(signals), detach: () => {}};
 	}

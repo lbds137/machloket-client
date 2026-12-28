@@ -291,4 +291,70 @@ describe("gateway heartbeat and watchdog", () => {
 		expect(user.errorBackoff).toBe(1);
 		expect(user.heartbeatTimer).toBeUndefined();
 	});
+
+	it("enables zlib-stream compression by default and respects gatewayCompression=true to disable it", () => {
+		localStorage.removeItem("developerSettings");
+		try {
+			const user = gatewayUser();
+			void user.initwebsocket();
+			const ws = FakeWebSocket.sockets[0];
+			expect(ws.url).toContain("compress=zlib-stream");
+			ws.emit("open", {});
+			expect(ws.sent.find((m) => m.op === 2)).toMatchObject({d: {compress: true}});
+
+			localStorage.setItem("developerSettings", JSON.stringify({gatewayCompression: true}));
+			const user2 = gatewayUser();
+			void user2.initwebsocket();
+			const ws2 = FakeWebSocket.sockets[1];
+			expect(ws2.url).not.toContain("compress");
+			ws2.emit("open", {});
+			expect(ws2.sent.find((m) => m.op === 2)).toMatchObject({d: {compress: false}});
+		} finally {
+			localStorage.removeItem("developerSettings");
+		}
+	});
+
+	it("decompresses zlib-stream frames even when the 00 00 ff ff flush trailer splits across chunks", async () => {
+		vi.useRealTimers();
+		localStorage.removeItem("developerSettings");
+		const user = gatewayUser();
+		try {
+			const events: string[] = [];
+			user.handleEvent = async (ev: {op: number; t?: string}) => {
+				if (ev.t) events.push(ev.t);
+				await Promise.resolve();
+			};
+			const ready = user.initwebsocket();
+			const ws = FakeWebSocket.sockets[0];
+			expect(ws.url).toContain("compress=zlib-stream");
+
+			// Two back-to-back JSON objects inside one stored deflate frame with a split flush trailer
+			// (the second chunk arrives as an ArrayBuffer to cover both binary event shapes).
+			const body = new TextEncoder().encode(
+				JSON.stringify({op: 0, t: "READY", d: {note: 'brace } and quote "'}}) +
+					JSON.stringify({op: 0, t: "GUILD_CREATE", d: {}}),
+			);
+			const len = body.length;
+			const nlen = ~len & 0xffff;
+			const frame = new Uint8Array(2 + 5 + len + 4);
+			frame.set([0x78, 0x9c, 0x00, len & 0xff, (len >> 8) & 0xff, nlen & 0xff, (nlen >> 8) & 0xff]);
+			frame.set(body, 7);
+			frame.set([0x00, 0x00, 0xff, 0xff], 7 + len);
+
+			const split = frame.length - 2;
+			ws.emit("message", {data: new Blob([frame.slice(0, split)])});
+			ws.emit("message", {data: frame.slice(split).buffer});
+
+			await Promise.race([
+				ready,
+				new Promise((_, rej) =>
+					setTimeout(() => rej(new Error("timed out waiting for READY")), 2000),
+				),
+			]);
+			await vi.waitFor(() => expect(events).toEqual(["READY", "GUILD_CREATE"]));
+		} finally {
+			user.stopHeartbeat();
+			localStorage.removeItem("developerSettings");
+		}
+	});
 });

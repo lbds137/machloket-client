@@ -3,7 +3,9 @@ import {trySetItem} from "./trySetItem.js";
 
 export class DeveloperSettings {
 	gatewayLogging: boolean = false;
-	gatewayCompression: boolean = true;
+	// Stored true disables zlib-stream gateway compression (matches "Disable Gateway compression:"
+	// and legacy gateWayComp === "true"), so false leaves compression on by default.
+	gatewayCompression: boolean = false;
 	showTraces: boolean = false;
 	interceptApiTraces: boolean = false;
 	cacheSourceMaps: boolean = false;
