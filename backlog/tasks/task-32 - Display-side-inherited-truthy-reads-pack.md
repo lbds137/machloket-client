@@ -1,10 +1,10 @@
 ---
 id: TASK-32
 title: Display-side inherited/truthy reads pack
-status: To Do
+status: Deferred
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-05T17:06:00Z'
+updated_date: '2026-12-28T14:36:25Z'
 labels:
   - deferred
 dependencies: []
@@ -15,6 +15,8 @@ ordinal: 530
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
+Deferred on 12-28 (Lila). Trigger: next touch of channel.ts/guild.ts/user.ts/localuser.ts.
+
 (a) `src/webpage/channel.ts:761` {0:"text",...}[this.type] — hostile type "toString" resolves the inherited function -> wrong select default.
 (b) perminfo.channels/guilds[this.id] (channel.ts:984, guild.ts:1986) and configs[this.id] (user.ts:1402): server-id indexing a locally-built map leaks an inherited member into display info.
 (c) Truthy server booleans gating UI: !!con.visibility renders the string "false" as checked (localuser.ts:4313; the PATCH sends a real boolean); welcomeScreen?.enabled truthy-gates the dialog (guild.ts:695/1346); mfa_enabled unguarded from READY (localuser.ts:479).
