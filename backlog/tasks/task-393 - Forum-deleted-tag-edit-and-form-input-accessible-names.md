@@ -1,10 +1,10 @@
 ---
 id: TASK-393
 title: Forum deleted-tag edit and form input accessible names
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-28T00:29:25Z'
-updated_date: '2026-12-28T01:06:01Z'
+updated_date: '2026-12-28T02:25:33Z'
 labels:
   - forum
   - a11y
@@ -23,4 +23,6 @@ Two client bugs to fix together: (1) Forum post tag editing (editTags in src/web
 
 <!-- SECTION:NOTES:BEGIN -->
 Addition (2026-12-27): Forum New post form showError in renderForum (src/webpage/channel.ts:3743-3752) has no role="alert" and clears after 5000ms via setTimeout. Verified in code. Add role="alert" so it is announced, and keep the error visible until the next submit attempt or until the user changes the post (title/body/tags), with one test for each.
+
+2026-12-27: Merged PR #535 (a193c76d). claude-review r1 PASS (0M/6L); first cloud run green.
 <!-- SECTION:NOTES:END -->
