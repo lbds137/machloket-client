@@ -18,11 +18,8 @@ import {
 	saveAccounts,
 	writeAccounts,
 } from "./storage/settingOverlay";
-import {
-	type PendingLogoutEntry,
-	isSafeKey,
-	parsePendingLogoutEntry,
-} from "./storage/accountsRebase";
+import {type PendingLogoutEntry, parsePendingLogoutEntry} from "./storage/accountsRebase";
+import {isSafeKey} from "./safeKey.js";
 import {isStoreRefusal, trySetItem} from "./storage/trySetItem";
 import {
 	clearRekeyTokensForUid,

@@ -381,57 +381,61 @@ test("hidden composer and off-edge panels do not scroll window or close the acco
 		{times: 1},
 	);
 
-	await page.reload();
-	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
-	await expect(page.locator("#typediv")).toHaveCSS("visibility", "hidden");
+	try {
+		await page.reload();
+		await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+		await expect(page.locator("#typediv")).toHaveCSS("visibility", "hidden");
 
-	const dims = () =>
-		page.evaluate(() => {
-			const chatArea = document.getElementById("chatArea")!;
-			return {
-				scrollWidth: document.documentElement.scrollWidth,
-				scrollHeight: document.documentElement.scrollHeight,
-				innerWidth: window.innerWidth,
-				innerHeight: window.innerHeight,
-				scrollX: window.scrollX,
-				scrollY: window.scrollY,
-				chatOverflowY: chatArea.scrollHeight - chatArea.clientHeight,
-			};
-		});
+		const dims = () =>
+			page.evaluate(() => {
+				const chatArea = document.getElementById("chatArea")!;
+				return {
+					scrollWidth: document.documentElement.scrollWidth,
+					scrollHeight: document.documentElement.scrollHeight,
+					innerWidth: window.innerWidth,
+					innerHeight: window.innerHeight,
+					scrollX: window.scrollX,
+					scrollY: window.scrollY,
+					chatOverflowY: chatArea.scrollHeight - chatArea.clientHeight,
+				};
+			});
 
-	// Neither the hidden #typediv nor off-edge #sideContainDiv may inflate the root document
-	// or #chatArea past the viewport.
-	const beforeOpen = await dims();
-	expect(beforeOpen.scrollHeight).toBe(beforeOpen.innerHeight);
-	expect(beforeOpen.scrollWidth).toBe(beforeOpen.innerWidth);
-	expect(beforeOpen.chatOverflowY).toBe(0);
-	expect(beforeOpen.scrollX).toBe(0);
-	expect(beforeOpen.scrollY).toBe(0);
+		// Neither the hidden #typediv nor off-edge #sideContainDiv may inflate the root document
+		// or #chatArea past the viewport.
+		const beforeOpen = await dims();
+		expect(beforeOpen.scrollHeight).toBe(beforeOpen.innerHeight);
+		expect(beforeOpen.scrollWidth).toBe(beforeOpen.innerWidth);
+		expect(beforeOpen.chatOverflowY).toBe(0);
+		expect(beforeOpen.scrollX).toBe(0);
+		expect(beforeOpen.scrollY).toBe(0);
 
-	await page.locator("#userinfo").click();
-	const profile = page.locator(".profile");
-	await expect(profile).toBeVisible();
-	await profile.getByRole("button", {name: "Switch accounts"}).click();
-	const switcher = page.locator(".accountSwitcher");
-	await expect(switcher).toBeVisible();
+		await page.locator("#userinfo").click();
+		const profile = page.locator(".profile");
+		await expect(profile).toBeVisible();
+		await profile.getByRole("button", {name: "Switch accounts"}).click();
+		const switcher = page.locator(".accountSwitcher");
+		await expect(switcher).toBeVisible();
 
-	// Release memberReady so guild.loadChannel() finishes and restores #typediv while the switcher
-	// is open; the switcher must stay mounted and usable.
-	releaseMember();
-	await expect(page.locator("#typediv")).toHaveCSS("visibility", "visible", {timeout: 10_000});
-	await page.evaluate(
-		() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
-	);
+		// Release memberReady so guild.loadChannel() finishes and restores #typediv while the switcher
+		// is open; the switcher must stay mounted and usable.
+		releaseMember();
+		await expect(page.locator("#typediv")).toHaveCSS("visibility", "visible", {timeout: 10_000});
+		await page.evaluate(
+			() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+		);
 
-	const afterRelease = await dims();
-	expect(afterRelease.scrollX).toBe(0);
-	expect(afterRelease.scrollY).toBe(0);
-	await expect(switcher).toBeVisible();
-	await expect(switcher.locator(".switchtable", {hasText: "Other"})).toBeVisible();
+		const afterRelease = await dims();
+		expect(afterRelease.scrollX).toBe(0);
+		expect(afterRelease.scrollY).toBe(0);
+		await expect(switcher).toBeVisible();
+		await expect(switcher.locator(".switchtable", {hasText: "Other"})).toBeVisible();
 
-	// Phone layout too: off-screen #mainarea / #sideContainDiv must never widen the document.
-	await page.setViewportSize({width: 390, height: 844});
-	const phoneDims = await dims();
-	expect(phoneDims.scrollWidth).toBe(phoneDims.innerWidth);
-	expect(phoneDims.scrollHeight).toBe(phoneDims.innerHeight);
+		// Phone layout too: off-screen #mainarea / #sideContainDiv must never widen the document.
+		await page.setViewportSize({width: 390, height: 844});
+		const phoneDims = await dims();
+		expect(phoneDims.scrollWidth).toBe(phoneDims.innerWidth);
+		expect(phoneDims.scrollHeight).toBe(phoneDims.innerHeight);
+	} finally {
+		releaseMember();
+	}
 });

@@ -5539,7 +5539,7 @@ class Localuser {
 								: "";
 						exportRefusal.textContent = "";
 						exportRefusal.hidden = true;
-						form.options.html.get(passwordInput)?.deref()?.querySelector(".suberror")?.remove();
+						form.clearError("password");
 						const submitBtn = form.button?.deref();
 						if (submitBtn) submitBtn.textContent = I18n.localuser.downloadingData();
 						try {
@@ -5557,6 +5557,7 @@ class Localuser {
 									),
 							});
 							if (result.ok) {
+								// Dialog.hide() does not invoke onhide, so run cleanup explicitly here.
 								cleanup();
 								void dialog.hide();
 								return;

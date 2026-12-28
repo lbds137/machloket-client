@@ -138,8 +138,9 @@ it("keeps web and local-preview (blob:) attachment links in a new tab with noope
 	const refreshedLink = refreshedCard.querySelector("a")!;
 	expect(refreshedLink.getAttribute("href")).toBeNull();
 	expect(refreshedLink.target).toBe("");
-	await Promise.resolve();
-	expect(refreshedLink.getAttribute("href")).toBe("https://cdn.test/fresh.txt");
+	await vi.waitFor(() =>
+		expect(refreshedLink.getAttribute("href")).toBe("https://cdn.test/fresh.txt"),
+	);
 	expect(refreshedLink.target).toBe("_blank");
 	expect(refreshedLink.rel).toBe("noopener noreferrer");
 });

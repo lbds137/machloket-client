@@ -515,6 +515,9 @@ describe("a menu opened by the menu key", () => {
 			guild.HTMLicon = detached.wrap;
 			expect(Guild.contextmenu.findRebuilt?.(second.icon, guild)).toBeUndefined();
 			key("Escape");
+			expect(Contextmenu.currentmenu).toBe("");
+			expect(document.querySelector(".contextmenu:not(.removeElm)")).toBeNull();
+			expect(document.activeElement).not.toBe(detached.icon);
 			expect(detachedFocus).not.toHaveBeenCalled();
 		} finally {
 			while (Contextmenu.currentmenu) Contextmenu.declareMenu();

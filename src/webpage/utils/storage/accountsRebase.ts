@@ -2,8 +2,6 @@ import {REKEY_CAP} from "../rekeyLedger.js";
 import {REMOVAL_CAP} from "../removalLedger.js";
 import {isSafeKey} from "../safeKey.js";
 
-export {isSafeKey};
-
 let lastLoginGenMs = 0;
 
 /** Mints a monotonically-ordered client login provenance token (`<base36-ms>-<rand>-<rand>`)

@@ -46,7 +46,7 @@ test.describe("desktop AutoMod settings and member 200000 blocking", () => {
 		},
 	});
 
-	test("creates, toggles off with {enabled: false}, deletes, and handles 200000 plain text", async ({
+	test("creates, toggles off with {enabled: false}, and deletes an AutoMod rule", async ({
 		page,
 	}) => {
 		await stubGuildSettingsReads(page);
@@ -104,17 +104,6 @@ test.describe("desktop AutoMod settings and member 200000 blocking", () => {
 			return route.continue();
 		});
 
-		await page.route(`**/api/v9/channels/${MOCK_CHANNEL_ID}/messages`, async (route) => {
-			if (route.request().method() !== "POST") return route.continue();
-			return route.fulfill({
-				status: 400,
-				json: {
-					code: 200000,
-					message: "<script>alert(1)</script> Blocked by server word filter.",
-				},
-			});
-		});
-
 		await openMockChannel(page);
 		await openAutomodSettings(page);
 
@@ -142,9 +131,26 @@ test.describe("desktop AutoMod settings and member 200000 blocking", () => {
 		await page.getByRole("button", {name: String(EN.yes), exact: true}).click();
 		await expect(area.locator('[data-rule-id="r-new"]')).toHaveCount(0);
 
-		// Close settings and test member-facing 400 code 200000 plain-text block + draft kept.
+		// Close settings.
 		await page.keyboard.press("Escape");
 		await expect(page.locator(".automodSettings")).toHaveCount(0);
+	});
+
+	test("shows plain-text 400 code 200000 AutoMod refusal and keeps composer draft", async ({
+		page,
+	}) => {
+		await page.route(`**/api/v9/channels/${MOCK_CHANNEL_ID}/messages`, async (route) => {
+			if (route.request().method() !== "POST") return route.continue();
+			return route.fulfill({
+				status: 400,
+				json: {
+					code: 200000,
+					message: "<script>alert(1)</script> Blocked by server word filter.",
+				},
+			});
+		});
+
+		await openMockChannel(page);
 
 		const composer = page.locator("#typebox");
 		await composer.click();

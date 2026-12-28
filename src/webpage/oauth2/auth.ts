@@ -16,7 +16,7 @@ import {onImgBroken} from "../utils/imgFallback.js";
 import {authorizeBot, botjsonfetch, fetchBotInvite} from "./botInvite.js";
 import {instanceUnreachableText} from "../utils/instanceUnreachable.js";
 import {fetchInstanceConfig, isInstanceFeatureEnabled} from "../utils/instanceConfig.js";
-import {buildAccountRow} from "../utils/accountRow.js";
+import {buildAccountRow, stripScheme} from "../utils/accountRow.js";
 import {enterPanel, leavePanel, namePanel} from "../utils/panelFocus.js";
 import {actAsButton, fromKeyboard} from "../utils/viewKeys.js";
 import {
@@ -88,10 +88,6 @@ function loginUrlFor(well: string): string {
 	l.set("goback", window.location.href);
 	l.set("instance", well);
 	return "/login?" + l.toString();
-}
-
-function stripScheme(url: string): string {
-	return url.replace(/^https?:\/\//i, "");
 }
 
 function navigateOAuthRedirect(location: string, expectedRedirectUri: string): boolean {
@@ -427,6 +423,8 @@ async function showCodeAuthorize(
 		};
 
 		for (const user of joinable) {
+			// Compact <button> option inside a modal <dialog>; kept separate from buildAccountRow
+			// (which wraps a div + nested roles for standalone pickers).
 			const row = document.createElement("button");
 			row.type = "button";
 			row.classList.add("flexltr", "switchtable", "oauthAccountOption");

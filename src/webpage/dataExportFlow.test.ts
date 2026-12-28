@@ -5,6 +5,7 @@ import {captureRequests} from "./test/setup";
 const {Localuser} = await import("./localuser");
 const {I18n} = await import("./i18n");
 const {NotificationSoundManager} = await import("./utils/notificationSound");
+const {Dialog} = await import("./settings");
 const {accountOf, buildAccountHeaders} = await import("./utils/accountHeaders");
 const {exportUserData} = await import("./utils/dataExport");
 await I18n.done;
@@ -261,7 +262,24 @@ describe("exportUserData POST + fallback + field errors + MFA", () => {
 		});
 	});
 
-	it("returns cancelled when aborted before or during fetch without downloading", async () => {
+	it("does not fall back to GET when POST returns 404 with a numeric Spacebar error code", async () => {
+		const methods: string[] = [];
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+			methods.push(init?.method ?? "GET");
+			return Response.json({code: 10013, message: "Unknown User"}, {status: 404});
+		});
+
+		const result = await exportUserData(API, {Authorization: "fake-token"}, "u1", {
+			password: "pw",
+		});
+		expect(methods).toEqual(["POST"]);
+		expect(result).toEqual({
+			ok: false,
+			message: expect.stringContaining("Unknown User"),
+		});
+	});
+
+	it("returns cancelled when aborted before fetch without downloading", async () => {
 		const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 		const controller = new AbortController();
 		controller.abort();
@@ -271,6 +289,50 @@ describe("exportUserData POST + fallback + field errors + MFA", () => {
 		});
 		expect(result).toEqual({ok: false, cancelled: true});
 		expect(clickSpy).not.toHaveBeenCalled();
+	});
+
+	it("returns cancelled when aborted mid-flight without downloading", async () => {
+		const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+		const controller = new AbortController();
+		vi.spyOn(globalThis, "fetch").mockImplementation(
+			(_url, init) =>
+				new Promise<Response>((_resolve, reject) => {
+					const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+					if (init?.signal?.aborted) onAbort();
+					else init?.signal?.addEventListener("abort", onAbort, {once: true});
+				}),
+		);
+
+		const pending = exportUserData(API, {Authorization: "fake-token"}, "u1", {
+			password: "pw",
+			signal: controller.signal,
+		});
+		controller.abort();
+		const result = await pending;
+		expect(result).toEqual({ok: false, cancelled: true});
+		expect(clickSpy).not.toHaveBeenCalled();
+	});
+});
+
+describe("Form.clearError", () => {
+	it("removes error elements even during the 100ms makeError re-trigger window", () => {
+		const dialog = new Dialog("Clear error test");
+		const form = dialog.options.addForm("", () => {});
+		const pw = form.addTextInput("Password", "password", {password: true});
+		const el = form.generateHTML();
+		document.body.append(el);
+		try {
+			form.error("password", "First error");
+			form.error("password", "Second error");
+			const fieldEl = form.options.html.get(pw)?.deref();
+			expect(fieldEl?.querySelector(".suberror")).toBeNull();
+			expect(fieldEl?.querySelector(".suberrora")?.textContent).toBe("Second error");
+
+			form.clearError("password");
+			expect(fieldEl?.querySelector(".suberror, .suberrora")).toBeNull();
+		} finally {
+			el.remove();
+		}
 	});
 });
 

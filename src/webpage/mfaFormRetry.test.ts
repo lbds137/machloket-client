@@ -155,10 +155,13 @@ async function openSecuritySubForm(
 
 function fillPasswordChange(sub: SubForm, oldPw: string, newPw: string) {
 	sub.names.get("password")!.value = oldPw;
-	const fields = (sub as unknown as {options: {options: Array<{onchange?: (v: string) => void}>}})
-		.options.options;
-	for (const field of fields.slice(-2)) {
-		field.onchange?.(newPw);
+	for (const label of [I18n.localuser["newPassword:"](), I18n.login.enterPAgain()]) {
+		const input = document.querySelector<HTMLInputElement>(
+			`input[type="password"][aria-label="${CSS.escape(label)}"]`,
+		);
+		if (!input) throw new Error(`Missing password input: ${label}`);
+		input.value = newPw;
+		input.dispatchEvent(new Event("input", {bubbles: true}));
 	}
 }
 
