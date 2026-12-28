@@ -49,6 +49,7 @@ let accountOverlayBase: string | null | undefined = undefined;
 let loadedFromHandoff = false;
 let lastCarryFailed = false;
 let lastCarryAt: string | undefined = undefined;
+let carryFromPageHide = false;
 let carryCleanupTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 const notifiedThisSession = new Set<"setting" | "account">();
 let accountNotifyInFlight = false;
@@ -90,6 +91,7 @@ function readRawLocal(key: string): string | null {
 
 function clearHandoffKeys(): void {
 	clearCarryCleanupTimer();
+	carryFromPageHide = false;
 	try {
 		if (sessionStorage.getItem(ACCOUNT_HANDOFF_KEY) !== null) {
 			sessionStorage.removeItem(ACCOUNT_HANDOFF_KEY);
@@ -113,7 +115,7 @@ function syncPendingHandoff(value: string, base: string | null | undefined): voi
 		sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, encodeHandoffBase(base));
 		sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, at);
 		lastCarryAt = at;
-		scheduleCarryCleanup(at);
+		if (!carryFromPageHide) scheduleCarryCleanup(at);
 	} catch (handoffError) {
 		lastCarryAt = undefined;
 		clearHandoffKeys();
@@ -133,6 +135,7 @@ function endSessionOnlyHandoff(): void {
 	loadedFromHandoff = false;
 	lastCarryFailed = false;
 	lastCarryAt = undefined;
+	carryFromPageHide = false;
 }
 
 function getNavigationStartMs(now: number): number {
@@ -510,6 +513,7 @@ function writeAccountHandoff(): string | undefined {
  * a bounded `HANDOFF_TTL_MS` timer clears the untouched carry so tokens do not remain at rest
  * while the page stays open (`onPageHide` still writes a fresh carry if unload happens later). */
 export function carryAccountsAcrossNavigation(): void {
+	carryFromPageHide = false;
 	const at = writeAccountHandoff();
 	if (at !== undefined) scheduleCarryCleanup(at);
 }
@@ -541,6 +545,7 @@ export function markAccountSessionNotified(uid: string): void {
 function onPageShow(event: PageTransitionEvent): void {
 	if (!event.persisted) return;
 	clearCarryCleanupTimer();
+	carryFromPageHide = false;
 	try {
 		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
 		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
@@ -584,7 +589,7 @@ function onPageShow(event: PageTransitionEvent): void {
 
 function onPageHide(): void {
 	clearCarryCleanupTimer();
-	writeAccountHandoff();
+	carryFromPageHide = writeAccountHandoff() !== undefined;
 }
 
 if (typeof window !== "undefined") {
@@ -681,6 +686,7 @@ export function resetSettingOverlayMemoryForTests(): void {
 	loadedFromHandoff = false;
 	lastCarryFailed = false;
 	lastCarryAt = undefined;
+	carryFromPageHide = false;
 	notifiedThisSession.clear();
 	accountNotifyInFlight = false;
 	pendingPersistedAccountUids.clear();
