@@ -19,19 +19,22 @@
 // - style-src keeps 'unsafe-inline' (each page has a small inline <style>, theme sheets are
 //   injected as <style> elements, and markup carries style attributes) plus HCAPTCHA_HOSTS for
 //   hCaptcha's challenge stylesheets. Style injection can't run script.
+const HCAPTCHA_APEX = "hcaptcha.com";
+
 /** The third-party hosts the client allows for hCaptcha when an instance asks for a captcha at
  * login or registration (settings.ts, Captcha): apex and subdomains over HTTPS only. */
-export const HCAPTCHA_HOSTS = ["https://hcaptcha.com", "https://*.hcaptcha.com"] as const;
+export const HCAPTCHA_HOSTS = [`https://${HCAPTCHA_APEX}`, `https://*.${HCAPTCHA_APEX}`] as const;
 
-const HCAPTCHA_SUBDOMAIN_RE =
-	/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.hcaptcha\.com$/;
+const HCAPTCHA_SUBDOMAIN_RE = new RegExp(
+	`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\\.${HCAPTCHA_APEX.replaceAll(".", "\\.")}$`,
+);
 
-/** True when `target` is an HTTPS URL (default port, no credentials) on `hcaptcha.com` or one of
+/** True when `target` is an HTTPS URL (default port, no credentials) on `HCAPTCHA_APEX` or one of
  * its subdomains, matching `HCAPTCHA_HOSTS` in the CSP. */
 export function isHcaptchaOrigin(target: URL): boolean {
 	if (target.protocol !== "https:") return false;
 	if (target.port !== "" || target.username !== "" || target.password !== "") return false;
-	return target.hostname === "hcaptcha.com" || HCAPTCHA_SUBDOMAIN_RE.test(target.hostname);
+	return target.hostname === HCAPTCHA_APEX || HCAPTCHA_SUBDOMAIN_RE.test(target.hostname);
 }
 
 export const CSP_DIRECTIVES: readonly (readonly [string, ...string[]])[] = [

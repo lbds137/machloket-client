@@ -2,6 +2,8 @@ import {describe, expect, it} from "vitest";
 import {
 	caddyHeadersFile,
 	CONTENT_SECURITY_POLICY,
+	HCAPTCHA_HOSTS,
+	isHcaptchaOrigin,
 	pagesHeadersFile,
 	SECURITY_HEADERS,
 } from "./contentSecurityPolicy";
@@ -62,6 +64,25 @@ describe("Content-Security-Policy allowlist", () => {
 		expect(directives.get("media-src")).toContain("https:");
 		expect(directives.get("script-src")).not.toContain("https:");
 		expect(directives.get("frame-src")).not.toContain("https:");
+	});
+
+	it("keeps HCAPTCHA_HOSTS and isHcaptchaOrigin aligned on apex and subdomains", () => {
+		const sampleUrls = HCAPTCHA_HOSTS.map((pattern) =>
+			pattern.includes("*.") ? pattern.replace("*.", "js.") : pattern,
+		);
+		for (const origin of sampleUrls) {
+			expect(isHcaptchaOrigin(new URL(`${origin}/1/api.js`)), origin).toBe(true);
+		}
+		expect(isHcaptchaOrigin(new URL("https://a.b.hcaptcha.com/c/hsw.js"))).toBe(true);
+		for (const bad of [
+			"http://hcaptcha.com/1/api.js",
+			"https://hcaptcha.com:8443/1/api.js",
+			"https://user@hcaptcha.com/1/api.js",
+			"https://evil-hcaptcha.com/1/api.js",
+			"https://hcaptcha.com.evil.test/1/api.js",
+		]) {
+			expect(isHcaptchaOrigin(new URL(bad)), bad).toBe(false);
+		}
 	});
 });
 
