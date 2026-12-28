@@ -40,6 +40,18 @@ describe("launch branding copy", () => {
 		expect(links).toEqual(["https://spacebar.chat", "https://git.sovrahi.com/oh64/Fermo"]);
 	});
 
+	it("gives every landing page image a descriptive alt attribute (TASK-128)", () => {
+		const doc = new DOMParser().parseFromString(indexHtml, "text/html");
+		const imgs = [...doc.querySelectorAll("img")];
+		expect(imgs.length).toBeGreaterThanOrEqual(5);
+		for (const img of imgs) {
+			const src = img.getAttribute("src") ?? "";
+			const alt = (img.getAttribute("alt") ?? "").trim();
+			expect(alt, `alt text for ${src}`).not.toMatch(/^(screenshot|feature)\s*\d*$/i);
+			expect(alt.length, `descriptive alt length for ${src}`).toBeGreaterThanOrEqual(10);
+		}
+	});
+
 	it("updates invite.html and register.html descriptions away from Spacebar branding", () => {
 		const inviteDoc = new DOMParser().parseFromString(inviteHtml, "text/html");
 		expect(inviteDoc.querySelector('meta[property="og:title"]')?.getAttribute("content")).toBe(
