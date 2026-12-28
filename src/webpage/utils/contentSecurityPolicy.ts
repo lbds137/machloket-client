@@ -19,6 +19,7 @@
 // - style-src keeps 'unsafe-inline' (each page has a small inline <style>, theme sheets are
 //   injected as <style> elements, and markup carries style attributes) plus HCAPTCHA_HOSTS for
 //   hCaptcha's challenge stylesheets. Style injection can't run script.
+// Must be a plain DNS hostname (dots only are escaped below in HCAPTCHA_SUBDOMAIN_RE).
 const HCAPTCHA_APEX = "hcaptcha.com";
 
 /** The third-party hosts the client allows for hCaptcha when an instance asks for a captcha at
