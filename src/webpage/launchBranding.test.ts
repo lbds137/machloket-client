@@ -43,13 +43,18 @@ describe("launch branding copy", () => {
 	it("gives every landing page image a descriptive alt attribute (TASK-128)", () => {
 		const doc = new DOMParser().parseFromString(indexHtml, "text/html");
 		const imgs = [...doc.querySelectorAll("img")];
-		expect(imgs.length).toBeGreaterThanOrEqual(5);
+		expect(imgs.length).toBeGreaterThanOrEqual(6);
+		const alts: string[] = [];
 		for (const img of imgs) {
 			const src = img.getAttribute("src") ?? "";
 			const alt = (img.getAttribute("alt") ?? "").trim();
-			expect(alt, `alt text for ${src}`).not.toMatch(/^(screenshot|feature)\s*\d*$/i);
+			expect(alt, `alt text for ${src}`).not.toMatch(
+				/^(screenshot|feature|image|photo|picture|placeholder)\s*\d*$/i,
+			);
 			expect(alt.length, `descriptive alt length for ${src}`).toBeGreaterThanOrEqual(10);
+			alts.push(alt);
 		}
+		expect(new Set(alts).size, "unique alt text across landing page images").toBe(alts.length);
 	});
 
 	it("updates invite.html and register.html descriptions away from Spacebar branding", () => {

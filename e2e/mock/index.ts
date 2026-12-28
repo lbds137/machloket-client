@@ -350,20 +350,22 @@ export const MOCK_USER: mainuserjson = {
 	badge_ids: [],
 };
 
-// PublicUser view of MOCK_USER for member/message/profile payloads (no private account fields).
-export const MOCK_PUBLIC_USER: userjson = {
-	id: MOCK_USER.id,
-	username: MOCK_USER.username,
-	discriminator: MOCK_USER.discriminator,
-	avatar: MOCK_USER.avatar,
-	bot: MOCK_USER.bot,
-	public_flags: MOCK_USER.public_flags,
-	accent_color: MOCK_USER.accent_color,
-	theme_colors: MOCK_USER.theme_colors,
-	pronouns: MOCK_USER.pronouns,
-	premium_type: MOCK_USER.premium_type,
-	badge_ids: MOCK_USER.badge_ids,
-};
+// PublicUser view of a mainuserjson for member/message/profile payloads (no private account fields).
+const publicUser = (u: mainuserjson): userjson => ({
+	id: u.id,
+	username: u.username,
+	discriminator: u.discriminator,
+	avatar: u.avatar,
+	bot: u.bot,
+	public_flags: u.public_flags,
+	accent_color: u.accent_color,
+	theme_colors: u.theme_colors,
+	pronouns: u.pronouns,
+	premium_type: u.premium_type,
+	badge_ids: u.badge_ids,
+});
+
+export const MOCK_PUBLIC_USER: userjson = publicUser(MOCK_USER);
 
 // PartialUser view for message authors and relationship/DM recipients (no profile/private fields).
 const partialUser = (u: userjson): userjson => ({
@@ -1289,8 +1291,8 @@ export interface MockInstanceOptions {
 	closedChats?: MockClosedChat[] | "unsupported";
 	/** Override the fixture guild's display name (`properties.name`) when provided. */
 	guildName?: string;
-	/** Override fields on the signed-in user in READY and `/users/:id/profile` when provided. */
-	userOverrides?: Partial<mainuserjson>;
+	/** Override fields on the signed-in user in READY and `/users/:id/profile` (public fields only) when provided. */
+	userOverrides?: Partial<Omit<mainuserjson, "id">>;
 	/** When set, included as `required_action` on READY (e.g. `"REQUIRE_VERIFIED_EMAIL"`). */
 	readyRequiredAction?: string;
 }
@@ -1426,7 +1428,7 @@ export async function mountMockInstance(
 		everyonePermissions !== undefined ||
 		stickers !== undefined ||
 		(extraRoles && extraRoles.length > 0) ||
-		(channelOverrides && channelOverrides.length > 0) ||
+		channelOverrides !== undefined ||
 		(extraChannels && extraChannels.length > 0) ||
 		archivedThread ||
 		guildName !== undefined
@@ -1954,7 +1956,7 @@ export async function mountMockInstance(
 					userId === MOCK_BOT_USER_ID
 						? MOCK_BOT_USER
 						: userOverrides && userId === MOCK_USER_ID
-							? {...MOCK_PUBLIC_USER, ...userOverrides}
+							? publicUser({...MOCK_USER, ...userOverrides})
 							: MOCK_PUBLIC_USER;
 				return fulfillJson({
 					user,

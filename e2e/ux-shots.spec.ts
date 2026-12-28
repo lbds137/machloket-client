@@ -132,7 +132,7 @@ const LANDING_ROLES: rolesjson[] = [
 		color: 0x60a5fa,
 		hoist: true,
 		position: 4,
-		permissions: "1099511627775",
+		permissions: "1099511627775", // (1n << 40n) - 1n: bits 0–39 enabled for SS3 role-toggles screenshot
 		managed: false,
 		mentionable: true,
 		icon: null,
@@ -144,7 +144,7 @@ const LANDING_ROLES: rolesjson[] = [
 		color: 0x34d399,
 		hoist: true,
 		position: 3,
-		permissions: "2147483648",
+		permissions: "2147483648", // 1n << 31n: USE_APPLICATION_COMMANDS
 		managed: false,
 		mentionable: true,
 		icon: null,
@@ -156,7 +156,7 @@ const LANDING_ROLES: rolesjson[] = [
 		color: 0xfbbf24,
 		hoist: false,
 		position: 2,
-		permissions: "2147483648",
+		permissions: "2147483648", // 1n << 31n: USE_APPLICATION_COMMANDS
 		managed: false,
 		mentionable: true,
 		icon: null,
@@ -168,7 +168,7 @@ const LANDING_ROLES: rolesjson[] = [
 		color: 0xc084fc,
 		hoist: false,
 		position: 1,
-		permissions: "2147483648",
+		permissions: "2147483648", // 1n << 31n: USE_APPLICATION_COMMANDS
 		managed: false,
 		mentionable: false,
 		icon: null,
@@ -182,28 +182,32 @@ const LANDING_CHANNELS: channeljson[] = [
 		id: "1300000000000000201",
 		name: "announcements",
 		topic: "Community updates and meetup dates",
-		position: 0,
+		position: 1,
+		last_message_id: null,
 	},
 	{
 		...MOCK_CHANNEL,
 		id: "1300000000000000202",
 		name: "book-club",
 		topic: "Monthly reading picks and discussion",
-		position: 3,
+		position: 2,
+		last_message_id: null,
 	},
 	{
 		...MOCK_CHANNEL,
 		id: "1300000000000000203",
 		name: "recipes",
 		topic: "Weeknight meals and sourdough notes",
-		position: 4,
+		position: 3,
+		last_message_id: null,
 	},
 	{
 		...MOCK_CHANNEL,
 		id: "1300000000000000204",
 		name: "weekend-walks",
 		topic: "Saturday park trails and coffee stops",
-		position: 5,
+		position: 4,
+		last_message_id: null,
 	},
 ];
 
@@ -251,17 +255,21 @@ const LANDING_USERS = {
 	},
 };
 
-function makeLandingMember(
-	user: (typeof LANDING_USERS)[keyof typeof LANDING_USERS],
-	roles: string[],
-): memberjson {
+const LANDING_MEMBER_ROLES: Record<string, string[]> = {
+	[LANDING_USERS.maya.id]: [LANDING_ROLES[0].id, LANDING_ROLES[2].id],
+	[LANDING_USERS.tariq.id]: [LANDING_ROLES[1].id, LANDING_ROLES[3].id],
+	[LANDING_USERS.nora.id]: [LANDING_ROLES[2].id, LANDING_ROLES[3].id],
+	[LANDING_USERS.devon.id]: [LANDING_ROLES[3].id],
+};
+
+function makeLandingMember(user: (typeof LANDING_USERS)[keyof typeof LANDING_USERS]): memberjson {
 	return {
 		id: user.id,
 		guild_id: MOCK_GUILD_ID,
 		user,
 		nick: null,
 		avatar: null,
-		roles,
+		roles: LANDING_MEMBER_ROLES[user.id] ?? [],
 		joined_at: "2026-09-01T12:00:00.000Z",
 		deaf: false,
 		mute: false,
@@ -298,17 +306,18 @@ function makeLandingMsg(
 		components: [],
 		sticker_items: [],
 		member: {
-			roles: [],
+			id: author.id,
+			guild_id: MOCK_GUILD_ID,
+			roles: LANDING_MEMBER_ROLES[author.id] ?? [],
 			nick: null,
 			avatar: null,
 			joined_at: "2026-09-01T12:00:00.000Z",
 			deaf: false,
 			mute: false,
 			pending: false,
-			flags: 0,
 			premium_since: null,
 		},
-	} as unknown as messagejson;
+	};
 }
 
 const LANDING_MOCK_OPTIONS: MockInstanceOptions = {
@@ -318,10 +327,10 @@ const LANDING_MOCK_OPTIONS: MockInstanceOptions = {
 	channels: [MOCK_CHANNEL, ...LANDING_CHANNELS],
 	extraEveryonePermissions: ["MANAGE_GUILD", "MANAGE_ROLES"],
 	members: [
-		makeLandingMember(LANDING_USERS.maya, [LANDING_ROLES[0].id, LANDING_ROLES[2].id]),
-		makeLandingMember(LANDING_USERS.tariq, [LANDING_ROLES[1].id, LANDING_ROLES[3].id]),
-		makeLandingMember(LANDING_USERS.nora, [LANDING_ROLES[2].id, LANDING_ROLES[3].id]),
-		makeLandingMember(LANDING_USERS.devon, [LANDING_ROLES[3].id]),
+		makeLandingMember(LANDING_USERS.maya),
+		makeLandingMember(LANDING_USERS.tariq),
+		makeLandingMember(LANDING_USERS.nora),
+		makeLandingMember(LANDING_USERS.devon),
 	],
 	messages: [
 		makeLandingMsg(
@@ -341,20 +350,20 @@ const LANDING_MOCK_OPTIONS: MockInstanceOptions = {
 		makeLandingMsg(
 			"1300000000000000903",
 			LANDING_USERS.tariq,
-			"Updated `#weekend-walks` with the river loop route — flat, shaded, and about 5 km.",
+			"Updated <#1300000000000000204> with the river loop route — flat, shaded, and about 5 km.",
 			"2026-12-27T18:08:00.000Z",
 		),
 		makeLandingMsg(
 			"1300000000000000902",
 			LANDING_USERS.maya,
-			"Welcome to **Birchwood Commons**! Drop your January pick in `#book-club` before Friday evening.",
+			"Welcome to **Birchwood Commons**! Drop your January pick in <#1300000000000000202> before Friday evening.",
 			"2026-12-27T18:02:00.000Z",
 			[{emoji: {id: undefined, name: "📚"}, count: 5, me: true}],
 		),
 		makeLandingMsg(
 			"1300000000000000901",
 			LANDING_USERS.tariq,
-			"Just shared the roasted squash soup recipe in `#recipes` — great after a chilly walk.",
+			"Just shared the roasted squash soup recipe in <#1300000000000000203> — great after a chilly walk.",
 			"2026-12-27T17:55:00.000Z",
 		),
 		makeLandingMsg(
@@ -414,7 +423,7 @@ test.describe("landing hero slides (TASK-128)", () => {
 		await page.locator("#settings").click();
 		await page
 			.locator('.settingbuttons .cardLink[data-section="Your account"]', {
-				hasText: "Your public profile",
+				hasText: EN.localuser.userSettings,
 			})
 			.click();
 		await expect(page.getByText("maya_lin", {exact: false}).first()).toBeVisible();
@@ -449,7 +458,9 @@ test.describe("landing hero slides (TASK-128)", () => {
 		await rolesTab.click();
 		await expect(page.getByText("Moderator", {exact: true}).first()).toBeVisible();
 		await page.getByText("Moderator", {exact: true}).first().click();
-		await expect(page.getByText("Manage channels", {exact: true}).first()).toBeVisible();
+		const manageChannelsLabel = (EN.permissions.readableNames as unknown as Record<string, string>)
+			.MANAGE_CHANNELS;
+		await expect(page.getByText(manageChannelsLabel, {exact: true}).first()).toBeVisible();
 		await shot(page, "landing-ss3.png");
 	});
 });
@@ -484,7 +495,10 @@ test.describe("landing page verify", () => {
 	test("verify: landing page desktop + phone width", async ({page, mockInstance}) => {
 		void mockInstance;
 		await page.goto("/");
-		await page.waitForLoadState("networkidle");
+		await page.waitForFunction(() => {
+			const imgs = [...document.querySelectorAll("img")];
+			return imgs.length > 0 && imgs.every((img) => img.complete);
+		});
 		const desktopImgs = await page.evaluate(() =>
 			[...document.querySelectorAll("img")].map((img) => ({
 				src: img.getAttribute("src"),
@@ -498,6 +512,7 @@ test.describe("landing page verify", () => {
 		await shot(page, "landing-desktop.png");
 
 		await page.setViewportSize({width: 390, height: 844});
+		await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
 		const overflow = await page.evaluate(
 			() => document.documentElement.scrollWidth <= window.innerWidth,
 		);
