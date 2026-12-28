@@ -52,6 +52,8 @@ let loadedFromHandoff = false;
 let lastCarryFailed = false;
 let lastCarryAt: string | undefined = undefined;
 let carryFromPageHide = false;
+let awaitingLateCarry = false;
+let clearedAccountNotifiedOnPageShow = false;
 let carryCleanupTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 const notifiedThisSession = new Set<"setting" | "account">();
 let accountNotifyInFlight = false;
@@ -141,6 +143,8 @@ function endSessionOnlyHandoff(): void {
 	lastCarryFailed = false;
 	lastCarryAt = undefined;
 	carryFromPageHide = false;
+	awaitingLateCarry = false;
+	clearedAccountNotifiedOnPageShow = false;
 }
 
 function getNavigationStartMs(now: number): number {
@@ -392,6 +396,8 @@ export function clearSettingOverlay(key: string): void {
 	if (key === "userinfos") {
 		accountsOverlay = undefined;
 		accountOverlayBase = undefined;
+		awaitingLateCarry = false;
+		clearedAccountNotifiedOnPageShow = false;
 		return;
 	}
 	overlay.delete(key);
@@ -470,6 +476,8 @@ export function writeAccounts(value: string): boolean {
 		return true;
 	} catch (error) {
 		if (!isStoreRefusal(error)) throw error;
+		awaitingLateCarry = false;
+		clearedAccountNotifiedOnPageShow = false;
 		if (accountsOverlay === undefined) accountOverlayBase = currentRaw;
 		accountsOverlay = toWrite;
 		syncPendingHandoff(toWrite, accountOverlayBase);
@@ -552,6 +560,8 @@ function onPageShow(event: PageTransitionEvent): void {
 	if (!event.persisted) return;
 	clearCarryCleanupTimer();
 	carryFromPageHide = false;
+	awaitingLateCarry = false;
+	clearedAccountNotifiedOnPageShow = false;
 	try {
 		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
 		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
@@ -568,7 +578,8 @@ function onPageShow(event: PageTransitionEvent): void {
 			accountOverlayBase = undefined;
 			loadedFromHandoff = false;
 			lastCarryAt = undefined;
-			notifiedThisSession.delete("account");
+			awaitingLateCarry = true;
+			clearedAccountNotifiedOnPageShow = notifiedThisSession.delete("account");
 			return;
 		}
 		const isOwnCarry =
@@ -595,11 +606,15 @@ function onPageShow(event: PageTransitionEvent): void {
 
 function onPageHide(): void {
 	clearCarryCleanupTimer();
+	awaitingLateCarry = false;
+	clearedAccountNotifiedOnPageShow = false;
 	carryFromPageHide = writeAccountHandoff() !== undefined;
 }
 
 /** Adopts a leaving page's late `pagehide` hand-off when Chromium restores a bfcached page
- * (`pageshow` persisted) before the outgoing document's `pagehide` runs. Triggering on
+ * (`pageshow` persisted) before the outgoing document's `pagehide` runs. Only runs while
+ * `awaitingLateCarry` is armed by `onPageShow` and no new `accountsOverlay` exists, so
+ * same-origin iframes and newer sign-ins in the task gap are never clobbered. Triggering on
  * `ACCOUNT_HANDOFF_AT_KEY` (written last by `writeAccountHandoff` / `syncPendingHandoff`)
  * ensures all three hand-off keys are present; reading live `sessionStorage` makes queued
  * events from earlier navigations harmless no-ops once already consumed. */
@@ -607,18 +622,26 @@ function onSessionStorage(event: StorageEvent): void {
 	if (event.key !== ACCOUNT_HANDOFF_AT_KEY || event.newValue === null) return;
 	try {
 		if (event.storageArea !== sessionStorage) return;
-		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
-		if (handoff === null) return;
-		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
-		const handoffAt = sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY);
-		if (!isFreshHandoff(handoffAt)) {
-			if (accountsOverlay === undefined) {
-				notifiedThisSession.delete("account");
-				endSessionOnlyHandoff();
-			} else {
-				clearHandoffKeys();
-			}
+		if (!awaitingLateCarry) return;
+		if (accountsOverlay !== undefined) {
+			awaitingLateCarry = false;
+			clearedAccountNotifiedOnPageShow = false;
 			return;
+		}
+		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
+		const handoffAt = sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY);
+		if (handoff === null || handoffAt === null) return;
+		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
+		awaitingLateCarry = false;
+		if (!isFreshHandoff(handoffAt)) {
+			clearedAccountNotifiedOnPageShow = false;
+			notifiedThisSession.delete("account");
+			endSessionOnlyHandoff();
+			return;
+		}
+		if (clearedAccountNotifiedOnPageShow) {
+			notifiedThisSession.add("account");
+			clearedAccountNotifiedOnPageShow = false;
 		}
 		lastCarryFailed = false;
 		lastCarryAt = undefined;
@@ -731,6 +754,8 @@ export function resetSettingOverlayMemoryForTests(): void {
 	lastCarryFailed = false;
 	lastCarryAt = undefined;
 	carryFromPageHide = false;
+	awaitingLateCarry = false;
+	clearedAccountNotifiedOnPageShow = false;
 	notifiedThisSession.clear();
 	accountNotifyInFlight = false;
 	pendingPersistedAccountUids.clear();

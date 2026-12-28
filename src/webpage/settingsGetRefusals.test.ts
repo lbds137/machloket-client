@@ -355,6 +355,7 @@ it("a refused connection authorize click says why and opens no window", async ()
 
 	row.click();
 	await vi.waitFor(() => expect(document.body.textContent).toContain(I18n.requestFailed("boom")));
+	await drain();
 	expect(open).not.toHaveBeenCalled();
 });
 
@@ -369,6 +370,7 @@ it("an offline connection authorize click says the network failed and opens no w
 	await vi.waitFor(() =>
 		expect(document.body.textContent).toContain(I18n.requestFailed("offline")),
 	);
+	await drain();
 	expect(open).not.toHaveBeenCalled();
 });
 

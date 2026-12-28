@@ -272,6 +272,38 @@ it("PR #499: bfcache drop resets notifiedThisSession so a new session-only sign-
 	});
 });
 
+it("TASK-375: late bfcache carry restores notifiedThisSession so a second sign-in does not show a duplicate Dialog", async () => {
+	stubFullLocalStorage();
+	const u = adduser(account("before-late@example.test"));
+	await vi.waitFor(() => {
+		expect(dialogTexts()).toEqual([ACCOUNT_NOT_SAVED_COPY]);
+	});
+	document.querySelectorAll(".background").forEach((el) => el.remove());
+
+	// Chromium bfcache ordering: pageshow sees null, then outgoing pagehide writes the carry.
+	sessionStorage.removeItem(HANDOFF_KEY);
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+	const at = String(Date.now());
+	sessionStorage.setItem(
+		HANDOFF_KEY,
+		JSON.stringify({currentuser: u.uid, users: {[u.uid]: account("before-late@example.test")}}),
+	);
+	sessionStorage.setItem("machloket.sessionAccountsBase", "n");
+	sessionStorage.setItem("machloket.sessionAccountsAt", at);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: "machloket.sessionAccountsAt",
+			newValue: at,
+			storageArea: sessionStorage,
+		}),
+	);
+
+	// Signing in as another session-only account on the recovered document must not re-open Dialog.
+	adduser(account("second-after-late@example.test"));
+	await flushAsyncDialog();
+	expect(dialogTexts()).toEqual([]);
+});
+
 it("PR #499 r3: markAccountSessionNotified after Dialog settlement does not roll back on a later chunk-load failure", async () => {
 	stubFullLocalStorage();
 	let a!: InstanceType<typeof Specialuser>;
