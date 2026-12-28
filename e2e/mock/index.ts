@@ -1270,6 +1270,8 @@ export interface MockInstanceOptions {
 	 * REST member lookup and the `member` of every message by that user all answer with
 	 * them. An id the fixture doesn't know is served too (a third person for the member list). */
 	members?: memberjson[];
+	/** Channels served in GUILD_CREATE in place of `MOCK_GUILD.channels` when provided. */
+	channels?: channeljson[];
 	/** Channels served in GUILD_CREATE after the fixture's own (MOCK_VOICE_CHANNEL, MOCK_FORUM_CHANNEL). */
 	extraChannels?: channeljson[];
 	/** Serve `MOCK_ARCHIVED_THREAD` under `#general` the way the server does: never in GUILD_CREATE
@@ -1285,6 +1287,10 @@ export interface MockInstanceOptions {
 	 * lists them, and POST /api/v9/users/@me/channels reopens one. Defaults to []; "unsupported"
 	 * is a server without the list (404). */
 	closedChats?: MockClosedChat[] | "unsupported";
+	/** Override the fixture guild's display name (`properties.name`) when provided. */
+	guildName?: string;
+	/** Override fields on the signed-in user in READY and `/users/:id/profile` when provided. */
+	userOverrides?: Partial<mainuserjson>;
 	/** When set, included as `required_action` on READY (e.g. `"REQUIRE_VERIFIED_EMAIL"`). */
 	readyRequiredAction?: string;
 }
@@ -1370,11 +1376,14 @@ export async function mountMockInstance(
 		stickers,
 		extraRoles,
 		members: memberOverrides,
+		channels: channelOverrides,
 		extraChannels,
 		archivedThread = false,
 		authCookie = false,
 		authorizedApps: initialAuthorizedApps = [],
 		closedChats: initialClosedChats = [],
+		guildName,
+		userOverrides,
 		readyRequiredAction,
 	} = options;
 	const closedChats = initialClosedChats === "unsupported" ? undefined : [...initialClosedChats];
@@ -1417,8 +1426,10 @@ export async function mountMockInstance(
 		everyonePermissions !== undefined ||
 		stickers !== undefined ||
 		(extraRoles && extraRoles.length > 0) ||
+		(channelOverrides && channelOverrides.length > 0) ||
 		(extraChannels && extraChannels.length > 0) ||
-		archivedThread
+		archivedThread ||
+		guildName !== undefined
 	) {
 		let roles = MOCK_GUILD.roles;
 		const extraPerms = [
@@ -1442,8 +1453,12 @@ export async function mountMockInstance(
 			...MOCK_GUILD_CREATE_FRAME,
 			d: {
 				...MOCK_GUILD,
+				properties:
+					guildName !== undefined
+						? {...MOCK_GUILD.properties, name: guildName}
+						: MOCK_GUILD.properties,
 				roles,
-				channels: [...MOCK_GUILD.channels, ...(extraChannels ?? [])],
+				channels: [...(channelOverrides ?? MOCK_GUILD.channels), ...(extraChannels ?? [])],
 				...(stickers !== undefined ? {stickers} : {}),
 			},
 		};
@@ -1557,18 +1572,17 @@ export async function mountMockInstance(
 					return;
 				}
 				const {d} = MOCK_READY_FRAME;
+				const readyUser: mainuserjson = {
+					...d.user,
+					...userOverrides,
+					...(readyRequiredAction === "REQUIRE_VERIFIED_EMAIL" ? {verified: false} : {}),
+				};
 				sendFrame(send, {
 					...MOCK_READY_FRAME,
 					d: {
 						...d,
-						...(readyRequiredAction !== undefined
-							? {
-									required_action: readyRequiredAction,
-									...(readyRequiredAction === "REQUIRE_VERIFIED_EMAIL"
-										? {user: {...d.user, verified: false}}
-										: {}),
-								}
-							: {}),
+						user: readyUser,
+						...(readyRequiredAction !== undefined ? {required_action: readyRequiredAction} : {}),
 						read_state: {...d.read_state, entries: readState},
 					},
 				});
@@ -1936,7 +1950,12 @@ export async function mountMockInstance(
 			const profileMatch = pathname.match(/^\/api\/v9\/users\/([^/]+)\/profile$/);
 			if (method === "GET" && profileMatch) {
 				const userId = profileMatch[1];
-				const user = userId === MOCK_BOT_USER_ID ? MOCK_BOT_USER : MOCK_PUBLIC_USER;
+				const user =
+					userId === MOCK_BOT_USER_ID
+						? MOCK_BOT_USER
+						: userOverrides && userId === MOCK_USER_ID
+							? {...MOCK_PUBLIC_USER, ...userOverrides}
+							: MOCK_PUBLIC_USER;
 				return fulfillJson({
 					user,
 					connected_accounts: [],
