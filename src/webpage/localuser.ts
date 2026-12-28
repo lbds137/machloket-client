@@ -5972,7 +5972,7 @@ class Localuser {
 				d.options.addTitle(text);
 				if (result === "updated") {
 					d.options.addButtonInput("", I18n.localuser.refreshPage(), () => {
-						window.location.reload();
+						pageNav.reload();
 					});
 				}
 				d.show();
@@ -6237,8 +6237,7 @@ class Localuser {
 
 			devSettings.addButtonInput("", I18n.devSettings.clearWellKnowns(), () =>
 				clearWellKnownsAndReload(() => {
-					// @ts-ignore - chromium is smelly for not supporting the `forceGet` option (aka skip cache)
-					window.location.reload(true);
+					pageNav.reload(true);
 				}),
 			);
 		}

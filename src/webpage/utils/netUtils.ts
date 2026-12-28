@@ -79,19 +79,26 @@ export const pageNav = {
 	load(href: string) {
 		window.location.href = href;
 	},
-	/** A reload the app starts on its own (the 404 page's recovery), keeping the accounts. A
-	 * navigation can't stand in: to a URL with a #fragment it only scrolls the page. */
-	reload() {
+	/** A reload the app starts on its own (404 recovery and the app's refresh buttons), keeping
+	 * session-only accounts. A navigation can't stand in: to a URL with a #fragment it only
+	 * scrolls the page, and a reload revalidates cached assets. Pass `forceGet = true` where a
+	 * cache-bypassing reload is requested (Firefox). */
+	reload(forceGet?: boolean) {
 		carryAccountsAcrossNavigation();
 		try {
 			writeAppReloadMarker(window.location.href);
 		} catch {
 			// Storage blocked: there is no hand-off to keep either.
 		}
-		pageNav.reloadPage();
+		pageNav.reloadPage(forceGet);
 	},
 	/** The browser's reload itself. */
-	reloadPage() {
-		window.location.reload();
+	reloadPage(forceGet?: boolean) {
+		if (forceGet) {
+			// @ts-expect-error non-standard Firefox forceGet flag (skip HTTP cache)
+			window.location.reload(true);
+		} else {
+			window.location.reload();
+		}
 	},
 };

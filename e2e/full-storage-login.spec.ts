@@ -495,3 +495,73 @@ test.describe("TASK-130 bfcache desktop viewport", () => {
 		await expect(switcher.getByRole("group", {name: "sessiononly@example.test"})).toHaveCount(0);
 	});
 });
+
+test.describe("TASK-131 desktop viewport", () => {
+	// Desktop width so #updateIcon in the channel header is visible on /channels/@me.
+	test.use({viewport: {width: 1280, height: 800}});
+
+	test("TASK-131: clicking the header update icon reloads and keeps a session-only account signed in once", async ({
+		page,
+		mockInstance,
+	}) => {
+		void mockInstance;
+		const uncaught: string[] = [];
+		page.on("pageerror", (error) => uncaught.push(String(error.stack ?? error)));
+
+		await stubFullLocalStorage(page);
+		await page.goto("/login.html");
+
+		const form = loginForm(page);
+		const submit = form.getByRole("button", {name: "Login", exact: true});
+		await expect(submit).toBeEnabled();
+		await form
+			.locator(".optionElement", {has: page.getByText("Email:", {exact: true})})
+			.locator("input")
+			.fill("testuser@example.test");
+		await form
+			.locator(".optionElement", {has: page.getByText("Password:", {exact: true})})
+			.locator("input")
+			.fill("e2e-mock-password");
+		await submit.click();
+
+		await expect(page).toHaveURL(/\/channels\/@me$/);
+		await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+		await expect(
+			page.locator("#servers img.servericon").filter({visible: true}).first(),
+		).toBeVisible();
+		await drain(page);
+		await expect(page.locator(".dialogModal")).toHaveCount(1);
+		await page.keyboard.press("Escape");
+		await expect(page.locator(".dialogModal")).toHaveCount(0);
+
+		await page.evaluate(() => {
+			(window as {e2eFirstDocument?: boolean}).e2eFirstDocument = true;
+			const icon = document.getElementById("updateIcon");
+			if (icon) icon.hidden = false;
+		});
+
+		await Promise.all([
+			page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame()),
+			page.locator("#updateIcon").click(),
+		]);
+
+		await expect(page).toHaveURL(/\/channels\/@me$/);
+		await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+		expect(
+			await page.evaluate(() => (window as {e2eFirstDocument?: boolean}).e2eFirstDocument),
+		).toBeUndefined();
+		expect(await navigationType(page)).toBe("reload");
+		await expect(
+			page.locator("#servers img.servericon").filter({visible: true}).first(),
+		).toBeVisible();
+		await drain(page);
+		await expect(page.locator(".dialogModal")).toHaveCount(0);
+		await expect.poll(() => readHandoff(page)).toBeNull();
+		await expect.poll(() => readLiveOverlay(page)).toContain("testuser@example.test");
+
+		// A subsequent user-initiated reload (no app reload marker) still signs the account out.
+		await page.reload();
+		await expect(loginForm(page)).toBeVisible();
+		expect(uncaught).toEqual([]);
+	});
+});
