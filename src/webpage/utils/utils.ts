@@ -4165,13 +4165,10 @@ async function resolveApiUrls(str: string): Promise<InstanceUrls | null> {
 	if (urls) return urls;
 
 	// Otherwise, fall back to looking it up...
-	try {
-		urls = await getApiUrlsV2(str);
-		if (!urls) throw new Error("meow");
-		return urls;
-	} catch {
-		return await getApiUrlsV1(str);
-	}
+	const v2 = await getApiUrlsV2Result(str);
+	if (v2 === "rejected") return null;
+	if (v2) return v2;
+	return await getApiUrlsV1(str);
 }
 
 //region Instance list
@@ -4217,7 +4214,7 @@ function baseUrlOf(value: unknown): string | undefined {
 	return typeof rec?.baseUrl === "string" ? rec.baseUrl : undefined;
 }
 
-export async function getApiUrlsV2(str: string): Promise<InstanceUrls | null> {
+async function getApiUrlsV2Result(str: string): Promise<InstanceUrls | "rejected" | null> {
 	if (!URL.canParse(str)) {
 		console.log("getApiUrlsV2:", str, "is not a parseable url");
 		return null;
@@ -4239,7 +4236,7 @@ export async function getApiUrlsV2(str: string): Promise<InstanceUrls | null> {
 			wellknown: str,
 		};
 		const check = await checkURLs(str, urls);
-		if (check === null) return null;
+		if (check === null) return "rejected";
 		if (check) {
 			urls = check;
 		}
@@ -4248,6 +4245,11 @@ export async function getApiUrlsV2(str: string): Promise<InstanceUrls | null> {
 		console.log("No .well-known v2 for", str, (e as Error).message);
 		return null;
 	}
+}
+
+export async function getApiUrlsV2(str: string): Promise<InstanceUrls | null> {
+	const result = await getApiUrlsV2Result(str);
+	return result === "rejected" ? null : result;
 }
 //endregion
 
