@@ -194,6 +194,8 @@ const readHandoff = (page: Page) =>
 // since loadAccountHandoff() leaves sessionStorage empty at rest. Restores the prior sessionStorage
 // entries so callers do not mask a missing pagehide on a subsequent navigation. Because it runs the
 // real pagehide carry (updating carry state), do not call it between a real pagehide and load.
+// Ordering invariant: poll readHandoff before readLiveOverlay after navigation so slow WebKit boots
+// finish running /index.js (consuming the handoff) before this helper fires pagehide.
 const readLiveOverlay = (page: Page) =>
 	page.evaluate((key) => {
 		const keys = [key, "machloket.sessionAccountsBase", "machloket.sessionAccountsAt"];
@@ -231,6 +233,8 @@ test("a reload of the login page drops a session-only account the hand-off carri
 });
 
 const APP_RELOAD_KEY = "machloket.appReload";
+const readAppReload = (page: Page) =>
+	page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY);
 const markAppReload = (page: Page, href?: string, ageMs = 0) =>
 	page.evaluate(
 		({key, h, age}) =>
@@ -255,9 +259,7 @@ test("the app's own reload keeps the hand-off once; the user's next reload drops
 	await expect(loginForm(page)).toBeVisible();
 	expect(await navigationType(page)).toBe("reload");
 	await expect.poll(() => readHandoff(page)).toBeNull();
-	await expect
-		.poll(() => page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY))
-		.toBeNull();
+	await expect.poll(() => readAppReload(page)).toBeNull();
 	await expect.poll(() => readLiveOverlay(page)).toContain("sessiononly@example.test");
 
 	await page.reload();
@@ -288,9 +290,7 @@ test("an expired app-reload marker drops the hand-off", async ({page, mockInstan
 	await expect(loginForm(page)).toBeVisible();
 	expect(await navigationType(page)).toBe("reload");
 	await expect.poll(() => readHandoff(page)).toBeNull();
-	await expect
-		.poll(() => page.evaluate((key) => sessionStorage.getItem(key), APP_RELOAD_KEY))
-		.toBeNull();
+	await expect.poll(() => readAppReload(page)).toBeNull();
 	await expect.poll(() => readLiveOverlay(page)).toBeNull();
 });
 

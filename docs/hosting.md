@@ -24,7 +24,7 @@ If your Spacebar server enables same-site `HttpOnly` cookie sessions, host the c
 
 Machloket reads its base instance list from `src/webpage/public/instances.json` (rather than the Spacebar Explorer catalog). Each entry has a `name` and an instance `url`, plus an optional `icon` URL and `description`.
 
-- **Hosted default:** set `MACHLOKET_DEFAULT_INSTANCE_URL` at build time to put your server first in `/instances.json` and drop the public LAN entry. When both are set, `MACHLOKET_DEFAULT_INSTANCE_URL` takes precedence over `docs/local/instances.json`.
+- **Hosted default:** set `MACHLOKET_DEFAULT_INSTANCE_URL` at build time to put your server first in `/instances.json` and drop the public LAN entry. If `docs/local/instances.json` is also present, `MACHLOKET_DEFAULT_INSTANCE_URL` takes precedence over it.
 - **Local development override:** if a git-ignored `docs/local/instances.json` file exists (same format), the build and dev server prepend its entries ahead of the public list (after `MACHLOKET_DEFAULT_INSTANCE_URL`, if set).
 - **Scheme matching and `{hostname}`:** new logins default to the first entry whose scheme matches the page's (`https` pages cannot call `http` instances), else the first usable entry. List one entry per scheme if you serve the client over both `https` and `http`. In a `url`, `{hostname}` is replaced with the host serving the client (for example, `http://{hostname}:3001` reaches an instance on the same machine over a LAN).
 

@@ -188,7 +188,7 @@ async function captureMockAuthState(
 			)
 			.toBe(true);
 		await drain(page);
-		expect(escaped, `requests that left ${PREVIEW} during shared login`).toEqual([]);
+		expect(escaped, `${OFF_PREVIEW_MESSAGE} during shared login`).toEqual([]);
 		expect(handle.unmocked, "same-origin requests during shared login").toEqual([]);
 		expect(handle.contract.wrong, "mock answers the server never sends").toEqual([]);
 		expect(violations, CSP_VIOLATIONS).toEqual([]);

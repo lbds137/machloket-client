@@ -104,10 +104,10 @@ it("the real tree navigates only through pageNav", () => {
 
 // A browser reload drops session-only accounts, so every app-initiated reload (404 recovery and
 // the app's own refresh buttons: update icon, post-update-check Refresh page, and developer
-// clear-well-knowns; TASK-131) goes through pageNav.reload, which carries session-only accounts
-// across that one reload. Only pageNav.reload's own browser call and notFoundReload's injected
+// clear-well-knowns; TASK-131) goes through pageNav.reloadPage, which carries session-only accounts
+// across that one reload. Only pageNav.reloadPage's own browser call and notFoundReload's injected
 // step may call `.reload(` directly.
-// Matched across lines (`.` then a line break), and through `?.(`; pageNav.reload( is the way
+// Matched across lines (`.` then a line break), and through `?.(`; pageNav.reloadPage( is the way
 // through, so it isn't one.
 const RELOAD = /(?<!\bpageNav\s*)\.\s*reload\s*(?:\?\.)?\(/g;
 const ALLOWED_RELOADS: {file: string; line: string; count: number}[] = [

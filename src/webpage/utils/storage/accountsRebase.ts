@@ -1,5 +1,8 @@
 import {REKEY_CAP} from "../rekeyLedger.js";
 import {REMOVAL_CAP} from "../removalLedger.js";
+import {isSafeKey} from "../safeKey.js";
+
+export {isSafeKey};
 
 let lastLoginGenMs = 0;
 
@@ -30,10 +33,6 @@ function parseLoginGenMs(gen: unknown): number | null {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return Boolean(value && typeof value === "object" && !Array.isArray(value));
-}
-
-export function isSafeKey(key: string): boolean {
-	return key !== "__proto__" && key !== "constructor" && key !== "prototype";
 }
 
 function jsonEqual(a: unknown, b: unknown): boolean {

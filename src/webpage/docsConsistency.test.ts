@@ -38,23 +38,54 @@ function resolveRelativeLink(docPath: string, href: string): {target: string; an
 function markdownHeadingAnchors(markdown: string): Set<string> {
 	const anchors = new Set<string>();
 	const counts = new Map<string, number>();
-	let inFence = false;
-	for (const line of markdown.split(/\r?\n/)) {
-		if (/^\s*(`{3,}|~{3,})/.test(line)) {
-			inFence = !inFence;
-			continue;
-		}
-		if (inFence) continue;
-		const match = line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/);
-		if (!match) continue;
-		const plain = match[1]
+	const addHeading = (raw: string) => {
+		const plain = raw
 			.replace(/`([^`]+)`/g, "$1")
 			.trim()
 			.toLowerCase();
-		const base = plain.replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-");
+		// Single `\s` (not `\s+`) matches GitHub's slugging so `Foo — Bar` yields `foo--bar`.
+		const base = plain.replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
 		const seen = counts.get(base) ?? 0;
 		counts.set(base, seen + 1);
 		anchors.add(seen === 0 ? base : `${base}-${seen}`);
+	};
+	let fenceChar = "";
+	let fenceLen = 0;
+	let prevLine = "";
+	for (const line of markdown.split(/\r?\n/)) {
+		const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+		if (fenceMatch) {
+			const marker = fenceMatch[1];
+			const rest = line.slice(fenceMatch[0].length);
+			if (!fenceChar) {
+				// CommonMark forbids backticks in a backtick fence's info string (so ```` ```foo``` ````
+				// is inline code, not an opening fence).
+				if (marker[0] !== "`" || !rest.includes("`")) {
+					fenceChar = marker[0];
+					fenceLen = marker.length;
+					prevLine = "";
+					continue;
+				}
+			} else if (marker[0] === fenceChar && marker.length >= fenceLen && /^\s*$/.test(rest)) {
+				fenceChar = "";
+				fenceLen = 0;
+				prevLine = "";
+				continue;
+			}
+		}
+		if (fenceChar) continue;
+		const atx = line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/);
+		if (atx) {
+			addHeading(atx[1]);
+			prevLine = "";
+			continue;
+		}
+		if (prevLine.trim() && /^\s*(?:=+|-+)\s*$/.test(line)) {
+			addHeading(prevLine);
+			prevLine = "";
+			continue;
+		}
+		prevLine = line;
 	}
 	return anchors;
 }
@@ -100,10 +131,12 @@ describe("public docs consistency", () => {
 		] as const) {
 			const links = [...text.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)]
 				.map((m) => m[1].trim())
-				.filter((href) => !/^(https?:|mailto:|#)/.test(href));
+				.filter((href) => !/^(https?:|mailto:)/.test(href));
 			expect(links.length, `${docPath} should have relative links to verify`).toBeGreaterThan(0);
 			for (const href of links) {
-				const {target, anchor} = resolveRelativeLink(docPath, href);
+				const {target, anchor} = href.startsWith("#")
+					? {target: docPath, anchor: href.slice(1)}
+					: resolveRelativeLink(docPath, href);
 				const loader = repoFileLoaders.get(target);
 				expect(
 					loader !== undefined,
@@ -115,12 +148,44 @@ describe("public docs consistency", () => {
 						anchors = markdownHeadingAnchors(await loader());
 						anchorCache.set(target, anchors);
 					}
+					let decodedAnchor = anchor;
+					try {
+						decodedAnchor = decodeURIComponent(anchor);
+					} catch {
+						// leave malformed percent sequence as-is so the assertion fails clearly
+					}
 					expect(
-						anchors.has(anchor),
-						`${docPath} links to "${href}" -> heading "#${anchor}" not found in "${target}"`,
+						anchors.has(decodedAnchor),
+						`${docPath} links to "${href}" -> heading "#${decodedAnchor}" not found in "${target}"`,
 					).toBe(true);
 				}
 			}
 		}
+	});
+
+	it("slugs headings like GitHub and respects matching code fences and setext headings", () => {
+		const sample = [
+			"# Foo — Bar",
+			"## snake_case heading",
+			"```inline``` text",
+			"## After inline triple backticks",
+			"```md",
+			"### Inside backticks",
+			"~~~",
+			"### Still inside backticks",
+			"```",
+			"Setext Title",
+			"===",
+			"Setext Sub",
+			"---",
+		].join("\n");
+		const anchors = markdownHeadingAnchors(sample);
+		expect(anchors.has("foo--bar")).toBe(true);
+		expect(anchors.has("snake_case-heading")).toBe(true);
+		expect(anchors.has("after-inline-triple-backticks")).toBe(true);
+		expect(anchors.has("inside-backticks")).toBe(false);
+		expect(anchors.has("still-inside-backticks")).toBe(false);
+		expect(anchors.has("setext-title")).toBe(true);
+		expect(anchors.has("setext-sub")).toBe(true);
 	});
 });
