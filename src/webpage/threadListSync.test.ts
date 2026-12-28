@@ -4,6 +4,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 const {Localuser} = await import("./localuser");
 const {Channel} = await import("./channel");
+const {Direct} = await import("./direct");
 const {Guild} = await import("./guild");
 const {I18n} = await import("./i18n");
 await I18n.done;
@@ -394,5 +395,69 @@ describe("THREAD_LIST_SYNC gateway event", () => {
 
 		// Tombstoned forum post is not re-created.
 		expect(lu.channelids.has("t-dead")).toBe(false);
+	});
+
+	it("removes a known thread from channelids, guild.channels, and parent.children on THREAD_DELETE", async () => {
+		const {lu, guild, addParent, send} = makeGuildSession();
+		const forum = addParent("f1", 15, "forum");
+		const thread = guild.createChannelpac(
+			threadJson("t-del", "f1", {newly_created: true}) as never,
+		);
+		guild.prevchannel = thread;
+
+		expect(lu.channelids.get("t-del")).toBe(thread);
+		expect(guild.channels).toContain(thread);
+		expect(forum.children).toContain(thread);
+
+		await send("THREAD_DELETE", {id: "t-del", guild_id: "g1", parent_id: "f1", type: 11});
+
+		expect(lu.channelids.has("t-del")).toBe(false);
+		expect(guild.channels).not.toContain(thread);
+		expect(forum.children).not.toContain(thread);
+		expect(guild.prevchannel).toBeUndefined();
+		expect(forum.wasDeleted("t-del")).toBe(true);
+	});
+
+	it("does not bump forum archiveLosses for threads newly introduced by THREAD_LIST_SYNC", async () => {
+		const {guild, addParent, send} = makeGuildSession();
+		const forum = addParent("f1", 15, "forum");
+		const archivedPostLeft = vi.spyOn(forum, "archivedPostLeft");
+
+		await send("THREAD_LIST_SYNC", {
+			guild_id: "g1",
+			channel_ids: ["f1"],
+			threads: [threadJson("t-sync-post", "f1")],
+			members: [],
+		});
+
+		expect(guild.localuser.channelids.has("t-sync-post")).toBe(true);
+		expect(archivedPostLeft).not.toHaveBeenCalled();
+	});
+
+	it("preserves Direct headchannels === channels alias across detachChannels / delChannel", () => {
+		const {lu} = makeGuildSession();
+		const dm1 = {id: "100001", type: 1, recipients: []};
+		const dm2 = {id: "100002", type: 1, recipients: []};
+		const direct = Object.assign(Object.create(Direct.prototype), {
+			id: "@me",
+			owner: lu,
+			headers: {},
+			channels: [],
+			headchannels: [],
+			sortchannels: () => {},
+		}) as InstanceType<typeof Direct>;
+		direct.headchannels = direct.channels;
+
+		const c1 = direct.createChannelpac(dm1);
+		expect(direct.headchannels).toBe(direct.channels);
+		expect(direct.headchannels).toEqual([c1]);
+
+		direct.delChannel(dm1 as never);
+		expect(direct.headchannels).toBe(direct.channels);
+		expect(direct.headchannels).toEqual([]);
+
+		const c2 = direct.createChannelpac(dm2);
+		expect(direct.channels).toEqual([c2]);
+		expect(direct.headchannels).toEqual([c2]);
 	});
 });

@@ -602,7 +602,7 @@ describe("TASK-391: direct browser KLIPY GIF picker", () => {
 
 		// A reconnect (refreshGifProviders) clears the cached 404 so the next open retries.
 		Contextmenu.declareMenu();
-		(unconfiguredUser as unknown as {refreshGifProviders: () => void}).refreshGifProviders();
+		unconfiguredUser.refreshGifProviders();
 		await unconfiguredUser.makeGifBox(new DOMRect(0, 300, 30, 30));
 		expect(notFoundCalls).toBe(2);
 	});
@@ -679,7 +679,7 @@ describe("TASK-391: direct browser KLIPY GIF picker", () => {
 		await vi.waitFor(() => expect(keyCalls).toBe(1));
 
 		// Simulate a reconnect invalidating the key while the first key fetch is in flight.
-		(user as unknown as {refreshGifProviders: () => void}).refreshGifProviders();
+		user.refreshGifProviders();
 		releaseFirstKey(Response.json({api_key: "stale-key"}));
 
 		await openPromise;
@@ -739,7 +739,7 @@ describe("TASK-391: direct browser KLIPY GIF picker", () => {
 		expect(renderedEmbed.picture?.src).toBe(proxyUrl);
 
 		// Kick off async refreshGifProviders and resolve with KLIPY available.
-		(user as unknown as {refreshGifProviders: () => void}).refreshGifProviders();
+		user.refreshGifProviders();
 		await vi.waitFor(() => expect(releaseProviders).toBeTypeOf("function"));
 		releaseProviders(Response.json({providers: {klipy: {available: true}}}));
 
@@ -748,7 +748,7 @@ describe("TASK-391: direct browser KLIPY GIF picker", () => {
 		expect(messageDiv.querySelector(".mediaGate")).toBeNull();
 
 		// When the server confirms no providers are available, picker agrees with gate and skips /klipy.
-		(user as unknown as {refreshGifProviders: () => void}).refreshGifProviders();
+		user.refreshGifProviders();
 		await vi.waitFor(() => expect(releaseProviders).toBeTypeOf("function"));
 		releaseProviders(Response.json({providers: {}}));
 		await vi.waitFor(() => expect(user.gifProviders).toEqual([]));

@@ -190,6 +190,7 @@ if (window.location.pathname.startsWith("/invite"))
 						["invite", code],
 					]),
 			}).show(from);
+			if (!user) return;
 			// D8 item 4: an account another tab logged out since this page loaded joins nothing.
 			const endedNotice = () => alert(I18n.accountEndedElsewhere(user.username ?? user.email));
 			if (accountEndedElsewhere(user)) return endedNotice();

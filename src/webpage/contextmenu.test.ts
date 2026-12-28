@@ -504,6 +504,18 @@ describe("a menu opened by the menu key", () => {
 			guild.HTMLicon = second.wrap;
 			key("Escape");
 			expect(document.activeElement).toBe(second.icon);
+
+			// If the guild's HTMLicon is disconnected (e.g. removed from the rail), findRebuilt
+			// returns undefined rather than attempting to focus a detached element.
+			Guild.contextmenu.bindContextmenu(second.icon, guild, undefined);
+			expect(await openByKey(second.icon)).not.toBeNull();
+			const detached = makeIcon("Detached server");
+			const detachedFocus = vi.spyOn(detached.icon, "focus");
+			second.wrap.remove();
+			guild.HTMLicon = detached.wrap;
+			expect(Guild.contextmenu.findRebuilt?.(second.icon, guild)).toBeUndefined();
+			key("Escape");
+			expect(detachedFocus).not.toHaveBeenCalled();
 		} finally {
 			while (Contextmenu.currentmenu) Contextmenu.declareMenu();
 			host.remove();

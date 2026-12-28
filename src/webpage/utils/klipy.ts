@@ -22,9 +22,14 @@ const KLIPY_FETCH_TIMEOUT_MS = 10_000;
 const UNSAFE_URL_CHARS = /[\s\u0000-\u001f\u007f]/;
 const UNSAFE_KEY_CHARS = /[\s\u0000-\u001f\u007f/]/;
 
+/** True when a single GIF provider name identifies KLIPY (case-insensitive). */
+export function isKlipyProvider(provider: string | undefined): boolean {
+	return typeof provider === "string" && provider.toLowerCase() === "klipy";
+}
+
 /** True when `providers` lists KLIPY (case-insensitive). */
 export function hasKlipyProvider(providers: readonly string[] | undefined): boolean {
-	return Array.isArray(providers) && providers.some((p) => p.toLowerCase() === "klipy");
+	return Array.isArray(providers) && providers.some(isKlipyProvider);
 }
 
 /** True when `url` is an HTTPS URL (default port, no credentials) on one of KLIPY's documented

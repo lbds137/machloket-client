@@ -482,3 +482,17 @@ it("the switcher's Create account row can be reached and activated with the keyb
 	await userEvent.keyboard("{Enter}");
 	expect(go).toHaveBeenCalledWith("/register?from=invite");
 });
+
+it("show() settles to undefined when the switcher closes without a pick", async () => {
+	const opener = document.createElement("button");
+	document.body.append(opener);
+	onTestFinished(() => opener.remove());
+
+	openFrom(opener, "ann");
+	const pending = lastShow!;
+	expect(switcher()).not.toBeNull();
+
+	await userEvent.keyboard("{Escape}");
+	await expect(pending).resolves.toBeUndefined();
+	expect(document.activeElement).toBe(opener);
+});

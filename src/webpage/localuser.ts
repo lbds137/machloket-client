@@ -60,6 +60,7 @@ import {
 	fetchKlipySearch,
 	fetchKlipyTrending,
 	hasKlipyProvider,
+	isKlipyProvider,
 	isKlipyMediaUrl,
 } from "./utils/klipy.js";
 import {
@@ -619,6 +620,7 @@ class Localuser {
 	/** `from`: where the key was pressed that opened it, if one did. */
 	static async showAccountSwitcher(thisUser?: Localuser, from?: HTMLElement) {
 		const specialUser = await new AccountSwitcher().show(from);
+		if (!specialUser) return;
 		// D8 item 4: an account another tab logged out since this tab read it is refused before
 		// the current session is torn down. The notice names it, and it leaves this tab's
 		// account list (the switcher's rows) for the rest of the page.
@@ -1046,8 +1048,11 @@ class Localuser {
 	/** Refreshes available GIF providers off the serialized gateway frame pipeline so a slow or
 	 * hanging request never blocks READY or later frames (TASK-10). When KLIPY eligibility changes
 	 * after messages have already rendered, redraws media-bearing messages in the focused channel
-	 * so KLIPY embeds/attachments switch between direct load and the media gate without a reload. */
-	private refreshGifProviders(invalidateKey = true) {
+	 * so KLIPY embeds/attachments switch between direct load and the media gate without a reload.
+	 * On non-OK/network failure, `gifProvidersLoaded` intentionally stays `false` so opening the
+	 * GIF picker retries the fetch (falling back to trying `["klipy"]`) while `hasKlipyProvider`
+	 * remains false until a successful provider list arrives. */
+	refreshGifProviders(invalidateKey = true) {
 		if (invalidateKey) this.invalidateKlipyKey();
 		let integrationsUrl: string;
 		try {
@@ -1084,6 +1089,9 @@ class Localuser {
 				if (req === this.gifProvidersReq) this.gifProvidersInFlight = false;
 			});
 	}
+	/** Redraws media-bearing messages already rendered in the focused channel only; other channels
+	 * build fresh message DOM when navigated to, so cached message objects pick up the updated
+	 * provider state on next focus. */
 	private redrawFocusedMediaMessages() {
 		const focused = this.channelfocus;
 		if (!focused?.messages) return;
@@ -2786,7 +2794,7 @@ class Localuser {
 					: undefined;
 				if (parent && parent.guild !== guild) continue;
 				if (parent?.wasDeleted(threadData.id)) continue;
-				ch = guild.createChannelpac(threadData);
+				ch = guild.createChannelpac(threadData, {fromSync: true});
 			}
 			const embedded =
 				threadData.member &&
@@ -7085,7 +7093,6 @@ class Localuser {
 
 		const providers = this.gifProviders.length ? this.gifProviders : ["klipy"];
 		let selectedProvider = providers[0];
-		const isKlipy = (provider: string) => provider.toLowerCase() === "klipy";
 
 		let tabBar: HTMLDivElement | undefined;
 		const tabButtons: HTMLButtonElement[] = [];
@@ -7104,7 +7111,7 @@ class Localuser {
 			provider: string,
 			signal: AbortSignal,
 		): Promise<{categories: PickerCategory[]; gifs: PickerGif[]} | undefined> => {
-			if (isKlipy(provider)) {
+			if (isKlipyProvider(provider)) {
 				try {
 					const keyInfo = await this.getKlipyKey();
 					if (!keyInfo || signal.aborted) return undefined;
@@ -7156,7 +7163,7 @@ class Localuser {
 		const search = document.createElement("input");
 		search.classList.add("searchGifBar");
 		const setSearchLabel = (provider: string) => {
-			const label = I18n.searchGifs(isKlipy(provider) ? "KLIPY" : provider);
+			const label = I18n.searchGifs(isKlipyProvider(provider) ? "KLIPY" : provider);
 			search.placeholder = label;
 			search.setAttribute("aria-label", label);
 		};
@@ -7265,7 +7272,7 @@ class Localuser {
 			const controller = new AbortController();
 			searchAbort = controller;
 			let results: PickerGif[] | null;
-			if (isKlipy(provider)) {
+			if (isKlipyProvider(provider)) {
 				try {
 					const keyInfo = await this.getKlipyKey();
 					results =
@@ -7316,7 +7323,7 @@ class Localuser {
 				return;
 			}
 			if (!results) {
-				target.append(makeErrorDiv(isKlipy(provider)));
+				target.append(makeErrorDiv(isKlipyProvider(provider)));
 				return;
 			}
 			placeGifs(target, results);
@@ -7448,7 +7455,7 @@ class Localuser {
 			if (!isCurrent()) return;
 			if (!data) {
 				clearBody();
-				menu.append(makeErrorDiv(isKlipy(provider)));
+				menu.append(makeErrorDiv(isKlipyProvider(provider)));
 				return;
 			}
 			setSearchLabel(provider);

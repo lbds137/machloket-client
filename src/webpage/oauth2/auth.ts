@@ -16,6 +16,7 @@ import {onImgBroken} from "../utils/imgFallback.js";
 import {authorizeBot, botjsonfetch, fetchBotInvite} from "./botInvite.js";
 import {instanceUnreachableText} from "../utils/instanceUnreachable.js";
 import {fetchInstanceConfig, isInstanceFeatureEnabled} from "../utils/instanceConfig.js";
+import {buildAccountRow} from "../utils/accountRow.js";
 import {enterPanel, leavePanel, namePanel} from "../utils/panelFocus.js";
 import {actAsButton, fromKeyboard} from "../utils/viewKeys.js";
 import {
@@ -642,27 +643,7 @@ async function showBotInvite(well: string, params: URLSearchParams, signal: Abor
 	function showAccounts(event: MouseEvent): void {
 		const table = document.createElement("dialog");
 		for (const user of joinable) {
-			const userinfo = document.createElement("div");
-			userinfo.classList.add("flexltr", "switchtable");
-			actAsButton(userinfo);
-
-			const pfp = document.createElement("img");
-			pfp.src = user.pfpsrc;
-			pfp.alt = "";
-			pfp.classList.add("pfp");
-			userinfo.append(pfp);
-
-			const userDiv = document.createElement("div");
-			userDiv.classList.add("userinfo");
-			userDiv.textContent = user.username;
-			userDiv.append(document.createElement("br"));
-
-			const span = document.createElement("span");
-			span.textContent = stripScheme(user.serverurls.wellknown);
-			span.classList.add("serverURL");
-			userDiv.append(span);
-
-			userinfo.append(userDiv);
+			const {row: userinfo} = buildAccountRow(user, {button: "row"});
 			table.append(userinfo);
 
 			userinfo.addEventListener("click", (event) => {

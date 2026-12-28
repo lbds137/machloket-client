@@ -3616,29 +3616,30 @@ class Channel extends SnowFlake {
 
 		post.onclick = () => {
 			let posting = false;
-			let pendingError: number | undefined;
+			let pendingError: ReturnType<typeof setTimeout> | undefined;
 			const errorText = document.createElement("span");
 			errorText.classList.add("forumPostError");
 			errorText.setAttribute("role", "alert");
 			const clearError = () => {
 				if (pendingError !== undefined) {
-					cancelAnimationFrame(pendingError);
+					clearTimeout(pendingError);
 					pendingError = undefined;
 				}
 				errorText.textContent = "";
 			};
 			const showError = (msg: string, repeat = false) => {
 				if (pendingError !== undefined) {
-					cancelAnimationFrame(pendingError);
+					clearTimeout(pendingError);
 					pendingError = undefined;
 				}
 				if (repeat) {
-					// Let the cleared state commit for a frame so screen readers re-announce identical text.
+					// Let the cleared state commit on a new macrotask so screen readers re-announce
+					// identical text even when the tab is backgrounded (where rAF is paused).
 					errorText.textContent = "";
-					pendingError = requestAnimationFrame(() => {
+					pendingError = setTimeout(() => {
 						pendingError = undefined;
 						errorText.textContent = msg;
-					});
+					}, 0);
 					return;
 				}
 				errorText.textContent = msg;
@@ -3722,6 +3723,7 @@ class Channel extends SnowFlake {
 				this.localuser.keydown(event);
 			});
 			text.addEventListener("input", clearError);
+			// Raw typing fires `input` on `area`; paste/programmatic `md.boxupdate` fires only `giveBox`'s callback.
 			area.addEventListener("input", clearError);
 			md.giveBox(area, (str, pre) => {
 				clearError();

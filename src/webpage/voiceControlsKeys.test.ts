@@ -299,8 +299,7 @@ describe("Channel.setUpVoiceArea keyboard accessibility", () => {
 		muteOpt.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, detail: 1}));
 		muteOpt.remove();
 		resolveFirst([{deviceId: "default", label: "System default"}]);
-		await Promise.resolve();
-		await Promise.resolve();
+		await new Promise((r) => setTimeout(r, 0));
 		expect(document.querySelector(".contextmenu")).toBeNull();
 
 		// Fresh voice area: pointer click opens menu without stealing focus into menu.
@@ -337,8 +336,7 @@ describe("Channel.setUpVoiceArea keyboard accessibility", () => {
 		expect(menu2.textContent).toContain("New Mic");
 
 		resolve1([{deviceId: "old-mic", label: "Old Mic"}]);
-		await Promise.resolve();
-		await Promise.resolve();
+		await new Promise((r) => setTimeout(r, 0));
 		expect(document.querySelector(".contextmenu")).toBe(menu2);
 		expect(menu2.textContent).not.toContain("Old Mic");
 		expect(muteOpt.getAttribute("aria-expanded")).toBe("true");
@@ -432,6 +430,17 @@ describe("voice control CSS target sizes and icon colours", () => {
 				'#VoiceButtons button[aria-label="Share screen"] span',
 			)!;
 
+			const resolveThemeColor = (cssVar: string) => {
+				const probe = document.createElement("span");
+				probe.style.color = `var(${cssVar})`;
+				document.body.append(probe);
+				const resolved = getComputedStyle(probe).color;
+				probe.remove();
+				return resolved;
+			};
+			const red = resolveThemeColor("--red");
+			const primaryText = resolveThemeColor("--primary-text");
+
 			expect(Math.round(mute.getBoundingClientRect().width)).toBe(54);
 			expect(Math.round(mute.getBoundingClientRect().height)).toBe(54);
 			expect(Math.round(call.getBoundingClientRect().width)).toBe(54);
@@ -439,11 +448,18 @@ describe("voice control CSS target sizes and icon colours", () => {
 			expect(Math.round(muteOpt.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
 			expect(Math.round(micIcon.getBoundingClientRect().width)).toBe(32);
 			expect(Math.round(micIcon.getBoundingClientRect().height)).toBe(32);
-			// .svg-micmute and .svg-hangup must keep var(--red) (#ff5555 -> rgb(255, 85, 85)).
-			expect(getComputedStyle(micIcon).backgroundColor).toBe("rgb(255, 85, 85)");
-			expect(getComputedStyle(dockLeaveIcon).backgroundColor).toBe("rgb(255, 85, 85)");
-			// .svg-stream in #VoiceButtons uses var(--primary-text) (#dfdfdf -> rgb(223, 223, 223)).
-			expect(getComputedStyle(dockShareIcon).backgroundColor).toBe("rgb(223, 223, 223)");
+			// .svg-micmute and .svg-hangup must keep var(--red).
+			expect(getComputedStyle(micIcon).backgroundColor).toBe(red);
+			expect(getComputedStyle(dockLeaveIcon).backgroundColor).toBe(red);
+			// .svg-stream in #VoiceButtons uses var(--primary-text).
+			expect(getComputedStyle(dockShareIcon).backgroundColor).toBe(primaryText);
+
+			// Keyboard focus renders a visible focus outline on voice buttons.
+			await userEvent.tab();
+			expect(document.activeElement).toBe(mute);
+			const muteFocus = getComputedStyle(mute);
+			expect(muteFocus.outlineStyle).not.toBe("none");
+			expect(parseFloat(muteFocus.outlineWidth)).toBeGreaterThan(0);
 		} finally {
 			document.body.className = "";
 			styleEl.remove();

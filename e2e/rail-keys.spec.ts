@@ -158,15 +158,12 @@ test("leaving a channel while its message focus fetch is in flight does not hija
 	);
 	// Hold Other Place's follow-up grabAfter fetch (triggered inside Channel.focus during
 	// tryfocusinfinate) until after Discovery has opened, reproducing the rail-keys race.
-	let afterInFlight!: () => void;
-	const sawAfter = new Promise<void>((res) => (afterInFlight = res));
 	let releaseAfter!: () => void;
 	const holdAfter = new Promise<void>((res) => (releaseAfter = res));
 	let heldOnce = false;
 	await page.route(`**/api/v9/channels/${OTHER_CHANNEL_ID}/messages?*after=*`, async (route) => {
 		if (!heldOnce) {
 			heldOnce = true;
-			afterInFlight();
 			await holdAfter;
 		}
 		await route.fallback();
@@ -177,7 +174,12 @@ test("leaving a channel while its message focus fetch is in flight does not hija
 		await page.keyboard.press("Space");
 		await expect(page.locator("#serverName")).toHaveText("Other Place");
 		await expect(page.locator("#typebox")).toBeFocused();
-		await sawAfter;
+		await expect
+			.poll(() => heldOnce, {
+				timeout: 10_000,
+				message: "expected Other Place follow-up after= messages fetch to start before leaving",
+			})
+			.toBe(true);
 
 		await rail(page, "Other Place").focus();
 		await page.keyboard.press("Tab");

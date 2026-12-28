@@ -3046,7 +3046,7 @@ class Guild extends SnowFlake {
 			if (forum?.isForum() && !forum.wasDeleted(json.id)) this.createChannelpac(json);
 		}
 	}
-	createChannelpac(json: channeljson) {
+	createChannelpac(json: channeljson, opts?: {fromSync?: boolean}) {
 		const thischannel = new Channel(json, this);
 		this.localuser.channelids.set(json.id, thischannel);
 		this.channels.push(thischannel);
@@ -3055,9 +3055,10 @@ class Guild extends SnowFlake {
 		if (!thischannel.parent && !thischannel.isThread()) {
 			this.headchannels.push(thischannel);
 		}
-		// A post that isn't new may have just been reopened (whoever joins it by answering in it is
-		// sent a THREAD_CREATE), so be in a page of archived posts still on its way.
-		if (!json.newly_created) thischannel.parent?.archivedPostLeft(false);
+		// A live THREAD_CREATE without `newly_created` may be a reopened archived post, so nudge the
+		// forum's archive offset. Threads introduced by THREAD_LIST_SYNC are already-active threads
+		// from a newly visible channel, not reopened archive entries.
+		if (!json.newly_created && !opts?.fromSync) thischannel.parent?.archivedPostLeft(false);
 		// A channel someone else created is not a reorder: sortchannels keeps the top level in
 		// server-position order without writing positions back (calculateReorder PATCHes).
 		// A category sorts its own when it is drawn; threads keep their arrival order, having no
@@ -3113,8 +3114,10 @@ class Guild extends SnowFlake {
 			if (channel.parent) touchedParents.add(channel.parent);
 			if (channel === this.prevchannel) this.prevchannel = undefined;
 		}
+		// Preserve the `this.headchannels === this.channels` alias used by `Direct`.
+		const sameList = this.headchannels === this.channels;
 		this.channels = this.channels.filter((c) => !removed.has(c));
-		this.headchannels = this.headchannels.filter((c) => !removed.has(c));
+		this.headchannels = sameList ? this.channels : this.headchannels.filter((c) => !removed.has(c));
 		for (const parent of touchedParents) {
 			parent.children = parent.children.filter((c) => !removed.has(c));
 		}
@@ -3122,7 +3125,6 @@ class Guild extends SnowFlake {
 	}
 	delChannel(json: channeljson) {
 		const channel = this.localuser.channelids.get(json.id);
-		this.localuser.channelids.delete(json.id);
 		const forum = channel?.parent ?? this.localuser.channelids.get(json.parent_id ?? "");
 		forum?.postDeleted(json.id, channel);
 		if (!channel) return;
