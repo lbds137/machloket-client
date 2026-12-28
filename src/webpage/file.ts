@@ -18,6 +18,9 @@ import {hasKlipyProvider} from "./utils/klipy.js";
 /** The picture in each drawn box that has no cover, or one that was lifted. Kept by box and not by
  * file: the pins and a report's preview draw the chat's own files again, with covers of their own. */
 const uncovered = new WeakMap<Element, File>();
+/** Blob URLs created by `File.initFromBlob` for draft attachment cards, revoked when a draft
+ * card is removed or cleared (never on spoiler toggle, which reuses the same URL). */
+const draftBlobUrls = new WeakMap<HTMLElement, string>();
 class File {
 	readonly owner: Message | null;
 	id: string;
@@ -353,8 +356,16 @@ class File {
 		const src = this.proxy_url || this.url;
 		return makePlayBox(src, player, 0, url);
 	}
+	static revokeUpHTML(elm: HTMLElement | undefined): void {
+		if (!elm) return;
+		const url = draftBlobUrls.get(elm);
+		if (!url) return;
+		draftBlobUrls.delete(elm);
+		URL.revokeObjectURL(url);
+	}
 	upHTML(files: Blob[], map: WeakMap<Blob, HTMLElement>, file: globalThis.File): HTMLElement {
 		const div = document.createElement("div");
+		if (this.url?.startsWith("blob:")) draftBlobUrls.set(div, this.url);
 		this.spoiler = file.name.startsWith("SPOILER_");
 		let contained = this.getHTML(true);
 		div.classList.add("containedFile");
@@ -368,6 +379,7 @@ class File {
 		garbage.append(icon);
 		garbage.onclick = (_) => {
 			div.remove();
+			File.revokeUpHTML(div);
 			files.splice(files.indexOf(file), 1);
 		};
 

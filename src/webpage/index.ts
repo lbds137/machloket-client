@@ -313,8 +313,11 @@ export async function initChannelsPage() {
 		}
 		// Every file in the list is one the strip shows: its own controls keep the two in step.
 		const attachments = [...images];
+		// Capture this channel's thumbnail map before awaiting sendMessage: switching channels
+		// mid-flight reassigns `imagesHtml` to the new channel's map.
+		const sentHtmls = imagesHtml;
 		while (images.length) {
-			const elm = imagesHtml.get(images.pop() as Blob) as HTMLElement;
+			const elm = sentHtmls.get(images.pop() as Blob) as HTMLElement;
 			if (pasteImageElement.contains(elm)) pasteImageElement.removeChild(elm);
 		}
 		typebox.innerHTML = "";
@@ -334,6 +337,7 @@ export async function initChannelsPage() {
 					},
 					(res) => {
 						if (res === "Ok") {
+							for (const f of attachments) File.revokeUpHTML(sentHtmls.get(f));
 							mres();
 							return;
 						}
@@ -354,6 +358,9 @@ export async function initChannelsPage() {
 								getImages: () => images,
 							},
 						});
+						if (!putBack) {
+							for (const f of attachments) File.revokeUpHTML(sentHtmls.get(f));
+						}
 						rej();
 						return putBack;
 					},
@@ -398,6 +405,7 @@ export async function initChannelsPage() {
 			if (images.length || thisUser.channelfocus?.replyingto) {
 				while (images.length) {
 					const elm = imagesHtml.get(images.pop() as Blob) as HTMLElement;
+					File.revokeUpHTML(elm);
 					if (pasteImageElement.contains(elm)) pasteImageElement.removeChild(elm);
 				}
 				if (thisUser.channelfocus) {

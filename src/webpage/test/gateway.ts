@@ -14,12 +14,18 @@ export class FakeWebSocket {
 	url: string;
 	sent: {op: number; d?: unknown}[] = [];
 	closed: number | undefined;
-	listeners = new Map<string, ((e: {data?: string; code?: number}) => void)[]>();
+	listeners = new Map<
+		string,
+		((e: {data?: string | Blob | ArrayBuffer; code?: number}) => void)[]
+	>();
 	constructor(url: string) {
 		this.url = url;
 		FakeWebSocket.sockets.push(this);
 	}
-	addEventListener(type: string, fn: (e: {data?: string; code?: number}) => void) {
+	addEventListener(
+		type: string,
+		fn: (e: {data?: string | Blob | ArrayBuffer; code?: number}) => void,
+	) {
 		const list = this.listeners.get(type) ?? [];
 		list.push(fn);
 		this.listeners.set(type, list);
@@ -33,7 +39,7 @@ export class FakeWebSocket {
 	close(code?: number) {
 		this.closed = code ?? 1000;
 	}
-	emit(type: string, event: {data?: string; code?: number}) {
+	emit(type: string, event: {data?: string | Blob | ArrayBuffer; code?: number}) {
 		if (type === "open") this.readyState = FakeWebSocket.OPEN;
 		for (const fn of this.listeners.get(type) ?? []) fn(event);
 	}

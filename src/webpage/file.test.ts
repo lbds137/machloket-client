@@ -165,6 +165,43 @@ it("toggling spoiler in upHTML updates the rendered attachment card filename", (
 	}
 });
 
+it("revokes a draft blob URL on delete or revokeUpHTML, not on spoiler toggle", () => {
+	const createSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:draft-1");
+	const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+	try {
+		const raw = new globalThis.File(["hi"], "note.txt", {type: "text/plain"});
+		const files: Blob[] = [raw];
+		const map = new WeakMap<Blob, HTMLElement>();
+		const card = File.initFromBlob(raw).upHTML(files, map, raw);
+		expect(createSpy).toHaveBeenCalledTimes(1);
+
+		const [spoilerBtn, deleteBtn] = Array.from(
+			card.querySelectorAll<HTMLButtonElement>(".controls button"),
+		);
+		spoilerBtn.click();
+		expect(revokeSpy).not.toHaveBeenCalled();
+
+		deleteBtn.click();
+		expect(revokeSpy).toHaveBeenCalledTimes(1);
+		expect(revokeSpy).toHaveBeenCalledWith("blob:draft-1");
+
+		// Calling revokeUpHTML again on the same element is a no-op.
+		File.revokeUpHTML(card);
+		expect(revokeSpy).toHaveBeenCalledTimes(1);
+
+		createSpy.mockReturnValue("blob:draft-2");
+		const raw2 = new globalThis.File(["bye"], "note2.txt", {type: "text/plain"});
+		const card2 = File.initFromBlob(raw2).upHTML([raw2], new WeakMap(), raw2);
+		File.revokeUpHTML(card2);
+		File.revokeUpHTML(card2);
+		expect(revokeSpy).toHaveBeenCalledTimes(2);
+		expect(revokeSpy).toHaveBeenLastCalledWith("blob:draft-2");
+	} finally {
+		createSpy.mockRestore();
+		revokeSpy.mockRestore();
+	}
+});
+
 describe("a video attachment", () => {
 	function videoOf(width: number | undefined, height: number | undefined, fullScreen = false) {
 		const file = new File(

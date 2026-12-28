@@ -1448,7 +1448,7 @@ class Localuser {
 		let w: WritableStreamDefaultWriter;
 		let arr: Uint8Array;
 
-		if (hasDS) {
+		if (doComp) {
 			ds = new DecompressionStream("deflate");
 			w = ds.writable.getWriter();
 			this.deflateWriters.set(ws, w);
@@ -1487,7 +1487,7 @@ class Localuser {
 									release_channel: "Custom",
 									browser_user_agent: navigator.userAgent,
 								},
-								compress: hasDS,
+								compress: doComp,
 								presence: {
 									status: this.identifiedStatus,
 									since: null, //new Date().getTime()
@@ -1501,21 +1501,65 @@ class Localuser {
 				}
 			});
 
-			if (hasDS) {
+			if (doComp) {
 				(async () => {
 					let build = "";
 					for await (const data of ds.readable.pipeThrough(new TextDecoderStream())) {
 						build += data;
-						try {
-							const temp = JSON.parse(build);
-							build = "";
-							await this.handleEvent(temp, ws);
-
-							if (ws === this.ws && temp.op === 0 && (temp.t === "READY" || temp.t === "RESUMED")) {
-								returny();
+						// Consecutive zlib-stream flushes can coalesce into `{...}{...}` in one chunk
+						// while handleEvent awaits, so frame one balanced JSON object at a time.
+						while (build.length) {
+							let i = 0;
+							while (i < build.length && build.charCodeAt(i) <= 32) i++;
+							if (i >= build.length) {
+								build = "";
+								break;
 							}
-						} catch (e) {
-							if (!(e instanceof SyntaxError)) {
+							if (build[i] !== "{") {
+								const nextObj = build.indexOf("{", i);
+								build = nextObj === -1 ? "" : build.slice(nextObj);
+								continue;
+							}
+							let depth = 0;
+							let inStr = false;
+							let esc = false;
+							let end = -1;
+							for (let j = i; j < build.length; j++) {
+								const ch = build[j];
+								if (inStr) {
+									if (esc) esc = false;
+									else if (ch === "\\") esc = true;
+									else if (ch === '"') inStr = false;
+								} else if (ch === '"') {
+									inStr = true;
+								} else if (ch === "{") {
+									depth++;
+								} else if (ch === "}") {
+									depth--;
+									if (depth === 0) {
+										end = j + 1;
+										break;
+									}
+								}
+							}
+							if (end === -1) {
+								if (i > 0) build = build.slice(i);
+								break;
+							}
+							const raw = build.slice(i, end);
+							build = build.slice(end);
+							try {
+								const temp = JSON.parse(raw);
+								await this.handleEvent(temp, ws);
+
+								if (
+									ws === this.ws &&
+									temp.op === 0 &&
+									(temp.t === "READY" || temp.t === "RESUMED")
+								) {
+									returny();
+								}
+							} catch (e) {
 								console.error(e);
 							}
 						}
@@ -1536,8 +1580,9 @@ class Localuser {
 				await temp2;
 				let temp: {op: number; t: string};
 				try {
-					if (event.data instanceof Blob) {
-						const buff = await event.data.arrayBuffer();
+					if (event.data instanceof Blob || event.data instanceof ArrayBuffer) {
+						if (!doComp) return;
+						const buff = event.data instanceof Blob ? await event.data.arrayBuffer() : event.data;
 						const array = new Uint8Array(buff);
 
 						const temparr = new Uint8Array(array.length + arr.length);
@@ -1545,17 +1590,19 @@ class Localuser {
 						temparr.set(array, arr.length);
 						arr = temparr;
 
-						const len = array.length;
-						if (!(
-							array[len - 1] === 255 &&
-							array[len - 2] === 255 &&
-							array[len - 3] === 0 &&
-							array[len - 4] === 0
-						)) {
+						const len = arr.length;
+						if (
+							len < 4 ||
+							arr[len - 1] !== 255 ||
+							arr[len - 2] !== 255 ||
+							arr[len - 3] !== 0 ||
+							arr[len - 4] !== 0
+						) {
 							return;
 						}
-						w.write(arr.buffer);
+						const chunk = arr;
 						arr = new Uint8Array();
+						await w.write(chunk.buffer);
 						return; //had to move the while loop due to me being dumb
 					} else {
 						temp = JSON.parse(event.data);

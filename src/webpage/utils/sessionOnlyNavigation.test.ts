@@ -133,6 +133,20 @@ it("an unreadable store holds no account", () => {
 	expect(isAccountStored("anyone")).toBe(false);
 });
 
+it("a stored account marked loggedin: false does not count as stored", () => {
+	const u = adduser(account("signedout@session-nav.test"));
+	expect(isAccountStored(u.uid)).toBe(true);
+
+	const info = JSON.parse(localStorage.getItem("userinfos")!);
+	info.users[u.uid].loggedin = false;
+	localStorage.setItem("userinfos", JSON.stringify(info));
+	expect(isAccountStored(u.uid)).toBe(false);
+
+	info.users[u.uid].loggedin = true;
+	localStorage.setItem("userinfos", JSON.stringify(info));
+	expect(isAccountStored(u.uid)).toBe(true);
+});
+
 // The app's own reloads (the 404 page's recovery) keep session-only accounts: a navigation to a
 // URL with a #fragment only scrolls, so recovery has to be a real reload.
 it("an app reload hands the accounts to the reloaded page, marked for its URL with a timestamp", () => {

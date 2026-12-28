@@ -73,8 +73,10 @@ test.describe("desktop", () => {
 	});
 });
 
-// The landing page's "Simple Yet Professional" image (public/features/fermo-settings-design.webp,
-// index.html): settings on a desktop window the old image's size, converted to WebP by hand.
+// The landing page's "Simple Yet Professional" image (public/features/settings-design.webp,
+// index.html): settings on a desktop window the old image's size, converted to WebP via:
+// `cwebp -q 85 <input.png> -o src/webpage/public/features/settings-design.webp`
+// (or `magick <input.png> -quality 85 src/webpage/public/features/settings-design.webp`).
 test.describe("landing", () => {
 	test.use({
 		viewport: {width: 1208, height: 1002},

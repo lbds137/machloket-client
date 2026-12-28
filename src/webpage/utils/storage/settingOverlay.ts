@@ -611,7 +611,12 @@ export function isAccountStored(uid: string): boolean {
 		const raw = localStorage.getItem("userinfos");
 		if (!raw) return false;
 		const users = (JSON.parse(raw) as {users?: unknown} | null)?.users;
-		return Boolean(users && typeof users === "object" && Object.hasOwn(users, uid));
+		if (!users || typeof users !== "object" || !Object.hasOwn(users, uid)) return false;
+		const entry = (users as Record<string, unknown>)[uid];
+		// A signed-out account left in the list (loggedin: false) is not an active stored session.
+		return Boolean(
+			entry && typeof entry === "object" && (entry as {loggedin?: unknown}).loggedin !== false,
+		);
 	} catch {
 		return false;
 	}
