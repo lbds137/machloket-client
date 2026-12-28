@@ -2318,7 +2318,7 @@ class Localuser {
 							const user = this.userMap.get(id);
 							if (user) {
 								user.setstatus(presence.status);
-								if (this.inrelation.has(user)) friendUpdated = true;
+								if (this.inrelation?.has(user)) friendUpdated = true;
 							}
 						}
 						if (friendUpdated) this.relationshipsUpdate();
@@ -2413,7 +2413,7 @@ class Localuser {
 						this.presences.set(temp.d.user.id, temp.d);
 						user.setstatus(temp.d.status);
 						if (user === this.user) this.loaduser();
-						if (this.inrelation.has(user)) this.relationshipsUpdate();
+						if (this.inrelation?.has(user)) this.relationshipsUpdate();
 					}
 					break;
 				}

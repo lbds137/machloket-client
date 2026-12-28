@@ -74,13 +74,16 @@ describe("checkURLs", () => {
 		const pings = captureRequests("http://127.0.0.1:3001/api/v9/ping", () => {
 			throw new Error("offline");
 		});
+		const v1 = captureRequests(`${WELLKNOWN}/.well-known/spacebar`);
 
-		// getApiUrlsV2 must propagate checkURLs' null rejection instead of returning unverified urls.
+		// getApiUrlsV2 must propagate checkURLs' null rejection instead of returning unverified
+		// urls or falling back to v1 discovery.
 		const result = getapiurls(WELLKNOWN);
 		await vi.waitFor(() => clickDialogButton(I18n.no()));
 
 		expect(pings.length).toBe(1);
 		await expect(result).resolves.toBeNull();
+		expect(v1.length).toBe(0);
 		await vi.waitFor(() => expect(document.querySelector(".background")).toBeNull());
 	});
 

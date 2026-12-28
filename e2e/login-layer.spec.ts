@@ -211,8 +211,8 @@ test("the instance-rewrite dialog renders above the raised auth dialog", async (
 		)
 		.toBe("prompt");
 
-	// Declining closes the prompt; checkURLs then settles null and the picker keeps the
-	// advertised URLs unchanged.
+	// Declining closes the prompt; the 404 ping makes checkURLs settle null, and getapiurls stops
+	// without falling back to v1.
 	await page.getByRole("button", {name: "No", exact: true}).click();
 	await expect(dialogText).toBeHidden();
 });
