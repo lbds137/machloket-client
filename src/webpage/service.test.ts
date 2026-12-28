@@ -12,6 +12,7 @@ afterEach(async () => {
 	await fetch("/__test/sw-cdn");
 	await fetch("/__test/sw-trace?reset=1");
 	await fetch("/__test/sw-precache-probe?reset=1");
+	await fetch("/__test/sw-fail");
 	await retireWorkers();
 	await clearAllCaches();
 });
@@ -2479,3 +2480,174 @@ it("told on the page's port, the worker drops the cached attachments and its lis
 		.poll(async () => (await (await caches.open("save")).match("/save"))?.text(), {timeout: 3000})
 		.toBeUndefined();
 });
+
+// --- TASK-40(b): offline fallback, registerFailure/registerSuccess, TASK-40(c): ordering & no-ports ---
+
+async function setSwFail(path?: string, mode?: string, body?: string) {
+	if (!path) {
+		const res = await fetch("/__test/sw-fail");
+		expect(res.ok).toBe(true);
+		return;
+	}
+	const params = new URLSearchParams({path});
+	if (mode) params.set("mode", mode);
+	if (body !== undefined) params.set("body", body);
+	const res = await fetch(`/__test/sw-fail?${params}`);
+	expect(res.ok).toBe(true);
+}
+
+it("offlineOnly serves the cached copy when a same-origin fetch fails on the network (TASK-40b)", async () => {
+	const {controller, frame} = await cachingWorker();
+	controller.postMessage({data: "offlineOnly", code: "setMode"});
+	const {port, messages} = connectPort(controller);
+	await pingPort(port, messages);
+	try {
+		await (await caches.open("cache")).put("/robots.txt", new Response("cached-offline-robots"));
+		await setSwFail("/robots.txt", "destroy");
+		const res = await frame.contentWindow!.fetch("/robots.txt");
+		expect(res.ok).toBe(true);
+		expect(await res.text()).toBe("cached-offline-robots");
+	} finally {
+		await setSwFail();
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("offlineOnly resets failure count on success and flips offline after >5 consecutive failures (TASK-40b)", async () => {
+	await setUpdates("threshold-rev");
+	const {controller, frame} = await cachingWorker();
+	controller.postMessage({data: "offlineOnly", code: "setMode"});
+	const {port, messages} = connectPort(controller);
+	await pingPort(port, messages);
+	try {
+		await (await caches.open("cache")).put("/robots.txt", new Response("cached-threshold-robots"));
+		// 4 failures (< threshold)
+		await setSwFail("/__test/sw-fail-probe", "500", "server-err");
+		for (let i = 0; i < 4; i++) {
+			expect((await frame.contentWindow!.fetch("/__test/sw-fail-probe")).status).toBe(500);
+		}
+		// 1 success resets fails counter via registerSuccess()
+		await setSwFail("/__test/sw-ok-probe", "200", "network-fresh");
+		const fresh = await frame.contentWindow!.fetch("/__test/sw-ok-probe");
+		expect(fresh.status).toBe(200);
+		expect(await fresh.text()).toBe("network-fresh");
+
+		// 4 more failures still below >5 because success reset the counter (4+4 would be 8 > 5)
+		for (let i = 0; i < 4; i++) {
+			expect((await frame.contentWindow!.fetch("/__test/sw-fail-probe")).status).toBe(500);
+		}
+		// Confirm still online (network 200 is served, not the cached body)
+		await setSwFail("/robots.txt", "200", "network-still-online");
+		const stillOnline = await frame.contentWindow!.fetch("/robots.txt");
+		expect(stillOnline.status).toBe(200);
+		expect(await stillOnline.text()).toBe("network-still-online");
+
+		// Re-seed cached marker, then trigger 6 consecutive failures (>5) -> markOffline()
+		await (await caches.open("cache")).put("/robots.txt", new Response("cached-threshold-robots"));
+		for (let i = 0; i < 6; i++) {
+			expect((await frame.contentWindow!.fetch("/__test/sw-fail-probe")).status).toBe(500);
+		}
+
+		// Even though the server now answers 200, isOffline() serves the cached copy
+		await setSwFail("/robots.txt", "200", "network-recovered");
+		const offlineHit = await frame.contentWindow!.fetch("/robots.txt");
+		expect(offlineHit.ok).toBe(true);
+		expect(await offlineHit.text()).toBe("cached-threshold-robots");
+	} finally {
+		await setSwFail();
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("enabled mode falls back to cache or returns 503 when an origin fetch fails (TASK-40b)", async () => {
+	const {controller, frame} = await cachingWorker();
+	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
+	await pingPort(port, messages);
+	try {
+		await setUpdates("<html>fallback</html>", "text/html");
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"updatesUnavailable check",
+			() => messages.some((m) => m.code === "updates"),
+			5000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		await (await caches.open("cache")).put("/robots.txt", new Response("cached-enabled-robots"));
+		await setSwFail("/robots.txt", "destroy");
+		const cachedRes = await frame.contentWindow!.fetch("/robots.txt");
+		expect(cachedRes.ok).toBe(true);
+		expect(await cachedRes.text()).toBe("cached-enabled-robots");
+
+		await setSwFail("/uncached-task40.txt", "destroy");
+		const missRes = await frame.contentWindow!.fetch("/uncached-task40.txt");
+		expect(missRes.status).toBe(503);
+		expect(await missRes.text()).toBe("service worker: origin fetch failed");
+	} finally {
+		await setSwFail();
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("writes the /getupdates marker only after downloadAllFiles finishes (TASK-40c)", async () => {
+	const {controller, frame} = await cachingWorker({failingUpdates: true});
+	controller.postMessage({data: "enabled", code: "setMode"});
+	const {port, messages} = connectPort(controller);
+	await pingPort(port, messages);
+	await setUpdates("order-rev", "text/plain", 200, {
+		files: JSON.stringify({"robots.txt": "x"}),
+		filesDelayMs: 600,
+	});
+	await seedMarker("old-order-rev");
+	try {
+		port.postMessage({code: "CheckUpdate"});
+		await until(
+			"old marker deleted before download",
+			async () => (await markerText()) === undefined,
+		);
+		// While /files.json is still delayed, the new marker must not be written yet.
+		expect(await markerText()).toBeUndefined();
+		await until(
+			"updates:true broadcast after download",
+			() => messages.some((m) => m.code === "updates" && m.updates === true),
+			5000,
+			() => portDiagnosis(port, messages, controller),
+		);
+		expect(await (await caches.open("cache")).match("/robots.txt")).not.toBeNull();
+		expect(await markerText()).toBe("order-rev");
+	} finally {
+		controller.postMessage({data: "disabled", code: "setMode"});
+		port.close();
+		frame.remove();
+		await clearAllCaches();
+	}
+}, 20000);
+
+it("tryToClose completes cleanly when an update finishes with no ports connected (TASK-40c)", async () => {
+	await clearAllCaches();
+	await (await caches.open("save")).put("/mode", new Response("enabled"));
+	await setUpdates("noports-rev", "text/plain", 200, {
+		files: JSON.stringify({"robots.txt": "x"}),
+	});
+	const reg = await SW.register();
+	await activated(reg);
+	await waitForWorkerActivate(reg.active!);
+	await until("marker written with zero ports", async () => (await markerText()) === "noports-rev");
+	const {port, messages} = connectPort(reg.active!);
+	try {
+		const count = await pingPort(port, messages);
+		expect(count).toBeGreaterThanOrEqual(0);
+	} finally {
+		port.close();
+		await clearAllCaches();
+	}
+}, 20000);

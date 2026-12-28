@@ -16,6 +16,7 @@ type SubForm = {
 	names: Map<string, {value: string}>;
 	owner: InstanceType<typeof Options>;
 	options: {container: WeakRef<HTMLDivElement>};
+	mfaRetry?: {token?: () => string | null; store?: (t: string | null) => void};
 };
 type CapturedMeta = {method: string; headers: Headers};
 
@@ -665,5 +666,58 @@ describe("application-edit form MFA retry", () => {
 		]);
 		await form.submit();
 		expect(patchBodies).toHaveLength(3);
+	});
+
+	it("sends a cached MFA token on the first submit attempt with zero prompts", async () => {
+		const {form, promptForms, patchBodies, patchHeaders} = await openAppEditForm(
+			true,
+			({headers}) =>
+				headers.get("x-discord-mfa-authorization") === "cached-tok-1"
+					? Response.json({...BASE_APP, name: "Cached App"})
+					: mfaRequired(),
+		);
+		const user = (form.mfaRetry as {store?: (t: string | null) => void})!;
+		user.store?.("cached-tok-1");
+
+		form.names.get("name")!.value = "Cached App";
+		await form.submit();
+
+		expect(promptForms).toHaveLength(0);
+		expect(patchBodies).toEqual([{name: "Cached App"}]);
+		expect(patchHeaders.map((h) => h.get("x-discord-mfa-authorization"))).toEqual(["cached-tok-1"]);
+	});
+
+	it("clears a stale cached MFA token rejected with 60003, prompts once, and retries", async () => {
+		const totpSent = captureRequests(API + "/users/@me/mfa/totp", () =>
+			Response.json({token: "fresh-mfa-tok"}),
+		);
+		const {form, promptForms, patchBodies, patchHeaders} = await openAppEditForm(
+			true,
+			({headers}) =>
+				headers.get("x-discord-mfa-authorization") === "fresh-mfa-tok"
+					? Response.json({...BASE_APP, name: "Refreshed App"})
+					: mfaRequired(),
+		);
+		const retry = form.mfaRetry as {
+			token?: () => string | null;
+			store?: (t: string | null) => void;
+		};
+		retry.store?.("stale-tok-1");
+
+		form.names.get("name")!.value = "Refreshed App";
+		const done = form.submit();
+		const prompt = await waitForPrompt(promptForms);
+		expect(retry.token?.()).toBeNull();
+		prompt.names.get("code")!.value = "123456";
+		await prompt.submit();
+		await done;
+
+		expect(totpSent).toEqual([{code: "123456"}]);
+		expect(patchBodies).toEqual([{name: "Refreshed App"}, {name: "Refreshed App"}]);
+		expect(patchHeaders.map((h) => h.get("x-discord-mfa-authorization"))).toEqual([
+			"stale-tok-1",
+			"fresh-mfa-tok",
+		]);
+		expect(retry.token?.()).toBe("fresh-mfa-tok");
 	});
 });

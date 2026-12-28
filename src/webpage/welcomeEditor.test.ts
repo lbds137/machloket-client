@@ -498,3 +498,49 @@ it("a channel added through Add channel, then its row edited and Save refused, r
 	const added = patch.welcome_channels.find((c) => c.channel_id === "c3");
 	expect(added?.description).toBe("hang out");
 });
+
+it("disabling and re-enabling the welcome screen reuse the PATCH result without an extra GET", async () => {
+	let current = structuredClone(SCREEN);
+	let gets = 0;
+	const baseFetch = globalThis.fetch;
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+		const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+		const method = (
+			init?.method ?? (input instanceof Request ? input.method : "GET")
+		).toUpperCase();
+		if (url.pathname === "/api/v9/guilds/g1/welcome-screen") {
+			if (method === "GET") {
+				gets++;
+				return Response.json(current);
+			}
+			if (method === "PATCH") {
+				const body = JSON.parse(String(init?.body ?? "{}")) as Partial<typeof SCREEN>;
+				current = {...current, ...body};
+				return Response.json(current);
+			}
+		}
+		return baseFetch(input, init);
+	});
+	openOnboard();
+	await vi.waitFor(() => expect(clickButtonAddChannelVisible()).toBeTruthy());
+	expect(gets).toBe(1);
+
+	clickButton(I18n.onboarding.disable());
+	await vi.waitFor(() =>
+		expect(
+			[...document.querySelectorAll("button")].some(
+				(b) => b.textContent === I18n.onboarding.enable(),
+			),
+		).toBe(true),
+	);
+	expect(gets).toBe(1);
+
+	clickButton(I18n.onboarding.enable());
+	const dialog = [...document.querySelectorAll(".dialogModal")].at(-1)!;
+	const descInput = dialog.querySelector("input")!;
+	descInput.value = "welcome back";
+	descInput.dispatchEvent(new Event("input"));
+	clickButton(I18n.submit());
+	await vi.waitFor(() => expect(clickButtonAddChannelVisible()).toBeTruthy());
+	expect(gets).toBe(1);
+});

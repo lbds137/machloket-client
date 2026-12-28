@@ -151,7 +151,7 @@ describe("a refused send", () => {
 		const attachedSince = new Blob(["new"]);
 		s.getImages().push(attachedSince);
 
-		restoreFailedSend({
+		const putBack = restoreFailedSend({
 			channel: sent,
 			focused: sent,
 			content: "hello",
@@ -160,8 +160,10 @@ describe("a refused send", () => {
 			composer: s,
 		});
 
+		expect(putBack).toBe(false);
 		expect(s.typebox.textContent).toBe("");
 		expect(s.getImages()).toEqual([attachedSince]);
+		expect(s.pasteImageElement.childElementCount).toBe(0);
 		expect(sent.makereplybox).not.toHaveBeenCalled();
 	});
 
