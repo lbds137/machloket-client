@@ -1,10 +1,10 @@
 ---
 id: TASK-65
 title: Landing-era LOW pack (the long tail)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:21:00Z'
-updated_date: '2026-11-20T02:42:00Z'
+updated_date: '2026-12-28T10:22:20Z'
 labels:
   - deferred
 dependencies: []
@@ -40,4 +40,6 @@ Pre-existing riders from the #89-#135 era, all with recorded triggers:
 
 <!-- SECTION:NOTES:BEGIN -->
 Needs Lila (action): two looks on the walk - Form copy/spinner during the <=30s 429 wait, and the recovery-banner height with the keyboard open.
+
+Closed in PR #543 (9beeebd5): landed user-noticeable bug fixes (fileExtange/getHTML, Form queued PATCH/PUT per-entry, duplicate pushState, redrawChannelList scrollTop, markAsRead threads, welcome disable/deleteChannel guards, READY presences clear, joinedGuild across resolveUrl, PRESENCE_UPDATE/READY_SUPPLEMENTAL relationshipsUpdate, archived thread slash popup refresh). Slowmode 20016 on GIF/sticker/poll: retry loop is already gone, nothing to do; failed message with manual retry stays as is. Remaining UX/wording choices moved to TASK-401; dev-only riders moved to TASK-402.
 <!-- SECTION:NOTES:END -->

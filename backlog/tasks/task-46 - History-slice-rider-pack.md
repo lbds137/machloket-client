@@ -1,10 +1,10 @@
 ---
 id: TASK-46
 title: History-slice rider pack
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-14T16:33:00Z'
+updated_date: '2026-12-28T10:22:18Z'
 labels:
   - deferred
 dependencies: []
@@ -27,4 +27,6 @@ ordinal: 670
 
 <!-- SECTION:NOTES:BEGIN -->
 Added 2026-12-14 (carried from closed TASK-44): (g) An empty channel's refused first send leaves topid = the fake id because Message.deleteEvent() clears lastmessage/lastmessageid (src/webpage/message.ts:1192-1200) without resetting topid (self-heals on the next real messageCreate when !this.lastmessageid at src/webpage/channel.ts:4971-4973).
+
+Closed in PR #543 (9beeebd5): fixed (a) full-page tail waiters in grabBefore/grabAfter, (b) fake-id topid re-check, (e) putmessages allthewayup order, and removed erroneous topid early return in grabAfter. Remaining (f) unbuildable history message moved to TASK-401; (d, g) moved to TASK-402.
 <!-- SECTION:NOTES:END -->

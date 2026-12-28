@@ -4,7 +4,7 @@ title: 'Review lows: remaining UI, settings, MFA test helpers, and PR #541 follo
 status: To Do
 assignee: []
 created_date: '2026-12-28T07:37:44Z'
-updated_date: '2026-12-28T08:40:41Z'
+updated_date: '2026-12-28T10:22:22Z'
 labels:
   - review-lows
   - ui
@@ -42,4 +42,6 @@ From PR #541 (db04e987, r1 PASS 0M/6L):
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-28 (PR #542 1a0690bf, r1 BLOCK 1M/7L -> r2 PASS 0M/2L): (1) Users with gatewayCompression:true saved under the old default keep compression off (decide migrate vs document, devSettings.ts); (2) JSON framer rescans from start on incomplete chunks (quadratic on large split READY, localuser.ts:1514-1567); (3) consider extracting JSON framer to pure helper under utils/ with unit tests; (4) add tests for object split across decompressed chunks and skipping leading non-{ garbage; (5) optionally drop await on w.write(chunk.buffer).catch(failDecompress) to avoid coupling frame processing to handleEvent; (6) optionally console.warn on binary frames when compression is off (localuser.ts:1591); (7) draft blob URLs left in other channels or on account switch/logout are still unrevoked; (8) dev-server __BUILD_REVISION__ now stays at startup commit until restart (vite.config.js:101).
+
+2026-12-28 (PR #543 9beeebd5, r1 PASS 0M/10L): (1) imgFallback.ts inplace recovery: check img is still in fallback state before restoring originalSrc (plus test); (2) imgFallback.ts: cap/back off online probes and drop after N failures; (3) settings.ts Form submitOnce: build values snapshot with currentVisibleValues(); (4) settings.ts Form: document/test dropping queued edits when a successful save closes the form; (5) stickerTagEmoji: accept non-bundled emoji / :name: and consider moving into Emoji; (6) getApiUrlsV1.appendApi: note or soften segment-only match for /xxx-api bases; (7) localuser.ts guildArrived: comment that awaitingResolve relies on resolveUrl running after READY; (8) localuser.ts resolveUrl: consider restoring URL route when pending joinedGuild misses its window; (9) findCommands: drop getCommands fallback and update test stubs; (10) share isSlashPopupOpen helper between channel.ts and localuser.ts; (11) consider splitting/renaming riderBugs.test.ts.
 <!-- SECTION:NOTES:END -->
