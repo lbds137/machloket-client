@@ -1,6 +1,9 @@
-import {readFileSync, readdirSync} from "node:fs";
-import {expect} from "@playwright/test";
+import {mkdtempSync, readFileSync, readdirSync, rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {expect, type BrowserContext} from "@playwright/test";
 import {test, drain} from "./fixtures";
+import {CSP_VIOLATIONS, watchCspViolations} from "./cspNet";
 
 // The Content-Security-Policy the client ships (src/webpage/utils/contentSecurityPolicy.ts).
 // The preview server sends it on every response (vite.config.js, preview.headers), and the
@@ -12,6 +15,15 @@ const builtPolicy = () => {
 	const headers = readFileSync(new URL("../dist/webpage/_headers", import.meta.url), "utf8");
 	const line = headers.split("\n").find((l) => l.trim().startsWith("Content-Security-Policy:"));
 	return line?.trim().slice("Content-Security-Policy:".length).trim();
+};
+
+const builtAsset = (prefix: string) => {
+	const pattern = new RegExp(`^${prefix}-[\\w-]+\\.js$`);
+	const files = readdirSync(new URL("../dist/webpage/assets/", import.meta.url)).filter((name) =>
+		pattern.test(name),
+	);
+	expect(files).toHaveLength(1);
+	return files[0];
 };
 
 test("the preview serves the policy the build ships in _headers", async ({page}) => {
@@ -344,10 +356,7 @@ test("the sound editor parses its formulas and loads its worklet under the polic
 	await page.goto("/audio/");
 	// Set right after the formulas are parsed and the worklet's load is started (audio/page.ts).
 	await expect.poll(() => page.evaluate(() => document.onclick !== null)).toBe(true);
-	const workletFile = readdirSync(new URL("../dist/webpage/assets/", import.meta.url)).filter(
-		(name) => /^worklet-[\w-]+\.js$/.test(name),
-	);
-	expect(workletFile).toHaveLength(1);
+	const workletFile = builtAsset("worklet");
 	// The editor's own sounds, as its Download button saves them: parsing them in the worklet
 	// parses every formula, the custom one included (audio/page.ts), in the worklet's scope.
 	const download = page.waitForEvent("download");
@@ -372,7 +381,7 @@ test("the sound editor parses its formulas and loads its worklet under the polic
 				await context.close();
 			}
 		},
-		{url: `/assets/${workletFile[0]}`, bytes},
+		{url: `/assets/${workletFile}`, bytes},
 	);
 	expect(tracks).toEqual({name: "tracks", tracks: ["zip", "beep", "three", "square", "join"]});
 	// A click plays a sound, which waits on the page's own worklet load: a refused or broken
@@ -382,47 +391,76 @@ test("the sound editor parses its formulas and loads its worklet under the polic
 	expect(errors).toEqual([]);
 });
 
-// The WebKit OPFS file-writing fallback worker (utils/utils.ts Directory.initWorker ->
-// utils/dirrWorker.ts) loads as a bundled same-origin classic Worker and writes via
-// FileSystemFileHandle.createSyncAccessHandle(). Runs under both chromium-phone and webkit-phone.
-test("the bundled dirrWorker loads and writes to OPFS under the policy", async ({page}) => {
-	const errors: string[] = [];
-	page.on("pageerror", (error) => errors.push(error.message));
-	await page.goto("/");
-	await expect(page.locator("body")).toBeAttached();
-	const workerFiles = readdirSync(new URL("../dist/webpage/assets/", import.meta.url)).filter(
-		(name) => /^dirrWorker-[\w-]+\.js$/.test(name),
-	);
-	expect(workerFiles).toHaveLength(1);
-	const outcome = await page.evaluate(async (url) => {
-		const fileName = `csp-dirr-worker-${Math.random().toString(36).slice(2)}.txt`;
-		const root = await navigator.storage.getDirectory();
-		const file = await root.getFileHandle(fileName, {create: true});
-		let worker: Worker | undefined;
-		try {
-			worker = new Worker(url);
-			const payload = new TextEncoder().encode("written by dirrWorker");
-			const token = 42;
-			const reply = await new Promise<unknown>((resolve) => {
-				const timer = setTimeout(() => resolve("no reply in 5 s"), 5000);
-				worker!.onmessage = (event) => {
-					clearTimeout(timer);
-					resolve(event.data);
-				};
-				worker!.onerror = (event) => {
-					clearTimeout(timer);
-					resolve(`worker error: ${event.message || "unknown"}`);
-				};
-				worker!.postMessage([file, payload.buffer, token]);
-			});
-			const text =
-				Array.isArray(reply) && reply[1] === true ? await (await file.getFile()).text() : null;
-			return {reply, text};
-		} finally {
-			worker?.terminate();
-			await root.removeEntry(fileName).catch(() => {});
+// The bundled asset that Directory.initWorker loads on WebKit (utils/dirrWorker.ts) runs as a
+// same-origin classic Worker and writes via FileSystemFileHandle.createSyncAccessHandle().
+// Playwright's default WebKit context is ephemeral (OPFS getDirectory() rejects with UnknownError),
+// so WebKit uses a persistent profile directory to exercise the real OPFS write path under CSP.
+test("the bundled dirrWorker loads and writes to OPFS under the policy", async ({
+	page,
+	browser,
+	browserName,
+	baseURL,
+}) => {
+	const workerFile = builtAsset("dirrWorker");
+	let persistent: BrowserContext | undefined;
+	let userDataDir: string | undefined;
+	try {
+		const targetPage =
+			browserName === "webkit"
+				? await (async () => {
+						userDataDir = mkdtempSync(join(tmpdir(), "machloket-webkit-opfs-"));
+						persistent = await browser.browserType().launchPersistentContext(userDataDir, {
+							baseURL,
+						});
+						const previewOrigin = new URL(baseURL!).origin;
+						await persistent.route(
+							(url) => url.origin !== previewOrigin,
+							(route) => route.abort(),
+						);
+						return persistent.pages()[0] ?? (await persistent.newPage());
+					})()
+				: page;
+		const persistentViolations = persistent ? await watchCspViolations(persistent) : null;
+		const errors: string[] = [];
+		targetPage.on("pageerror", (error) => errors.push(error.message));
+		await targetPage.goto("/");
+		await expect(targetPage.locator("body")).toBeAttached();
+		const outcome = await targetPage.evaluate(async (url) => {
+			const fileName = `csp-dirr-worker-${Math.random().toString(36).slice(2)}.txt`;
+			const root = await navigator.storage.getDirectory();
+			const file = await root.getFileHandle(fileName, {create: true});
+			let worker: Worker | undefined;
+			try {
+				worker = new Worker(url);
+				const payload = new TextEncoder().encode("written by dirrWorker");
+				const token = 42;
+				const reply = await new Promise<unknown>((resolve) => {
+					const timer = setTimeout(() => resolve("no reply in 5 s"), 5000);
+					worker!.onmessage = (event) => {
+						clearTimeout(timer);
+						resolve(event.data);
+					};
+					worker!.onerror = (event) => {
+						clearTimeout(timer);
+						resolve(`worker error: ${event.message || "unknown"}`);
+					};
+					worker!.postMessage([file, payload.buffer, token]);
+				});
+				const text =
+					Array.isArray(reply) && reply[1] === true ? await (await file.getFile()).text() : null;
+				return {reply, text};
+			} finally {
+				worker?.terminate();
+				await root.removeEntry(fileName).catch(() => {});
+			}
+		}, `/assets/${workerFile}`);
+		expect(outcome).toEqual({reply: [42, true], text: "written by dirrWorker"});
+		expect(errors).toEqual([]);
+		if (persistentViolations) {
+			expect(persistentViolations, CSP_VIOLATIONS).toEqual([]);
 		}
-	}, `/assets/${workerFiles[0]}`);
-	expect(outcome).toEqual({reply: [42, true], text: "written by dirrWorker"});
-	expect(errors).toEqual([]);
+	} finally {
+		await persistent?.close();
+		if (userDataDir) rmSync(userDataDir, {recursive: true, force: true});
+	}
 });
