@@ -1,0 +1,30 @@
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=b0f9891d
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=b0f9891d
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=b0f9891d
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+ Test Files  383 passed (383)
+      Tests  4931 passed (4931)
+   Start at  04:51:39
+   Duration  114.99s (tests 83%, import 9%, worker 8%, setup 1%)
+
+rc=0
