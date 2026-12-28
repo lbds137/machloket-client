@@ -4,6 +4,7 @@ title: 'Review lows: remaining UI, settings, MFA test helpers, and PR #541 follo
 status: To Do
 assignee: []
 created_date: '2026-12-28T07:37:44Z'
+updated_date: '2026-12-28T08:40:41Z'
 labels:
   - review-lows
   - ui
@@ -36,3 +37,9 @@ From PR #541 (db04e987, r1 PASS 0M/6L):
 - (5) Scope fillPasswordChange query in mfaFormRetry.test.ts to the sub-form root rather than document.querySelector.
 - (6) Optionally reuse stripScheme in user.ts:1609.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-28 (PR #542 1a0690bf, r1 BLOCK 1M/7L -> r2 PASS 0M/2L): (1) Users with gatewayCompression:true saved under the old default keep compression off (decide migrate vs document, devSettings.ts); (2) JSON framer rescans from start on incomplete chunks (quadratic on large split READY, localuser.ts:1514-1567); (3) consider extracting JSON framer to pure helper under utils/ with unit tests; (4) add tests for object split across decompressed chunks and skipping leading non-{ garbage; (5) optionally drop await on w.write(chunk.buffer).catch(failDecompress) to avoid coupling frame processing to handleEvent; (6) optionally console.warn on binary frames when compression is off (localuser.ts:1591); (7) draft blob URLs left in other channels or on account switch/logout are still unrevoked; (8) dev-server __BUILD_REVISION__ now stays at startup commit until restart (vite.config.js:101).
+<!-- SECTION:NOTES:END -->
