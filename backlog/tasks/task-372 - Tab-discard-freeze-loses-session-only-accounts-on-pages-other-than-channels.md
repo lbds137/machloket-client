@@ -1,10 +1,10 @@
 ---
 id: TASK-372
 title: Tab discard (freeze) loses session-only accounts on pages other than /channels
-status: To Do
+status: Deferred
 assignee: []
 created_date: '2026-12-27T04:07:09Z'
-updated_date: '2026-12-27T04:08:31Z'
+updated_date: '2026-12-28T14:36:57Z'
 labels:
   - accounts
 dependencies: []
@@ -15,6 +15,8 @@ ordinal: 296960
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
+Deferred on 12-28 (Lila). Trigger: owner reverses idle-token ruling or real-world discard reports.
+
 From PR #499 (TASK-130) review note: browsers discard/freeze background tabs without running pagehide-style unload recovery on pages other than /channels, which drops in-memory session-only accounts on those pages. Tracked here as a Low follow-up.
 <!-- SECTION:DESCRIPTION:END -->
 

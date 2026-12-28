@@ -1,10 +1,10 @@
 ---
 id: TASK-30
 title: 'Mock fixture: one history served to every channel id'
-status: To Do
+status: Deferred
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-17T20:11:00Z'
+updated_date: '2026-12-28T14:36:23Z'
 labels:
   - e2e
   - test-robustness
@@ -17,6 +17,8 @@ ordinal: 510
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
+Deferred on 12-28 (Lila). Trigger: next e2e/mock/index.ts touch.
+
 Any spec opening two message-bearing channels gets shared message ids, which the client's user-wide maps treat as one chain (cost 11-02: a false data-loss bug, ~1h of probing). Fix: serve full history for the primary channel id only, per-channel/empty for extras; check which existing specs read history in a second channel. Trigger: the next spec needing second-channel history, or the next mock change.
 <!-- SECTION:DESCRIPTION:END -->
 

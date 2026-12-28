@@ -1,10 +1,10 @@
 ---
 id: TASK-54
 title: i18n rider pack
-status: To Do
+status: Deferred
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-11-20T02:42:00Z'
+updated_date: '2026-12-28T14:36:27Z'
 labels:
   - i18n
   - deferred
@@ -16,6 +16,8 @@ ordinal: 750
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
+Deferred on 12-28 (Lila). Trigger: next i18n/translator pass.
+
 (a) PLURAL gate: pluralClass selects by Intl category only while the app language is cs; a new 3-form block in another few-rule locale (pl/ru/lt/mk) MUST NOT silently switch mapping — extend the gate per language deliberately.
 (b) The lfn picker stays held (constructed language, machine output would be wrong in uncatchable ways) — revisit only on the owner's word, precondition a human-quality ~899-string translation.
 (c) Locale he is missing (falls back to en) — owner to open some day.

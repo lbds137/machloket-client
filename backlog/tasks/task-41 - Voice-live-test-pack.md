@@ -1,10 +1,10 @@
 ---
 id: TASK-41
 title: Voice live-test pack
-status: To Do
+status: Deferred
 assignee: []
 created_date: '2026-11-19T22:20:00Z'
-updated_date: '2026-12-23T02:23:20Z'
+updated_date: '2026-12-28T14:36:10Z'
 labels:
   - voice-media
   - probe-first
@@ -17,6 +17,8 @@ ordinal: 620
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
+Deferred on 12-28 (Lila). Trigger: next live voice-server test session.
+
 Needs a live voice session (the family's trigger):
 - startWS continuation after the url/ws-open awaits is not tied to its join: a leave then rejoin before it resumes lets the stale continuation proceed — join generation counter checked after each await.
 - startVideo (`src/webpage/voice.ts:1042-1045`) guards its 100 ms `while (!this.cam)` wait only on `!this.open`: a leave and rejoin within 100 ms lets the stale loop attach to the new call's `cam` — same join-generation-counter class (from PR #167 review).
