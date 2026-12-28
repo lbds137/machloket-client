@@ -98,11 +98,17 @@ test.describe("landing", () => {
 });
 
 test("capture: GIF picker (phone)", async ({page, mockInstance}) => {
-	await openMockChannel(page);
 	void mockInstance;
 
-	// The mock returns 404 for the KLIPY key by default; answer the key route and
-	// api.klipy.com with empty results so the picker renders its search box for the shot.
+	// The mock advertises no GIF providers and returns 404 for the KLIPY key by default;
+	// answer both routes and api.klipy.com before boot so the picker renders its search box.
+	await page.route("**/_spacebar/api/v1/integrations/gif", (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify({providers: ["klipy"]}),
+		}),
+	);
 	await page.route("**/_spacebar/api/v1/integrations/gif/klipy", (route) =>
 		route.fulfill({
 			status: 200,
@@ -120,6 +126,7 @@ test("capture: GIF picker (phone)", async ({page, mockInstance}) => {
 			),
 		});
 	});
+	await openMockChannel(page);
 
 	await page.locator("#gifTB").click();
 	// The search box is only added after trending parses — proving the picker
