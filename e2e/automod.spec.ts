@@ -332,12 +332,13 @@ test.describe("AutoMod alert notice (type 24) moderator delete and phone layout"
 			const pane = document.getElementById("channelw");
 			return {
 				notice: el.scrollWidth - el.clientWidth,
-				pane: pane ? pane.scrollWidth - pane.clientWidth : 0,
+				pane: pane ? pane.scrollWidth - pane.clientWidth : null,
 				doc: document.documentElement.scrollWidth - window.innerWidth,
 			};
 		});
 		expect(overflow.notice).toBeLessThanOrEqual(1);
-		expect(overflow.pane).toBeLessThanOrEqual(1);
+		expect(overflow.pane, "#channelw pane missing").not.toBeNull();
+		expect(overflow.pane!).toBeLessThanOrEqual(1);
 		expect(overflow.doc).toBeLessThanOrEqual(1);
 
 		const deleteBtn = notice.getByRole("button", {name: EN.automod.alertDelete, exact: true});

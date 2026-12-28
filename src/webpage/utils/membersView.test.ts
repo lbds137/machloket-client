@@ -6,8 +6,9 @@ await import("../localuser");
 const {I18n} = await import("../i18n");
 const {Contextmenu} = await import("../contextmenu");
 const {installDrawerSwipe, drawerSwipeJustEnded} = await import("./drawerSwipe");
-const {installMembersView, consumeMembersPop, closeMembersOnNavigation} =
+const {installMembersView, consumeMembersPop, closeMembersOnNavigation, setBeforeMembersOpen} =
 	await import("./membersView");
+const {inPhoneLayout} = await import("./phoneLayout");
 
 await I18n.done;
 
@@ -61,6 +62,7 @@ beforeEach(() => {
 afterEach(() => {
 	expect(membersShown(), "test left members view open").toBe(false);
 	expect(document.querySelector("[inert]:not(#sideContainDiv)"), "still covered").toBeNull();
+	expect(membersPanel.inert, "sideContainDiv inertness matches layout").toBe(inPhoneLayout());
 	expect(
 		(history.state as {machloketMembersView?: boolean} | null)?.machloketMembersView,
 		"test left members marker current in history",
@@ -591,5 +593,31 @@ describe("Escape", () => {
 		press(maintoggleIcon);
 		expect(membersShown()).toBe(false);
 		await pop;
+	});
+});
+
+describe("before-open hooks", () => {
+	it("setBeforeMembersOpen runs multiple registered hooks and unsubscribes individually", async () => {
+		const calls: string[] = [];
+		const offFirst = setBeforeMembersOpen(() => calls.push("first"));
+		const offSecond = setBeforeMembersOpen(() => calls.push("second"));
+		try {
+			const pop = openAndView();
+			expect(calls).toEqual(["first", "second"]);
+			maintoggleIcon.click();
+			expect(membersShown()).toBe(false);
+			await pop;
+
+			offFirst();
+			calls.length = 0;
+			const pop2 = openAndView();
+			expect(calls).toEqual(["second"]);
+			maintoggleIcon.click();
+			expect(membersShown()).toBe(false);
+			await pop2;
+		} finally {
+			offFirst();
+			offSecond();
+		}
 	});
 });

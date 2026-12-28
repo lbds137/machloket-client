@@ -191,13 +191,83 @@ describe("message member hydration", () => {
 				},
 				channel as never,
 			);
-			await Promise.resolve();
-			await Promise.resolve();
+			await vi.waitFor(() => {
+				expect(msg.member?.id).toBe("u-new");
+				expect(msg.member?.nick).toBe("NewbieNick");
+			});
 			expect(unhandled).toEqual([]);
-			expect(msg.member?.id).toBe("u-new");
-			expect(msg.member?.nick).toBe("NewbieNick");
 		} finally {
 			window.removeEventListener("unhandledrejection", onRejection);
+		}
+	});
+
+	it("logs Member.new hydration rejections instead of swallowing them silently", async () => {
+		const {Member} = await import("./member");
+		const err = new Error("hydration boom");
+		const newSpy = vi.spyOn(Member, "new").mockRejectedValueOnce(err);
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const localuser = Object.assign(lookupUser(), {
+				guilds: [] as unknown[],
+				memberListUpdate: vi.fn(),
+				resolvemember: vi.fn(async () => undefined),
+				user: {id: "me"},
+				headers: {},
+			});
+			const guild = {
+				id: "g1",
+				localuser,
+				members: new Set(),
+				roleids: new Map(),
+				recalcPrivate: vi.fn(),
+				ownMemberLanded: vi.fn(),
+			};
+			localuser.guilds.push(guild);
+			const channel = {
+				id: "c1",
+				guild,
+				localuser,
+				headers: {},
+				messages: new Map(),
+				lastmessageid: "0",
+				infinite: {snapBottom: () => () => {}},
+			};
+			new Message(
+				{
+					id: "m-err",
+					channel_id: "c1",
+					guild_id: "g1",
+					author: {id: "u-err", username: "erruser", discriminator: "0001", avatar: null},
+					member: {
+						id: "u-err",
+						guild_id: "g1",
+						nick: "ErrNick",
+						roles: [],
+						joined_at: "2025-01-01T00:00:00.000Z",
+						premium_since: null,
+						deaf: false,
+						mute: false,
+						pending: false,
+					},
+					content: "hello",
+					timestamp: "2025-01-01T00:00:00.000Z",
+					edited_timestamp: null,
+					tts: false,
+					mention_everyone: false,
+					mentions: [],
+					attachments: [],
+					embeds: [],
+					pinned: false,
+					type: 0,
+				},
+				channel as never,
+			);
+			await vi.waitFor(() => {
+				expect(errorSpy).toHaveBeenCalledWith("[Message] failed to hydrate member", err);
+			});
+		} finally {
+			newSpy.mockRestore();
+			errorSpy.mockRestore();
 		}
 	});
 });

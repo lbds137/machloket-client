@@ -17,12 +17,16 @@ let suppressPop = false;
 /** A marker entry is being skipped: the pop landing past it is real navigation. */
 let skipLanding = false;
 let page: HTMLElement | null = null;
-let beforeMembersOpen: (() => void) | undefined;
+const beforeMembersOpen = new Set<() => void>();
 
 /** Registers a hook run just before the members view opens (e.g. ending an in-flight search
- * slide-out on the shared panel) without introducing a membersView <-> searchView import cycle. */
-export function setBeforeMembersOpen(fn: () => void) {
-	beforeMembersOpen = fn;
+ * slide-out on the shared panel) without introducing a membersView <-> searchView import cycle.
+ * Returns an unsubscribe callback. */
+export function setBeforeMembersOpen(fn: () => void): () => void {
+	beforeMembersOpen.add(fn);
+	return () => {
+		beforeMembersOpen.delete(fn);
+	};
 }
 
 function membersOpen() {
@@ -56,7 +60,7 @@ function setMembersOpen(open: boolean) {
 	if (open) {
 		// Finish any in-flight search slide-out so its closing class and inert cover don't linger
 		// over the shared panel.
-		beforeMembersOpen?.();
+		for (const fn of beforeMembersOpen) fn();
 		// Search-panel residue on the shared container would keep the slide-in selector
 		// (`:not(.hideSearchDiv)`) from matching; opening the view explicitly clears it.
 		document.getElementById("sideContainDiv")?.classList.remove("hideSearchDiv");

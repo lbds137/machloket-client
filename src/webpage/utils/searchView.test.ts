@@ -6,12 +6,16 @@ import {page as browserPage, userEvent} from "vitest/browser";
 await import("../localuser");
 const {I18n} = await import("../i18n");
 const {installDrawerSwipe} = await import("./drawerSwipe");
-const {phoneLayoutQuery} = await import("./phoneLayout");
+const {inPhoneLayout, phoneLayoutQuery} = await import("./phoneLayout");
 const {installMembersView, consumeMembersPop} = await import("./membersView");
-const {installSearchView, consumeSearchPop, closeSearchOnNavigation, SEARCH_RESULT_CLASS} =
-	await import("./searchView");
-const {focusMessageBox} = await import("./panelFocus");
-const {actAsRow, fromKeyboard} = await import("./viewKeys");
+const {
+	installSearchView,
+	consumeSearchPop,
+	closeSearchOnNavigation,
+	SEARCH_RESULT_CLASS,
+	wireSearchResultActivation,
+} = await import("./searchView");
+const {actAsRow} = await import("./viewKeys");
 
 await I18n.done;
 
@@ -64,6 +68,7 @@ beforeEach(() => {
 afterEach(() => {
 	expect(searchShown(), "test left search view open").toBe(false);
 	expect(document.querySelector("[inert]:not(#sideContainDiv)"), "still covered").toBeNull();
+	expect(panel.inert, "sideContainDiv inertness matches layout").toBe(inPhoneLayout());
 	expect(page.classList.contains("mobileMembersOpen"), "test left members view open").toBe(false);
 	expect(
 		(history.state as {machloketSearchView?: boolean} | null)?.machloketSearchView,
@@ -524,7 +529,9 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		await browserPage.viewport(...size);
 		await changed;
 	};
-	afterEach(() => browserPage.viewport(...PHONE));
+	afterEach(async () => {
+		if (!inPhoneLayout()) await layout(PHONE);
+	});
 
 	it("leaves the magnifier to the header while wide", async () => {
 		const {headerHandler} = install();
@@ -641,11 +648,8 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		const sideDiv = page.querySelector<HTMLElement>("#sideDiv")!;
 		const result = sideDiv.querySelector<HTMLElement>("." + SEARCH_RESULT_CLASS)!;
 		actAsRow(result, "article", "a search result");
-		const jumped = vi.fn();
-		result.addEventListener("click", (event) => {
-			jumped();
-			if (fromKeyboard(event)) focusMessageBox(sideDiv, "searchBox", "searchX");
-		});
+		const jumped = vi.fn(async () => {});
+		wireSearchResultActivation(result, sideDiv, panel, jumped);
 
 		searchX.click();
 		expect(searchShown()).toBe(true);
@@ -654,9 +658,11 @@ describe("a window that changes between the phone layout and a wide one", () => 
 		expect(document.activeElement).toBe(result);
 		await userEvent.keyboard("{Enter}");
 
-		expect(jumped).toHaveBeenCalledTimes(1);
+		await vi.waitFor(() => {
+			expect(jumped).toHaveBeenCalledTimes(1);
+			expect(document.activeElement).toBe(typebox);
+		});
 		expect(panel.inert).toBe(true);
-		expect(document.activeElement).toBe(typebox);
 
 		await afterCloseWindow();
 		expect(panel.inert).toBe(true);

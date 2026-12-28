@@ -103,17 +103,11 @@ test("the member menu orders roles, then moderation, then copy-id, with dividers
 
 	const seen = await rows();
 	const start = seen.indexOf(addRole);
-	expect(start, `Add roles row in ${JSON.stringify(seen)}`).toBeGreaterThan(-1);
-	expect(seen.slice(start, start + 8), `rows from Add roles in ${JSON.stringify(seen)}`).toEqual([
-		addRole,
-		removeRole,
-		"---",
-		timeout,
-		kick,
-		ban,
-		"---",
-		copyId,
-	]);
+	expect(start, `Add roles row in ${JSON.stringify(seen)}`).toBeGreaterThan(0);
+	expect(
+		seen.slice(start - 1, start + 8),
+		`rows from Add roles in ${JSON.stringify(seen)}`,
+	).toEqual(["---", addRole, removeRole, "---", timeout, kick, ban, "---", copyId]);
 
 	// Red: Block and the moderation rows resolve to what `color: "red"` sets (var(--red)),
 	// and the non-destructive rows do not.

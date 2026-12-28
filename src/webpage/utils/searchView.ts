@@ -11,6 +11,7 @@ import {handOffMembersView, setBeforeMembersOpen} from "./membersView.js";
 import {installOverlaySwipe} from "./drawerSwipe.js";
 import {passMarker} from "./historyMove.js";
 import {setCovered, setSidePanelOpen} from "./covers.js";
+import {focusMessageBox} from "./panelFocus.js";
 import {chatInFront, inPhoneLayout, onPhoneLayoutChange} from "./phoneLayout.js";
 import {actAsButton, closeOnEscape, focusOpenChannel, fromKeyboard} from "./viewKeys.js";
 
@@ -28,6 +29,25 @@ export type SearchViewDeps = {
  * dupe builds (buildhtml(_, true)), which never get .messagediv, so the result-tap close keys
  * on this instead. */
 export const SEARCH_RESULT_CLASS = "searchViewResult";
+
+/** Wires click/Enter activation on a rendered search result row: hides the search panel,
+ * runs the jump handler, and moves keyboard focus to the composer (or back to the search box). */
+export function wireSearchResultActivation(
+	html: HTMLElement,
+	sideDiv: HTMLElement,
+	sideContainDiv: HTMLElement,
+	onFocus: () => Promise<void>,
+) {
+	html.addEventListener("click", async (event) => {
+		try {
+			sideContainDiv.classList.add("hideSearchDiv");
+			await onFocus();
+		} catch (e) {
+			console.error(e);
+		}
+		if (fromKeyboard(event)) focusMessageBox(sideDiv, "searchBox", "searchX");
+	});
+}
 
 let installed = false;
 let suppressPop = false;

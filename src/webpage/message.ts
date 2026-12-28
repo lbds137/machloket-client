@@ -1009,7 +1009,9 @@ class Message extends SnowFlake {
 				(_) => {
 					this.member = _ as Member;
 				},
-				() => {},
+				(err) => {
+					console.error("[Message] failed to hydrate member", err);
+				},
 			);
 		}
 		if (messagejson.mentions)
@@ -1760,7 +1762,6 @@ class Message extends SnowFlake {
 
 			replyline.classList.add("flexltr", "replyflex");
 			const targetId = this.message_reference.message_id;
-			if (targetId) replyline.dataset.replyTarget = targetId;
 			// TODO: Fix this
 			this.channel
 				.getmessage(targetId as string)
@@ -1864,6 +1865,7 @@ class Message extends SnowFlake {
 				automodAlert,
 				this.guild?.id,
 			);
+			const initialAuthorName = this.member?.name ?? this.author.name;
 			const notice = document.createElement("div");
 			notice.classList.add("automodNotice");
 			notice.dataset.outcome = automodAlert.decisionOutcome;
@@ -1872,7 +1874,7 @@ class Message extends SnowFlake {
 				"aria-label",
 				automodAlertSummary(
 					automodAlert,
-					this.author.name,
+					initialAuthorName,
 					targetChannel?.name,
 					Boolean(automodAlert.channelId),
 				),
@@ -1912,7 +1914,7 @@ class Message extends SnowFlake {
 			const authorBtn = document.createElement("button");
 			authorBtn.type = "button";
 			authorBtn.classList.add("automodNoticeLink", "automodNoticeAuthor");
-			authorBtn.textContent = isolate(this.author.name);
+			authorBtn.textContent = isolate(initialAuthorName);
 			this.author.bind(authorBtn, this.guild, false);
 			Member.resolveMember(this.author, this.guild)
 				.then((member) => {

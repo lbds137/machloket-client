@@ -41,6 +41,7 @@ import {
 	parseStoredAccounts,
 	pingResponse,
 	rekeyStoredUsers,
+	rotatedTokenOf,
 	serialiseForStore,
 	adoptRediscovered,
 } from "./utils/utils.js";
@@ -124,7 +125,7 @@ import {PromiseLock} from "./utils/promiseLock.js";
 import {CDNParams} from "./utils/cdnParams.js";
 import {belowTop} from "./utils/dragPosition.js";
 import {showChat, showChatOnOpen} from "./utils/phoneLayout.js";
-import {SEARCH_RESULT_CLASS} from "./utils/searchView.js";
+import {SEARCH_RESULT_CLASS, wireSearchResultActivation} from "./utils/searchView.js";
 import {CLOSING} from "./utils/layers.js";
 import {
 	enterPanel,
@@ -5425,10 +5426,7 @@ class Localuser {
 					const form = security.addSubForm(
 						I18n.localuser.changeEmail(),
 						(res) => {
-							const body = res as {newToken?: unknown; token?: unknown} | null | undefined;
-							this.adoptRotatedToken(
-								typeof body?.newToken === "string" && body.newToken ? body.newToken : body?.token,
-							);
+							this.adoptRotatedToken(rotatedTokenOf(res));
 							security.returnFromSub();
 						},
 						{
@@ -5467,10 +5465,7 @@ class Localuser {
 					const form = security.addSubForm(
 						I18n.localuser.changePassword(),
 						(res) => {
-							const body = res as {newToken?: unknown; token?: unknown} | null | undefined;
-							this.adoptRotatedToken(
-								typeof body?.newToken === "string" && body.newToken ? body.newToken : body?.token,
-							);
+							this.adoptRotatedToken(rotatedTokenOf(res));
 							security.returnFromSub();
 						},
 						{
@@ -8369,15 +8364,9 @@ class Localuser {
 						html.classList.add(SEARCH_RESULT_CLASS);
 						actAsRow(html, "article", message.spokenText());
 						if (message.div) console.error(message.div);
-						html.addEventListener("click", async (event) => {
-							try {
-								sideContainDiv.classList.add("hideSearchDiv");
-								await message.channel.focus(message.id);
-							} catch (e) {
-								console.error(e);
-							}
-							if (fromKeyboard(event)) focusMessageBox(sideDiv, "searchBox", "searchX");
-						});
+						wireSearchResultActivation(html, sideDiv, sideContainDiv, () =>
+							message.channel.focus(message.id),
+						);
 						sideDiv.append(html);
 						htmls.push(html);
 					}
