@@ -10,7 +10,13 @@ import {
 	MOCK_USER_ID,
 	type MockInstanceOptions,
 } from "./mock";
-import type {channeljson, memberjson, messagejson, rolesjson} from "../src/webpage/jsontypes";
+import type {
+	channeljson,
+	memberjson,
+	messagejson,
+	presencejson,
+	rolesjson,
+} from "../src/webpage/jsontypes";
 
 // Documentation captures for the emoji/composer comparison rows (scope doc:
 // docs/local/ux-compare/emoji-composer-scope.md, screenshot pass). NOT regression
@@ -278,6 +284,27 @@ function makeLandingMember(user: (typeof LANDING_USERS)[keyof typeof LANDING_USE
 	};
 }
 
+function makeLandingPresence(
+	user: (typeof LANDING_USERS)[keyof typeof LANDING_USERS],
+	status: "online" | "idle" | "dnd" | "offline",
+): presencejson {
+	return {
+		status,
+		since: null,
+		activities: [],
+		afk: status === "idle",
+		user: {
+			id: user.id,
+			username: user.username,
+			discriminator: user.discriminator,
+			avatar: user.avatar,
+			bot: user.bot,
+			public_flags: user.public_flags,
+			accent_color: user.accent_color,
+		},
+	};
+}
+
 function makeLandingMsg(
 	id: string,
 	author: (typeof LANDING_USERS)[keyof typeof LANDING_USERS],
@@ -331,6 +358,12 @@ const LANDING_MOCK_OPTIONS: MockInstanceOptions = {
 		makeLandingMember(LANDING_USERS.tariq),
 		makeLandingMember(LANDING_USERS.nora),
 		makeLandingMember(LANDING_USERS.devon),
+	],
+	presences: [
+		makeLandingPresence(LANDING_USERS.maya, "online"),
+		makeLandingPresence(LANDING_USERS.tariq, "online"),
+		makeLandingPresence(LANDING_USERS.nora, "online"),
+		makeLandingPresence(LANDING_USERS.devon, "idle"),
 	],
 	messages: [
 		makeLandingMsg(
@@ -413,6 +446,14 @@ test.describe("landing hero slides (TASK-128)", () => {
 		await openMockChannel(page);
 		await expect(page.getByText("Birchwood Commons", {exact: true}).first()).toBeVisible();
 		await expect(page.getByText("Cardamom", {exact: false}).first()).toBeVisible();
+		const memberList = page.locator("#sideDiv");
+		await expect(memberList).toContainText("Moderator");
+		await expect(memberList).toContainText("Events");
+		await expect(memberList).toContainText("Online");
+		for (const name of ["maya_lin", "tariq_h", "nora_v", "devon_k"]) {
+			await expect(memberList).toContainText(name);
+		}
+		await expect(memberList).not.toContainText("Offline");
 		await shot(page, "landing-ss1.png");
 	});
 
