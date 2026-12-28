@@ -13,7 +13,13 @@ import {acceptInvite} from "./utils/acceptInvite.js";
 import {apiFetch} from "./utils/apiFetch.js";
 import {DEFAULT_ANIMATE_GIFS, getPreferences} from "./utils/storage/userPreferences.js";
 import {createGifPauseButton, effectiveAnimateMode} from "./utils/gifPlayback.js";
-import {gateMediaAll, MediaGate, type LoadedOrigins, type MediaHosts} from "./utils/mediaGate.js";
+import {
+	gateMediaAll,
+	MediaGate,
+	withKlipy,
+	type LoadedOrigins,
+	type MediaHosts,
+} from "./utils/mediaGate.js";
 import {hasKlipyProvider, isKlipyMediaUrl} from "./utils/klipy.js";
 
 /** The hosts that serve YouTube's embeddable player. */
@@ -318,19 +324,17 @@ class Embed {
 	get localuser() {
 		return this.guild.localuser;
 	}
+	/** Resolves the owning account once across guild and DM channel shapes. */
+	private get resolvedLocaluser() {
+		return this.message?.channel?.guild?.localuser ?? this.message?.channel?.localuser;
+	}
 	/** Whether the account's instance offers KLIPY in its GIF providers. */
 	private get klipyEnabled(): boolean {
-		const providers =
-			this.message?.channel?.guild?.localuser?.gifProviders ??
-			this.message?.channel?.localuser?.gifProviders;
-		return hasKlipyProvider(providers);
+		return hasKlipyProvider(this.resolvedLocaluser?.gifProviders);
 	}
 	/** The account's own hosts for the media gate; none known (a bare owner) means none is own. */
 	private get mediaHosts(): MediaHosts | undefined {
-		const info =
-			this.message?.channel?.guild?.localuser?.info ?? this.message?.channel?.localuser?.info;
-		if (!info) return this.klipyEnabled ? {klipy: true} : undefined;
-		return this.klipyEnabled ? {...info, klipy: true} : info;
+		return withKlipy(this.resolvedLocaluser?.info, this.klipyEnabled);
 	}
 	/** `build()` at once when every address in `urls` is own or instance-enabled KLIPY media, or
 	 * from an origin this embed's Load already allowed; otherwise behind one Load row naming the

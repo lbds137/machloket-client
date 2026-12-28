@@ -170,7 +170,13 @@ it("clears prior TOS text and ignores a stale /ping answer after switching insta
 	for (let tick = 0; tick < 5; tick++) await new Promise((done) => setTimeout(done, 0));
 	expect(tosArea().textContent).toBe(I18n.register.noTOS());
 
+	// Accepting TOS on the current instance and switching to another clears both text and checkbox.
+	const checkbox = newest<HTMLInputElement>('input[type="checkbox"]');
+	checkbox.click();
+	expect(checkbox.checked).toBe(true);
+
 	// Switching to an instance whose /ping fails clears the previous instance's TOS immediately.
 	await pickInstance("http://tos-down.test");
 	expect(tosArea().textContent).toBe("");
+	expect(checkbox.checked).toBe(false);
 });

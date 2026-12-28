@@ -7,7 +7,13 @@ import {createImg} from "./utils/utils.js";
 import {createGifPauseButton} from "./utils/gifPlayback.js";
 import {attachmentUrl, CDN_LINK_MARGIN_MS} from "./utils/netUtils.js";
 import {getSensitiveContentSync} from "./utils/sensitiveContent.js";
-import {gateMedia, isDirectMedia, loadPrompt, type MediaHosts} from "./utils/mediaGate.js";
+import {
+	gateMedia,
+	isDirectMedia,
+	loadPrompt,
+	withKlipy,
+	type MediaHosts,
+} from "./utils/mediaGate.js";
 import {hasKlipyProvider} from "./utils/klipy.js";
 /** The picture in each drawn box that has no cover, or one that was lifted. Kept by box and not by
  * file: the pins and a report's preview draw the chat's own files again, with covers of their own. */
@@ -37,8 +43,7 @@ class File {
 		const klipy = this.owner?.localuser
 			? hasKlipyProvider(this.owner.localuser.gifProviders)
 			: Boolean(this.hosts?.klipy);
-		if (!info) return klipy ? {klipy: true} : undefined;
-		return klipy ? {...info, klipy: true} : info;
+		return withKlipy(info, klipy);
 	}
 	/** Whether drawing this file would fetch from a host other than the account's own unasked. */
 	heldForTap() {

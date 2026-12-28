@@ -41,6 +41,7 @@ export async function makeRegister(
 				form.setHidden(signupCode, true);
 			}
 			md.textContent = "";
+			check.checked = false;
 			tosLogic(md, info, () => registerInstance === info);
 			apiFetch(trimTrailingSlashes(info.api) + "/policies/instance/config")
 				.then((r) =>

@@ -5,6 +5,12 @@ import {isKlipyMediaUrl} from "./klipy.js";
  * `klipy` is true only when this server offers KLIPY in its GIF providers. */
 export type MediaHosts = {cdn?: string; api?: string; klipy?: boolean};
 
+/** Merges KLIPY direct-load eligibility into `info`. */
+export function withKlipy(info: MediaHosts | undefined, klipy: boolean): MediaHosts | undefined {
+	if (!info) return klipy ? {klipy: true} : undefined;
+	return klipy ? {...info, klipy: true} : info;
+}
+
 function originOf(url: string | undefined) {
 	if (!url) return undefined;
 	try {

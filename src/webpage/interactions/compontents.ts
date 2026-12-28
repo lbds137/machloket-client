@@ -20,7 +20,7 @@ import {FancySelect} from "../utils/fancySelect.js";
 import {fetchRetryOnce} from "../utils/rateLimit.js";
 import {getSensitiveContentSync} from "../utils/sensitiveContent.js";
 import {hasKlipyProvider} from "../utils/klipy.js";
-import type {MediaHosts} from "../utils/mediaGate.js";
+import {withKlipy, type MediaHosts} from "../utils/mediaGate.js";
 import {File} from "../file.js";
 
 abstract class compObj {
@@ -43,10 +43,7 @@ abstract class compObj {
 		return this.owner.owner.info;
 	}
 	get mediaHosts(): MediaHosts | undefined {
-		const info = this.info;
-		const klipy = hasKlipyProvider(this.localuser?.gifProviders);
-		if (!info) return klipy ? {klipy: true} : undefined;
-		return klipy ? {...info, klipy: true} : info;
+		return withKlipy(this.info, hasKlipyProvider(this.localuser?.gifProviders));
 	}
 	get message() {
 		return this.owner.owner instanceof Message ? this.owner.owner : undefined;
