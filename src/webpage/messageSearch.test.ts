@@ -213,7 +213,7 @@ it("a DM search with no channel open asks nothing", async () => {
 	Object.assign(localuser, {lookingguild: {id: "@me"}, channelfocus: undefined});
 
 	localuser.mSearch("hello");
-	await new Promise((r) => setTimeout(r, 50));
+	await drain();
 
 	expect(sent).toEqual([]);
 });
@@ -260,7 +260,7 @@ it("an answer to a search the user has replaced is dropped, refusal or not", asy
 	localuser.mSearch("first");
 	localuser.curSearch = Symbol("a newer search");
 	answer(Response.json({code: 50001, message: "Missing Access"}, {status: 403}));
-	await new Promise((r) => setTimeout(r, 50));
+	await drain();
 
 	expect(sideDiv.textContent).toBe("");
 });

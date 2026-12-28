@@ -595,3 +595,142 @@ it("TASK-373: onPageHide leaves zero cleanup timers even if a later syncPendingH
 	expect(secondAt).not.toBe(firstAt);
 	expect(vi.getTimerCount()).toBe(0);
 });
+
+it("TASK-375: late sessionStorage hand-off from outgoing page's pagehide is adopted and cleared", () => {
+	const full = stubFullLocalStorage();
+	const clock = mockClock();
+
+	adduser(account("late-carry@session-nav.test"));
+	// Outgoing page consumed the carry before bfcache restore, so pageshow saw null and dropped.
+	window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+
+	const otherUid = "late-carry@session-nav.testhttp://session-nav.test";
+	const payload = JSON.stringify({
+		currentuser: otherUid,
+		users: {[otherUid]: account("late-carry@session-nav.test")},
+	});
+	const at = String(clock.start + 10);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, payload);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, at);
+	clock.set(clock.start + 20);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: ACCOUNT_HANDOFF_AT_KEY,
+			newValue: at,
+			storageArea: sessionStorage,
+		}),
+	);
+
+	// Keys cleared immediately so zero tokens remain at rest in sessionStorage.
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+	// Adopted with explicit null base so a foreign localStorage account survives rebase.
+	full.mockRestore();
+	localStorage.setItem(
+		"userinfos",
+		JSON.stringify({
+			currentuser: null,
+			users: {
+				"foreign@session-nav.testhttp://session-nav.test": account("foreign@session-nav.test"),
+			},
+		}),
+	);
+	const merged = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
+	expect(merged.users[otherUid]).toBeDefined();
+	expect(merged.users["foreign@session-nav.testhttp://session-nav.test"]).toBeDefined();
+});
+
+it("TASK-375: storage event ignores localStorage, unrelated keys, and null newValue", () => {
+	stubFullLocalStorage();
+	const clock = mockClock();
+
+	const own = adduser(account("ignore-ev@session-nav.test"));
+	const at = String(clock.start + 10);
+	const otherUid = "other@session-nav.testhttp://session-nav.test";
+	const payload = JSON.stringify({
+		currentuser: otherUid,
+		users: {[otherUid]: account("other@session-nav.test")},
+	});
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, payload);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, at);
+
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: ACCOUNT_HANDOFF_AT_KEY,
+			newValue: at,
+			storageArea: localStorage,
+		}),
+	);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: "unrelated-key",
+			newValue: at,
+			storageArea: sessionStorage,
+		}),
+	);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: ACCOUNT_HANDOFF_AT_KEY,
+			newValue: null,
+			storageArea: sessionStorage,
+		}),
+	);
+
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBe(payload);
+	const active = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
+	expect(active.users[own.uid]).toBeDefined();
+	expect(active.users[otherUid]).toBeUndefined();
+});
+
+it("TASK-375: expired late sessionStorage hand-off clears keys without adopting or wiping live overlay", () => {
+	stubFullLocalStorage();
+	const clock = mockClock();
+
+	const expiredUid = "expired@session-nav.testhttp://session-nav.test";
+	const expiredPayload = JSON.stringify({
+		currentuser: expiredUid,
+		users: {[expiredUid]: account("expired@session-nav.test")},
+	});
+	const staleAt = String(clock.start);
+
+	// Subcase 1: no active overlay -> clears handoff keys and notified uids without adopting.
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, expiredPayload);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, staleAt);
+	sessionStorage.setItem(ACCOUNT_NOTIFIED_KEY, JSON.stringify([expiredUid]));
+	clock.set(clock.start + HANDOFF_TTL_MS + 1);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: ACCOUNT_HANDOFF_AT_KEY,
+			newValue: staleAt,
+			storageArea: sessionStorage,
+		}),
+	);
+	expect(readItem("userinfos")).toBe(localStorage.getItem("userinfos"));
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_NOTIFIED_KEY)).toBeNull();
+
+	// Subcase 2: live overlay active -> clears stale handoff keys without wiping live overlay.
+	const live = adduser(account("still-live@session-nav.test"));
+	sessionStorage.setItem(ACCOUNT_HANDOFF_KEY, expiredPayload);
+	sessionStorage.setItem(ACCOUNT_HANDOFF_BASE_KEY, "n");
+	sessionStorage.setItem(ACCOUNT_HANDOFF_AT_KEY, staleAt);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: ACCOUNT_HANDOFF_AT_KEY,
+			newValue: staleAt,
+			storageArea: sessionStorage,
+		}),
+	);
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY)).toBeNull();
+	expect(sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY)).toBeNull();
+	const stillActive = JSON.parse(readItem("userinfos")!) as {users: Record<string, unknown>};
+	expect(stillActive.users[live.uid]).toBeDefined();
+	expect(stillActive.users[expiredUid]).toBeUndefined();
+});

@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {captureRequests} from "./test/setup";
+import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first) — same bootstrap as the other suites.
@@ -27,7 +27,7 @@ function postingForm() {
 }
 
 /** Lets the form's fetch chain run to its end. */
-const settle = () => new Promise((res) => setTimeout(res, 50));
+const settle = drain;
 
 let unhandled: string[] = [];
 const onUnhandled = (e: PromiseRejectionEvent) => {

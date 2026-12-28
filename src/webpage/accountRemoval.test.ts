@@ -203,8 +203,7 @@ it("a custom status is sent to the instance and kept nowhere on this device", as
 
 	await vi.waitFor(() => expect(patch).toHaveLength(1));
 	expect(patch[0]).toEqual({custom_status: {text: "out to lunch"}});
-	await new Promise((res) => setTimeout(res, 50));
-	expect(sessionStorage.getItem("cstatus")).toBeNull();
+	await vi.waitFor(() => expect(sessionStorage.getItem("cstatus")).toBeNull());
 });
 
 it("logging out from the switcher's menu does what its button does", async () => {

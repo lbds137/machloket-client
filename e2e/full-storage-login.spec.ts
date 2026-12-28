@@ -1,12 +1,23 @@
-import {expect, type Page} from "@playwright/test";
+import {
+	expect,
+	type Browser,
+	type BrowserContext,
+	type Page,
+	type TestInfo,
+} from "@playwright/test";
+import {CSP_VIOLATIONS, watchCspViolations} from "./cspNet";
 import {
 	drain,
 	loginAndOpenChannel,
 	MOCK_GATEWAY_ORIGIN,
 	MOCK_INSTANCE_NAME,
 	MOCK_INSTANCE_ORIGIN,
+	mountMockInstance,
+	OFF_PREVIEW_MESSAGE,
+	projectContextOptions,
 	stubFullLocalStorage,
 	test,
+	watchOffPreviewNetwork,
 } from "./fixtures";
 
 const ACCOUNT_NOT_SAVED_COPY =
@@ -448,8 +459,9 @@ test.describe("TASK-130 bfcache desktop viewport", () => {
 
 		// Playwright launches Chromium with --disable-back-forward-cache by default (observed in the
 		// browser launch flags and confirmed by persistedShows === null on goBack()). Simulate the
-		// exact bfcache sequence on the live /login.html document: another page's reload drops the
-		// hand-off from sessionStorage, then the browser restores this document with a persisted
+		// exact bfcache sequence on the live /login.html document (also exercised on webkit-phone;
+		// real Chromium bfcache restore is covered under TASK-375 below): another page's reload drops
+		// the hand-off from sessionStorage, then the browser restores this document with a persisted
 		// pageshow event.
 		await page.evaluate((key) => {
 			sessionStorage.removeItem(key);
@@ -563,5 +575,176 @@ test.describe("TASK-131 desktop viewport", () => {
 		await page.reload();
 		await expect(loginForm(page)).toBeVisible();
 		expect(uncaught).toEqual([]);
+	});
+});
+
+type BfcacheWindow = Window & {
+	__bfcacheDoc?: string;
+	__bfcachePersisted?: boolean[];
+};
+
+async function withBfcachePage(
+	browser: Browser,
+	testInfo: TestInfo,
+	run: (page: Page) => Promise<void>,
+): Promise<void> {
+	// Default chromium_headless_shell disables bfcache (BackForwardCacheDisabledForDelegate),
+	// so launch full Chromium with --disable-back-forward-cache removed.
+	const bfBrowser = await browser.browserType().launch({
+		channel: "chromium",
+		ignoreDefaultArgs: ["--disable-back-forward-cache"],
+		args: ["--enable-features=BackForwardCache"],
+	});
+	let bfContext: BrowserContext | undefined;
+	try {
+		bfContext = await bfBrowser.newContext({
+			...projectContextOptions(testInfo.project.use),
+			viewport: {width: 1280, height: 800},
+		});
+		const escaped = await watchOffPreviewNetwork(bfContext);
+		const violations = await watchCspViolations(bfContext);
+		const bfPage = await bfContext.newPage();
+		const handle = await mountMockInstance(bfPage);
+		const uncaught: string[] = [];
+		bfPage.on("pageerror", (error) => uncaught.push(String(error.stack ?? error)));
+		try {
+			await run(bfPage);
+		} finally {
+			expect(escaped, OFF_PREVIEW_MESSAGE).toEqual([]);
+			expect(handle.unmocked, "same-origin requests the mock doesn't answer").toEqual([]);
+			expect(handle.contract.wrong, "mock answers the server never sends").toEqual([]);
+			expect(violations, CSP_VIOLATIONS).toEqual([]);
+			expect(uncaught).toEqual([]);
+		}
+	} finally {
+		await bfContext?.close();
+		await bfBrowser.close();
+	}
+}
+
+async function markBfcacheProbe(page: Page, doc: string): Promise<void> {
+	await page.evaluate((name) => {
+		const w = window as BfcacheWindow;
+		w.__bfcacheDoc = name;
+		w.__bfcachePersisted = [];
+		window.addEventListener("pageshow", (event) => {
+			w.__bfcachePersisted?.push(event.persisted);
+		});
+	}, doc);
+}
+
+const readBfcacheProbe = (page: Page) =>
+	page.evaluate(() => {
+		const w = window as BfcacheWindow;
+		return {doc: w.__bfcacheDoc, persisted: w.__bfcachePersisted};
+	});
+
+test.describe("TASK-375 real Chromium bfcache", () => {
+	test.beforeEach(({browserName}) => {
+		test.skip(
+			browserName !== "chromium",
+			"Chromium BackForwardCache launch flags apply to Chromium only",
+		);
+	});
+
+	test("TASK-375: real bfcache restore keeps a live session-only account when another page did not drop the hand-off", async ({
+		browser,
+	}, testInfo) => {
+		await withBfcachePage(browser, testInfo, async (bfPage) => {
+			await landOnLoginWithHandoff(bfPage);
+			await expect(
+				loginForm(bfPage).getByRole("button", {name: "Login", exact: true}),
+			).toBeEnabled();
+			await expect.poll(() => readHandoff(bfPage)).toBeNull();
+			await expect.poll(() => readLiveOverlay(bfPage)).toContain("sessiononly@example.test");
+
+			await markBfcacheProbe(bfPage, "login");
+			await bfPage.goto("/404.html");
+			await expect.poll(() => readHandoff(bfPage)).toBeNull();
+			await expect.poll(() => readLiveOverlay(bfPage)).toContain("sessiononly@example.test");
+
+			// Real bfcache restore fires persisted pageshow without firing load.
+			await bfPage.goBack({waitUntil: "commit"});
+			await expect(bfPage).toHaveURL(/\/login\.html$/);
+			await expect.poll(() => readBfcacheProbe(bfPage)).toEqual({doc: "login", persisted: [true]});
+			// Wait until /404.html's late pagehide carry has been adopted into memory AND cleared
+			// from sessionStorage (via onSessionStorage), proving zero tokens remain at rest.
+			await expect
+				.poll(async () => ({
+					handoff: await readHandoff(bfPage),
+					overlay: await readLiveOverlay(bfPage),
+				}))
+				.toEqual({
+					handoff: null,
+					overlay: expect.stringContaining("sessiononly@example.test"),
+				});
+			await drain(bfPage);
+			expect(await readHandoff(bfPage)).toBeNull();
+		});
+	});
+
+	test("TASK-375: real bfcache restore after a reload dropped the hand-off does not resurrect dropped session-only accounts", async ({
+		browser,
+	}, testInfo) => {
+		await withBfcachePage(browser, testInfo, async (bfPage) => {
+			await landOnLoginWithHandoff(bfPage);
+			await expect(
+				loginForm(bfPage).getByRole("button", {name: "Login", exact: true}),
+			).toBeEnabled();
+			await expect.poll(() => readHandoff(bfPage)).toBeNull();
+			await expect.poll(() => readLiveOverlay(bfPage)).toContain("sessiononly@example.test");
+
+			await markBfcacheProbe(bfPage, "login");
+			await bfPage.goto("/404.html");
+			await expect.poll(() => readHandoff(bfPage)).toBeNull();
+			await expect.poll(() => readLiveOverlay(bfPage)).toContain("sessiononly@example.test");
+
+			await bfPage.reload();
+			expect(await navigationType(bfPage)).toBe("reload");
+			await expect.poll(() => readHandoff(bfPage)).toBeNull();
+			await expect.poll(() => readLiveOverlay(bfPage)).toBeNull();
+
+			await bfPage.goBack({waitUntil: "commit"});
+			await expect(bfPage).toHaveURL(/\/login\.html$/);
+			await expect.poll(() => readBfcacheProbe(bfPage)).toEqual({doc: "login", persisted: [true]});
+			await drain(bfPage);
+			await expect.poll(() => readHandoff(bfPage)).toBeNull();
+			await expect.poll(() => readLiveOverlay(bfPage)).toBeNull();
+
+			// Signing in as a new account on the restored page must show the session-only Dialog
+			// once (notifiedThisSession reset) and must not carry sessiononly@example.test back.
+			const form = loginForm(bfPage);
+			const submit = form.getByRole("button", {name: "Login", exact: true});
+			await expect(submit).toBeEnabled();
+			await form
+				.locator(".optionElement", {has: bfPage.getByText("Email:", {exact: true})})
+				.locator("input")
+				.fill("testuser@example.test");
+			await form
+				.locator(".optionElement", {has: bfPage.getByText("Password:", {exact: true})})
+				.locator("input")
+				.fill("e2e-mock-password");
+			await submit.click();
+
+			await expect(bfPage).toHaveURL(/\/channels\/@me$/);
+			await expect(bfPage.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+			await drain(bfPage);
+			await expect(bfPage.locator(".dialogModal")).toHaveCount(1);
+			await bfPage.keyboard.press("Escape");
+			await expect(bfPage.locator(".dialogModal")).toHaveCount(0);
+
+			await bfPage.locator("#userinfo").focus();
+			await bfPage.keyboard.press("ContextMenu");
+			const menu = bfPage.locator(".contextmenu:not(.removeElm)");
+			await expect(menu).toBeVisible();
+			const switchBtn = menu.getByRole("button", {name: "Switch accounts"});
+			await switchBtn.focus();
+			await bfPage.keyboard.press("Enter");
+			const switcher = bfPage.locator(".accountSwitcher:not(.removeElm)");
+			await expect(switcher).toBeVisible();
+			const accountRows = switcher.locator(".switchtable", {has: bfPage.locator(".userinfo")});
+			await expect(accountRows).toHaveCount(1);
+			await expect(switcher.getByRole("group", {name: "sessiononly@example.test"})).toHaveCount(0);
+		});
 	});
 });

@@ -1,5 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
-import {captureRequests} from "./test/setup";
+import {captureRequests, drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -166,7 +166,7 @@ it("clicking a reaction again while its request is in flight sends nothing more"
 	const first = msg.reactionToggle("👍");
 	const second = msg.reactionToggle("👍");
 	await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0));
-	await new Promise((r) => setTimeout(r, 50));
+	await drain();
 	for (const answer of answers) answer(new Response(null, {status: 204}));
 	await Promise.all([first, second]);
 

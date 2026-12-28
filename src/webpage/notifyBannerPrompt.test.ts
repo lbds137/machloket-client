@@ -1,4 +1,5 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
+import {drain} from "./test/setup";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -59,8 +60,7 @@ it("the bar hides once a message's prompt is granted, not only on the bar's own 
 	channel.notify({author: {relationshipType: 0}} as never);
 
 	await vi.waitFor(() => expect(Notification.requestPermission).toHaveBeenCalledTimes(1));
-	await new Promise((res) => setTimeout(res, 50));
-	expect(banner.hidden).toBe(true);
+	await vi.waitFor(() => expect(banner.hidden).toBe(true));
 });
 
 /** Runs Channel.notify's prompt flow with the browser answering `answer` (the permission still
@@ -83,7 +83,7 @@ async function promptSettlesWith(answer: NotificationPermission) {
 	channel.notify({author: {relationshipType: 0}} as never);
 
 	await vi.waitFor(() => expect(Notification.requestPermission).toHaveBeenCalledTimes(1));
-	await new Promise((res) => setTimeout(res, 50));
+	await drain();
 	return banner;
 }
 

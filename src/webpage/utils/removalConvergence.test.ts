@@ -1,4 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
+import {drain} from "../test/setup";
 
 // Design doc D8 (a logout ends the account in every tab): remove() tombstones what it
 // deletes and resolves through the re-key ledger in both directions.
@@ -182,7 +183,7 @@ it("forward: a moved-to record holding the remover's own token sends no second l
 		.mockResolvedValue(new Response(null, {status: 204}));
 
 	await stale.remove();
-	await new Promise((r) => setTimeout(r, 50));
+	await drain();
 
 	// The forward removal ran (so the no-fetch below is the same-token skip, not a skipped
 	// resolution).

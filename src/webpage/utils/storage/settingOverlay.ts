@@ -598,9 +598,41 @@ function onPageHide(): void {
 	carryFromPageHide = writeAccountHandoff() !== undefined;
 }
 
+/** Adopts a leaving page's late `pagehide` hand-off when Chromium restores a bfcached page
+ * (`pageshow` persisted) before the outgoing document's `pagehide` runs. Triggering on
+ * `ACCOUNT_HANDOFF_AT_KEY` (written last by `writeAccountHandoff` / `syncPendingHandoff`)
+ * ensures all three hand-off keys are present; reading live `sessionStorage` makes queued
+ * events from earlier navigations harmless no-ops once already consumed. */
+function onSessionStorage(event: StorageEvent): void {
+	if (event.key !== ACCOUNT_HANDOFF_AT_KEY || event.newValue === null) return;
+	try {
+		if (event.storageArea !== sessionStorage) return;
+		const handoff = sessionStorage.getItem(ACCOUNT_HANDOFF_KEY);
+		if (handoff === null) return;
+		const handoffBase = sessionStorage.getItem(ACCOUNT_HANDOFF_BASE_KEY);
+		const handoffAt = sessionStorage.getItem(ACCOUNT_HANDOFF_AT_KEY);
+		if (!isFreshHandoff(handoffAt)) {
+			if (accountsOverlay === undefined) {
+				notifiedThisSession.delete("account");
+				endSessionOnlyHandoff();
+			} else {
+				clearHandoffKeys();
+			}
+			return;
+		}
+		lastCarryFailed = false;
+		lastCarryAt = undefined;
+		clearHandoffKeys();
+		adoptHandoff(handoff, handoffBase);
+	} catch {
+		// Where storage is blocked, reaching sessionStorage throws.
+	}
+}
+
 if (typeof window !== "undefined") {
 	window.addEventListener("pageshow", onPageShow);
 	window.addEventListener("pagehide", onPageHide);
+	window.addEventListener("storage", onSessionStorage);
 }
 
 /** Whether the browser's store itself holds an active session for the account (not only this

@@ -1,5 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
-import {captureRequests} from "./test/setup";
+import {captureRequests, drain} from "./test/setup";
 import {DIALOG_DISMISSERS, settledWithin} from "./test/dialogDismiss";
 
 await import("./localuser");
@@ -232,7 +232,7 @@ it("discovery: a list fetch that rejects shows the failure and leaves no unhandl
 		expect(scrollWrap.textContent).not.toContain(I18n.guild.loadingDiscovery());
 		expect(buttonLabels(scrollWrap)).toContain(I18n.tryAgain());
 		// Give a floated rejection time to be reported.
-		await new Promise((res) => setTimeout(res, 50));
+		await drain();
 		expect(unhandled).toEqual([]);
 	} finally {
 		window.removeEventListener("unhandledrejection", onUnhandled);
@@ -333,7 +333,7 @@ it("discovery: a double click on Try again asks once", async () => {
 
 		await expect.poll(() => scrollWrap.querySelectorAll(".discovery-guild").length).toBe(50);
 		// Let a wrongly issued second fetch land before counting.
-		await new Promise((res) => setTimeout(res, 50));
+		await drain();
 		expect(asked).toHaveLength(3);
 		expect(listUrls(spy).filter((url) => url.includes("offset=50"))).toHaveLength(2);
 	} finally {

@@ -27,18 +27,14 @@ it("changing a filter on a later page starts the list again from its first page"
 	forum.availableTags = [new Tag({id: "t1", name: "Books", moderated: false}, forum)];
 	const view = document.createElement("div");
 	document.body.append(view);
-	const settle = () => new Promise((res) => setTimeout(res, 50));
 	const shown = () => view.querySelectorAll(".postProbe").length;
 
 	await forum.forumSearch("", view);
 	(view.querySelector(".forumButtonRow")!.lastElementChild as HTMLButtonElement).click(); // Next
-	await settle();
-	expect(shown()).toBe(5);
+	await vi.waitFor(() => expect(shown()).toBe(5));
 
 	view.querySelector<HTMLElement>(".forumTag")!.click(); // filter by the tag every post has
-	await settle();
-
-	expect(shown()).toBe(25);
+	await vi.waitFor(() => expect(shown()).toBe(25));
 	view.remove();
 });
 

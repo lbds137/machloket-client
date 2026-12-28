@@ -1,6 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {userEvent} from "vitest/browser";
 import {dmMessage} from "./test/interactionFixture";
+import {drain} from "./test/setup";
 
 // The fixture loads localuser first: the app's modules evaluate correctly only in that order.
 const {Components} = await import("./interactions/compontents");
@@ -159,7 +160,7 @@ describe("Tab, around a covered panel that holds a GIF", () => {
 			img: html.querySelector("img")!,
 		};
 	}
-	const settled = () => new Promise((res) => setTimeout(res, 50));
+	const settled = drain;
 
 	it("passes the GIF by while it's covered, and reaches it after the reveal", async () => {
 		const {before, after, cover, img} = await panel();
