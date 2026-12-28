@@ -21,6 +21,9 @@ test("the GIF search runs on text that arrives without a key", async ({page, moc
 	void mockInstance; // mount the mock's routes; the handle stays unread
 	const searches: string[] = [];
 	const klipyRequests: {url: string; auth: string | null}[] = [];
+	await page.route("**/_spacebar/api/v1/integrations/gif", (route) =>
+		route.fulfill({json: {providers: {klipy: {available: true}}}}),
+	);
 	await page.route("**/_spacebar/api/v1/integrations/gif/klipy", (route) =>
 		route.fulfill({json: {api_key: "e2e-klipy-key"}}),
 	);
