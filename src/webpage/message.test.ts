@@ -418,7 +418,6 @@ describe("getmessage rejection handling in generateMessage (L031.1)", () => {
 				bind: () => {},
 				subName: () => {},
 				buildpfp: () => document.createElement("img"),
-				getCustomBadges: () => Promise.resolve([]),
 			},
 			mentions: new Set<string>(),
 			mention_roles: new Set<string>(),

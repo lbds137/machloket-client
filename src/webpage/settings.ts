@@ -3300,8 +3300,29 @@ class Form implements OptionsElement<object> {
 	/** URLs with a request still unanswered: a second tap waits, but a form re-pointed at
 	 * another URL (login after picking another instance) may send there. */
 	private readonly inFlight = new Set<string>();
+	/** Field values captured when an in-flight PATCH/PUT started, so a save with new edits queues
+	 * instead of being dropped like an accidental double-click. */
+	private inFlightValues?: Map<string, unknown>;
+	private queuedResubmit?: Array<() => void>;
 	/** This form's submits not yet settled. */
 	private readonly running = new Set<Promise<void>>();
+	private currentVisibleValues(): Map<string, unknown> {
+		const values = new Map<string, unknown>();
+		for (const [name, input] of this.names) {
+			if (this.hiddenInputs.has(input)) continue;
+			values.set(name, this.fieldValue(input));
+		}
+		return values;
+	}
+	private hasEditSinceInFlight(): boolean {
+		if (!this.inFlightValues) return false;
+		const now = this.currentVisibleValues();
+		if (now.size !== this.inFlightValues.size) return true;
+		for (const [name, value] of now) {
+			if (value !== this.inFlightValues.get(name)) return true;
+		}
+		return false;
+	}
 	submit(): Promise<void> {
 		const run = this.submitOnce();
 		this.running.add(run);
@@ -3330,7 +3351,16 @@ class Form implements OptionsElement<object> {
 			this.options.subOptions.submit();
 			return;
 		}
-		if (this.closed || this.subbmitting || this.inFlight.has(this.fetchURL)) return;
+		if (this.closed) return;
+		if (this.inFlight.has(this.fetchURL)) {
+			if ((this.method === "PATCH" || this.method === "PUT") && this.hasEditSinceInFlight()) {
+				await new Promise<void>((resolve) => {
+					(this.queuedResubmit ??= []).push(resolve);
+				});
+			}
+			return;
+		}
+		if (this.subbmitting) return;
 		let ownsSubmitting = true;
 		this.subbmitting = true;
 		this.syncBusy();
@@ -3485,6 +3515,9 @@ class Form implements OptionsElement<object> {
 					// A second tap waits for the answer; the captcha and 2FA prompts after it don't
 					// hold the guard, so closing one leaves the form sendable.
 					this.inFlight.add(fetchURL);
+					if (this.method === "PATCH" || this.method === "PUT") {
+						this.inFlightValues = values;
+					}
 					this.syncBusy();
 					// A payload carrying a file/image data URL (avatar, banner, icon) is an upload:
 					// untimed like the attachment PUTs — the 30 s budget would refuse a large
@@ -3581,7 +3614,22 @@ class Form implements OptionsElement<object> {
 				// From here the per-URL guard in doFetch takes over.
 				ownsSubmitting = false;
 				this.subbmitting = false;
-				await doFetch();
+				try {
+					await doFetch();
+				} finally {
+					this.inFlightValues = undefined;
+				}
+				const queued = this.queuedResubmit;
+				if (queued) {
+					this.queuedResubmit = undefined;
+					try {
+						if (!this.closed && !prompts.signal.aborted) {
+							await this.submitOnce();
+						}
+					} finally {
+						for (const done of queued) done();
+					}
+				}
 			} else {
 				try {
 					await this.onSubmit(build, build);

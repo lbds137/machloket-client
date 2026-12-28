@@ -13,6 +13,7 @@ import {InfiniteScroller} from "./infiniteScroller.js";
 import {SnowFlake} from "./snowflake.js";
 import {closeMembersOnNavigation} from "./utils/membersView.js";
 import {closeSearchOnNavigation} from "./utils/searchView.js";
+import {slashCommandQuery} from "./slashQuery.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
 import {
 	channeljson,
@@ -3856,7 +3857,6 @@ class Channel extends SnowFlake {
 		if (this.isForum()) {
 			typebox.markdown.txt = "";
 		}
-		this.localuser.fileExtange(this.files, this.htmls);
 
 		const voiceEnabled = isInstanceFeatureEnabled(this.localuser?.instanceConfig, "voice_enabled");
 		if (getMessages === undefined) {
@@ -3888,11 +3888,11 @@ class Channel extends SnowFlake {
 
 		Channel.markPins(this.unreadPins());
 		if (addstate) {
-			history.pushState(
-				[this.guild_id, this.id, aroundMessage],
-				"",
-				"/channels/" + this.guild_id + "/" + this.id + (aroundMessage ? `/${aroundMessage}` : ""),
-			);
+			const targetPath =
+				"/channels/" + this.guild_id + "/" + this.id + (aroundMessage ? `/${aroundMessage}` : "");
+			if (prev !== this || Boolean(aroundMessage) || window.location.pathname !== targetPath) {
+				history.pushState([this.guild_id, this.id, aroundMessage], "", targetPath);
+			}
 			// A navigation push closes the phone layout's members view (the owner's call, Discord's app
 			// behavior) — AFTER the push: the view's marker entry is then no longer top, so
 			// the close issues no history.back() of its own (a same-task back-then-push
@@ -3933,6 +3933,7 @@ class Channel extends SnowFlake {
 				prev.parent?.createguildHTML();
 			}
 		} else if (prev === this && !aroundMessage && !this.isForum()) {
+			this.localuser.fileExtange(this.files, this.htmls);
 			// While the skeleton is up the build in flight does its own focus when it finishes.
 			const building = document.getElementById("loadingdiv")?.classList.contains("loading");
 			if (this.lastmessageid && !building)
@@ -3945,6 +3946,7 @@ class Channel extends SnowFlake {
 		this.guild.prevchannel = this;
 		this.guild.perminfo.prevchannel = this.id;
 		this.localuser.channelfocus = this;
+		this.localuser.fileExtange(this.files, this.htmls);
 		// A refused send's notice belongs to the channel it happened in.
 		Channel.clearSendError();
 
@@ -4190,9 +4192,6 @@ class Channel extends SnowFlake {
 		this.firstPageRefusals = 0;
 
 		const response = body as messagejson[];
-		if (response.length !== 100) {
-			this.allthewayup = true;
-		}
 		// A live message can land while the page is on its way: the page, made before it, mustn't
 		// wind the channel's newest back (MESSAGE_CREATE has already linked it after the page's).
 		const liveNewer = (pageNewest?: string) => {
@@ -4217,6 +4216,10 @@ class Channel extends SnowFlake {
 				this.setLastMessageId(message.id);
 			}
 			prev = message;
+		}
+		// Set only after every message built cleanly so a throw mid-page doesn't cache partial history.
+		if (response.length !== 100) {
+			this.allthewayup = true;
 		}
 		if (!response.length && !liveNewer()) {
 			this.lastmessageid = undefined;
@@ -4266,6 +4269,9 @@ class Channel extends SnowFlake {
 		}
 		if (!tempy) return;
 		id = tempy;
+		if (this.topid && id === this.topid) {
+			return;
+		}
 		if (this.idToNext.has(id) || id === this.lastmessage?.id) return;
 		// A page is already loading: wait for this id's turn under the id a page links from.
 		if (this.afterProm) return this.waitForAfter(id);
@@ -4364,6 +4370,9 @@ class Channel extends SnowFlake {
 		}
 		if (!tempy) return;
 		id = tempy;
+		if (this.topid && id === this.topid) {
+			return;
+		}
 		// A page is already loading: wait for this id's turn (the loader pages any id still
 		// waiting when it finishes) instead of taking the other id's page as this one's.
 		if (this.beforeProm) return this.idToPrev.has(id) ? undefined : this.waitForBefore(id);
@@ -4416,8 +4425,6 @@ class Channel extends SnowFlake {
 						this.topid = id;
 						this.idToPrev.set(id, undefined);
 					}
-				}
-				{
 					const res = this.beforeProms.get(previd);
 					if (res) {
 						res();
@@ -4669,6 +4676,22 @@ class Channel extends SnowFlake {
 				if (message.channel === this && message.reactions.length) message.updateReactions();
 			}
 			if (wasArchived) this.parent?.archivedPostLeft(true);
+			if (this === this.localuser.channelfocus && !this.curCommand) {
+				const box = document.getElementById("searchOptions") as HTMLDivElement | null;
+				const typebox = document.getElementById("typebox") as
+					(HTMLDivElement & {markdown?: MarkDown}) | null;
+				const search = typebox
+					? slashCommandQuery(typebox.markdown?.rawString ?? typebox.textContent ?? "")
+					: undefined;
+				if (
+					box?.isConnected &&
+					box.querySelector(".searchPanel, .commandArchivedHint, .commandRow") &&
+					search !== undefined &&
+					typebox?.markdown
+				) {
+					void this.localuser.findCommands(search, box, typebox.markdown);
+				}
+			}
 		}
 		if (json.rate_limit_per_user !== undefined) {
 			this.rate_limit_per_user = json.rate_limit_per_user || 0;

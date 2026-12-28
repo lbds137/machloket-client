@@ -17,7 +17,6 @@ function sampleDistTree(): PrecacheTree {
 		"emoji.bin": "emoji.bin",
 		"instances.json": "instances.json",
 		"manifest.json": "manifest.json",
-		"custom-badges.json": "custom-badges.json",
 		"favicon.ico": "favicon.ico",
 		"logo.svg": "logo.svg",
 		"logo.webp": "logo.webp",

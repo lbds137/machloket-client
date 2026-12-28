@@ -15,7 +15,15 @@ export function sameInstance(accountWellknown: string, asked: string) {
 	return host !== undefined && hostOf(accountWellknown) === host;
 }
 
-/** Whether two API base URLs are the same, give or take a trailing slash. */
+/** Normalizes an API URL for comparison (lowercased host, default port dropped, no trailing slash). */
+function normalizeApi(str: string): string {
+	const trimmed = trimTrailingSlashes(str);
+	if (!URL.canParse(trimmed)) return trimmed;
+	const u = new URL(trimmed);
+	return `${u.origin}${trimTrailingSlashes(u.pathname)}`;
+}
+
+/** Whether two API base URLs are the same, give or take host case, default port, or trailing slash. */
 export function sameApi(a: string, b: string) {
-	return trimTrailingSlashes(a) === trimTrailingSlashes(b);
+	return normalizeApi(a) === normalizeApi(b);
 }

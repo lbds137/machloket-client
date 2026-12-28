@@ -7,7 +7,6 @@
  * Static / discovery:
  * - GET  /instances.json                            -> MOCK_INSTANCES (picker entry + bundled survivor)
  * - GET  /.well-known/spacebar/client               -> MOCK_WELL_KNOWN (api, gateway, cdn baseUrls)
- * - GET  /custom-badges.json                        -> MOCK_CUSTOM_BADGES (empty users/bots map)
  * - GET  /embed/avatars/:index.png                  -> 1x1 PNG (default user/member avatars)
  * - GET  /icons/:guildId/:hash.png                  -> 1x1 PNG (guild icon; .png only -
  *                                                      bundled /icons/*.svg pass through)
@@ -315,12 +314,6 @@ export const MOCK_SETTINGS_PROTO = {
 // src/webpage/localuser.ts (gottenReady fetches /_spacebar/api/v1/integrations/gif)
 export const MOCK_GIF_INTEGRATIONS = {
 	providers: {},
-};
-
-// src/webpage/user.ts (loadCustomBadgeFile fetches /custom-badges.json)
-export const MOCK_CUSTOM_BADGES = {
-	users: {},
-	bots: {},
 };
 
 // src/webpage/guild.ts (showWelcome fetches /guilds/:id/welcome-screen on GUILD_CREATE)
@@ -1666,7 +1659,6 @@ export async function mountMockInstance(
 			const p = url.pathname;
 			return (
 				p === "/instances.json" ||
-				p === "/custom-badges.json" ||
 				p.startsWith("/.well-known/") ||
 				p.startsWith("/api/") ||
 				p.startsWith("/_spacebar/") ||
@@ -1777,11 +1769,6 @@ export async function mountMockInstance(
 			}
 			if (method === "GET" && pathname === "/_spacebar/api/v1/integrations/gif/klipy") {
 				return fulfillJson({message: "KLIPY not configured"}, 404);
-			}
-
-			// 8. Custom badges (src/webpage/user.ts)
-			if (method === "GET" && pathname === "/custom-badges.json") {
-				return fulfillJson(MOCK_CUSTOM_BADGES);
 			}
 
 			// 9. Default user/member avatars (src/webpage/user.ts)

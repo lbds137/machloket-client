@@ -1361,4 +1361,48 @@ describe("submitHeaders busy state and errors", () => {
 			el.remove();
 		}
 	});
+
+	it("queues a second PATCH when a field changes and Save is clicked while the first PATCH is in flight", async () => {
+		const bodies: Record<string, unknown>[] = [];
+		let releaseFirst!: () => void;
+		const firstGate = new Promise<void>((res) => (releaseFirst = res));
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+			bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+			if (bodies.length === 1) await firstGate;
+			return Response.json({ok: true});
+		});
+
+		const dialog = new Dialog("");
+		const form = dialog.options.addSubForm("", () => {}, {
+			fetchURL: URL_,
+			api: "http://form.test/api",
+			method: "PATCH",
+			traditionalSubmit: true,
+			onlyChanged: true,
+		});
+		const fieldA = form.addTextInput("A", "a", {initText: "a0"});
+		const fieldB = form.addTextInput("B", "b", {initText: "b0"});
+		form.generateHTML();
+
+		try {
+			fieldA.value = "a1";
+			const first = form.submit();
+			await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+
+			// Unchanged double-click while PATCH #1 is in flight does not queue another PATCH.
+			const dup = form.submit();
+			// Edit field B and click Save while PATCH #1 is still in flight.
+			fieldB.value = "b1";
+			const second = form.submit();
+
+			releaseFirst();
+			await Promise.all([first, dup, second]);
+			await form.idle();
+
+			expect(bodies).toEqual([{a: "a1"}, {b: "b1"}]);
+		} finally {
+			fetchSpy.mockRestore();
+			document.querySelectorAll(".background").forEach((b) => b.remove());
+		}
+	});
 });

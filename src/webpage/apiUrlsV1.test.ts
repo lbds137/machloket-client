@@ -159,4 +159,55 @@ describe("getApiUrlsV1 with a typed address", () => {
 			);
 		expect(await getApiUrlsV1("https://bad-v1-shape.test")).toBeNull();
 	});
+
+	it("appends /api on paths that merely contain the substring 'api' (e.g. /rapid)", async () => {
+		const seen: string[] = [];
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+			const url = String(input instanceof Request ? input.url : input);
+			seen.push(url);
+			if (url.endsWith("/.well-known/spacebar")) {
+				return Response.json({api: "https://v1-rapid.test/rapid"});
+			}
+			if (url.endsWith("/policies/instance/domains")) {
+				return Response.json({
+					apiEndpoint: "https://v1-rapid.test/rapid",
+					gateway: "wss://v1-rapid.test",
+					cdn: "https://cdn.v1-rapid.test",
+				});
+			}
+			return new Response("not found", {status: 404});
+		});
+
+		const urls = await getApiUrlsV1("https://v1-rapid.test");
+
+		expect(seen).toEqual([
+			"https://v1-rapid.test/.well-known/spacebar",
+			"https://v1-rapid.test/rapid/api/policies/instance/domains",
+			"https://v1-rapid.test/rapid/api/ping",
+		]);
+		// /ping returned 404 in the mock, so getApiUrlsV1 returns null after probing the right URLs.
+		expect(urls).toBeNull();
+	});
+
+	it("trims trailing slashes in getApiUrlsV2 before fetching well-known and storing wellknown", async () => {
+		const {getApiUrlsV2} = await import("./utils/utils");
+		const seen: string[] = [];
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+			const url = String(input instanceof Request ? input.url : input);
+			seen.push(url);
+			if (url === "https://v2-slash.test/.well-known/spacebar/client") {
+				return Response.json({
+					api: {baseUrl: "https://v2-slash.test"},
+					gateway: {baseUrl: "wss://v2-slash.test"},
+					cdn: {baseUrl: "https://cdn.v2-slash.test"},
+				});
+			}
+			return new Response("not found", {status: 404});
+		});
+
+		const urls = await getApiUrlsV2("https://v2-slash.test///");
+
+		expect(seen).toEqual(["https://v2-slash.test/.well-known/spacebar/client"]);
+		expect(urls?.wellknown).toBe("https://v2-slash.test");
+	});
 });

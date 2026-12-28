@@ -1,11 +1,11 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
 import {captureRequests} from "./test/setup";
 import type {commandJson as commandJsonT} from "./jsontypes.js";
 import type {Localuser} from "./localuser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first) — same bootstrap as pinsPanel.test.ts.
-await import("./localuser");
+const {Localuser: LocaluserCtor} = await import("./localuser");
 const {Guild} = await import("./guild");
 
 const API_ROOT = "http://guild.test";
@@ -316,6 +316,74 @@ describe("application-command index fetch", () => {
 		}
 		// One fetch per DM, not one per ask.
 		expect(urls).toEqual(["?channel_id=A", "?channel_id=B"]);
+	});
+
+	it("interleaved DM findCommands calls keep each DM's own app icons instead of reading shared guild.apps", async () => {
+		const inner = globalThis.fetch;
+		let releaseA!: () => void;
+		const gateA = new Promise<void>((res) => (releaseA = res));
+		globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+			const scope = new URL(String(input)).searchParams.get("channel_id");
+			if (scope === "DM_A") {
+				await gateA;
+				return new Response(
+					JSON.stringify({
+						applications: [{id: "app-a", name: "AlphaBot", icon: "icon-a"}],
+						application_commands: [
+							{
+								id: "1",
+								application_id: "app-a",
+								name: "alpha",
+								description: "",
+								type: 1,
+								dm_permission: true,
+							},
+						],
+					}),
+					{headers: {"Content-Type": "application/json"}},
+				);
+			}
+			return new Response(
+				JSON.stringify({
+					applications: [{id: "app-b", name: "BetaBot", icon: "icon-b"}],
+					application_commands: [
+						{
+							id: "2",
+							application_id: "app-b",
+							name: "beta",
+							description: "",
+							type: 1,
+							dm_permission: true,
+						},
+					],
+				}),
+				{headers: {"Content-Type": "application/json"}},
+			);
+		}) as typeof fetch;
+
+		const direct = guildWithId("@me");
+		const boxA = document.createElement("div");
+		const boxB = document.createElement("div");
+		const localuser = Object.assign(Object.create(LocaluserCtor.prototype), {
+			lookingguild: direct,
+			channelfocus: {id: "DM_A"},
+			info: {cdn: "http://cdn.test"},
+			commandRecency: {},
+		}) as InstanceType<typeof Localuser>;
+
+		try {
+			const callA = localuser.findCommands("", boxA, {} as never);
+			localuser.channelfocus = {id: "DM_B"} as never;
+			await localuser.findCommands("", boxB, {} as never);
+			// DM_B finished and overwrote direct.apps; now release DM_A.
+			releaseA();
+			await callA;
+
+			expect(boxA.querySelector("img")?.getAttribute("src")).toContain("/app-icons/app-a/icon-a");
+			expect(boxB.querySelector("img")?.getAttribute("src")).toContain("/app-icons/app-b/icon-b");
+		} finally {
+			globalThis.fetch = inner;
+		}
 	});
 
 	it("a command whose default permissions the member lacks isn't offered", async () => {
@@ -870,7 +938,7 @@ describe("command picker rows", () => {
 			Object.defineProperty(user, "name", {value: name, writable: true});
 			return user;
 		};
-		const localuser = Object.assign(Object.create(Localuser.prototype), {
+		const localuser = Object.assign(Object.create(LocaluserCtor.prototype), {
 			lookingguild: {
 				id: "100",
 				members: [member("joel", 1), member("ajo", 2)],

@@ -140,7 +140,6 @@ describe("message grouping", () => {
 		buildpfp: () => document.createElement("img"),
 		bind: () => {},
 		subName: () => {},
-		getCustomBadges: async () => [],
 	};
 
 	it("a new day starts a new group: the author is named under the day divider", () => {

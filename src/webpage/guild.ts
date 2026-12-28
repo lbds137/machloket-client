@@ -367,6 +367,25 @@ type CommandIndexEntry = {
 	settled?: Command[];
 	appOwners?: Map<string, string>;
 };
+/** Parses a sticker's `tags` field as an emoji only when it is an id, custom token, or known
+ * system emoji — ignoring free-text tags from other clients so they don't render as raw text. */
+export function stickerTagEmoji(tags: unknown, localuser: Localuser): Emoji | undefined {
+	if (typeof tags !== "string") return undefined;
+	const trimmed = tags.trim();
+	if (!trimmed) return undefined;
+	if (/^\d{10,30}$/.test(trimmed)) {
+		return Emoji.getEmojiFromIDOrString(trimmed, localuser);
+	}
+	const custom = trimmed.match(/^<(a)?:\w+:(\d{10,30})>$/);
+	if (custom?.[2]) {
+		return new Emoji({name: trimmed, id: custom[2], animated: Boolean(custom[1])}, localuser);
+	}
+	for (const group of Emoji.emojis) {
+		const hit = group.emojis.find((e) => e.emoji === trimmed || e.name === trimmed);
+		if (hit) return Emoji.getEmojiFromIDOrString(hit.emoji, localuser);
+	}
+	return undefined;
+}
 class Guild extends SnowFlake {
 	owner!: Localuser;
 	headers!: Localuser["headers"];
@@ -1531,7 +1550,7 @@ class Guild extends SnowFlake {
 							initText: sticker.description,
 						});
 
-						let initEmoji = Emoji.getEmojiFromIDOrString(sticker.tags, this.localuser);
+						let initEmoji = stickerTagEmoji(sticker.tags, this.localuser);
 						form.addEmojiInput(I18n.sticker.tags(), "tags", this.localuser, {
 							initEmoji,
 							required: false,
@@ -1630,10 +1649,17 @@ class Guild extends SnowFlake {
 							savedRows,
 						);
 					};
+					let disabling = false;
 					onboard.addButtonInput("", I18n.onboarding.disable(), async () => {
-						if (await this.saveWelcomeScreen({enabled: false})) {
-							this.welcomeScreen = undefined;
-							genOnboard();
+						if (disabling) return;
+						disabling = true;
+						try {
+							if (await this.saveWelcomeScreen({enabled: false})) {
+								this.welcomeScreen = undefined;
+								genOnboard();
+							}
+						} finally {
+							disabling = false;
 						}
 					});
 					onboard.addButtonInput("", I18n.onboarding.addChannel(), () => {
@@ -1740,13 +1766,20 @@ class Guild extends SnowFlake {
 							},
 							{initText: description},
 						);
+						let deleting = false;
 						opt.addButtonInput("", I18n.onboarding.deleteChannel(), async () => {
-							const welcome_channels = welcomeScreen.welcome_channels.filter(
-								(entry) => entry.channel_id !== channel_id,
-							);
-							if (await this.saveWelcomeScreen({...welcomeScreen, welcome_channels})) {
-								welcomeScreen.welcome_channels = welcome_channels;
-								opt.removeAll();
+							if (deleting) return;
+							deleting = true;
+							try {
+								const welcome_channels = welcomeScreen.welcome_channels.filter(
+									(entry) => entry.channel_id !== channel_id,
+								);
+								if (await this.saveWelcomeScreen({...welcomeScreen, welcome_channels})) {
+									welcomeScreen.welcome_channels = welcome_channels;
+									opt.removeAll();
+								}
+							} finally {
+								deleting = false;
 							}
 						});
 					};
@@ -2484,7 +2517,11 @@ class Guild extends SnowFlake {
 	 * loadGuild would also close an open search. */
 	redrawChannelList() {
 		if (this.localuser.lookingguild !== this) return;
-		document.getElementById("channels")?.replaceChildren(this.buildChannelList());
+		const list = document.getElementById("channels");
+		if (!list) return;
+		const scrollTop = list.scrollTop;
+		list.replaceChildren(this.buildChannelList());
+		list.scrollTop = scrollTop;
 	}
 	/** With nothing in flight, a refusal no snapshot could put back re-reads the server's layout. */
 	private async settleReorders() {
@@ -2888,7 +2925,21 @@ class Guild extends SnowFlake {
 				read_state_type: number;
 			}[];
 		} = {read_states: []};
-		for (const thing of this.channels) {
+		const seen = new Set<string>();
+		const targets: Channel[] = [];
+		for (const c of this.channels) {
+			if (!seen.has(c.id)) {
+				seen.add(c.id);
+				targets.push(c);
+			}
+			for (const child of c.children ?? []) {
+				if (!seen.has(child.id)) {
+					seen.add(child.id);
+					targets.push(child);
+				}
+			}
+		}
+		for (const thing of targets) {
 			if (thing.hasunreads) {
 				build.read_states.push({
 					channel_id: thing.id,
@@ -2901,7 +2952,7 @@ class Guild extends SnowFlake {
 			}
 		}
 		this.unreads();
-		const acked = this.channels.filter((c) => build.read_states.some((s) => s.channel_id === c.id));
+		const acked = targets.filter((c) => build.read_states.some((s) => s.channel_id === c.id));
 		const sent = new Map(acked.map((c) => [c, c.lastreadmessageid]));
 		fetchRetryOnce(
 			this.info.api + "/read-states/ack-bulk",
@@ -3215,12 +3266,17 @@ class Guild extends SnowFlake {
 	/** The slash popup's commands: chat-input only; context-menu commands (USER 2, MESSAGE 3)
 	 * have their own menus. `channelId` scopes a DM's list to that DM's bots, and is the
 	 * channel-tier key for the per-command overrides in a guild. */
-	async getCommands(channelId?: string) {
+	/** Returns the visible chat-input commands together with the app list fetched for that
+	 * exact scope, so concurrent DM lookups don't clobber each other via `this.apps`. */
+	async getCommandsWithApps(channelId?: string) {
 		const scope = this.id === "@me" ? (channelId ?? "") : "";
 		const {apps, commands} = await this.commandIndex(channelId);
 		this.apps = apps;
 		const appOwners = this.commandIndexes?.get(scope)?.appOwners;
-		return this.visibleCommands(commands, 1, channelId, appOwners);
+		return {commands: this.visibleCommands(commands, 1, channelId, appOwners), apps};
+	}
+	async getCommands(channelId?: string) {
+		return (await this.getCommandsWithApps(channelId)).commands;
 	}
 	/** MESSAGE context-menu commands for `channelId`'s scope, synchronously: what has already
 	 * been fetched (a menu can't wait). An unfetched scope starts its fetch and reads empty. */

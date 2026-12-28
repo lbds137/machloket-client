@@ -111,12 +111,6 @@ const ALLOWED: Allowed[] = [
 		reason: "same-origin static asset (style.css)",
 	},
 	{
-		file: "./user.ts",
-		snippet: 'fetch("/custom-badges.json"',
-		count: 1,
-		reason: "same-origin static asset (custom-badges.json)",
-	},
-	{
 		file: "./emoji.ts",
 		snippet: "fetch(emojiUrl.href)",
 		count: 1,

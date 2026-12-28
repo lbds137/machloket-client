@@ -140,3 +140,62 @@ it("going forward, an empty page means nothing newer", async () => {
 	expect(channel.idToNext.has("1")).toBe(true);
 	expect(channel.idToNext.get("1")).toBeUndefined();
 });
+
+it("grabBefore re-checks topid after resolving fake ids and skips the fetch", async () => {
+	const channel = channelWith(["1"]);
+	Object.assign(channel, {topid: "1"});
+	channel.idToPrev.set("fake0.9", "1");
+	const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json([]));
+
+	await channel.grabBefore("fake0.9");
+
+	expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+it("grabBefore does not drop a concurrent caller waiting on the 100th message of a full page", async () => {
+	const page1Ids = Array.from({length: 100}, (_, i) => String(200 - i)); // 200..101
+	const page2Ids = ["100", "99"];
+	const channel = channelWith([...page1Ids, ...page2Ids]);
+	let releaseFirst!: () => void;
+	const firstGate = new Promise<void>((res) => (releaseFirst = res));
+	const queries: string[] = [];
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+		const before = new URL(String(input)).searchParams.get("before")!;
+		queries.push(before);
+		if (before === "201") {
+			await firstGate;
+			return Response.json(page1Ids.map((id) => ({id})));
+		}
+		if (before === "101") return Response.json(page2Ids.map((id) => ({id})));
+		return Response.json([]);
+	});
+
+	const first = channel.grabBefore("201");
+	const second = channel.grabBefore("101"); // the 100th message of page 1
+	releaseFirst();
+	await first;
+	await Promise.race([second, new Promise((res) => setTimeout(res, 1500))]);
+
+	expect(queries).toEqual(["201", "101"]);
+	expect(channel.idToPrev.get("101")).toBe("100");
+});
+
+it("putmessages does not mark allthewayup when building a short first page throws", async () => {
+	const channel = channelWith([]);
+	Object.assign(channel, {
+		owner: {info: {api: "http://history.test/api/v9"}, localuser: {rebuildGen: 1}},
+		allthewayup: false,
+		lastmessage: undefined,
+		lastmessageid: undefined,
+		firstPageRefused: false,
+		firstPageRefusals: 0,
+		fetchHistoryPage: vi.fn(),
+	});
+	// Minimal message JSON that throws inside new Message() (missing author).
+	vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+		Response.json([{id: "1", content: "broken", author: null}]),
+	);
+
+	await expect(channel.putmessages()).rejects.toThrow();
+	expect(channel.allthewayup).toBe(false);
+});

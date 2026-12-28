@@ -575,10 +575,14 @@ class Embed {
 		const width = fittedWidth(pic);
 		if (width) img.style.width = width + "px";
 		if (onBroken) {
-			onImgBroken(img, () => {
-				div.replaceChildren();
-				onBroken();
-			});
+			onImgBroken(
+				img,
+				() => {
+					div.replaceChildren();
+					onBroken();
+				},
+				{recover: false},
+			);
 		}
 		img.isAnimated().then(async (animated) => {
 			if (!animated || img.parentNode !== div) return;

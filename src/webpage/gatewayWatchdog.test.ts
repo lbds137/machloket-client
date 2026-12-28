@@ -388,4 +388,240 @@ describe("gateway heartbeat and watchdog", () => {
 			localStorage.removeItem("developerSettings");
 		}
 	});
+
+	function buildStoredDeflateMessage(
+		body: Uint8Array,
+		includeZlibHeader: boolean,
+	): Uint8Array<ArrayBuffer> {
+		// Split payload into <= 32 KB non-final RFC 1951 stored deflate blocks, then append sync flush.
+		const blockMax = 32_768;
+		const chunks: Uint8Array[] = [];
+		if (includeZlibHeader) chunks.push(new Uint8Array([0x78, 0x9c]));
+		for (let offset = 0; offset < body.length; offset += blockMax) {
+			const slice = body.subarray(offset, offset + blockMax);
+			const len = slice.length;
+			const nlen = ~len & 0xffff;
+			const header = new Uint8Array([
+				0x00,
+				len & 0xff,
+				(len >> 8) & 0xff,
+				nlen & 0xff,
+				(nlen >> 8) & 0xff,
+			]);
+			chunks.push(header, slice);
+		}
+		// Z_SYNC_FLUSH emits an empty non-final stored block: 00 00 00 ff ff (last 4 bytes are 00 00 ff ff).
+		chunks.push(new Uint8Array([0x00, 0x00, 0x00, 0xff, 0xff]));
+		const total = chunks.reduce((sum, c) => sum + c.length, 0);
+		const out = new Uint8Array(total);
+		let pos = 0;
+		for (const c of chunks) {
+			out.set(c, pos);
+			pos += c.length;
+		}
+		return out;
+	}
+
+	it("decodes a large first READY payload across multiple stored deflate blocks and binary socket frames", async () => {
+		vi.useRealTimers();
+		localStorage.removeItem("developerSettings");
+		const user = gatewayUser();
+		try {
+			const received: {op: number; t?: string; d?: Record<string, unknown>}[] = [];
+			user.handleEvent = async (ev: {op: number; t?: string; d?: Record<string, unknown>}) => {
+				received.push(ev);
+				await Promise.resolve();
+			};
+			const ready = user.initwebsocket();
+			const ws = FakeWebSocket.sockets[0];
+			expect(ws.url).toContain("compress=zlib-stream");
+
+			const encoder = new TextEncoder();
+			const helloBytes = buildStoredDeflateMessage(
+				encoder.encode(JSON.stringify({op: 10, d: {heartbeat_interval: 60_000}})),
+				true,
+			);
+			const sample = '😀 מחלוקת 漢 brace } and { and quote " and backslash \\ ';
+			const bigText = sample.repeat(3000); // > 180 KB UTF-8
+			expect(encoder.encode(bigText).length).toBeGreaterThan(160_000);
+
+			const readyPayload = {
+				op: 0,
+				t: "READY",
+				d: {session_id: "sess-big", note: bigText, marker: 'end-of-ready } { \\ "'},
+			};
+			const readyBytes = buildStoredDeflateMessage(
+				encoder.encode(JSON.stringify(readyPayload)),
+				false,
+			);
+			const guildPayload = {op: 0, t: "GUILD_CREATE", d: {id: "g-after", name: "מחלוקת 😀"}};
+			const guildBytes = buildStoredDeflateMessage(
+				encoder.encode(JSON.stringify(guildPayload)),
+				false,
+			);
+
+			ws.emit("message", {data: new Blob([helloBytes])});
+
+			// Split READY across 5 binary socket frames, mixing Blob and ArrayBuffer,
+			// including a cut inside the 00 00 ff ff sync-flush trailer.
+			const cuts = [
+				Math.floor(readyBytes.length * 0.2),
+				Math.floor(readyBytes.length * 0.45),
+				Math.floor(readyBytes.length * 0.72),
+				readyBytes.length - 2,
+			];
+			const starts = [0, ...cuts];
+			const ends = [...cuts, readyBytes.length];
+			for (let i = 0; i < starts.length; i++) {
+				const part = readyBytes.slice(starts[i], ends[i]);
+				ws.emit("message", {data: i % 2 === 0 ? new Blob([part]) : part.buffer});
+			}
+			ws.emit("message", {data: new Blob([guildBytes])});
+
+			await Promise.race([
+				ready,
+				new Promise((_, rej) =>
+					setTimeout(() => rej(new Error("timed out waiting for large READY")), 3000),
+				),
+			]);
+			await vi.waitFor(() =>
+				expect(received.map((e) => e.t ?? `op:${e.op}`)).toEqual([
+					"op:10",
+					"READY",
+					"GUILD_CREATE",
+				]),
+			);
+			expect(received[1].d?.note).toBe(bigText);
+			expect(received[1].d?.marker).toBe('end-of-ready } { \\ "');
+			expect(received[2].d?.name).toBe("מחלוקת 😀");
+		} finally {
+			user.stopHeartbeat();
+			localStorage.removeItem("developerSettings");
+		}
+	});
+
+	it("decodes a single JSON object cut across decompressed chunks on multi-byte UTF-8, braces, and escapes", async () => {
+		vi.useRealTimers();
+		localStorage.removeItem("developerSettings");
+		const RealDS = globalThis.DecompressionStream;
+		const encoder = new TextEncoder();
+		const targetNote = '😀 מחלוקת } { " \\" \\\\" end';
+		const readyJson = JSON.stringify({op: 0, t: "READY", d: {note: targetNote}});
+		const guildJson = JSON.stringify({op: 0, t: "GUILD_CREATE", d: {id: "g-coalesced"}});
+		const combinedBytes = encoder.encode(readyJson + guildJson);
+
+		const findSeq = (haystack: Uint8Array, needle: Uint8Array, from = 0): number => {
+			outer: for (let i = from; i <= haystack.length - needle.length; i++) {
+				for (let j = 0; j < needle.length; j++) {
+					if (haystack[i + j] !== needle[j]) continue outer;
+				}
+				return i;
+			}
+			return -1;
+		};
+
+		const emojiPos = findSeq(combinedBytes, encoder.encode("😀"));
+		const hebrewPos = findSeq(combinedBytes, encoder.encode("מ"));
+		const bracePos = findSeq(combinedBytes, encoder.encode("}"));
+		const escQuotePos = findSeq(combinedBytes, encoder.encode('\\"'));
+		const dblSlashQuotePos = findSeq(combinedBytes, encoder.encode('\\\\\\"'));
+		expect(emojiPos).toBeGreaterThan(0);
+		expect(hebrewPos).toBeGreaterThan(emojiPos);
+		expect(bracePos).toBeGreaterThan(hebrewPos);
+		expect(escQuotePos).toBeGreaterThan(bracePos);
+		expect(dblSlashQuotePos).toBeGreaterThan(escQuotePos);
+
+		// Worst-case cuts: mid 4-byte emoji, mid 2-byte char, right after `}` in string,
+		// between `\` and `"` of `\"`, and between `\\` and `"` of `\\"`.
+		const cutOffsets = [
+			emojiPos + 2,
+			hebrewPos + 1,
+			bracePos + 1,
+			escQuotePos + 1,
+			dblSlashQuotePos + 2,
+		];
+		let emittedChunks = 0;
+
+		class ChunkCuttingDecompressionStream {
+			writable: WritableStream<BufferSource>;
+			readable: ReadableStream<Uint8Array>;
+			constructor(format: CompressionFormat) {
+				const inner = new RealDS(format);
+				let buf = new Uint8Array();
+				let pos = 0;
+				let nextCutIdx = 0;
+				const slicer = new TransformStream<Uint8Array, Uint8Array>({
+					transform(chunk, controller) {
+						const merged = new Uint8Array(buf.length + chunk.length);
+						merged.set(buf, 0);
+						merged.set(chunk, buf.length);
+						buf = merged;
+						while (nextCutIdx < cutOffsets.length && cutOffsets[nextCutIdx] - pos <= buf.length) {
+							const len = cutOffsets[nextCutIdx] - pos;
+							if (len > 0) {
+								controller.enqueue(buf.slice(0, len));
+								emittedChunks++;
+								buf = buf.slice(len);
+								pos += len;
+							}
+							nextCutIdx++;
+						}
+						if (nextCutIdx >= cutOffsets.length && buf.length > 0) {
+							controller.enqueue(buf);
+							emittedChunks++;
+							pos += buf.length;
+							buf = new Uint8Array();
+						}
+					},
+					flush(controller) {
+						if (buf.length > 0) {
+							controller.enqueue(buf);
+							emittedChunks++;
+							buf = new Uint8Array();
+						}
+					},
+				});
+				this.writable = inner.writable;
+				this.readable = inner.readable.pipeThrough(slicer);
+			}
+		}
+
+		globalThis.DecompressionStream =
+			ChunkCuttingDecompressionStream as unknown as typeof DecompressionStream;
+		const user = gatewayUser();
+		try {
+			const received: {op: number; t?: string; d?: Record<string, unknown>}[] = [];
+			user.handleEvent = async (ev: {op: number; t?: string; d?: Record<string, unknown>}) => {
+				received.push(ev);
+				await Promise.resolve();
+			};
+			const ready = user.initwebsocket();
+			const ws = FakeWebSocket.sockets[0];
+			const frame = buildStoredDeflateMessage(combinedBytes, true);
+
+			// Split compressed message across 4 binary socket frames too.
+			const fCuts = [12, 37, frame.length - 2];
+			const fStarts = [0, ...fCuts];
+			const fEnds = [...fCuts, frame.length];
+			for (let i = 0; i < fStarts.length; i++) {
+				const part = frame.slice(fStarts[i], fEnds[i]);
+				ws.emit("message", {data: i % 2 === 0 ? new Blob([part]) : part.buffer});
+			}
+
+			await Promise.race([
+				ready,
+				new Promise((_, rej) =>
+					setTimeout(() => rej(new Error("timed out waiting for chunk-cut READY")), 2000),
+				),
+			]);
+			await vi.waitFor(() => expect(received.map((e) => e.t)).toEqual(["READY", "GUILD_CREATE"]));
+			expect(emittedChunks).toBeGreaterThanOrEqual(6);
+			expect(received[0].d?.note).toBe(targetNote);
+			expect(received[1].d?.id).toBe("g-coalesced");
+		} finally {
+			globalThis.DecompressionStream = RealDS;
+			user.stopHeartbeat();
+			localStorage.removeItem("developerSettings");
+		}
+	});
 });

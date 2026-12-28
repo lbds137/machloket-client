@@ -586,3 +586,142 @@ describe("guild icon whose image is gone", () => {
 		}
 	});
 });
+
+describe("image fallback recovery on window online", () => {
+	class FakeProbeImage {
+		static last: FakeProbeImage[] = [];
+		decoding = "";
+		src = "";
+		onload: (() => void) | null = null;
+		onerror: (() => void) | null = null;
+		constructor() {
+			FakeProbeImage.last.push(this);
+		}
+	}
+
+	it("recovers a broken custom emoji img when online probe succeeds, and stays as text when probe fails", () => {
+		const RealImage = globalThis.Image;
+		FakeProbeImage.last = [];
+		globalThis.Image = FakeProbeImage as unknown as typeof Image;
+		const emoji = Object.assign(Object.create(Emoji.prototype), {
+			id: "123456789012345679",
+			name: "<:blob:123456789012345679>",
+			animated: false,
+			owner: {info: {cdn: CDN}, localuser: {}},
+		}) as InstanceType<typeof Emoji>;
+		const parent = mount(emoji.getHTML());
+		try {
+			const originalImg = parent.querySelector("img")!;
+			originalImg.dispatchEvent(new Event("error"));
+			expect(parent.querySelector("span.md-emoji-fallback")).not.toBeNull();
+
+			// Probe fails first: stays fallback.
+			window.dispatchEvent(new Event("online"));
+			expect(FakeProbeImage.last).toHaveLength(1);
+			FakeProbeImage.last[0].onerror?.();
+			expect(parent.querySelector("span.md-emoji-fallback")).not.toBeNull();
+			expect(parent.querySelector("img")).toBeNull();
+
+			// Next online event probe succeeds: swaps original img back in.
+			window.dispatchEvent(new Event("online"));
+			expect(FakeProbeImage.last).toHaveLength(2);
+			FakeProbeImage.last[1].onload?.();
+			expect(parent.querySelector("img")).toBe(originalImg);
+			expect(parent.querySelector("span.md-emoji-fallback")).toBeNull();
+
+			// Recovery re-armed onImgBroken: failing again falls back cleanly.
+			originalImg.dispatchEvent(new Event("error"));
+			expect(parent.querySelector("span.md-emoji-fallback")).not.toBeNull();
+		} finally {
+			globalThis.Image = RealImage;
+			parent.remove();
+		}
+	});
+
+	it("recovers in-place src swap, hidden avatar, removed banner, and preserves updated guild aria-label", async () => {
+		const {onImgBroken} = await import("./utils/imgFallback");
+		const RealImage = globalThis.Image;
+		FakeProbeImage.last = [];
+		globalThis.Image = FakeProbeImage as unknown as typeof Image;
+		const container = document.createElement("div");
+		document.body.append(container);
+		try {
+			// In-place src swap
+			const swapped = document.createElement("img");
+			swapped.src = `${CDN}/orig.png`;
+			container.append(swapped);
+			onImgBroken(swapped, () => {
+				swapped.src = `${CDN}/fallback.png`;
+			});
+			swapped.dispatchEvent(new Event("error"));
+			expect(swapped.src).toBe(`${CDN}/fallback.png`);
+
+			// Hidden avatar
+			const hiddenImg = document.createElement("img");
+			hiddenImg.src = `${CDN}/avatar.png`;
+			container.append(hiddenImg);
+			onImgBroken(hiddenImg, () => {
+				hiddenImg.hidden = true;
+			});
+			hiddenImg.dispatchEvent(new Event("error"));
+			expect(hiddenImg.hidden).toBe(true);
+
+			// Removed banner
+			const bannerSlot = document.createElement("div");
+			const banner = document.createElement("img");
+			banner.src = `${CDN}/banner.png`;
+			const sibling = document.createElement("span");
+			bannerSlot.append(banner, sibling);
+			container.append(bannerSlot);
+			onImgBroken(banner, () => banner.remove());
+			banner.dispatchEvent(new Event("error"));
+			expect(banner.isConnected).toBe(false);
+
+			// Guild icon with updated aria-label
+			const guild = Object.assign(Object.create(Guild.prototype), {
+				id: "449",
+				properties: {name: "Aria Guild", icon: "abc"},
+				owner: {info: {cdn: CDN}, guildhtml: new Map()},
+			}) as InstanceType<typeof Guild>;
+			const guildEl = Guild.generateGuildIcon(guild, true);
+			container.append(guildEl);
+			const guildImg = guildEl.querySelector("img")!;
+			await vi.waitFor(() => expect(guildImg.src).toContain("/icons/449/abc.png"));
+			guildImg.setAttribute("aria-label", "Aria Guild (3 unread)");
+			guildImg.dispatchEvent(new Event("error"));
+			const blank = guildEl.querySelector<HTMLElement>(".blankserver")!;
+			blank.setAttribute("aria-label", "Aria Guild (5 unread)");
+
+			// Detached fallback is never probed
+			const detached = document.createElement("img");
+			detached.src = `${CDN}/detached.png`;
+			const detachedParent = document.createElement("div");
+			detachedParent.append(detached);
+			onImgBroken(detached, () => {
+				const sp = document.createElement("span");
+				return sp;
+			});
+			detached.dispatchEvent(new Event("error"));
+
+			window.dispatchEvent(new Event("online"));
+			const probedSrcs = FakeProbeImage.last.map((p) => p.src);
+			expect(probedSrcs).not.toContain(`${CDN}/detached.png`);
+			expect(probedSrcs).toContain(`${CDN}/orig.png`);
+			expect(probedSrcs).toContain(`${CDN}/avatar.png`);
+			expect(probedSrcs).toContain(`${CDN}/banner.png`);
+
+			for (const p of FakeProbeImage.last) p.onload?.();
+
+			expect(swapped.src).toBe(`${CDN}/orig.png`);
+			expect(hiddenImg.hidden).toBe(false);
+			expect(hiddenImg.src).toBe(`${CDN}/avatar.png`);
+			expect(banner.isConnected).toBe(true);
+			expect(banner.nextSibling).toBe(sibling);
+			expect(guildEl.querySelector("img")).toBe(guildImg);
+			expect(guildImg.getAttribute("aria-label")).toBe("Aria Guild (5 unread)");
+		} finally {
+			globalThis.Image = RealImage;
+			container.remove();
+		}
+	});
+});
