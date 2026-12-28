@@ -4,7 +4,7 @@ title: Deferred UI/AutoMod/locale review waits (split from TASK-370)
 status: Deferred
 assignee: []
 created_date: '2026-12-28T04:38:07Z'
-updated_date: '2026-12-28T05:55:44Z'
+updated_date: '2026-12-28T06:29:40Z'
 labels:
   - review-lows
   - ui
@@ -31,4 +31,6 @@ External waits split from closed TASK-370 (PR #537), each with its promotion tri
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-28 (split from closed TASK-365, PR #539): (1) visually check .muteOptDiv overlap over mute button on a phone (PR #531); (2) manually check scroll position during one-time media redraw on a long channel (PR #533). Trigger for both = next phone/visual sweep.
+
+2026-12-28 (split from closed TASK-373, PR #540): dead login.explorerNotice in translatewiki-managed cs/es/fr/nl.json (PR #534). Trigger = next translatewiki locale sync.
 <!-- SECTION:NOTES:END -->
