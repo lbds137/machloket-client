@@ -1981,7 +1981,8 @@ textarea:focus,
 }
 
 .svg-home {
-	mask: url(./brand/mark.svg);
+	mask-image: url(./brand/mark.svg);
+	mask-repeat: no-repeat;
 	mask-position: center;
 	mask-size: contain !important;
 }
@@ -2653,10 +2654,7 @@ textarea:focus,
 	}
 
 	img {
-		padding: 10px;
-		border-radius: 10px 10px 0 0;
-		background: var(--primary-bg);
-		box-shadow: 5px 5px 5px black;
+		margin-bottom: 16px;
 	}
 }
 
@@ -3702,9 +3700,7 @@ span.instanceStatus {
 /* Amber on light surfaces drops to ~2:1; render the transparent mark in one dark colour
    on light themes (no square behind it on any theme). */
 .WHITE-theme .brandMark,
-.Light-theme .brandMark,
-.WHITE-theme #instancebox img[src="/logo.svg"],
-.Light-theme #instancebox img[src="/logo.svg"] {
+.Light-theme .brandMark {
 	filter: brightness(0);
 }
 

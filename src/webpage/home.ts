@@ -5,6 +5,16 @@ import {getInstances, instancefetch} from "./utils/utils.js";
 import {hostedBuild} from "./utils/hostedBuild.js";
 import {NotificationSoundManager} from "./utils/notificationSound.js";
 
+/** True when an instance icon URL resolves to this client's own `/logo.svg`. */
+export function isOwnBrandLogo(src: string, origin = window.location.origin): boolean {
+	try {
+		const parsed = new URL(src, origin);
+		return parsed.origin === origin && parsed.pathname === "/logo.svg";
+	} catch {
+		return false;
+	}
+}
+
 /** Hides the public multi-instance directory on single-instance hosted builds. */
 export function applyHostedHomeLayout(hosted = hostedBuild.isHosted()): boolean {
 	const section = document.getElementById("instanceSection");
@@ -66,6 +76,9 @@ if (window.location.pathname === "/" || window.location.pathname.startsWith("/in
 						const img = document.createElement("img");
 						img.alt = I18n.home.icon(isolate(instance.name));
 						img.src = instance.image;
+						if (isOwnBrandLogo(instance.image)) {
+							img.classList.add("brandMark");
+						}
 						div.append(img);
 					}
 					const statbox = document.createElement("div");
