@@ -7,7 +7,7 @@ import {
 	Specialuser,
 	pingResponse,
 } from "./utils/utils.js";
-import {makeLogin} from "./login.js";
+import {createAuthBrand, makeLogin} from "./login.js";
 import {MarkDown} from "./markdown.js";
 import {Dialog, FormError} from "./settings.js";
 import {pageNav, postLoginRedirect, trimTrailingSlashes} from "./utils/netUtils";
@@ -19,6 +19,7 @@ export async function makeRegister(
 ) {
 	const dialog = new Dialog("", {goAbove: true});
 	const opt = dialog.options;
+	opt.addHTMLArea(createAuthBrand());
 	opt.addTitle(I18n.htmlPages.createAccount());
 	const searchParams = new URLSearchParams(window.location.search);
 	const invite = searchParams.get("invite");

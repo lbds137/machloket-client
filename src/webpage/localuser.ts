@@ -6486,7 +6486,9 @@ class Localuser {
 		{
 			const jankInfo = settings.addButton(I18n.jankInfo());
 			const img = document.createElement("img");
-			img.src = "/brand/icon.svg";
+			img.classList.add("brandMark");
+			img.src = "/brand/mark.svg";
+			img.alt = "";
 			jankInfo.addHTMLArea(img);
 			img.width = 128;
 			img.height = 128;
