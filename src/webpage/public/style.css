@@ -1981,7 +1981,8 @@ textarea:focus,
 }
 
 .svg-home {
-	mask: url(./icons/home.svg);
+	mask: url(./brand/mark.svg);
+	mask-position: center;
 	mask-size: contain !important;
 }
 
@@ -3511,7 +3512,7 @@ span.instanceStatus {
 	overflow: hidden; /* keep size if window height is too small */
 	text-align: center;
 	color: var(--loading-text);
-	/* The logo's own background (brand/brand.css), so the icon's square doesn't show. */
+	/* Brand-dark backdrop matching the app icon tile and manifest background_color (brand/brand.css). */
 	background: var(--brand-bg, var(--loading-bg, inherit)) !important;
 	/* visibility slides in step with the transform: a dismissed splash must leave the tab
 	   order and the accessibility tree (its switcher is a real button now, TASK-186), but
@@ -3543,7 +3544,6 @@ span.instanceStatus {
 
 .splashLogo {
 	margin-bottom: 16px;
-	border-radius: 28px;
 	animation: splashPulse 1.6s ease-in-out infinite;
 }
 
@@ -3680,20 +3680,41 @@ span.instanceStatus {
 	border-radius: 30%;
 }
 
-.serveropen .servericon .svg-home {
-	background: repeating-linear-gradient(
-		to bottom,
-		#e60000 0% 16.66%,
-		#ff8c00 16.66% 33.33%,
-		#ffe600 33.33% 50%,
-		#00cc00 50% 66.66%,
-		#0066ff 66.66% 83.33%,
-		#8b00ff 83.33% 100%
-	) !important;
+.authBrand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 12px;
+}
+
+.authBrand .brandMark {
+	flex-shrink: 0;
+	width: 36px;
+	height: 36px;
+}
+
+.authBrandName {
+	font-size: 1.25rem;
+	font-weight: 700;
+	color: var(--primary-text-prominent);
+}
+
+/* Amber on light surfaces drops to ~2:1; render the transparent mark in one dark colour
+   on light themes (no square behind it on any theme). */
+.WHITE-theme .brandMark,
+.Light-theme .brandMark,
+.WHITE-theme #instancebox img[src="/logo.svg"],
+.Light-theme #instancebox img[src="/logo.svg"] {
+	filter: brightness(0);
 }
 
 .home .svgicon {
 	background: var(--icon);
+}
+
+.home .svg-home {
+	width: 42px;
+	height: 42px;
 }
 
 .home .svg-plus {

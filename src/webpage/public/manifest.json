@@ -25,6 +25,6 @@
 	"theme_color": "#05050a",
 	"categories": ["social"],
 	"description": "A Discord-like client for Spacebar",
-	"background_color": "#0B0B12",
+	"background_color": "#12152A",
 	"offline_enabled": true
 }
