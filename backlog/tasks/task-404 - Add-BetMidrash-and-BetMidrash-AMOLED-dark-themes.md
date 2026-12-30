@@ -1,10 +1,10 @@
 ---
 id: TASK-404
 title: Add BetMidrash and BetMidrash AMOLED dark themes
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-29T23:44:29Z'
-updated_date: '2026-12-30T04:03:36Z'
+updated_date: '2026-12-30T04:04:39Z'
 labels: []
 dependencies: []
 priority: medium
@@ -26,3 +26,9 @@ Add two new dark themes alongside the existing themes without modifying any exis
 - [x] #4 Both themes pass darkThemeContrast.test.ts and themeAccentContrast.test.ts across all accents including #000000 and #ffff00 (4.5:1 text, 3:1 UI/focus, spoiler bars visible)
 - [x] #5 Draft PR passes CI and review, and real-page screenshots at 1280px and 412px are approved before merge
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Approved by owner (both themes live, orphan icons/home.svg removed, 3:1 hollow #b8c2dc offline ring verified on 1280px and 412px screenshots).
+<!-- SECTION:NOTES:END -->
