@@ -1077,3 +1077,71 @@ for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
 		}
 	});
 }
+
+for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
+	it(`the offline status dot is a 3:1 hollow ring distinct from online on ${theme}`, () => {
+		document.body.className = theme + "-theme";
+		const wrap = document.createElement("div");
+		wrap.innerHTML =
+			`<div class="listHost" style="background: var(--channels-bg)">` +
+			`<div class="memberList offline"><div class="flexttb"><div class="flexltr liststyle memberListStyle"><div class="pfpWrapper"><div class="pfpDiv"></div><div class="statusDiv offlinestatus" style="transition: none"></div></div><span class="ellipsis">Name</span></div></div></div>` +
+			`<div class="memberList online"><div class="flexttb"><div class="flexltr liststyle memberListStyle"><div class="pfpWrapper"><div class="pfpDiv"></div><div class="statusDiv onlinestatus" style="transition: none"></div></div><span class="ellipsis">Name</span></div></div></div>` +
+			`</div>` +
+			`<div class="profile" style="background: var(--secondary-bg)"><div class="statusDiv offlinestatus" style="transition: none"></div></div>`;
+		document.body.append(wrap);
+		try {
+			const offlineWrapper = wrap.querySelector<HTMLElement>(".memberList.offline .pfpWrapper")!;
+			const offlineDot = offlineWrapper.querySelector<HTMLElement>(".statusDiv.offlinestatus")!;
+			const onlineDot = wrap.querySelector<HTMLElement>(
+				".memberList.online .statusDiv.onlinestatus",
+			)!;
+			const profileDot = wrap.querySelector<HTMLElement>(".profile .statusDiv.offlinestatus")!;
+
+			const offlineStyle = getComputedStyle(offlineDot);
+			const onlineStyle = getComputedStyle(onlineDot);
+			const profileStyle = getComputedStyle(profileDot);
+			const pageBg = themeColor("--primary-bg");
+			const green = themeColor("--green");
+
+			// Distinct shape: hollow center + inset ring vs solid fill with no ring.
+			expect(offlineStyle.backgroundColor, `${theme} offline center`).toBe(pageBg);
+			expect(offlineStyle.boxShadow, `${theme} offline ring`).toContain("inset");
+			expect(onlineStyle.backgroundColor, `${theme} online fill`).toBe(green);
+			expect(onlineStyle.boxShadow, `${theme} online no ring`).toBe("none");
+
+			const ringColor = (shadow: string, what: string) => {
+				expect(shadow, what).toContain("inset");
+				const spread = shadow.match(/(?:-?\d+(?:\.\d+)?(?:px)?\s+){3}(-?\d+(?:\.\d+)?)px/);
+				expect(spread, `${what} spread`).toBeTruthy();
+				expect(Number(spread![1]), `${what} spread width > 0`).toBeGreaterThan(0);
+				const match = shadow.match(/(?:rgba?|color)\([^)]+\)/);
+				expect(match, `${what} color`).toBeTruthy();
+				return match![0];
+			};
+
+			// Dimmed member-list row (opacity: 0.5 on .pfpWrapper) over --channels-bg.
+			const listRing = ringColor(offlineStyle.boxShadow, `${theme} member-list ring`);
+			const effectiveAlpha =
+				channels(listRing)[3] *
+				Number(getComputedStyle(offlineWrapper).opacity) *
+				Number(offlineStyle.opacity);
+			const [lr, lg, lb] = channels(listRing);
+			const channelsBg = themeColor("--channels-bg");
+			const shownListRing = over(`rgba(${lr}, ${lg}, ${lb}, ${effectiveAlpha})`, channelsBg);
+			expect(
+				contrast(shownListRing, channelsBg),
+				`${theme} member-list offline ring (${shownListRing} on ${channelsBg})`,
+			).toBeGreaterThanOrEqual(3);
+
+			// Profile card over --secondary-bg.
+			const profileRing = ringColor(profileStyle.boxShadow, `${theme} profile ring`);
+			const secondaryBg = themeColor("--secondary-bg");
+			expect(
+				contrast(over(profileRing, secondaryBg), secondaryBg),
+				`${theme} profile offline ring (${profileRing} on ${secondaryBg})`,
+			).toBeGreaterThanOrEqual(3);
+		} finally {
+			wrap.remove();
+		}
+	});
+}

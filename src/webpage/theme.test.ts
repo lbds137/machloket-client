@@ -1,4 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
+import {userEvent} from "vitest/browser";
 
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
@@ -100,12 +101,28 @@ it("BetMidrash and BetMidrash-AMOLED apply their palettes and keep the lattice s
 	});
 	const bg = document.createElement("div");
 	bg.className = "background solidBackground";
+	const nonSolidBg = document.createElement("div");
+	nonSolidBg.className = "background";
 	const auth = document.createElement("div");
 	auth.className = "authBrand";
+	const nonSolidAuth = document.createElement("div");
+	nonSolidAuth.className = "authBrand";
 	bg.append(auth);
+	nonSolidBg.append(nonSolidAuth);
+	const modal = document.createElement("div");
+	modal.className = "dialogModal";
+	const modalBrand = document.createElement("div");
+	modalBrand.className = "authBrand";
+	const form = document.createElement("form");
+	form.className = "FormSettings";
+	const submit = document.createElement("button");
+	submit.type = "submit";
+	submit.style.transition = "none";
+	form.append(submit);
+	modal.append(modalBrand, form);
 	const chat = document.createElement("div");
 	chat.id = "channelw";
-	document.body.append(bg, chat);
+	document.body.append(bg, nonSolidBg, modal, chat);
 	try {
 		await setTheme("BetMidrash");
 		let computed = getComputedStyle(document.body);
@@ -116,8 +133,31 @@ it("BetMidrash and BetMidrash-AMOLED apply their palettes and keep the lattice s
 		expect(computed.getPropertyValue("--link").trim()).toBe("#8dc8ff");
 		expect(computed.getPropertyValue("--yellow").trim()).toBe("#e3b868");
 		expect(getComputedStyle(bg).backgroundImage).not.toBe("none");
-		expect(getComputedStyle(document.body).backgroundImage).toBe("none");
+		expect(getComputedStyle(nonSolidBg).backgroundImage).not.toBe("none");
+		expect(getComputedStyle(nonSolidBg).backgroundColor).toBe("rgba(11, 13, 23, 0.94)");
 		expect(getComputedStyle(chat).backgroundImage).toBe("none");
+		expect(getComputedStyle(submit).backgroundColor).toBe("rgb(99, 83, 217)");
+		submit.disabled = true;
+		await userEvent.hover(submit);
+		expect(submit.matches(":hover"), "disabled submit is hovered").toBe(true);
+		expect(getComputedStyle(submit).backgroundColor, "disabled submit stays base violet").toBe(
+			"rgb(99, 83, 217)",
+		);
+		await userEvent.unhover(submit);
+		submit.disabled = false;
+		submit.setAttribute("aria-busy", "true");
+		submit.focus();
+		expect(submit.matches(":focus-visible"), "aria-busy submit matches :focus-visible").toBe(true);
+		expect(getComputedStyle(submit).backgroundColor, "aria-busy submit stays base violet").toBe(
+			"rgb(99, 83, 217)",
+		);
+		submit.removeAttribute("aria-busy");
+		expect(submit.matches(":focus-visible"), "enabled submit matches :focus-visible").toBe(true);
+		expect(
+			getComputedStyle(submit).backgroundColor,
+			"enabled focused submit uses hover violet",
+		).toBe("rgb(84, 68, 199)");
+		submit.blur();
 
 		await setTheme("BetMidrash-AMOLED");
 		computed = getComputedStyle(document.body);
@@ -129,10 +169,13 @@ it("BetMidrash and BetMidrash-AMOLED apply their palettes and keep the lattice s
 		expect(computed.getPropertyValue("--yellow").trim()).toBe("#e3b868");
 		expect(getComputedStyle(bg).backgroundColor).toBe("rgb(0, 0, 0)");
 		expect(getComputedStyle(bg).backgroundImage).toBe("none");
-		expect(getComputedStyle(document.body).backgroundImage).toBe("none");
+		expect(getComputedStyle(nonSolidBg).backgroundImage).toBe("none");
 		expect(getComputedStyle(chat).backgroundImage).toBe("none");
+		expect(getComputedStyle(submit).backgroundColor).toBe("rgb(99, 83, 217)");
 	} finally {
 		bg.remove();
+		nonSolidBg.remove();
+		modal.remove();
 		chat.remove();
 		link.remove();
 	}
