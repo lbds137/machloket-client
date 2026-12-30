@@ -5,6 +5,8 @@
 
 :root {
 	--font: "BetterFont", "acumin-pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
+	--accent-color: #8b6cf6;
+	--accent-secondary: #f5a623;
 	--black: #000000;
 	--red: #ff5555;
 	--yellow: #ffc159;
@@ -163,7 +165,8 @@
 	   across all accents while staying clearly coloured against #ebebeb body text (TASK-197). */
 	--link: color-mix(in srgb, #9ce6ff 85%, var(--accent-color));
 	--black: color-mix(in srgb, #000000 90%, var(--accent-mix));
-	--icon: color-mix(in srgb, #ffffff, var(--accent-color));
+	--brand-primary: color-mix(in srgb, #ffffff 60%, var(--accent-color));
+	--brand-secondary: color-mix(in srgb, #ffffff 60%, var(--accent-secondary));
 	/* 60% white keeps the accent tint while clearing WCAG 1.4.11's 3:1 floor on every
 	   interactive surface (including --typebox-bg) at every accent, #000000 included (TASK-197). */
 	--focus: color-mix(in srgb, #ffffff 60%, var(--accent-color));
@@ -190,8 +193,9 @@
 
 @supports (color: rgb(from red clamp(0, r, 88) clamp(0, g, 101) clamp(0, b, 242))) {
 	.Dark-Accent-theme {
-		/* Cap each channel at the default accent's own (#5865F2 → r 88, g 101, b 242), so the
-		   default passes through unclamped and today's look is preserved exactly. WCAG
+		/* Cap each channel at the legacy default accent's safe surface ceiling (#5865F2 → r 88, g 101,
+		   b 242). The new default primary (#8B6CF6, r=139) would lighten --message-jump-bg and
+		   .replying under pinned-light soft text below 4.5:1. WCAG
 		   luminance rises monotonically in every channel and every surface mix is per-channel,
 		   so no accent can paint a surface lighter than the default accent does (an oklch-L
 		   ceiling is hue-blind and leaves yellow at 4.2:1 soft text; the channel cap is what
@@ -232,10 +236,18 @@ body {
 	--button-text: var(--primary-text);
 	--button-disabled-text: color-mix(in srgb, var(--button-text), transparent);
 
-	--icon: var(--accent-color);
+	--icon: var(--brand-primary-nav);
 	/* The accent as text sits on it, and a label filled with it; the block below keeps both
 	   readable at any accent. */
 	--accent-backdrop: var(--accent-color);
+	--accent-secondary-edge: var(--accent-secondary);
+	--accent-secondary-backdrop: var(--accent-secondary);
+	--brand-primary: var(--accent-color);
+	--brand-secondary: var(--accent-secondary);
+	--brand-primary-nav: var(--brand-primary);
+	--brand-secondary-nav: var(--brand-secondary);
+	--brand-primary-splash: var(--accent-color);
+	--brand-secondary-splash: var(--accent-secondary);
 	--accent-label-bg: color-mix(in srgb, var(--accent-backdrop) 60%, transparent);
 	--focus: var(--accent-color);
 	--shadow: color-mix(in srgb, var(--black) 30%, transparent);
@@ -265,9 +277,9 @@ body {
 	   darkThemeContrast.test.ts pins all built-in themes. */
 	--reply-line: color-mix(in srgb, var(--primary-text-soft) 85%, transparent);
 	--reply-text: var(--primary-text-soft);
-	--reply-highlight: var(--accent-color);
+	--reply-highlight: var(--accent-backdrop);
 	--mention: color-mix(in srgb, var(--accent-backdrop) 80%, transparent);
-	--mention-highlight: var(--yellow);
+	--mention-highlight: var(--accent-secondary-backdrop);
 	--reaction-bg: var(--secondary-bg);
 	--reaction-reacted-bg: var(--secondary-hover);
 	--filename: var(--link);
@@ -285,7 +297,7 @@ body {
 	--settings-panel-hover: color-mix(in srgb, var(--settings-panel-selected), transparent);
 	--loading-bg: var(--secondary-bg);
 	--loading-text: var(--secondary-text);
-	--embed-bg-side: color-mix(in srgb, var(--embed-bg), black);
+	--embed-bg-side: var(--accent-secondary-edge);
 
 	/* Interaction-state standard (docs/design/interaction-states.md, TASK-220). */
 	--interactive-hover-bg: color-mix(in srgb, var(--primary-text) 10%, transparent);
@@ -317,6 +329,14 @@ body {
 			from var(--green) xyz-d65 calc(x * min(1, 0.178 / max(y, 0.001)))
 				calc(y * min(1, 0.178 / max(y, 0.001))) calc(z * min(1, 0.178 / max(y, 0.001)))
 		);
+		--brand-primary-splash: color(
+			from var(--accent-color) xyz-d65 calc(x + 0.9505 * max(0, 0.14 - y)) max(y, 0.14)
+				calc(z + 1.089 * max(0, 0.14 - y))
+		);
+		--brand-secondary-splash: color(
+			from var(--accent-secondary) xyz-d65 calc(x + 0.9505 * max(0, 0.14 - y)) max(y, 0.14)
+				calc(z + 1.089 * max(0, 0.14 - y))
+		);
 	}
 	.Dark-theme,
 	.no-theme,
@@ -332,11 +352,49 @@ body {
 			from var(--accent-color) xyz-d65 calc(x + 0.9505 * max(0, 0.288 - y)) max(y, 0.288)
 				calc(z + 1.089 * max(0, 0.288 - y))
 		);
+		--accent-secondary-edge: color(
+			from var(--accent-secondary) xyz-d65 calc(x + 0.9505 * max(0, 0.288 - y)) max(y, 0.288)
+				calc(z + 1.089 * max(0, 0.288 - y))
+		);
+		--accent-secondary-backdrop: color(
+			from var(--accent-secondary) xyz-d65 calc(x * min(1, 0.47 / max(y, 0.001)))
+				calc(y * min(1, 0.47 / max(y, 0.001))) calc(z * min(1, 0.47 / max(y, 0.001)))
+		);
+		--brand-primary: color(
+			from var(--accent-color) xyz-d65 calc(x + 0.9505 * max(0, 0.21 - y)) max(y, 0.21)
+				calc(z + 1.089 * max(0, 0.21 - y))
+		);
+		--brand-secondary: color(
+			from var(--accent-secondary) xyz-d65 calc(x + 0.9505 * max(0, 0.21 - y)) max(y, 0.21)
+				calc(z + 1.089 * max(0, 0.21 - y))
+		);
+	}
+	.Dark-Accent-theme {
+		--accent-secondary-edge: color(
+			from var(--accent-secondary) xyz-d65 calc(x + 0.9505 * max(0, 0.46 - y)) max(y, 0.46)
+				calc(z + 1.089 * max(0, 0.46 - y))
+		);
+		--accent-secondary-backdrop: color(
+			from var(--accent-secondary) xyz-d65 calc(x * min(1, 0.3 / max(y, 0.001)))
+				calc(y * min(1, 0.3 / max(y, 0.001))) calc(z * min(1, 0.3 / max(y, 0.001)))
+		);
+		--brand-primary: color(
+			from var(--accent-color) xyz-d65 calc(x + 0.9505 * max(0, 0.355 - y)) max(y, 0.355)
+				calc(z + 1.089 * max(0, 0.355 - y))
+		);
+		--brand-secondary: color(
+			from var(--accent-secondary) xyz-d65 calc(x + 0.9505 * max(0, 0.355 - y)) max(y, 0.355)
+				calc(z + 1.089 * max(0, 0.355 - y))
+		);
 	}
 	.WHITE-theme,
 	.Light-theme {
 		--accent-backdrop: color(
 			from var(--accent-color) xyz-d65 calc(x + 0.9505 * max(0, 0.178 - y)) max(y, 0.178)
+				calc(z + 1.089 * max(0, 0.178 - y))
+		);
+		--accent-secondary-backdrop: color(
+			from var(--accent-secondary) xyz-d65 calc(x + 0.9505 * max(0, 0.178 - y)) max(y, 0.178)
 				calc(z + 1.089 * max(0, 0.178 - y))
 		);
 	}
@@ -345,11 +403,43 @@ body {
 			from var(--accent-color) xyz-d65 calc(x * min(1, 0.115 / max(y, 0.001)))
 				calc(y * min(1, 0.115 / max(y, 0.001))) calc(z * min(1, 0.115 / max(y, 0.001)))
 		);
+		--accent-secondary-edge: color(
+			from var(--accent-secondary) xyz-d65 calc(x * min(1, 0.155 / max(y, 0.001)))
+				calc(y * min(1, 0.155 / max(y, 0.001))) calc(z * min(1, 0.155 / max(y, 0.001)))
+		);
+		--brand-primary: color(
+			from var(--accent-color) xyz-d65 calc(x * min(1, 0.2 / max(y, 0.001)))
+				calc(y * min(1, 0.2 / max(y, 0.001))) calc(z * min(1, 0.2 / max(y, 0.001)))
+		);
+		--brand-secondary: color(
+			from var(--accent-secondary) xyz-d65 calc(x * min(1, 0.2 / max(y, 0.001)))
+				calc(y * min(1, 0.2 / max(y, 0.001))) calc(z * min(1, 0.2 / max(y, 0.001)))
+		);
 	}
 	.Light-theme {
 		--focus: color(
 			from var(--accent-color) xyz-d65 calc(x * min(1, 0.032 / max(y, 0.001)))
 				calc(y * min(1, 0.032 / max(y, 0.001))) calc(z * min(1, 0.032 / max(y, 0.001)))
+		);
+		--accent-secondary-edge: color(
+			from var(--accent-secondary) xyz-d65 calc(x * min(1, 0.068 / max(y, 0.001)))
+				calc(y * min(1, 0.068 / max(y, 0.001))) calc(z * min(1, 0.068 / max(y, 0.001)))
+		);
+		--brand-primary: color(
+			from var(--accent-color) xyz-d65 calc(x * min(1, 0.068 / max(y, 0.001)))
+				calc(y * min(1, 0.068 / max(y, 0.001))) calc(z * min(1, 0.068 / max(y, 0.001)))
+		);
+		--brand-secondary: color(
+			from var(--accent-secondary) xyz-d65 calc(x * min(1, 0.068 / max(y, 0.001)))
+				calc(y * min(1, 0.068 / max(y, 0.001))) calc(z * min(1, 0.068 / max(y, 0.001)))
+		);
+		--brand-primary-nav: color(
+			from var(--accent-color) xyz-d65 calc(x + 0.9505 * max(0, 0.38 - y)) max(y, 0.38)
+				calc(z + 1.089 * max(0, 0.38 - y))
+		);
+		--brand-secondary-nav: color(
+			from var(--accent-secondary) xyz-d65 calc(x + 0.9505 * max(0, 0.38 - y)) max(y, 0.38)
+				calc(z + 1.089 * max(0, 0.38 - y))
 		);
 	}
 }
@@ -446,9 +536,8 @@ body {
 	--green: #52c99d;
 	--blue: #7d9eff;
 	--yellow: #e3b868;
-	--bm-violet: #7d6cf0;
-	--bm-bronze: var(--yellow);
 	--bm-border: #272e4a;
+	--bm-offline-ring: #b8c2dc;
 }
 
 /* BetMidrash AMOLED — true-black main grounds with lifted midnight-indigo surfaces and hairlines. */
@@ -482,8 +571,8 @@ body {
 	--green: #52c99d;
 	--blue: #7d9eff;
 	--yellow: #e3b868;
-	--bm-bronze: var(--yellow);
 	--bm-border: #252c47;
+	--bm-offline-ring: #b8c2dc;
 }
 
 /* Hairline dividers (inset box-shadow, zero layout shift) and bordered cards/reactions for BetMidrash and BetMidrash AMOLED. */
@@ -503,6 +592,7 @@ body {
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) #userdock {
 	box-shadow: inset 0 1px 0 var(--bm-border);
 }
+/* Extends base `.contextmenu`, `.settingsCard`, `.embed`, `.accountSwitcher`, `.nonimagecenter` in style.css. */
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) :is(.contextmenu, .settingsCard, .embed) {
 	border: 1px solid var(--bm-border);
 }
@@ -510,6 +600,7 @@ body {
 	border: 1px solid var(--bm-border);
 	box-shadow: 0 0 24px var(--shadow);
 }
+/* Extends base `.reaction` rules in style.css (~line 5430). */
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .reaction:not(.reactionClosed) {
 	border: 1px solid var(--bm-border);
 }
@@ -518,15 +609,15 @@ body {
 	border-color: color-mix(in srgb, var(--primary-text-soft), transparent);
 }
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .reaction.meReacted:not(.reactionClosed) {
-	border-color: var(--bm-bronze);
+	border-color: var(--accent-secondary-edge);
 }
 /* Offline status dot: 3:1 hollow ring even through .memberList.offline's 0.5 opacity. */
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .statusDiv.offlinestatus {
 	background: var(--primary-bg);
-	box-shadow: inset 0 0 0 2px #b8c2dc;
+	box-shadow: inset 0 0 0 2px var(--bm-offline-ring);
 }
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .profile .statusDiv.offlinestatus {
-	box-shadow: inset 0 0 0 3px #b8c2dc;
+	box-shadow: inset 0 0 0 3px var(--bm-offline-ring);
 }
 
 /* 2px control corners (radius only; wrapped in :where() so ID/multi-class rules like
@@ -572,31 +663,31 @@ body {
 	border-radius: 0 2px 2px 0;
 }
 
-/* Bronze-gold notches and sign-in card polish. */
+/* Secondary-accent structural notches and sign-in card polish (extends `.dialogModal`, `.FormSettings`, `.viewChannel > .channelbutton` in style.css). */
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .viewChannel > .channelbutton {
-	box-shadow: inset 2px 0 0 var(--bm-bronze);
+	box-shadow: inset 2px 0 0 var(--accent-secondary-edge);
 }
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .dialogModal:has(.authBrand) {
 	border: 1px solid var(--bm-border);
-	border-top: 2px solid var(--bm-bronze);
+	border-top: 2px solid var(--accent-secondary-edge);
 }
 .BetMidrash-AMOLED-theme .nonimagecenter > .flexttb,
 .BetMidrash-AMOLED-theme .nonimagecenter > .flexltr {
 	background: var(--card-bg);
 }
-/* Darkened from --bm-violet (#7d6cf0, 3.98:1 vs white) to pass 4.5:1 AA on the submit label. */
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme)
 	.dialogModal:has(.authBrand)
 	.FormSettings
 	> button {
-	background: #6353d9;
-	color: #ffffff;
+	background: var(--primary-button-bg);
+	color: var(--primary-button-text);
 }
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme)
 	.dialogModal:has(.authBrand)
 	.FormSettings
 	> button:where(:enabled:not([aria-busy="true"])):is(:hover, :focus-visible) {
-	background: #5444c7;
+	background: color-mix(in srgb, var(--primary-button-bg), black 20%);
+	color: var(--primary-button-text);
 }
 
 /* Sign-in-only faint geometric lattice backdrop (never behind chat, never on AMOLED). */
@@ -605,17 +696,17 @@ body {
 	background-image:
 		radial-gradient(
 			ellipse 68% 54% at 50% 24%,
-			color-mix(in srgb, var(--bm-violet) 16%, transparent),
+			color-mix(in srgb, var(--accent-color) 16%, transparent),
 			transparent 65%
 		),
 		repeating-linear-gradient(
 			45deg,
-			color-mix(in srgb, var(--bm-violet) 5.5%, transparent) 0 1px,
+			color-mix(in srgb, var(--accent-color) 5.5%, transparent) 0 1px,
 			transparent 1px 44px
 		),
 		repeating-linear-gradient(
 			-45deg,
-			color-mix(in srgb, var(--bm-violet) 5.5%, transparent) 0 1px,
+			color-mix(in srgb, var(--accent-color) 5.5%, transparent) 0 1px,
 			transparent 1px 44px
 		);
 }

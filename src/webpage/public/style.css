@@ -1243,6 +1243,22 @@ input[type="color"] {
 	cursor: pointer;
 }
 
+.colorInputRow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 4px;
+}
+
+.colorInputRow input[type="color"] {
+	margin-top: 0;
+}
+
+.colorResetBtn {
+	min-height: 32px;
+	padding: 4px 10px;
+}
+
 /* The browser's own insets would set these in from the labels above them. */
 input[type="color"]::-webkit-color-swatch-wrapper {
 	padding: 0;
@@ -1253,7 +1269,7 @@ input[type="color"]::-webkit-color-swatch-wrapper {
 }
 
 input[type="checkbox"] {
-	accent-color: var(--accent-color);
+	accent-color: var(--focus);
 }
 
 textarea {
@@ -1983,7 +1999,7 @@ textarea:focus,
 .svgicon.svg-home {
 	mask: none;
 	-webkit-mask: none;
-	background: transparent var(--brand-mark-nav) center / contain no-repeat;
+	background: transparent;
 }
 
 .svg-settings {
@@ -2652,7 +2668,8 @@ textarea:focus,
 		}
 	}
 
-	img {
+	img,
+	svg.brandLogo {
 		margin-bottom: 16px;
 	}
 }
@@ -3684,6 +3701,27 @@ span.instanceStatus {
 	margin-bottom: 12px;
 }
 
+.brandLogo {
+	display: block;
+}
+
+.brandLogoStroke {
+	fill: var(--brand-primary);
+}
+
+.brandLogoCurve {
+	fill: var(--brand-secondary);
+}
+
+.splashLogo .brandLogoStroke {
+	fill: var(--brand-primary-splash);
+}
+
+.splashLogo .brandLogoCurve {
+	fill: var(--brand-secondary-splash);
+}
+
+.authBrand .brandLogo,
 .authBrand .brandMark {
 	flex-shrink: 0;
 	width: 36px;
@@ -3696,10 +3734,10 @@ span.instanceStatus {
 	color: var(--primary-text-prominent);
 }
 
-/* Theme-matched two-colour mark on light and mid-tone surfaces (TASK-403). */
-.WHITE-theme .brandMark,
-.Light-theme .brandMark,
-.Dark-Accent-theme .brandMark {
+/* Theme-matched two-colour mark on light and mid-tone surfaces for static <img> marks (TASK-403). */
+.WHITE-theme img.brandMark,
+.Light-theme img.brandMark,
+.Dark-Accent-theme img.brandMark {
 	overflow: clip;
 	object-fit: contain;
 	object-position: 9999px 0;
@@ -3710,14 +3748,30 @@ span.instanceStatus {
 	background-size: contain;
 }
 
-.home .svgicon {
+.home .svgicon:not(.svg-home) {
 	background: var(--icon);
 }
 
 .home .svg-home {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	width: 38px;
 	height: 38px;
-	background: transparent var(--brand-mark-nav) center / contain no-repeat;
+	background: transparent;
+}
+
+.home .svg-home .brandLogo {
+	width: 100%;
+	height: 100%;
+}
+
+.home .svg-home .brandLogoStroke {
+	fill: var(--brand-primary-nav);
+}
+
+.home .svg-home .brandLogoCurve {
+	fill: var(--brand-secondary-nav);
 }
 
 .home .svg-plus {
@@ -5318,7 +5372,7 @@ span .quote:last-of-type .quoteline {
 }
 
 .replying {
-	border-color: var(--reply-highlight);
+	border-color: var(--focus);
 	background: color-mix(in srgb, var(--reply-highlight) 10%, transparent);
 }
 
@@ -5329,7 +5383,7 @@ span .quote:last-of-type .quoteline {
 
 .mentioned > button,
 .mentioned.messagediv {
-	border-color: var(--mention-highlight);
+	border-color: var(--accent-secondary-edge);
 	background: color-mix(in srgb, var(--mention-highlight) 10%, transparent);
 }
 
@@ -5461,8 +5515,8 @@ span .quote:last-of-type .quoteline {
 	transform: none;
 }
 
-.reaction.meReacted {
-	border-color: color-mix(in srgb, var(--accent-color), transparent);
+.reaction.meReacted:not(.reactionClosed) {
+	border-color: var(--accent-secondary-edge);
 	background: var(--reaction-reacted-bg);
 }
 
@@ -7515,7 +7569,7 @@ fieldset input[type="radio"] {
 
 .emojiOption:hover,
 .emojiOption:has(:focus-visible) {
-	border-color: color-mix(in srgb, var(--accent-color, var(--primary-text)) 30%, transparent);
+	border-color: color-mix(in srgb, var(--focus) 30%, transparent);
 	background: color-mix(in srgb, var(--primary-bg) 60%, transparent);
 	z-index: 1;
 }
@@ -7831,7 +7885,7 @@ fieldset input[type="radio"] {
 
 .settingsGridBtn:hover,
 .settingsGridBtn:focus-visible {
-	border-color: color-mix(in srgb, var(--accent-color, var(--primary-text)) 30%, transparent);
+	border-color: color-mix(in srgb, var(--focus) 30%, transparent);
 	background: color-mix(in srgb, var(--primary-bg) 60%, transparent);
 }
 
@@ -7859,7 +7913,7 @@ fieldset input[type="radio"] {
 
 .inviteCard:hover,
 .inviteCard:has(:focus-visible) {
-	border-color: color-mix(in srgb, var(--accent-color, var(--primary-text)) 25%, transparent);
+	border-color: color-mix(in srgb, var(--focus) 25%, transparent);
 	background: color-mix(in srgb, var(--primary-bg) 60%, transparent);
 }
 
@@ -9980,6 +10034,21 @@ textarea.interactionModalInput {
 .verifyEmailActions button {
 	cursor: pointer;
 	padding: 8px 14px;
+}
+
+.verifyEmailActions button.primary {
+	background: var(--primary-button-bg);
+	color: var(--primary-button-text);
+}
+
+.verifyEmailActions button.primary:where(:enabled:not([aria-busy="true"])):hover,
+.verifyEmailActions button.primary:where(:enabled:not([aria-busy="true"])):focus-visible {
+	background: color-mix(in srgb, var(--primary-button-bg), black 20%);
+	color: var(--primary-button-text);
+}
+
+.verifyEmailActions button.primary:disabled {
+	color: var(--primary-button-text);
 }
 
 .backupCodeGrid {

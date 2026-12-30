@@ -63,16 +63,23 @@ test("Privacy spoiler Block selection survives a subsequent preference write and
 	const appearance = page.locator("#card-appearance");
 	await expect(appearance).toBeVisible();
 	const accentInput = appearance
-		.locator(".optionElement", {hasText: "Theme accent color:"})
+		.locator(".optionElement", {hasText: "Primary accent color:"})
 		.locator('input[type="color"]');
 	await accentInput.fill("#123456");
+	const secondaryInput = appearance
+		.locator(".optionElement", {hasText: "Secondary accent color:"})
+		.locator('input[type="color"]');
+	await secondaryInput.fill("#abcdef");
 	await page.locator(".savediv button").click();
 	await expect(page.locator("html")).toHaveAttribute("style", /--accent-color:\s*#123456/);
+	await expect(page.locator("html")).toHaveAttribute("style", /--accent-secondary:\s*#abcdef/);
 
 	// Re-boot through a channel deep link: a plain reload keeps the settings URL and parks the
 	// guild view half-booted (settings-content-controls.spec.ts).
 	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_CHANNEL_ID}`);
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await expect(page.locator("html")).toHaveAttribute("style", /--accent-color:\s*#123456/);
+	await expect(page.locator("html")).toHaveAttribute("style", /--accent-secondary:\s*#abcdef/);
 
 	const reloadedPrivacy = await openSettingsCard(page, "Your account", "Privacy", "#card-privacy");
 	const reloadedSpoilers = reloadedPrivacy

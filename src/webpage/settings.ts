@@ -830,20 +830,40 @@ export class ColorInput implements OptionsElement<string> {
 	readonly label: string;
 	readonly owner: Options;
 	readonly onSubmit: (str: string) => void;
+	readonly resetColor?: string;
+	readonly resetLabel: string;
+	readonly resetAriaLabel?: string;
 	colorContent: string;
 	input!: WeakRef<HTMLInputElement>;
+	resetButton?: WeakRef<HTMLButtonElement>;
 	value: string;
 	constructor(
 		label: string,
 		onSubmit: (str: string) => void,
 		owner: Options,
-		{initColor = "#000000"} = {},
+		{
+			initColor = "#000000",
+			resetColor,
+			resetLabel = "Reset",
+			resetAriaLabel,
+		}: {
+			initColor?: string;
+			resetColor?: string;
+			resetLabel?: string;
+			resetAriaLabel?: string;
+		} = {},
 	) {
 		this.label = label;
 		this.colorContent = initColor;
 		this.value = initColor;
 		this.owner = owner;
 		this.onSubmit = onSubmit;
+		this.resetColor = resetColor;
+		this.resetLabel = resetLabel;
+		this.resetAriaLabel = resetAriaLabel;
+	}
+	private isAtResetColor(value: string): boolean {
+		return this.resetColor !== undefined && value.toLowerCase() === this.resetColor.toLowerCase();
 	}
 	generateHTML(): HTMLDivElement {
 		const div = document.createElement("div");
@@ -856,7 +876,29 @@ export class ColorInput implements OptionsElement<string> {
 		input.type = "color";
 		input.oninput = this.onChange.bind(this);
 		this.input = new WeakRef(input);
-		div.append(input);
+		if (this.resetColor !== undefined) {
+			const row = document.createElement("div");
+			row.classList.add("colorInputRow");
+			const reset = document.createElement("button");
+			reset.type = "button";
+			reset.classList.add("colorResetBtn");
+			reset.textContent = this.resetLabel;
+			if (this.resetAriaLabel) {
+				reset.setAttribute("aria-label", this.resetAriaLabel);
+			}
+			reset.disabled = this.isAtResetColor(input.value);
+			reset.onclick = () => {
+				if (this.resetColor === undefined) return;
+				input.value = this.resetColor.toLowerCase();
+				this.onChange();
+				input.focus();
+			};
+			this.resetButton = new WeakRef(reset);
+			row.append(input, reset);
+			div.append(row);
+		} else {
+			div.append(input);
+		}
 		return div;
 	}
 	private onChange() {
@@ -867,6 +909,10 @@ export class ColorInput implements OptionsElement<string> {
 			this.value = value;
 			this.onchange(value);
 			this.colorContent = value;
+			const reset = this.resetButton?.deref();
+			if (reset) {
+				reset.disabled = this.isAtResetColor(value);
+			}
 		}
 	}
 	onchange: (str: string) => void = (_) => {};
@@ -2051,8 +2097,17 @@ class Options implements OptionsElement<void> {
 		this.generate(textInput);
 		return textInput;
 	}
-	addColorInput(label: string, onSubmit: (str: string) => void, {initColor = ""} = {}) {
-		const colorInput = new ColorInput(label, onSubmit, this, {initColor});
+	addColorInput(
+		label: string,
+		onSubmit: (str: string) => void,
+		options: {
+			initColor?: string;
+			resetColor?: string;
+			resetLabel?: string;
+			resetAriaLabel?: string;
+		} = {},
+	) {
+		const colorInput = new ColorInput(label, onSubmit, this, options);
 		this.options.push(colorInput);
 		this.generate(colorInput);
 		return colorInput;
@@ -3763,6 +3818,7 @@ class Settings extends Buttons {
 	static readonly Options = Options;
 	html!: HTMLElement | null;
 	hideButtons: boolean;
+	onhide: () => void = () => {};
 	constructor(name: string, hideButtons = false) {
 		super(name);
 		this.hideButtons = hideButtons;
@@ -3864,6 +3920,7 @@ class Settings extends Buttons {
 			// would keep taking every click.
 			setTimeout(() => html.remove(), 500);
 			this.html = null;
+			this.onhide();
 		}
 	}
 }

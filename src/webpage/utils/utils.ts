@@ -704,9 +704,14 @@ function serialisedLength(value: unknown): number {
 // userPreferences.ts's one-time legacy `userinfos.preferences.volume` cleanup and
 // Specialuser.saveFieldsQuietly's partial-fields fallback): it fills in defaults on the stored
 // list itself, and a refusal must not put a defaults-only list in the overlay.
+export function applyAccentColors(primary: string, secondary: string): void {
+	document.documentElement.style.setProperty("--accent-color", primary);
+	document.documentElement.style.setProperty("--accent-secondary", secondary);
+}
+
 export function setDefaults() {
 	getPreferences().then((perfs) =>
-		document.documentElement.style.setProperty("--accent-color", perfs.accentColor),
+		applyAccentColors(perfs.accentColor, perfs.secondaryAccentColor),
 	);
 	const stored = localStorage.getItem("userinfos");
 	let parsed; // stays JSON.parse's any, as before

@@ -16,9 +16,10 @@ import {
 import {Channel} from "./channel.js";
 import {Direct, Group} from "./direct.js";
 import {User} from "./user.js";
-import {APP_NAME} from "./brand.js";
+import {APP_NAME, createBrandLogoSvg} from "./brand.js";
 import {
 	accountEndedElsewhere,
+	applyAccentColors,
 	createImg,
 	endAccountEndedElsewhereNow,
 	getapiurls,
@@ -117,8 +118,11 @@ import {AccountSwitcher} from "./utils/switcher.js";
 import {Favorites} from "./favorites.js";
 import {
 	AnimateTristateValues,
+	DEFAULT_PRIMARY_COLOR,
+	DEFAULT_SECONDARY_COLOR,
 	getPreferences,
 	ThemeOption,
+	ThemeOptionValues,
 	updatePreferences,
 } from "./utils/storage/userPreferences";
 import {getDeveloperSettings, setDeveloperSettings} from "./utils/storage/devSettings";
@@ -4019,6 +4023,9 @@ class Localuser {
 		button.setAttribute("aria-label", name);
 		const span = document.createElement("span");
 		span.classList.add("svgicon", icon);
+		if (icon === "svg-home") {
+			span.append(createBrandLogoSvg());
+		}
 		button.append(span);
 		button.onclick = onclick;
 		return button;
@@ -4755,16 +4762,12 @@ class Localuser {
 		settings.addSection(sectionLabel("settingsCategories.user.appSettings", "App settings"));
 		{
 			const appearance = settings.addButton(I18n.localuser.appearance());
-			const themes = [
-				"Dark",
-				"WHITE",
-				"Light",
-				"Dark-Accent",
-				"Onyx",
-				"Fuzzy",
-				"BetMidrash",
-				"BetMidrash-AMOLED",
-			];
+			const themes = ThemeOptionValues;
+			let savedPrimary = prefs.accentColor;
+			let savedSecondary = prefs.secondaryAccentColor;
+			settings.onhide = () => {
+				applyAccentColors(savedPrimary, savedSecondary);
+			};
 			appearance.addSelect(
 				I18n.localuser["theme:"](),
 				async (_) => {
@@ -4780,16 +4783,42 @@ class Localuser {
 					defaultIndex: themes.indexOf(prefs.theme),
 				},
 			);
-			appearance.addColorInput(
+			const primaryInput = appearance.addColorInput(
 				I18n.localuser.accentColor(),
-				async (_) => {
-					prefs.accentColor = _;
+				async (value) => {
+					prefs.accentColor = value;
+					savedPrimary = value;
+					applyAccentColors(savedPrimary, savedSecondary);
 					await updatePreferences({accentColor: prefs.accentColor});
-
-					document.documentElement.style.setProperty("--accent-color", prefs.accentColor);
 				},
-				{initColor: prefs.accentColor},
+				{
+					initColor: prefs.accentColor,
+					resetColor: DEFAULT_PRIMARY_COLOR,
+					resetLabel: I18n.localuser.resetColor(),
+					resetAriaLabel: I18n.localuser.resetPrimaryColor(),
+				},
 			);
+			primaryInput.watchForChange((value) => {
+				document.documentElement.style.setProperty("--accent-color", value);
+			});
+			const secondaryInput = appearance.addColorInput(
+				I18n.localuser.secondaryAccentColor(),
+				async (value) => {
+					prefs.secondaryAccentColor = value;
+					savedSecondary = value;
+					applyAccentColors(savedPrimary, savedSecondary);
+					await updatePreferences({secondaryAccentColor: prefs.secondaryAccentColor});
+				},
+				{
+					initColor: prefs.secondaryAccentColor,
+					resetColor: DEFAULT_SECONDARY_COLOR,
+					resetLabel: I18n.localuser.resetColor(),
+					resetAriaLabel: I18n.localuser.resetSecondaryColor(),
+				},
+			);
+			secondaryInput.watchForChange((value) => {
+				document.documentElement.style.setProperty("--accent-secondary", value);
+			});
 		}
 		{
 			const notifications = settings.addButton(I18n.localuser.notifications());
@@ -6494,13 +6523,9 @@ class Localuser {
 		settings.addSection(sectionLabel("settingsCategories.user.instanceInfo", "Instance Info"));
 		{
 			const jankInfo = settings.addButton(I18n.jankInfo());
-			const img = document.createElement("img");
-			img.classList.add("brandMark");
-			img.src = "/brand/mark.svg";
-			img.alt = "";
-			jankInfo.addHTMLArea(img);
-			img.width = 128;
-			img.height = 128;
+			const logoWrap = document.createElement("div");
+			logoWrap.append(createBrandLogoSvg({size: 128}));
+			jankInfo.addHTMLArea(logoWrap);
 			jankInfo.addHTMLArea(creditLine(I18n.sourceOffer, __SOURCE_URL__));
 			const rightsAllow = this.rights.allow + "";
 			const clientDesc = jankInfo.addMDText(

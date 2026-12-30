@@ -4,7 +4,10 @@ import {afterEach, expect, it, vi} from "vitest";
 // order (index.ts imports localuser first).
 await import("../../localuser");
 const {
+	DEFAULT_PRIMARY_COLOR,
+	DEFAULT_SECONDARY_COLOR,
 	getPreferences,
+	LEGACY_DEFAULT_ACCENT_COLOR,
 	migrateOldPreferences,
 	setPreferences,
 	updatePreferences,
@@ -170,6 +173,122 @@ it("TASK-66: migrateOldPreferences removes legacy userinfos.preferences.volume a
 		if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
 		else localStorage.removeItem("userinfos");
 	}
+});
+
+it("defaults to version 2 with Machloket violet primary and gold secondary", () => {
+	const defaults = new UserPreferences();
+	expect(defaults.version).toBe(2);
+	expect(defaults.accentColor).toBe(DEFAULT_PRIMARY_COLOR);
+	expect(defaults.accentColor).toBe("#8B6CF6");
+	expect(defaults.secondaryAccentColor).toBe(DEFAULT_SECONDARY_COLOR);
+	expect(defaults.secondaryAccentColor).toBe("#F5A623");
+	expect(LEGACY_DEFAULT_ACCENT_COLOR).toBe("#5865F2");
+});
+
+it("migrates untouched legacy #5865F2 in pre-v2 stores to #8B6CF6", async () => {
+	localStorage.setItem(
+		"userPreferences",
+		JSON.stringify({version: 1, theme: ThemeOption.Dark, accentColor: "#5865F2"}),
+	);
+	const v1 = await getPreferences();
+	expect(v1.version).toBe(2);
+	expect(v1.accentColor).toBe("#8B6CF6");
+	expect(v1.secondaryAccentColor).toBe("#F5A623");
+
+	localStorage.setItem(
+		"userPreferences",
+		JSON.stringify({theme: ThemeOption.Dark, accentColor: "#5865f2"}),
+	);
+	const unversioned = await getPreferences();
+	expect(unversioned.version).toBe(2);
+	expect(unversioned.accentColor).toBe("#8B6CF6");
+	expect(unversioned.secondaryAccentColor).toBe("#F5A623");
+});
+
+it("preserves custom pre-v2 accentColor and explicit v2 #5865f2", async () => {
+	localStorage.setItem("userPreferences", JSON.stringify({version: 1, accentColor: "#123456"}));
+	const customV1 = await getPreferences();
+	expect(customV1.version).toBe(2);
+	expect(customV1.accentColor).toBe("#123456");
+	expect(customV1.secondaryAccentColor).toBe("#F5A623");
+
+	localStorage.setItem("userPreferences", JSON.stringify({version: 2, accentColor: "#5865f2"}));
+	const explicitV2 = await getPreferences();
+	expect(explicitV2.version).toBe(2);
+	expect(explicitV2.accentColor).toBe("#5865f2");
+});
+
+it("persists secondaryAccentColor and coerces invalid hex values to defaults", async () => {
+	await updatePreferences({accentColor: "#1a9e8f", secondaryAccentColor: "#f26d5b"});
+	const saved = await getPreferences();
+	expect(saved.accentColor).toBe("#1a9e8f");
+	expect(saved.secondaryAccentColor).toBe("#f26d5b");
+
+	await updatePreferences({accentColor: "#5865f2"});
+	expect((await getPreferences()).accentColor).toBe("#5865f2");
+
+	localStorage.setItem(
+		"userPreferences",
+		JSON.stringify({
+			version: 2,
+			accentColor: "not-a-color",
+			secondaryAccentColor: 123,
+		}),
+	);
+	const coerced = await getPreferences();
+	expect(coerced.accentColor).toBe("#8B6CF6");
+	expect(coerced.secondaryAccentColor).toBe("#F5A623");
+});
+
+it.each([
+	{version: "2", accentColor: "#5865F2"},
+	{version: Number.NaN, accentColor: "#5865F2"},
+	{version: 0, accentColor: "#5865F2"},
+	{version: -1, accentColor: " #5865F2 "},
+])("treats malformed or pre-v2 version %j as pre-v2 and migrates legacy accent", async (stored) => {
+	localStorage.setItem("userPreferences", JSON.stringify(stored));
+	const read = await getPreferences();
+	expect(read.version).toBe(2);
+	expect(read.accentColor).toBe("#8B6CF6");
+	expect(read.secondaryAccentColor).toBe("#F5A623");
+});
+
+it.each([null, "#fff", "#123456ff", "#8b6cf6; color: red", "rgb(1, 2, 3)", "  "])(
+	"rejects invalid or hostile accent string %j and keeps prior valid value",
+	async (bad) => {
+		localStorage.setItem(
+			"userPreferences",
+			JSON.stringify({version: 2, accentColor: "#112233", secondaryAccentColor: "#445566"}),
+		);
+		await updatePreferences({
+			accentColor: bad as unknown as string,
+			secondaryAccentColor: bad as unknown as string,
+		});
+		const read = await getPreferences();
+		expect(read.accentColor).toBe("#112233");
+		expect(read.secondaryAccentColor).toBe("#445566");
+
+		localStorage.setItem(
+			"userPreferences",
+			JSON.stringify({version: 2, accentColor: bad, secondaryAccentColor: bad}),
+		);
+		const fallback = await getPreferences();
+		expect(fallback.accentColor).toBe("#8B6CF6");
+		expect(fallback.secondaryAccentColor).toBe("#F5A623");
+	},
+);
+
+it("migrates pre-v2 legacy #5865F2 when updatePreferences writes an unrelated field", async () => {
+	localStorage.setItem(
+		"userPreferences",
+		JSON.stringify({version: 1, theme: ThemeOption.Onyx, accentColor: "#5865F2"}),
+	);
+	await updatePreferences({theme: ThemeOption.Dark});
+	const read = await getPreferences();
+	expect(read.version).toBe(2);
+	expect(read.theme).toBe(ThemeOption.Dark);
+	expect(read.accentColor).toBe("#8B6CF6");
+	expect(read.secondaryAccentColor).toBe("#F5A623");
 });
 
 it("TASK-66: migrateOldPreferences notes its userinfos cleanup so an active overlay keeps local preferences", async () => {

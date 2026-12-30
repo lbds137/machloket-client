@@ -9,6 +9,8 @@ const {Settings} = await import("./settings");
 
 afterEach(() => {
 	document.body.className = "";
+	document.documentElement.style.removeProperty("--accent-color");
+	document.documentElement.style.removeProperty("--accent-secondary");
 });
 
 // A pin, not red-first: the picker and the enum can only be proven together on the phone
@@ -90,6 +92,15 @@ it("setTheme applies BetMidrash and BetMidrash-AMOLED body classes", async () =>
 	expect(document.body.className).toBe("BetMidrash-AMOLED-theme");
 });
 
+function resolveCssColor(expr: string): string {
+	const probe = document.createElement("span");
+	probe.style.backgroundColor = expr;
+	document.body.append(probe);
+	const resolved = getComputedStyle(probe).backgroundColor;
+	probe.remove();
+	return resolved;
+}
+
 it("BetMidrash and BetMidrash-AMOLED apply their palettes and keep the lattice sign-in only", async () => {
 	const link = document.createElement("link");
 	link.rel = "stylesheet";
@@ -136,28 +147,43 @@ it("BetMidrash and BetMidrash-AMOLED apply their palettes and keep the lattice s
 		expect(getComputedStyle(nonSolidBg).backgroundImage).not.toBe("none");
 		expect(getComputedStyle(nonSolidBg).backgroundColor).toBe("rgba(11, 13, 23, 0.94)");
 		expect(getComputedStyle(chat).backgroundImage).toBe("none");
-		expect(getComputedStyle(submit).backgroundColor).toBe("rgb(99, 83, 217)");
+		const expectedBg = resolveCssColor("var(--primary-button-bg)");
+		const expectedHoverBg = resolveCssColor(
+			"color-mix(in srgb, var(--primary-button-bg), black 20%)",
+		);
+		expect(getComputedStyle(submit).backgroundColor).toBe(expectedBg);
+		expect(getComputedStyle(modal).borderTopColor).toBe(
+			resolveCssColor("var(--accent-secondary-edge)"),
+		);
 		submit.disabled = true;
 		await userEvent.hover(submit);
 		expect(submit.matches(":hover"), "disabled submit is hovered").toBe(true);
-		expect(getComputedStyle(submit).backgroundColor, "disabled submit stays base violet").toBe(
-			"rgb(99, 83, 217)",
+		expect(getComputedStyle(submit).backgroundColor, "disabled submit stays base primary").toBe(
+			expectedBg,
 		);
 		await userEvent.unhover(submit);
 		submit.disabled = false;
 		submit.setAttribute("aria-busy", "true");
 		submit.focus();
 		expect(submit.matches(":focus-visible"), "aria-busy submit matches :focus-visible").toBe(true);
-		expect(getComputedStyle(submit).backgroundColor, "aria-busy submit stays base violet").toBe(
-			"rgb(99, 83, 217)",
+		expect(getComputedStyle(submit).backgroundColor, "aria-busy submit stays base primary").toBe(
+			expectedBg,
 		);
 		submit.removeAttribute("aria-busy");
 		expect(submit.matches(":focus-visible"), "enabled submit matches :focus-visible").toBe(true);
 		expect(
 			getComputedStyle(submit).backgroundColor,
-			"enabled focused submit uses hover violet",
-		).toBe("rgb(84, 68, 199)");
+			"enabled focused submit uses darkened primary",
+		).toBe(expectedHoverBg);
 		submit.blur();
+
+		// Changing --accent-color dynamically updates the auth submit button.
+		document.documentElement.style.setProperty("--accent-color", "#1a9e8f");
+		expect(getComputedStyle(submit).backgroundColor).toBe(
+			resolveCssColor("var(--primary-button-bg)"),
+		);
+		expect(getComputedStyle(submit).backgroundColor).not.toBe(expectedBg);
+		document.documentElement.style.removeProperty("--accent-color");
 
 		await setTheme("BetMidrash-AMOLED");
 		computed = getComputedStyle(document.body);
@@ -171,7 +197,12 @@ it("BetMidrash and BetMidrash-AMOLED apply their palettes and keep the lattice s
 		expect(getComputedStyle(bg).backgroundImage).toBe("none");
 		expect(getComputedStyle(nonSolidBg).backgroundImage).toBe("none");
 		expect(getComputedStyle(chat).backgroundImage).toBe("none");
-		expect(getComputedStyle(submit).backgroundColor).toBe("rgb(99, 83, 217)");
+		expect(getComputedStyle(submit).backgroundColor).toBe(
+			resolveCssColor("var(--primary-button-bg)"),
+		);
+		expect(getComputedStyle(modal).borderTopColor).toBe(
+			resolveCssColor("var(--accent-secondary-edge)"),
+		);
 	} finally {
 		bg.remove();
 		nonSolidBg.remove();
@@ -201,11 +232,18 @@ it("BetMidrash corner and reaction overrides keep circular buttons, pills, and c
 		}),
 	]);
 	const wrap = document.createElement("div");
-	wrap.innerHTML = `<div id="user-actions"><button type="button"></button></div><button type="button" class="joinb"></button><button type="button" class="forumTag"></button><button type="button" class="reaction reactionClosed" style="transition: none"></button><button type="button" class="reaction meReacted" style="transition: none"></button>`;
+	wrap.innerHTML = `<div id="user-actions"><button type="button"></button></div><button type="button" class="joinb"></button><button type="button" class="forumTag"></button><button type="button" class="reaction reactionClosed" style="transition: none"></button><button type="button" class="reaction meReacted" style="transition: none"></button><div class="embed"></div><div class="contextmenu"></div>`;
 	document.body.append(wrap);
 	try {
 		for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
 			await setTheme(theme);
+			const expectedBorder = resolveCssColor("var(--bm-border)");
+			expect(getComputedStyle(wrap.querySelector(".embed")!).borderTopColor, theme).toBe(
+				expectedBorder,
+			);
+			expect(getComputedStyle(wrap.querySelector(".contextmenu")!).borderTopColor, theme).toBe(
+				expectedBorder,
+			);
 			expect(
 				getComputedStyle(wrap.querySelector("#user-actions > button")!).borderRadius,
 				theme,
@@ -216,10 +254,20 @@ it("BetMidrash corner and reaction overrides keep circular buttons, pills, and c
 				getComputedStyle(wrap.querySelector(".reaction.reactionClosed")!).borderTopColor,
 				theme,
 			).toBe("rgba(0, 0, 0, 0)");
+			const defaultEdge = resolveCssColor("var(--accent-secondary-edge)");
 			expect(
 				getComputedStyle(wrap.querySelector(".reaction.meReacted")!).borderTopColor,
 				theme,
-			).toBe("rgb(227, 184, 104)");
+			).toBe(defaultEdge);
+			document.documentElement.style.setProperty("--accent-secondary", "#f26d5b");
+			const customEdge = getComputedStyle(
+				wrap.querySelector(".reaction.meReacted")!,
+			).borderTopColor;
+			expect(customEdge, `${theme} custom secondary`).toBe(
+				resolveCssColor("var(--accent-secondary-edge)"),
+			);
+			expect(customEdge, `${theme} custom secondary changed`).not.toBe(defaultEdge);
+			document.documentElement.style.removeProperty("--accent-secondary");
 		}
 	} finally {
 		wrap.remove();
