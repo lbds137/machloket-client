@@ -1,0 +1,104 @@
+
+> machloket@0.2.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> machloket@0.2.0 check
+> npx tsc -p tsconfig.json --noEmit
+
+
+> machloket@0.2.0 test
+> vitest run --configLoader native
+
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=168fe718
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=168fe718
+vitest: tree=/home/cloudtest/cloud/repo branch=(detached) sha=168fe718
+
+ RUN  v5.1.2 /home/cloudtest/cloud/repo/src/webpage
+
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/style.css?inline[33m, use [36m/style.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/dev/icon-maskable.svg?raw[33m instead of [36m/public/brand/dev/icon-maskable.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/dev/icon-maskable.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/dev/icon.svg?raw[33m instead of [36m/public/brand/dev/icon.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/dev/icon.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/dev/mark-bright.svg?raw[33m instead of [36m/public/brand/dev/mark-bright.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/dev/mark-bright.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/dev/mark-deep.svg?raw[33m instead of [36m/public/brand/dev/mark-deep.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/dev/mark-deep.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/dev/mark-light.svg?raw[33m instead of [36m/public/brand/dev/mark-light.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/dev/mark-light.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/dev/mark.svg?raw[33m instead of [36m/public/brand/dev/mark.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/dev/mark.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/icon-maskable.svg?raw[33m instead of [36m/public/brand/icon-maskable.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/icon-maskable.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/icon.svg?raw[33m instead of [36m/public/brand/icon.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/icon.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/mark-bright.svg?raw[33m instead of [36m/public/brand/mark-bright.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/mark-bright.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/mark-deep.svg?raw[33m instead of [36m/public/brand/mark-deep.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/mark-deep.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/mark-light.svg?raw[33m instead of [36m/public/brand/mark-light.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/mark-light.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/brand/mark.svg?raw[33m instead of [36m/public/brand/mark.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/brand/mark.svg?url&raw[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/logo.svg?raw[33m instead of [36m/public/logo.svg?raw[33m.
+If you intend to use the URL of that asset, use [36m/logo.svg?url&raw[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/manifest.json?raw[33m instead of [36m/public/manifest.json?raw[33m.
+If you intend to use the URL of that asset, use [36m/manifest.json?url&raw[33m.[39m
+ ❯ |unit (chromium)| scrollAnchor.test.ts (37 tests | 1 failed) 28676ms
+   × without scroll anchoring, an image growing a row cut off by the top edge is made up for 1385ms
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/brand.css?inline[33m, use [36m/brand/brand.css?inline[33m.[39m
+[33mFiles in the public directory are served at the root path.
+Instead of [36m/public/brand/dev/brand.css?inline[33m, use [36m/brand/dev/brand.css?inline[33m.[39m
+[33mAssets in public directory cannot be imported from JavaScript.
+If you intend to import that asset, put the file in the src directory, and use [36m/src/instances.json[33m instead of [36m/public/instances.json[33m.
+If you intend to use the URL of that asset, use [36m/instances.json?url[33m.[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit (chromium)| scrollAnchor.test.ts > without scroll anchoring, an image growing a row cut off by the top edge is made up for
+AssertionError: expected 300 to be close to +0, received difference is 300, but expected 0.5
+
+Failure screenshot:
+  - src/webpage/.vitest/attachments/failure-screenshots/scrollAnchor.test.ts/unit--chromium--without-scroll-anchoring--an-image-growing-a-row-cut-off-by-the-top-edge-is-made-up-for.png
+
+ ❯ scrollAnchor.test.ts:368:38
+    366|  grow(msgs, "114", 300);
+    367|  await settle();
+    368|  expect(topOf(msgs, "115") - before).toBeCloseTo(0, 0);
+       |                                      ^
+    369| });
+    370|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 386 passed (387)
+      Tests  1 failed | 5220 passed (5221)
+   Start at  05:38:57
+   Duration  209.15s (tests 82%, import 10%, worker 8%, setup 1%)
+
