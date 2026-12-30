@@ -446,9 +446,8 @@ body {
 	--green: #52c99d;
 	--blue: #7d9eff;
 	--yellow: #e3b868;
-	--mention-highlight: #e3b868;
 	--bm-violet: #7d6cf0;
-	--bm-bronze: #e3b868;
+	--bm-bronze: var(--yellow);
 	--bm-border: #272e4a;
 }
 
@@ -483,13 +482,11 @@ body {
 	--green: #52c99d;
 	--blue: #7d9eff;
 	--yellow: #e3b868;
-	--mention-highlight: #e3b868;
-	--bm-violet: #7d6cf0;
-	--bm-bronze: #e3b868;
+	--bm-bronze: var(--yellow);
 	--bm-border: #252c47;
 }
 
-/* Hairline dividers for BetMidrash and BetMidrash AMOLED (zero layout shift). */
+/* Hairline dividers (inset box-shadow, zero layout shift) and bordered cards/reactions for BetMidrash and BetMidrash AMOLED. */
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) #servers {
 	box-shadow: inset -1px 0 0 var(--bm-border);
 }
@@ -522,6 +519,14 @@ body {
 }
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .reaction.meReacted:not(.reactionClosed) {
 	border-color: var(--bm-bronze);
+}
+/* Offline status dot: 3:1 hollow ring even through .memberList.offline's 0.5 opacity. */
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .statusDiv.offlinestatus {
+	background: var(--primary-bg);
+	box-shadow: inset 0 0 0 2px #b8c2dc;
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .profile .statusDiv.offlinestatus {
+	box-shadow: inset 0 0 0 3px #b8c2dc;
 }
 
 /* 2px control corners (radius only; wrapped in :where() so ID/multi-class rules like
