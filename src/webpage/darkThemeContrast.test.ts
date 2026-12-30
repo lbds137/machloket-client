@@ -75,7 +75,7 @@ function luminance(color: string) {
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-for (const theme of ["Onyx", "Fuzzy"]) {
+for (const theme of ["Onyx", "Fuzzy", "BetMidrash", "BetMidrash-AMOLED"]) {
 	it(`a hidden spoiler shows as a bar you can see on ${theme}`, () => {
 		const spoiler = render("before ||secret|| after", theme).querySelector(".spoiler")!;
 		const bar = getComputedStyle(spoiler).backgroundColor;
@@ -123,7 +123,9 @@ function hoveredRowBackground(rowEl: HTMLElement) {
 /** Every built-in theme at the default accent, plus Dark-Accent at bright accents that must
  *  hold the same floors (its default accent stays in the list for the look pin). */
 const cases: {theme: string; accent: string}[] = [
-	...["Dark", "WHITE", "Light", "Onyx", "Fuzzy"].map((theme) => ({theme, accent: DEFAULT_ACCENT})),
+	...["Dark", "WHITE", "Light", "Onyx", "Fuzzy", "BetMidrash", "BetMidrash-AMOLED"].map(
+		(theme) => ({theme, accent: DEFAULT_ACCENT}),
+	),
 	...[DEFAULT_ACCENT, "#ffff00", "#00ff00", "#00ffff", "#ffffff"].map((accent) => ({
 		theme: "Dark-Accent",
 		accent,
@@ -596,6 +598,8 @@ const themeAccents = [
 	["Light", [DEFAULT_ACCENT]],
 	["Onyx", [DEFAULT_ACCENT]],
 	["Fuzzy", [DEFAULT_ACCENT]],
+	["BetMidrash", [DEFAULT_ACCENT, "#000000", "#ffff00"]],
+	["BetMidrash-AMOLED", [DEFAULT_ACCENT, "#000000", "#ffff00"]],
 	["Dark-Accent", DARK_ACCENT_TEST_ACCENTS],
 ] as const;
 
@@ -1040,5 +1044,36 @@ for (const [theme, accents] of themeAccents) {
 		row.remove();
 		expect(failures).toEqual([]);
 		expect(Math.min(width, height)).toBeGreaterThanOrEqual(24);
+	});
+}
+
+for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
+	it(`the sign-in submit button keeps 4.5:1 label contrast at rest and hover on ${theme}`, async () => {
+		document.body.className = theme + "-theme";
+		const wrap = document.createElement("div");
+		wrap.className = "dialogModal";
+		const brand = document.createElement("div");
+		brand.className = "authBrand";
+		const form = document.createElement("form");
+		form.className = "FormSettings";
+		const btn = document.createElement("button");
+		btn.type = "button";
+		btn.textContent = "Login";
+		btn.style.transition = "none";
+		form.append(btn);
+		wrap.append(brand, form);
+		document.body.append(wrap);
+		try {
+			const restBg = backdrop(btn);
+			expect(contrast(shownColor(btn), restBg), `${theme} rest`).toBeGreaterThanOrEqual(4.5);
+			await userEvent.hover(btn);
+			expect(btn.matches(":hover")).toBe(true);
+			const hoverBg = backdrop(btn);
+			expect(contrast(shownColor(btn), hoverBg), `${theme} hover`).toBeGreaterThanOrEqual(4.5);
+			expect(hoverBg).not.toBe(restBg);
+			await userEvent.unhover(btn);
+		} finally {
+			wrap.remove();
+		}
 	});
 }

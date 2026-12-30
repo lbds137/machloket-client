@@ -34,6 +34,8 @@ const THEMES = [
 	["Dark-Accent", "Dark-Accent-theme"],
 	["Onyx", "Onyx-theme"],
 	["Fuzzy", "Fuzzy-theme"],
+	["BetMidrash", "BetMidrash-theme"],
+	["BetMidrash-AMOLED", "BetMidrash-AMOLED-theme"],
 ] as const;
 
 /** WCAG relative luminance of an `rgb(…)` string. */

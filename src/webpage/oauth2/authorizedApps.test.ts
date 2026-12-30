@@ -581,6 +581,8 @@ describe("Authorized Apps User Settings UI", () => {
 			{theme: "WHITE", accent: defaultAccent},
 			{theme: "Onyx", accent: defaultAccent},
 			{theme: "Fuzzy", accent: defaultAccent},
+			{theme: "BetMidrash", accent: defaultAccent},
+			{theme: "BetMidrash-AMOLED", accent: defaultAccent},
 			{theme: "Dark-Accent", accent: defaultAccent},
 			{theme: "Dark-Accent", accent: "#ffff00"},
 			{theme: "Dark-Accent", accent: "#000000"},

@@ -49,6 +49,10 @@ it("the theme picker offers Fuzzy", async () => {
 
 		expect(themes).toBeDefined();
 		expect(themes).toContain("Fuzzy");
+		const bmIdx = themes!.indexOf("BetMidrash");
+		const bmAmoledIdx = themes!.indexOf("BetMidrash AMOLED");
+		expect(bmIdx).toBeGreaterThan(-1);
+		expect(bmAmoledIdx).toBe(bmIdx + 1);
 	} finally {
 		select.mockRestore();
 	}
@@ -74,5 +78,109 @@ it("the Fuzzy class computes Fuzzy's own variables, not the base's", async () =>
 		expect(computed.getPropertyValue("--link").trim()).toBe("#9ce6ff");
 	} finally {
 		link.remove();
+	}
+});
+
+it("setTheme applies BetMidrash and BetMidrash-AMOLED body classes", async () => {
+	await setTheme("BetMidrash");
+	expect(document.body.className).toBe("BetMidrash-theme");
+
+	await setTheme("BetMidrash-AMOLED");
+	expect(document.body.className).toBe("BetMidrash-AMOLED-theme");
+});
+
+it("BetMidrash and BetMidrash-AMOLED apply their palettes and keep the lattice sign-in only", async () => {
+	const link = document.createElement("link");
+	link.rel = "stylesheet";
+	link.href = "/themes.css";
+	await new Promise((resolve, reject) => {
+		link.onload = resolve;
+		link.onerror = reject;
+		document.head.append(link);
+	});
+	const bg = document.createElement("div");
+	bg.className = "background solidBackground";
+	const auth = document.createElement("div");
+	auth.className = "authBrand";
+	bg.append(auth);
+	const chat = document.createElement("div");
+	chat.id = "channelw";
+	document.body.append(bg, chat);
+	try {
+		await setTheme("BetMidrash");
+		let computed = getComputedStyle(document.body);
+		expect(computed.getPropertyValue("--primary-bg").trim()).toBe("#0e1019");
+		expect(computed.getPropertyValue("--channels-bg").trim()).toBe("#121522");
+		expect(computed.getPropertyValue("--servers-bg").trim()).toBe("#0b0d15");
+		expect(computed.getPropertyValue("--secondary-bg").trim()).toBe("#141827");
+		expect(computed.getPropertyValue("--link").trim()).toBe("#8dc8ff");
+		expect(computed.getPropertyValue("--yellow").trim()).toBe("#e3b868");
+		expect(getComputedStyle(bg).backgroundImage).not.toBe("none");
+		expect(getComputedStyle(document.body).backgroundImage).toBe("none");
+		expect(getComputedStyle(chat).backgroundImage).toBe("none");
+
+		await setTheme("BetMidrash-AMOLED");
+		computed = getComputedStyle(document.body);
+		expect(computed.getPropertyValue("--primary-bg").trim()).toBe("#000000");
+		expect(computed.getPropertyValue("--channels-bg").trim()).toBe("#000000");
+		expect(computed.getPropertyValue("--servers-bg").trim()).toBe("#000000");
+		expect(computed.getPropertyValue("--secondary-bg").trim()).toBe("#0c0e18");
+		expect(computed.getPropertyValue("--link").trim()).toBe("#8dc8ff");
+		expect(computed.getPropertyValue("--yellow").trim()).toBe("#e3b868");
+		expect(getComputedStyle(bg).backgroundColor).toBe("rgb(0, 0, 0)");
+		expect(getComputedStyle(bg).backgroundImage).toBe("none");
+		expect(getComputedStyle(document.body).backgroundImage).toBe("none");
+		expect(getComputedStyle(chat).backgroundImage).toBe("none");
+	} finally {
+		bg.remove();
+		chat.remove();
+		link.remove();
+	}
+});
+
+it("BetMidrash corner and reaction overrides keep circular buttons, pills, and closed reactions intact", async () => {
+	const styleLink = document.createElement("link");
+	styleLink.rel = "stylesheet";
+	styleLink.href = "/style.css";
+	const themesLink = document.createElement("link");
+	themesLink.rel = "stylesheet";
+	themesLink.href = "/themes.css";
+	await Promise.all([
+		new Promise((resolve, reject) => {
+			styleLink.onload = resolve;
+			styleLink.onerror = reject;
+			document.head.append(styleLink);
+		}),
+		new Promise((resolve, reject) => {
+			themesLink.onload = resolve;
+			themesLink.onerror = reject;
+			document.head.append(themesLink);
+		}),
+	]);
+	const wrap = document.createElement("div");
+	wrap.innerHTML = `<div id="user-actions"><button type="button"></button></div><button type="button" class="joinb"></button><button type="button" class="forumTag"></button><button type="button" class="reaction reactionClosed" style="transition: none"></button><button type="button" class="reaction meReacted" style="transition: none"></button>`;
+	document.body.append(wrap);
+	try {
+		for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
+			await setTheme(theme);
+			expect(
+				getComputedStyle(wrap.querySelector("#user-actions > button")!).borderRadius,
+				theme,
+			).toBe("50%");
+			expect(getComputedStyle(wrap.querySelector(".joinb")!).borderRadius, theme).toBe("200px");
+			expect(getComputedStyle(wrap.querySelector(".forumTag")!).borderRadius, theme).toBe("12px");
+			expect(
+				getComputedStyle(wrap.querySelector(".reaction.reactionClosed")!).borderTopColor,
+				theme,
+			).toBe("rgba(0, 0, 0, 0)");
+			expect(
+				getComputedStyle(wrap.querySelector(".reaction.meReacted")!).borderTopColor,
+				theme,
+			).toBe("rgb(227, 184, 104)");
+		}
+	} finally {
+		wrap.remove();
+		styleLink.remove();
+		themesLink.remove();
 	}
 });
