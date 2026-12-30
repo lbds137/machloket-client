@@ -231,7 +231,7 @@ describe("icon row spacing token and parity", () => {
 	});
 
 	it("user panel mic and settings buttons match target size, drawn size, and gap", () => {
-		const {doc} = mountInFrame(1280);
+		const {doc, win} = mountInFrame(1280);
 		const dock = importFromApp(doc, "#userdock");
 		const buttons = dock.querySelectorAll<HTMLButtonElement>("#user-actions > button");
 		expectUniformRow(
@@ -245,6 +245,11 @@ describe("icon row spacing token and parity", () => {
 			],
 			"userpanel",
 		);
+		buttons[0].hidden = true;
+		expect(
+			win.getComputedStyle(buttons[0]).display,
+			"hidden attribute collapses #user-actions button (voice_enabled=false)",
+		).toBe("none");
 	});
 
 	it("composer keeps uniform gaps and zero ghost gap when #mobileSend or #buttonCol collapses", () => {
