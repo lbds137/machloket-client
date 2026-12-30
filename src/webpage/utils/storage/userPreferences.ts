@@ -43,6 +43,11 @@ export const ThemeOptionValues = [
 	ThemeOption.BetMidrashAmoled,
 ];
 
+export const LEGACY_DEFAULT_ACCENT_COLOR = "#5865F2";
+export const DEFAULT_PRIMARY_COLOR = "#8B6CF6";
+export const DEFAULT_SECONDARY_COLOR = "#F5A623";
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
 export type ContentAction = "show" | "blur" | "block";
 export const ContentActionValues: ContentAction[] = ["show", "blur", "block"];
 
@@ -93,8 +98,17 @@ function applyValidPreferences(target: UserPreferences, raw: Record<string, unkn
 	if (ThemeOptionValues.includes(raw.theme as ThemeOption)) {
 		target.theme = raw.theme as ThemeOption;
 	}
-	if (typeof raw.accentColor === "string" && raw.accentColor.trim().length > 0) {
-		target.accentColor = raw.accentColor;
+	if (typeof raw.accentColor === "string") {
+		const trimmed = raw.accentColor.trim();
+		if (HEX_COLOR_RE.test(trimmed)) {
+			target.accentColor = trimmed;
+		}
+	}
+	if (typeof raw.secondaryAccentColor === "string") {
+		const trimmed = raw.secondaryAccentColor.trim();
+		if (HEX_COLOR_RE.test(trimmed)) {
+			target.secondaryAccentColor = trimmed;
+		}
 	}
 	if (Object.prototype.hasOwnProperty.call(raw, "emojiFont")) {
 		if (typeof raw.emojiFont === "string") {
@@ -122,10 +136,10 @@ function applyValidPreferences(target: UserPreferences, raw: Record<string, unkn
 }
 
 export class UserPreferences {
-	/** Bump when a stored-shape change needs a migration; getPreferences will be the hook
-	 * that reads it (nothing does yet). Stores written before this field existed read as
-	 * the default via per-field validation leaving it untouched. */
-	version: number = 1;
+	/** Bump when a stored-shape change needs a migration; parseStoredPreferences reads it.
+	 * Stores written before this field existed read as pre-v2 and upgrade untouched legacy
+	 * defaults on read. */
+	version: number = 2;
 
 	locale: string = navigator.language || "en";
 
@@ -134,7 +148,8 @@ export class UserPreferences {
 	animateGifs: AnimateTristateValue = DEFAULT_ANIMATE_GIFS;
 	renderJoinAvatars: boolean = true;
 	theme: ThemeOption = ThemeOption.Onyx;
-	accentColor: string = "#5865F2";
+	accentColor: string = DEFAULT_PRIMARY_COLOR;
+	secondaryAccentColor: string = DEFAULT_SECONDARY_COLOR;
 	emojiFont?: string;
 	spoilerAction: ContentAction = "blur";
 	nsfwAction: ContentAction = "blur";
@@ -165,9 +180,22 @@ function readRawPreferences(): Record<string, unknown> | null {
 	}
 }
 
+function parseStoredPreferences(raw: Record<string, unknown>): UserPreferences {
+	const isPreV2 =
+		typeof raw.version !== "number" || !Number.isFinite(raw.version) || raw.version < 2;
+	const prefs = new UserPreferences(raw as Partial<UserPreferences>);
+	if (isPreV2) {
+		if (prefs.accentColor.toUpperCase() === LEGACY_DEFAULT_ACCENT_COLOR) {
+			prefs.accentColor = DEFAULT_PRIMARY_COLOR;
+		}
+		prefs.version = 2;
+	}
+	return prefs;
+}
+
 function readPreferences(): UserPreferences {
 	const raw = readRawPreferences();
-	return raw ? new UserPreferences(raw as Partial<UserPreferences>) : new UserPreferences();
+	return raw ? parseStoredPreferences(raw) : new UserPreferences();
 }
 
 export async function getPreferences(): Promise<UserPreferences> {
@@ -185,7 +213,7 @@ export async function setPreferences(prefs: UserPreferences): Promise<void> {
 export async function updatePreferences(patch: Partial<UserPreferences>): Promise<void> {
 	// The read and write stay in one tick because Options.submit runs handlers synchronously.
 	const raw = readRawPreferences();
-	const prefs = raw ? new UserPreferences(raw as Partial<UserPreferences>) : new UserPreferences();
+	const prefs = raw ? parseStoredPreferences(raw) : new UserPreferences();
 	applyValidPreferences(prefs, patch as Record<string, unknown>);
 	const merged: Record<string, unknown> = {};
 	if (raw) {

@@ -4,12 +4,14 @@ import {captureRequests} from "./test/setup";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 const {Localuser} = await import("./localuser");
-const {Options} = await import("./settings");
+const {Options, Settings} = await import("./settings");
 const {I18n} = await import("./i18n");
 const {getSensitiveContent, SENSITIVE_CONTENT_ACTIONS} = await import("./utils/sensitiveContent");
 const {
 	AnimateTristateValue,
 	AnimateTristateValues,
+	DEFAULT_PRIMARY_COLOR,
+	DEFAULT_SECONDARY_COLOR,
 	getPreferences,
 	setPreferences,
 	ThemeOption,
@@ -30,6 +32,7 @@ afterEach(() => {
 	document.body.replaceChildren();
 	document.body.className = "";
 	document.documentElement.style.removeProperty("--accent-color");
+	document.documentElement.style.removeProperty("--accent-secondary");
 	document.documentElement.style.removeProperty("--emoji-font");
 	localStorage.clear();
 });
@@ -89,6 +92,15 @@ async function openSettings() {
 	vi.spyOn(NotificationSoundManager, "playFromPreferences").mockResolvedValue();
 	const selects = vi.spyOn(Options.prototype, "addSelect");
 	const colors = vi.spyOn(Options.prototype, "addColorInput");
+	let capturedSettings: InstanceType<typeof Settings> | undefined;
+	const origShow = Settings.prototype.show;
+	vi.spyOn(Settings.prototype, "show").mockImplementation(function (
+		this: InstanceType<typeof Settings>,
+		...args
+	) {
+		capturedSettings = this;
+		return origShow.apply(this, args);
+	});
 	await settingsUser().showusersettings();
 	const selectByLabel = (label: string) => {
 		const found = selects.mock.results
@@ -104,7 +116,7 @@ async function openSettings() {
 		expect(found, `color input ${label} was built`).toBeDefined();
 		return found!;
 	};
-	return {selectByLabel, colorByLabel};
+	return {selectByLabel, colorByLabel, settings: capturedSettings!};
 }
 
 function changeSelect(select: CapturedSelect, index: number) {
@@ -256,4 +268,85 @@ it("setLanguage does not clobber an accentColor write that lands while I18n.crea
 		expect((await getPreferences()).locale).toBe("fr");
 	});
 	expect((await getPreferences()).accentColor).toBe("#112233");
+});
+
+it("live-previews primary and secondary colors and reverts on close without saving", async () => {
+	await setPreferences(
+		new UserPreferences({accentColor: "#112233", secondaryAccentColor: "#445566"}),
+	);
+	const {colorByLabel, settings} = await openSettings();
+	const primary = colorByLabel(I18n.localuser.accentColor());
+	const secondary = colorByLabel(I18n.localuser.secondaryAccentColor());
+
+	const pEl = primary.input.deref()!;
+	pEl.value = "#1a9e8f";
+	pEl.dispatchEvent(new Event("input"));
+	expect(document.documentElement.style.getPropertyValue("--accent-color")).toBe("#1a9e8f");
+
+	const sEl = secondary.input.deref()!;
+	sEl.value = "#f26d5b";
+	sEl.dispatchEvent(new Event("input"));
+	expect(document.documentElement.style.getPropertyValue("--accent-secondary")).toBe("#f26d5b");
+
+	// Not saved yet.
+	expect((await getPreferences()).accentColor).toBe("#112233");
+	expect((await getPreferences()).secondaryAccentColor).toBe("#445566");
+
+	settings.hide();
+	expect(document.documentElement.style.getPropertyValue("--accent-color")).toBe("#112233");
+	expect(document.documentElement.style.getPropertyValue("--accent-secondary")).toBe("#445566");
+});
+
+it("reset buttons restore defaults, disable at default, and persist on save", async () => {
+	await setPreferences(
+		new UserPreferences({accentColor: "#1a9e8f", secondaryAccentColor: "#f26d5b"}),
+	);
+	const {colorByLabel} = await openSettings();
+	const primary = colorByLabel(I18n.localuser.accentColor());
+	const secondary = colorByLabel(I18n.localuser.secondaryAccentColor());
+
+	const pReset = primary.input
+		.deref()!
+		.parentElement!.querySelector<HTMLButtonElement>("button.colorResetBtn")!;
+	const sReset = secondary.input
+		.deref()!
+		.parentElement!.querySelector<HTMLButtonElement>("button.colorResetBtn")!;
+	expect(pReset).not.toBeNull();
+	expect(sReset).not.toBeNull();
+	expect(pReset.disabled).toBe(false);
+	expect(sReset.disabled).toBe(false);
+
+	pReset.click();
+	expect(pReset.disabled).toBe(true);
+	expect(document.documentElement.style.getPropertyValue("--accent-color")).toBe(
+		DEFAULT_PRIMARY_COLOR.toLowerCase(),
+	);
+
+	sReset.click();
+	expect(sReset.disabled).toBe(true);
+	expect(document.documentElement.style.getPropertyValue("--accent-secondary")).toBe(
+		DEFAULT_SECONDARY_COLOR.toLowerCase(),
+	);
+
+	primary.submit();
+	secondary.submit();
+	await vi.waitFor(async () => {
+		const saved = await getPreferences();
+		expect(saved.accentColor).toBe(DEFAULT_PRIMARY_COLOR.toLowerCase());
+		expect(saved.secondaryAccentColor).toBe(DEFAULT_SECONDARY_COLOR.toLowerCase());
+	});
+});
+
+it("persists both primary and secondary colors together", async () => {
+	const {colorByLabel} = await openSettings();
+	const primary = colorByLabel(I18n.localuser.accentColor());
+	const secondary = colorByLabel(I18n.localuser.secondaryAccentColor());
+
+	changeColor(primary, "#22aa77");
+	changeColor(secondary, "#ee8833");
+	await vi.waitFor(async () => {
+		const saved = await getPreferences();
+		expect(saved.accentColor).toBe("#22aa77");
+		expect(saved.secondaryAccentColor).toBe("#ee8833");
+	});
 });

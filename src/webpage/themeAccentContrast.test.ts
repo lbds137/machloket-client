@@ -18,7 +18,8 @@ const {default: themes} = await import("./themes.css?inline");
 document.head.insertAdjacentHTML("beforeend", `<style>${style}</style><style>${themes}</style>`);
 
 const ACCENTS = [
-	"#5865F2", // the default
+	"#8B6CF6", // the default primary
+	"#5865F2", // legacy default
 	"#000000",
 	"#ffffff",
 	"#ff0000",
@@ -31,6 +32,31 @@ const ACCENTS = [
 	"#5800f2",
 	"#800000",
 ];
+const SECONDARIES = [
+	"#F5A623", // the default secondary
+	"#000000",
+	"#ffffff",
+	"#ffff00",
+	"#00ffff",
+	"#ff00ff",
+	"#ff0000",
+	"#00ff00",
+	"#8C6DF5",
+	"#111111",
+	"#121212",
+];
+const ACCENT_PAIRS: [string, string][] = [
+	["#8B6CF6", "#F5A623"],
+	["#1A9E8F", "#F26D5B"],
+	["#000000", "#000000"],
+	["#ffffff", "#ffffff"],
+	["#000000", "#ffffff"],
+	["#ffffff", "#000000"],
+	["#ffff00", "#00ffff"],
+	["#8B6CF6", "#8C6DF5"],
+	["#111111", "#121212"],
+	["#fefefe", "#fdfdfd"],
+];
 // Dark-Accent mixes the accent into every surface; darkThemeContrast.test.ts holds its floors.
 const THEMES = ["Dark", "no", "WHITE", "Light", "Onyx", "Fuzzy", "BetMidrash", "BetMidrash-AMOLED"];
 
@@ -38,10 +64,16 @@ afterEach(() => {
 	document.body.replaceChildren();
 	document.body.className = "";
 	document.documentElement.style.removeProperty("--accent-color");
+	document.documentElement.style.removeProperty("--accent-secondary");
 });
 
-function use(theme: string, accent: string) {
+function use(theme: string, accent: string, secondary?: string) {
 	document.documentElement.style.setProperty("--accent-color", accent);
+	if (secondary !== undefined) {
+		document.documentElement.style.setProperty("--accent-secondary", secondary);
+	} else {
+		document.documentElement.style.removeProperty("--accent-secondary");
+	}
 	document.body.className = theme + "-theme";
 }
 
@@ -722,3 +754,99 @@ describe.each([...THEMES, "Dark-Accent"])("polls and forum tags in the %s theme"
 		expectFloor(4.5, labels);
 	});
 });
+
+// TASK-406: secondary accent, nav icon, paired rows, and primary buttons across all themes.
+describe.each([...THEMES, "Dark-Accent"])(
+	"secondary accent and primary buttons in the %s theme",
+	(theme) => {
+		it("keeps --accent-secondary-edge at 3:1 on panels, selected rows, and own reactions", () => {
+			const readings: Record<string, number> = {};
+			for (const [primary, secondary] of ACCENT_PAIRS) {
+				use(theme, primary, secondary);
+				const edge = themeColor("--accent-secondary-edge");
+				for (const surface of [
+					"--primary-bg",
+					"--secondary-bg",
+					"--reaction-reacted-bg",
+					"--channel-selected",
+				]) {
+					const bg = themeColor(surface);
+					readings[`${primary}/${secondary} on ${surface}`] = contrast(edge, bg);
+				}
+			}
+			expectFloor(3, readings);
+		});
+
+		it("keeps --icon at 3:1 on --blank-bg across all primaries", () => {
+			const readings: Record<string, number> = {};
+			for (const accent of ACCENTS) {
+				use(theme, accent);
+				readings[accent] = contrast(themeColor("--icon"), themeColor("--blank-bg"));
+			}
+			expectFloor(3, readings);
+		});
+
+		it("keeps .mentioned and .replying text/soft/link at 4.5:1 for all primary/secondary pairs", () => {
+			const readings: Record<string, number> = {};
+			for (const [primary, secondary] of ACCENT_PAIRS) {
+				use(theme, primary, secondary);
+				const page = themeColor("--primary-bg");
+				const find = mount(
+					`<div class="messagediv mentioned"></div><div class="messagediv replying"></div>`,
+				);
+				for (const cls of [".mentioned", ".replying"]) {
+					const backdrop = over(rgba(getComputedStyle(find(cls)).backgroundColor), page);
+					for (const token of ["--primary-text", "--primary-text-soft", "--link"]) {
+						readings[`${cls} ${token} (${primary}/${secondary})`] = contrast(
+							themeColor(token),
+							backdrop,
+						);
+					}
+				}
+			}
+			expectFloor(4.5, readings);
+		});
+
+		it("keeps secondary edge distinct on every secondary pick", () => {
+			const readings: Record<string, number> = {};
+			for (const secondary of SECONDARIES) {
+				use(theme, "#8B6CF6", secondary);
+				readings[secondary] = contrast(
+					themeColor("--accent-secondary-edge"),
+					themeColor("--primary-bg"),
+				);
+			}
+			expectFloor(3, readings);
+		});
+
+		it("keeps verify-email primary and BetMidrash auth submit buttons at 4.5:1 at rest and hover/focus", async () => {
+			const readings: Record<string, number> = {};
+			for (const [primary, secondary] of ACCENT_PAIRS) {
+				use(theme, primary, secondary);
+				const find = mount(
+					`<div class="verifyEmailActions"><button type="button" class="primary">Resend</button></div>` +
+						`<div class="dialogModal"><div class="authBrand"></div><form class="FormSettings"><button type="submit">Login</button></form></div>`,
+				);
+				const targets: [string, HTMLElement][] = [
+					[".verifyEmailActions button.primary", find(".verifyEmailActions button.primary")],
+				];
+				if (theme === "BetMidrash" || theme === "BetMidrash-AMOLED") {
+					targets.push([".dialogModal auth submit", find(".dialogModal .FormSettings > button")]);
+				}
+				for (const [name, btn] of targets) {
+					readings[`${name} rest (${primary}/${secondary})`] = labelContrast(btn);
+					focusByKey(btn);
+					readings[`${name} focus (${primary}/${secondary})`] = labelContrast(btn);
+					btn.blur();
+					if (primary === "#8B6CF6" && secondary === "#F5A623") {
+						await userEvent.hover(btn);
+						expect(btn.matches(":hover"), name).toBe(true);
+						readings[`${name} hover`] = labelContrast(btn);
+						await userEvent.unhover(btn);
+					}
+				}
+			}
+			expectFloor(4.5, readings);
+		});
+	},
+);

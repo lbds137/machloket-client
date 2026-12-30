@@ -429,11 +429,11 @@ it("Dark-Accent mention chips keep primary text at 4.5:1 AA resting and hovered 
 	}
 });
 
-// Carried low (TASK-193 r1): the clamp ceilings in themes.css encode the default accent from
-// UserPreferences; keep them locked together so a default change cannot silently drift.
-it("Dark-Accent's clamp ceiling matches the UserPreferences default accent", () => {
-	const prefDefault = new UserPreferences().accentColor.toLowerCase();
-	expect(prefDefault).toBe(DEFAULT_ACCENT.toLowerCase());
+// Dark-Accent's surface-mix clamp ceiling is fixed at the safe #5865F2 channels (r=88, g=101, b=242),
+// NOT the new #8B6CF6 default (r=139), because r=139 would lighten --message-jump-bg and .replying
+// under pinned-light soft text below 4.5:1.
+const SAFE_DARK_ACCENT_CLAMP = "#5865f2";
+it("Dark-Accent's clamp ceiling matches the proven safe surface ceiling", () => {
 	const matches = [
 		...themes.matchAll(
 			/clamp\(0,\s*r,\s*(\d+)\)\s+clamp\(0,\s*g,\s*(\d+)\)\s+clamp\(0,\s*b,\s*(\d+)\)/g,
@@ -443,8 +443,15 @@ it("Dark-Accent's clamp ceiling matches the UserPreferences default accent", () 
 	expect(matches.length).toBe(2);
 	for (const [, r, g, b] of matches) {
 		const encoded = "#" + [r, g, b].map((v) => Number(v).toString(16).padStart(2, "0")).join("");
-		expect(encoded).toBe(prefDefault);
+		expect(encoded).toBe(SAFE_DARK_ACCENT_CLAMP);
 	}
+	// The new default primary (#8B6CF6) is also valid and stays readable on Dark-Accent surfaces.
+	expect(new UserPreferences().accentColor.toLowerCase()).toBe("#8b6cf6");
+	document.documentElement.style.setProperty("--accent-color", "#8B6CF6");
+	document.body.className = "Dark-Accent-theme";
+	expect(
+		contrast(themeColor("--primary-text-soft"), themeColor("--primary-bg")),
+	).toBeGreaterThanOrEqual(4.5);
 });
 
 // TASK-193 look pin: the clamp ceiling matches the default accent's own channels, so the
@@ -1139,6 +1146,17 @@ for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
 			expect(
 				contrast(over(profileRing, secondaryBg), secondaryBg),
 				`${theme} profile offline ring (${profileRing} on ${secondaryBg})`,
+			).toBeGreaterThanOrEqual(3);
+
+			// PR #553 r2 L3: also check the ring directly against the dot's --black border and --primary-bg center.
+			const dotBorder = themeColor("--black");
+			expect(
+				contrast(over(profileRing, dotBorder), dotBorder),
+				`${theme} offline ring vs --black border`,
+			).toBeGreaterThanOrEqual(3);
+			expect(
+				contrast(over(profileRing, pageBg), pageBg),
+				`${theme} offline ring vs --primary-bg center`,
 			).toBeGreaterThanOrEqual(3);
 		} finally {
 			wrap.remove();

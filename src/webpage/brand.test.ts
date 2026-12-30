@@ -92,6 +92,7 @@ afterEach(() => {
 	document.body.className = "";
 	document.body.replaceChildren();
 	document.documentElement.style.removeProperty("--accent-color");
+	document.documentElement.style.removeProperty("--accent-secondary");
 });
 
 describe("dev server branding", () => {
@@ -233,16 +234,26 @@ describe("production brand assets and surfaces", () => {
 		expect(brandBg).toBe(PROD_TILE);
 	});
 
-	it("uses the transparent mark on splash, 404, and landing pages", () => {
+	it("uses inline accent-reactive SVG on splash and 404, and static mark on landing page", async () => {
 		const appDoc = new DOMParser().parseFromString(appHtml, "text/html");
 		const splashLogo = appDoc.querySelector(".splashLogo");
-		expect(splashLogo?.getAttribute("src")).toBe("/brand/mark.svg");
-		expect(splashLogo?.classList.contains("brandMark")).toBe(false);
+		expect(splashLogo?.tagName.toLowerCase()).toBe("svg");
+		expect(splashLogo?.classList.contains("brandLogo")).toBe(true);
+		expect(splashLogo?.querySelector(".brandLogoStroke")?.getAttribute("d")).toBe(STROKE_PATH);
+		expect(splashLogo?.querySelector(".brandLogoCurve")?.getAttribute("d")).toBe(CURVE_PATH);
 
 		const notFoundDoc = new DOMParser().parseFromString(notFoundHtml, "text/html");
-		const errorLogo = notFoundDoc.querySelector(".errorHTML img");
-		expect(errorLogo?.getAttribute("src")).toBe("/brand/mark.svg");
-		expect(errorLogo?.classList.contains("brandMark")).toBe(true);
+		const errorLogo = notFoundDoc.querySelector(".errorHTML svg");
+		expect(errorLogo?.classList.contains("brandLogo")).toBe(true);
+		expect(errorLogo?.querySelector(".brandLogoStroke")?.getAttribute("d")).toBe(STROKE_PATH);
+		expect(errorLogo?.querySelector(".brandLogoCurve")?.getAttribute("d")).toBe(CURVE_PATH);
+
+		const {BRAND_MARK_CURVE_PATH, BRAND_MARK_STROKE_PATH} = await import("./brand");
+		expect(BRAND_MARK_CURVE_PATH).toBe(CURVE_PATH);
+		expect(BRAND_MARK_STROKE_PATH).toBe(STROKE_PATH);
+		const markSvg = brandSvgs["./public/brand/mark.svg"];
+		expect(markSvg).toContain(`d="${CURVE_PATH}"`);
+		expect(markSvg).toContain(`d="${STROKE_PATH}"`);
 
 		const indexDoc = new DOMParser().parseFromString(indexHtml, "text/html");
 		const navLogo = indexDoc.querySelector("#titleDiv img");
@@ -250,74 +261,75 @@ describe("production brand assets and surfaces", () => {
 		expect(navLogo?.classList.contains("brandMark")).toBe(true);
 	});
 
-	it("replaces the nav home glyph with the two-colour mark and drops the selected rainbow gradient", async () => {
-		const rawStyle = await (await fetch("/style.css")).text();
-		expect(rawStyle).toMatch(/\.svgicon\.svg-home\s*\{[^}]*--brand-mark-nav/);
-		expect(rawStyle).not.toMatch(/icons\/home\.svg/);
-
+	it("renders an inline two-colour SVG in the nav home slot and drops the selected rainbow gradient", async () => {
 		const styleEl = document.createElement("style");
 		styleEl.textContent = `${styleCss}\n${themesCss}`;
 		document.head.append(styleEl);
 		try {
+			const {createBrandLogoSvg} = await import("./brand");
 			const wrap = document.createElement("div");
 			wrap.className = "servernoti";
 			const btn = document.createElement("button");
 			btn.className = "home servericon";
 			const icon = document.createElement("span");
 			icon.className = "svgicon svg-home";
+			const svg = createBrandLogoSvg();
+			icon.append(svg);
 			btn.append(icon);
 			wrap.append(btn);
 			document.body.append(wrap);
 
-			const expectedNav: Record<string, string> = {
-				"Dark-theme": "/brand/mark.svg",
-				"no-theme": "/brand/mark.svg",
-				"Onyx-theme": "/brand/mark.svg",
-				"Fuzzy-theme": "/brand/mark.svg",
-				"BetMidrash-theme": "/brand/mark.svg",
-				"BetMidrash-AMOLED-theme": "/brand/mark.svg",
-				"WHITE-theme": "/brand/mark-light.svg",
-				"Light-theme": "/brand/mark-bright.svg",
-				"Dark-Accent-theme": "/brand/mark-bright.svg",
-			};
+			document.documentElement.style.setProperty("--accent-color", "#1a9e8f");
+			document.documentElement.style.setProperty("--accent-secondary", "#f26d5b");
 
 			for (const selected of [false, true]) {
 				wrap.classList.toggle("serveropen", selected);
-				for (const [theme, expectedAsset] of Object.entries(expectedNav)) {
+				for (const theme of [
+					"Dark-theme",
+					"no-theme",
+					"Onyx-theme",
+					"Fuzzy-theme",
+					"BetMidrash-theme",
+					"BetMidrash-AMOLED-theme",
+					"WHITE-theme",
+					"Light-theme",
+					"Dark-Accent-theme",
+				]) {
 					document.body.className = theme;
 					const computed = getComputedStyle(icon);
 					const label = `${theme} (${selected ? "selected" : "idle"})`;
 					expect(computed.maskImage, label).toBe("none");
 					expect(computed.backgroundColor, label).toBe("rgba(0, 0, 0, 0)");
-					expect(computed.backgroundImage, label).not.toContain("gradient");
-					expect(computed.backgroundImage, label).toContain(expectedAsset);
+					expect(computed.backgroundImage, label).toBe("none");
 					expect(computed.width, label).toBe("38px");
 					expect(computed.height, label).toBe("38px");
+					const strokeFill = getComputedStyle(svg.querySelector(".brandLogoStroke")!).fill;
+					const curveFill = getComputedStyle(svg.querySelector(".brandLogoCurve")!).fill;
+					expect(strokeFill, `${label} stroke follows primary`).toBe(
+						cssColor("var(--brand-primary-nav)"),
+					);
+					expect(curveFill, `${label} curve follows secondary`).toBe(
+						cssColor("var(--brand-secondary-nav)"),
+					);
 				}
 			}
-			// Standalone .svgicon.svg-home outside .home still paints the mark rather than a solid box.
-			const standalone = document.createElement("span");
-			standalone.className = "svgicon svg-home";
-			document.body.append(standalone);
-			document.body.className = "Dark-theme";
-			expect(getComputedStyle(standalone).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-			expect(getComputedStyle(standalone).backgroundImage).toContain("/brand/mark.svg");
-			standalone.remove();
 		} finally {
 			styleEl.remove();
 		}
 	});
 
-	it("renders two-colour theme-matched marks with no box on 404 and covers every light theme", () => {
+	it("keeps static img.brandMark swapping on light/mid themes only and leaves inline svg.brandLogo alone", async () => {
 		const styleEl = document.createElement("style");
 		styleEl.textContent = `${styleCss}\n${themesCss}`;
 		document.head.append(styleEl);
 		try {
+			const {createBrandLogoSvg} = await import("./brand");
 			const errorWrap = document.createElement("div");
 			errorWrap.className = "errorHTML";
 			const img = document.createElement("img");
 			img.className = "brandMark";
-			errorWrap.append(img);
+			const inlineLogo = createBrandLogoSvg({className: "brandMark"});
+			errorWrap.append(img, inlineLogo);
 			document.body.append(errorWrap);
 
 			expect(getComputedStyle(img).backgroundColor).toBe("rgba(0, 0, 0, 0)");
@@ -348,13 +360,16 @@ describe("production brand assets and surfaces", () => {
 				expect(cs.backgroundImage, theme).toContain(expectedAsset);
 				expect(cs.objectPosition, theme).toBe("9999px 0px");
 				expect(cs.overflow, theme).toBe("clip");
+				const svgCs = getComputedStyle(inlineLogo);
+				expect(svgCs.backgroundImage, `${theme} inline svg`).toBe("none");
+				expect(svgCs.objectPosition, `${theme} inline svg`).toBe("50% 50%");
 			}
 
-			// Every color-scheme: light theme in themes.css must swap both mark vars away from default.
+			// Every color-scheme: light theme in themes.css (including grouped selectors) must swap both mark vars.
 			const lightThemes = [
-				...themesCss.matchAll(/^\.([A-Za-z0-9-]+)\s*\{[^}]*color-scheme:\s*light/gm),
-			].map((m) => m[1]);
-			expect(lightThemes.length).toBeGreaterThanOrEqual(2);
+				...themesCss.matchAll(/^([^{}]+)\{[^}]*color-scheme:\s*light/gm),
+			].flatMap((m) => [...m[1].matchAll(/\.([A-Za-z0-9-]+-theme)\b/g)].map((tm) => tm[1]));
+			expect([...new Set(lightThemes)].sort()).toEqual(["Light-theme", "WHITE-theme"]);
 			for (const theme of lightThemes) {
 				document.body.className = theme;
 				const bodyStyle = getComputedStyle(document.body);
@@ -377,56 +392,82 @@ describe("production brand assets and surfaces", () => {
 		}
 	});
 
-	it("keeps both mark colours at >= 3:1 contrast on every theme surface and splash", () => {
+	it("keeps both inline logo colours at >= 3:1 contrast across all themes, extreme pairs, and near-identical pairs", () => {
 		const styleEl = document.createElement("style");
 		styleEl.textContent = `${styleCss}\n${themesCss}`;
 		document.head.append(styleEl);
 		try {
-			const svgByVar = (cssVar: string): string => {
-				const raw = getComputedStyle(document.body).getPropertyValue(cssVar).trim();
-				const match = raw.match(/\/brand\/(mark(?:-[a-z]+)?\.svg)/);
-				expect(match, `${cssVar}=${raw}`).not.toBeNull();
-				return brandSvgs[`./public/brand/${match![1]}`];
-			};
+			const PAIRS: [string, string][] = [
+				[PROD_VIOLET, PROD_AMBER],
+				["#1A9E8F", "#F26D5B"],
+				["#000000", "#000000"],
+				["#FFFFFF", "#FFFFFF"],
+				["#000000", "#FFFFFF"],
+				["#FFFFFF", "#000000"],
+				["#FFFF00", "#00FFFF"],
+				["#8B6CF6", "#8C6DF5"],
+				["#111111", "#121212"],
+				["#FEFEFE", "#FDFDFD"],
+			];
 
-			// Splash screen always renders production mark.svg on #12152A.
-			for (const fill of svgFills(brandSvgs["./public/brand/mark.svg"])) {
-				expect(contrast(fill, PROD_TILE), `splash ${fill}`).toBeGreaterThanOrEqual(3);
+			// Splash screen logo on both prod and dev tiles.
+			for (const [primary, secondary] of PAIRS) {
+				document.documentElement.style.setProperty("--accent-color", primary);
+				document.documentElement.style.setProperty("--accent-secondary", secondary);
+				document.body.className = "Dark-theme";
+				const sp = cssColor("var(--brand-primary-splash)");
+				const ss = cssColor("var(--brand-secondary-splash)");
+				for (const tile of [PROD_TILE, DEV_TILE]) {
+					expect(contrast(sp, tile), `splash primary ${primary} on ${tile}`).toBeGreaterThanOrEqual(
+						3,
+					);
+					expect(
+						contrast(ss, tile),
+						`splash secondary ${secondary} on ${tile}`,
+					).toBeGreaterThanOrEqual(3);
+				}
 			}
 
-			const cases: [string, string[]][] = [
-				["Dark-theme", ["#5865F2"]],
-				["no-theme", ["#5865F2"]],
-				["Onyx-theme", ["#5865F2"]],
-				["Fuzzy-theme", ["#5865F2"]],
-				["BetMidrash-theme", ["#5865F2", "#000000", "#ffff00"]],
-				["BetMidrash-AMOLED-theme", ["#5865F2", "#000000", "#ffff00"]],
-				["WHITE-theme", ["#5865F2"]],
-				["Light-theme", ["#5865F2"]],
-				["Dark-Accent-theme", ["#5865F2", "#ffffff", "#ffff00", "#000000"]],
+			const themes = [
+				"Dark-theme",
+				"no-theme",
+				"Onyx-theme",
+				"Fuzzy-theme",
+				"BetMidrash-theme",
+				"BetMidrash-AMOLED-theme",
+				"WHITE-theme",
+				"Light-theme",
+				"Dark-Accent-theme",
 			];
-			for (const [theme, accents] of cases) {
-				for (const accent of accents) {
-					document.documentElement.style.setProperty("--accent-color", accent);
-					document.body.className = theme;
-					const markFills = svgFills(svgByVar("--brand-mark"));
-					const navFills = svgFills(svgByVar("--brand-mark-nav"));
+			for (const theme of themes) {
+				document.body.className = theme;
+				for (const [primary, secondary] of PAIRS) {
+					document.documentElement.style.setProperty("--accent-color", primary);
+					document.documentElement.style.setProperty("--accent-secondary", secondary);
+					const mp = cssColor("var(--brand-primary)");
+					const ms = cssColor("var(--brand-secondary)");
 					for (const surface of ["--primary-bg", "--secondary-bg"]) {
 						const bg = cssColor(`var(${surface})`);
-						for (const fill of markFills) {
-							expect(
-								contrast(fill, bg),
-								`${theme} (${accent}) ${fill} on ${surface} (${bg})`,
-							).toBeGreaterThanOrEqual(3);
-						}
-					}
-					const navBg = cssColor("var(--blank-bg)");
-					for (const fill of navFills) {
 						expect(
-							contrast(fill, navBg),
-							`${theme} (${accent}) nav ${fill} on --blank-bg (${navBg})`,
+							contrast(mp, bg),
+							`${theme} (${primary}/${secondary}) primary ${mp} on ${surface} (${bg})`,
+						).toBeGreaterThanOrEqual(3);
+						expect(
+							contrast(ms, bg),
+							`${theme} (${primary}/${secondary}) secondary ${ms} on ${surface} (${bg})`,
 						).toBeGreaterThanOrEqual(3);
 					}
+					const navBg = cssColor("var(--blank-bg)");
+					const np = cssColor("var(--brand-primary-nav)");
+					const ns = cssColor("var(--brand-secondary-nav)");
+					expect(
+						contrast(np, navBg),
+						`${theme} (${primary}/${secondary}) nav primary ${np} on --blank-bg (${navBg})`,
+					).toBeGreaterThanOrEqual(3);
+					expect(
+						contrast(ns, navBg),
+						`${theme} (${primary}/${secondary}) nav secondary ${ns} on --blank-bg (${navBg})`,
+					).toBeGreaterThanOrEqual(3);
 				}
 			}
 		} finally {
@@ -434,26 +475,30 @@ describe("production brand assets and surfaces", () => {
 		}
 	});
 
-	it("shows the transparent mark on login and register without stealing the dialog name", async () => {
+	it("shows the inline accent-reactive mark on login and register without stealing the dialog name", async () => {
 		await makeLogin(false, "");
 		let dialog = document.querySelector<HTMLElement>(".background")!;
-		let mark = dialog.querySelector(".authBrand img.brandMark");
-		expect(mark?.getAttribute("src")).toBe("/brand/mark.svg");
-		expect(mark?.getAttribute("alt")).toBe("");
+		let mark = dialog.querySelector(".authBrand svg.brandLogo");
+		expect(mark).not.toBeNull();
+		expect(mark?.getAttribute("aria-hidden")).toBe("true");
+		expect(mark?.querySelector(".brandLogoStroke")).not.toBeNull();
+		expect(mark?.querySelector(".brandLogoCurve")).not.toBeNull();
 		expect(dialog.querySelector(".authBrandName")?.textContent).toBe(APP_NAME);
 		expect(dialog.getAttribute("aria-label")).toBe(I18n.login.login());
 		document.body.replaceChildren();
 
 		await makeRegister(false, "");
 		dialog = document.querySelector<HTMLElement>(".background")!;
-		mark = dialog.querySelector(".authBrand img.brandMark");
-		expect(mark?.getAttribute("src")).toBe("/brand/mark.svg");
-		expect(mark?.getAttribute("alt")).toBe("");
+		mark = dialog.querySelector(".authBrand svg.brandLogo");
+		expect(mark).not.toBeNull();
+		expect(mark?.getAttribute("aria-hidden")).toBe("true");
+		expect(mark?.querySelector(".brandLogoStroke")).not.toBeNull();
+		expect(mark?.querySelector(".brandLogoCurve")).not.toBeNull();
 		expect(dialog.querySelector(".authBrandName")?.textContent).toBe(APP_NAME);
 		expect(dialog.getAttribute("aria-label")).toBe(I18n.htmlPages.createAccount());
 	});
 
-	it("shows the transparent mark in Settings Instance Info", async () => {
+	it("shows the inline accent-reactive mark in Settings Instance Info", async () => {
 		const api = "http://brand-settings.test/api/v9";
 		captureRequests(api + "/users/@me/connections", () => Response.json([]));
 		captureRequests(api + "/connections", () => Response.json({}));
@@ -489,8 +534,9 @@ describe("production brand assets and surfaces", () => {
 		[...document.querySelectorAll<HTMLButtonElement>(".SettingsButton")]
 			.find((b) => b.textContent === I18n.jankInfo())!
 			.click();
-		const img = document.querySelector<HTMLImageElement>(".settingsHTMLArea img.brandMark");
-		expect(img).not.toBeNull();
-		expect(img?.getAttribute("src")).toBe("/brand/mark.svg");
+		const svg = document.querySelector<SVGSVGElement>(".settingsHTMLArea svg.brandLogo");
+		expect(svg).not.toBeNull();
+		expect(svg?.querySelector(".brandLogoStroke")).not.toBeNull();
+		expect(svg?.querySelector(".brandLogoCurve")).not.toBeNull();
 	});
 });

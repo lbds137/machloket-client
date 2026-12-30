@@ -13,22 +13,17 @@ import {pageNav, postLoginRedirect, trimTrailingSlashes} from "./utils/netUtils"
 import {formErrors} from "./utils/refusalText.js";
 import {trySetItem} from "./utils/storage/trySetItem.js";
 import {apiFetch} from "./utils/apiFetch.js";
-import {APP_NAME} from "./brand.js";
+import {APP_NAME, createBrandLogoSvg} from "./brand.js";
 
 /** Brand lockup for the login and register dialogs; uses a span so Dialog keeps the form title as its name. */
 export function createAuthBrand(): HTMLDivElement {
 	const wrap = document.createElement("div");
 	wrap.classList.add("authBrand");
-	const img = document.createElement("img");
-	img.classList.add("brandMark");
-	img.src = "/brand/mark.svg";
-	img.alt = "";
-	img.width = 36;
-	img.height = 36;
+	const logo = createBrandLogoSvg({size: 36});
 	const name = document.createElement("span");
 	name.classList.add("authBrandName");
 	name.textContent = APP_NAME;
-	wrap.append(img, name);
+	wrap.append(logo, name);
 	return wrap;
 }
 function generateRecArea(recover = document.getElementById("recover")) {

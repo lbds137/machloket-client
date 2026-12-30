@@ -26,7 +26,8 @@ test("Appearance holds the theme and accent controls; Notifications holds the so
 	await expect(appearanceCard).toBeVisible();
 	// Exactly one select (the theme picker), offering the built-in themes.
 	await expect(appearanceCard.locator("select")).toContainText("Onyx");
-	await expect(appearanceCard.getByText("Theme accent color:")).toBeVisible();
+	await expect(appearanceCard.getByText("Primary accent color:")).toBeVisible();
+	await expect(appearanceCard.getByText("Secondary accent color:")).toBeVisible();
 
 	await openLeaf(page, "Notifications");
 	const notificationsCard = page.locator("#card-notifications");
