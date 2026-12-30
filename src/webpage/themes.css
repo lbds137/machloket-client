@@ -293,6 +293,7 @@ body {
 	--interactive-press-scale: 0.95;
 	--disabled-opacity: 0.45;
 	--focus-ring-width: 2px;
+	--icon-row-gap: 4px;
 	--brand-mark: url("/brand/mark.svg");
 	--brand-mark-nav: url("/brand/mark.svg");
 }

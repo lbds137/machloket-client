@@ -170,7 +170,9 @@ it("closing the settings with a sticker form open stops following sticker change
 	const follow = guild.onStickerUpdate;
 	const field = nameField()!;
 	const page = field.closest(".settingsHTMLArea")!;
-	document.querySelector<HTMLElement>(".exitsettings.svg-x")!.click();
+	document
+		.querySelector<HTMLElement>(".settingsHeaderBtns .exitsettings:not(.settingsback)")!
+		.click();
 	stickers(["s1", "theirs"], ["s2", "renamed"]);
 	await drain();
 	expect(guild.onStickerUpdate).not.toBe(follow);
