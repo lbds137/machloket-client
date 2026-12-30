@@ -2385,17 +2385,17 @@ textarea:focus,
 
 #inboxCount {
 	position: absolute;
-	top: 0;
-	right: 0;
+	top: -3px;
+	right: -4px;
 	box-sizing: border-box;
-	height: 14px;
-	padding: 0 4px;
-	min-width: 14px;
+	height: 12px;
+	padding: 0 3px;
+	min-width: 12px;
 	border-radius: 999px;
 	text-align: center;
-	font-size: 10px;
+	font-size: 9px;
 	font-weight: 700;
-	line-height: 14px;
+	line-height: 12px;
 	color: var(--fill-text);
 	background: var(--red-fill);
 	pointer-events: none;
@@ -8251,7 +8251,7 @@ fieldset input[type="radio"] {
 	align-items: center;
 	gap: var(--icon-row-gap, 4px);
 	position: absolute;
-	top: calc(var(--safe-top) + 10px);
+	top: calc(var(--safe-top) + 8px);
 	right: 12px;
 	z-index: 10;
 }
@@ -8261,8 +8261,8 @@ fieldset input[type="radio"] {
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
-	width: 28px;
-	height: 28px;
+	width: 32px;
+	height: 32px;
 	padding: 4px;
 	border: none;
 	border-radius: 6px;
@@ -8274,8 +8274,8 @@ fieldset input[type="radio"] {
 }
 
 .exitsettings > .svgicon {
-	width: 20px;
-	height: 20px;
+	width: 24px;
+	height: 24px;
 	background: var(--primary-text-soft);
 	transition: background 0.15s ease;
 }
@@ -8542,7 +8542,30 @@ fieldset input[type="radio"] {
 	}
 
 	.channelnamediv {
+		gap: 0;
 		padding: 0 8px 0 0;
+	}
+
+	.channelnamediv > .headerIconBtn,
+	.searchMeta:not(.searching) {
+		width: 40px;
+		height: 40px;
+	}
+
+	#inboxCount {
+		top: 1px;
+		right: 0;
+	}
+
+	.settingsHeaderBtns {
+		top: calc(var(--safe-top) + 4px);
+		right: 8px;
+	}
+
+	.exitsettings {
+		width: 40px;
+		height: 40px;
+		padding: 8px;
 	}
 
 	/* The size and place of .searchBack, which stands in for it while searching. */
