@@ -3,9 +3,10 @@ id: TASK-407
 title: >-
   Unify icon row spacing across header, user panel, composer, message actions,
   and settings headers (Unit B)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T06:23:48Z'
+updated_date: '2026-12-30T13:27:25Z'
 labels:
   - a11y
   - render
@@ -21,14 +22,13 @@ Unit B icon-spacing slice (separate small draft PR before Unit A): unify row-own
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
-
-<!-- SECTION:AC:BEGIN -->
+<!-- AC:BEGIN -->
 - [x] #1 Define `--icon-row-gap: 4px` in `src/webpage/themes.css` and route all five icon rows (`.channelnamediv`, `#user-actions`, `.outerTypeBox`/`#buttonCol`, `.messageButtons`/`.controls`, `.settingsHeaderBtns`/`.settingsHeaderActions`) through it with uniform target/drawn sizes (>= 24 px targets) per row.
 - [x] #2 Top bar handles closed search (`<= 1000px` and phone `<= 600px`), members label, unhidden `#updateIcon`, and `#inboxCount` badge without overlap or uneven gaps; desktop `.searchBox` margin and phone edge padding do not break row-owned spacing.
 - [x] #3 Message box keeps collapsed `#mobileSend` (desktop/empty) and `#buttonCol` (phone typed) free of ghost flex gaps, keeps `#buttonCol` corners unclipped, and updates `sendButton.test.ts` cleanly if `#mobileSend` target grows from 25px to 28px.
 - [x] #4 Browser unit test (`src/webpage/iconRowSpacing.test.ts`) fails red-first on `main` and passes after fix, asserting neighbor gaps (target and drawn) differ by `<= 1px` and target/drawn sizes match per row.
-- [ ] #5 Zoomed before/after screenshots (1280 and 412) and measured px table captured and attached for owner approval before merge (keep PR draft).
-<!-- SECTION:AC:END -->
+- [x] #5 Zoomed before/after screenshots (1280 and 412) and measured px table captured and attached for owner approval before merge (keep PR draft).
+<!-- AC:END -->
 
 ## Implementation Notes
 
@@ -52,4 +52,6 @@ Before/after measurements captured in `BetMidrash-theme` (`docs/local/unitb-icon
 Note on phone top bar (`<= 600px`): targets stay `40x40` with `gap: 0` and `8px` right-edge padding so drawn gaps stay equal (`16px`, update icon included) without shrinking tap areas. `#inboxCount` uses a compact `12px` pill (`font-size: 9px`, `padding: 0 3px`) raised to `top: -3px; right: -4px` on desktop/tablet and `top: 1px; right: 0` on phone so single-digit and `+99` counts leave `#inboxM` readable and clear the neighbor icon.
 
 Note on desktop topbar `search->inbox` drawn gap: `14px` vs `12px` because `#searchX` (`15.36px` inside `192px` input box) sits `6px` from the box edge + `4px` flex gap + `4px` inner inset of `#inboxM` inside `32px` button (`6+4+4 = 14`), matching the visual field padding.
+
+Approved by owner (2026-12-30 08:03 EST) after zoomed screenshot review; rebased onto main (ba525787) with zero conflicts.
 <!-- SECTION:NOTES:END -->
