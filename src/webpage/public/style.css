@@ -4316,6 +4316,10 @@ span.instanceStatus {
 	cursor: pointer;
 }
 
+#user-actions > [hidden] {
+	display: none;
+}
+
 #user-actions .svgicon {
 	width: 20px;
 	height: 20px;
@@ -8232,6 +8236,14 @@ fieldset input[type="radio"] {
 .exitsettings:active {
 	background: var(--interactive-active-bg);
 	transform: scale(var(--interactive-press-scale));
+}
+
+.messageButtons[hidden],
+.controls[hidden],
+.settingsHeaderBtns[hidden],
+.exitsettings[hidden],
+#memberlisttoggleicon[hidden] {
+	display: none;
 }
 
 #loading > .centeritem {

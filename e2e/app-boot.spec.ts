@@ -309,7 +309,7 @@ test("a session-less retry over a live pillar leaves one pillar, the open guild 
 });
 
 // The send button's box is CSS-reserved, not content-sized: its picture
-// takes its size from the button, so only the stylesheet holds a 25x25 tap target open - a
+// takes its size from the button, so only the stylesheet holds a 28x28 tap target open - a
 // slow first paint must show a blank button, never a missing one (the 10-25 send-probe
 // nit). The icon's route is held pending from before the boot, so the measurement runs
 // while mobileSend.svg has never loaded. Same-origin static never reaches the mock's
@@ -332,15 +332,15 @@ test("the send button keeps its box while its icon is still loading", async ({
 	const typebox = page.locator("#typebox");
 	await typebox.click();
 	await typebox.fill("measuring the send button");
-	// Typed text drops .noConent and the width transitions 0 -> 25px (0.2s): polled so
+	// Typed text drops .noConent and the width transitions 0 -> 28px (0.2s): polled so
 	// the animation's tail can't race the read.
 	const send = page.locator("#mobileSend");
 	await expect
 		.poll(async () => {
 			const box = await send.boundingBox();
 			return box ? {w: Math.round(box.width), h: Math.round(box.height)} : {};
-		}, "the send button must keep its 25x25 box before its icon loads")
-		.toEqual({w: 25, h: 25});
+		}, "the send button must keep its 28x28 box before its icon loads")
+		.toEqual({w: 28, h: 28});
 	// Positive control: the hold really engaged - otherwise the geometry above passes
 	// trivially over a loaded icon.
 	expect(held, "the icon request must have been held").toBeGreaterThan(0);
