@@ -32,6 +32,14 @@ const DEV_TILE = "#170A08";
 const PROD_VIOLET = "#8B6CF6";
 const PROD_AMBER = "#F5A623";
 const PROD_TILE = "#12152A";
+const LIGHT_VIOLET = "#6A48DC";
+const LIGHT_AMBER = "#A86200";
+const DEEP_VIOLET = "#4020A6";
+const DEEP_AMBER = "#6E3C00";
+const BRIGHT_VIOLET = "#B29DFF";
+const DEV_LIGHT_EMBER = "#B82914";
+const DEV_DEEP_EMBER = "#821A0B";
+const DEV_BRIGHT_EMBER = "#FF7F66";
 const CURVE_PATH =
 	"M208.6 103.4 A77 84 0 0 1 262 80H300A140 176 0 0 1 440 256A140 176 0 0 1 300 432H240Q226 432 227.9 418.1L235.1 365.9Q237 352 251 352H286A74 96 0 0 0 360 256A74 96 0 0 0 286 160A81 84 0 0 0 234.9 178.9 Q225.7 188.0 222.5 178.5 L203.8 122.8 Q200.6 113.3 208.6 103.4 Z";
 const STROKE_PATH =
@@ -52,9 +60,38 @@ function cssColor(expr: string) {
 	return resolved;
 }
 
+function channels(color: string): [number, number, number] {
+	const hex = color.match(/^#([0-9a-f]{6})$/i);
+	if (hex) {
+		const n = parseInt(hex[1], 16);
+		return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+	}
+	const nums = color.match(/-?\d+(\.\d+)?(e-?\d+)?/g)!.map(Number);
+	const srgb = color.startsWith("color(");
+	return nums.slice(0, 3).map((v) => (srgb ? v * 255 : v)) as [number, number, number];
+}
+
+function luminance(color: string): number {
+	const [r, g, b] = channels(color).map((v) => {
+		const c = v / 255;
+		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+	return (hi + 0.05) / (lo + 0.05);
+}
+
+function svgFills(svg: string): string[] {
+	return [...svg.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toUpperCase());
+}
+
 afterEach(() => {
 	document.body.className = "";
 	document.body.replaceChildren();
+	document.documentElement.style.removeProperty("--accent-color");
 });
 
 describe("dev server branding", () => {
@@ -111,6 +148,19 @@ describe("dev server branding", () => {
 		const css = await (await fetch("/brand/brand.css")).text();
 		expect(css.toLowerCase()).toContain("#170a08");
 		expect(svg.toLowerCase()).toContain("#170a08");
+
+		// Theme-matched mark variants resolve to their dev counterparts as well.
+		for (const [url, expected] of [
+			["/brand/mark-light.svg", [LIGHT_AMBER, DEV_LIGHT_EMBER]],
+			["/brand/mark-deep.svg", [DEEP_AMBER, DEV_DEEP_EMBER]],
+			["/brand/mark-bright.svg", [DEV_AMBER, DEV_BRIGHT_EMBER]],
+		] as const) {
+			const res = await fetch(url);
+			expect(res.ok, url).toBe(true);
+			const text = await res.text();
+			expect(text, url).not.toMatch(/<rect\b|<mask\b/i);
+			expect(svgFills(text), url).toEqual([...expected]);
+		}
 	});
 });
 
@@ -157,6 +207,23 @@ describe("production brand assets and surfaces", () => {
 		expect(devIcon).toMatch(new RegExp(`<rect\\b[^>]*fill="${DEV_TILE}"`, "i"));
 		expect(devMaskable).toMatch(new RegExp(`<rect\\b[^>]*fill="${DEV_TILE}"`, "i"));
 		expect(devMaskable).toContain("scale(0.8)");
+
+		for (const [key, fills] of [
+			["./public/brand/mark-light.svg", [LIGHT_AMBER, LIGHT_VIOLET]],
+			["./public/brand/mark-deep.svg", [DEEP_AMBER, DEEP_VIOLET]],
+			["./public/brand/mark-bright.svg", [PROD_AMBER, BRIGHT_VIOLET]],
+			["./public/brand/dev/mark-light.svg", [LIGHT_AMBER, DEV_LIGHT_EMBER]],
+			["./public/brand/dev/mark-deep.svg", [DEEP_AMBER, DEV_DEEP_EMBER]],
+			["./public/brand/dev/mark-bright.svg", [DEV_AMBER, DEV_BRIGHT_EMBER]],
+		] as const) {
+			const svg = brandSvgs[key];
+			expect(svg, key).toBeDefined();
+			expect(svg, key).not.toMatch(/<rect\b/i);
+			expect(svg, key).not.toMatch(/<mask\b/i);
+			expect(svg, key).toContain(CURVE_PATH);
+			expect(svg, key).toContain(STROKE_PATH);
+			expect(svgFills(svg), key).toEqual([...fills]);
+		}
 	});
 
 	it("matches manifest background_color to brand.css --brand-bg", () => {
@@ -183,18 +250,17 @@ describe("production brand assets and surfaces", () => {
 		expect(navLogo?.classList.contains("brandMark")).toBe(true);
 	});
 
-	it("replaces the nav home glyph with the monochrome mark and drops the selected rainbow gradient", async () => {
+	it("replaces the nav home glyph with the two-colour mark and drops the selected rainbow gradient", async () => {
 		const rawStyle = await (await fetch("/style.css")).text();
-		expect(rawStyle).toMatch(/\.svg-home\s*\{[^}]*brand\/mark\.svg/);
+		expect(rawStyle).toMatch(/\.svgicon\.svg-home\s*\{[^}]*--brand-mark-nav/);
 		expect(rawStyle).not.toMatch(/icons\/home\.svg/);
 
 		const styleEl = document.createElement("style");
 		styleEl.textContent = `${styleCss}\n${themesCss}`;
 		document.head.append(styleEl);
 		try {
-			document.body.className = "Dark-theme";
 			const wrap = document.createElement("div");
-			wrap.className = "servernoti serveropen";
+			wrap.className = "servernoti";
 			const btn = document.createElement("button");
 			btn.className = "home servericon";
 			const icon = document.createElement("span");
@@ -203,24 +269,44 @@ describe("production brand assets and surfaces", () => {
 			wrap.append(btn);
 			document.body.append(wrap);
 
-			for (const theme of ["Dark-theme", "WHITE-theme", "Light-theme"]) {
-				document.body.className = theme;
-				const computed = getComputedStyle(icon);
-				expect(computed.backgroundImage, theme).toBe("none");
-				expect(computed.backgroundColor, theme).toBe(cssColor("var(--icon)"));
-				expect(computed.maskImage, theme).not.toBe("none");
-				expect(computed.maskRepeat, theme).toBe("no-repeat");
-				expect(computed.maskPosition, theme).toBe("50% 50%");
-				expect(computed.maskSize, theme).toBe("contain");
-				expect(computed.width, theme).toBe("42px");
-				expect(computed.height, theme).toBe("42px");
+			const expectedNav: Record<string, string> = {
+				"Dark-theme": "/brand/mark.svg",
+				"no-theme": "/brand/mark.svg",
+				"Onyx-theme": "/brand/mark.svg",
+				"Fuzzy-theme": "/brand/mark.svg",
+				"WHITE-theme": "/brand/mark-light.svg",
+				"Light-theme": "/brand/mark-bright.svg",
+				"Dark-Accent-theme": "/brand/mark-bright.svg",
+			};
+
+			for (const selected of [false, true]) {
+				wrap.classList.toggle("serveropen", selected);
+				for (const [theme, expectedAsset] of Object.entries(expectedNav)) {
+					document.body.className = theme;
+					const computed = getComputedStyle(icon);
+					const label = `${theme} (${selected ? "selected" : "idle"})`;
+					expect(computed.maskImage, label).toBe("none");
+					expect(computed.backgroundColor, label).toBe("rgba(0, 0, 0, 0)");
+					expect(computed.backgroundImage, label).not.toContain("gradient");
+					expect(computed.backgroundImage, label).toContain(expectedAsset);
+					expect(computed.width, label).toBe("38px");
+					expect(computed.height, label).toBe("38px");
+				}
 			}
+			// Standalone .svgicon.svg-home outside .home still paints the mark rather than a solid box.
+			const standalone = document.createElement("span");
+			standalone.className = "svgicon svg-home";
+			document.body.append(standalone);
+			document.body.className = "Dark-theme";
+			expect(getComputedStyle(standalone).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+			expect(getComputedStyle(standalone).backgroundImage).toContain("/brand/mark.svg");
+			standalone.remove();
 		} finally {
 			styleEl.remove();
 		}
 	});
 
-	it("renders the transparent mark with no box on 404 and one dark colour on light themes only", () => {
+	it("renders two-colour theme-matched marks with no box on 404 and covers every light theme", () => {
 		const styleEl = document.createElement("style");
 		styleEl.textContent = `${styleCss}\n${themesCss}`;
 		document.head.append(styleEl);
@@ -235,25 +321,103 @@ describe("production brand assets and surfaces", () => {
 			expect(getComputedStyle(img).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 			expect(getComputedStyle(img).boxShadow).toBe("none");
 
-			for (const theme of [
-				"Dark-theme",
-				"Onyx-theme",
-				"Dark-Accent-theme",
-				"Fuzzy-theme",
-				"no-theme",
-			]) {
+			for (const theme of ["Dark-theme", "Onyx-theme", "Fuzzy-theme", "no-theme"]) {
 				document.body.className = theme;
-				expect(getComputedStyle(img).filter, theme).toBe("none");
+				const cs = getComputedStyle(img);
+				expect(cs.filter, theme).toBe("none");
+				expect(cs.backgroundImage, theme).toBe("none");
+				expect(cs.objectPosition, theme).toBe("50% 50%");
 			}
-			for (const theme of ["WHITE-theme", "Light-theme"]) {
+			for (const [theme, expectedAsset] of [
+				["WHITE-theme", "/brand/mark-light.svg"],
+				["Light-theme", "/brand/mark-deep.svg"],
+				["Dark-Accent-theme", "/brand/mark-bright.svg"],
+			] as const) {
 				document.body.className = theme;
-				expect(getComputedStyle(img).filter, theme).toContain("brightness(0)");
+				const cs = getComputedStyle(img);
+				expect(cs.filter, theme).toBe("none");
+				expect(cs.backgroundImage, theme).toContain(expectedAsset);
+				expect(cs.objectPosition, theme).toBe("9999px 0px");
+				expect(cs.overflow, theme).toBe("clip");
+			}
+
+			// Every color-scheme: light theme in themes.css must swap both mark vars away from default.
+			const lightThemes = [
+				...themesCss.matchAll(/^\.([A-Za-z0-9-]+)\s*\{[^}]*color-scheme:\s*light/gm),
+			].map((m) => m[1]);
+			expect(lightThemes.length).toBeGreaterThanOrEqual(2);
+			for (const theme of lightThemes) {
+				document.body.className = theme;
+				const bodyStyle = getComputedStyle(document.body);
+				expect(bodyStyle.getPropertyValue("--brand-mark").trim(), `${theme} --brand-mark`).not.toBe(
+					'url("/brand/mark.svg")',
+				);
+				expect(
+					bodyStyle.getPropertyValue("--brand-mark-nav").trim(),
+					`${theme} --brand-mark-nav`,
+				).not.toBe('url("/brand/mark.svg")');
+				expect(getComputedStyle(img).backgroundImage, theme).not.toBe("none");
 			}
 
 			// Own-origin /logo.svg instance icons get .brandMark in home.ts even after iconUrl() absolutizes them.
 			expect(isOwnBrandLogo("/logo.svg", "https://chat.example")).toBe(true);
 			expect(isOwnBrandLogo("https://chat.example/logo.svg", "https://chat.example")).toBe(true);
 			expect(isOwnBrandLogo("https://other.example/logo.svg", "https://chat.example")).toBe(false);
+		} finally {
+			styleEl.remove();
+		}
+	});
+
+	it("keeps both mark colours at >= 3:1 contrast on every theme surface and splash", () => {
+		const styleEl = document.createElement("style");
+		styleEl.textContent = `${styleCss}\n${themesCss}`;
+		document.head.append(styleEl);
+		try {
+			const svgByVar = (cssVar: string): string => {
+				const raw = getComputedStyle(document.body).getPropertyValue(cssVar).trim();
+				const match = raw.match(/\/brand\/(mark(?:-[a-z]+)?\.svg)/);
+				expect(match, `${cssVar}=${raw}`).not.toBeNull();
+				return brandSvgs[`./public/brand/${match![1]}`];
+			};
+
+			// Splash screen always renders production mark.svg on #12152A.
+			for (const fill of svgFills(brandSvgs["./public/brand/mark.svg"])) {
+				expect(contrast(fill, PROD_TILE), `splash ${fill}`).toBeGreaterThanOrEqual(3);
+			}
+
+			const cases: [string, string[]][] = [
+				["Dark-theme", ["#5865F2"]],
+				["no-theme", ["#5865F2"]],
+				["Onyx-theme", ["#5865F2"]],
+				["Fuzzy-theme", ["#5865F2"]],
+				["WHITE-theme", ["#5865F2"]],
+				["Light-theme", ["#5865F2"]],
+				["Dark-Accent-theme", ["#5865F2", "#ffffff", "#ffff00", "#000000"]],
+			];
+			for (const [theme, accents] of cases) {
+				for (const accent of accents) {
+					document.documentElement.style.setProperty("--accent-color", accent);
+					document.body.className = theme;
+					const markFills = svgFills(svgByVar("--brand-mark"));
+					const navFills = svgFills(svgByVar("--brand-mark-nav"));
+					for (const surface of ["--primary-bg", "--secondary-bg"]) {
+						const bg = cssColor(`var(${surface})`);
+						for (const fill of markFills) {
+							expect(
+								contrast(fill, bg),
+								`${theme} (${accent}) ${fill} on ${surface} (${bg})`,
+							).toBeGreaterThanOrEqual(3);
+						}
+					}
+					const navBg = cssColor("var(--blank-bg)");
+					for (const fill of navFills) {
+						expect(
+							contrast(fill, navBg),
+							`${theme} (${accent}) nav ${fill} on --blank-bg (${navBg})`,
+						).toBeGreaterThanOrEqual(3);
+					}
+				}
+			}
 		} finally {
 			styleEl.remove();
 		}
@@ -314,7 +478,7 @@ describe("production brand assets and surfaces", () => {
 		[...document.querySelectorAll<HTMLButtonElement>(".SettingsButton")]
 			.find((b) => b.textContent === I18n.jankInfo())!
 			.click();
-		const img = document.querySelector<HTMLImageElement>("img.brandMark");
+		const img = document.querySelector<HTMLImageElement>(".settingsHTMLArea img.brandMark");
 		expect(img).not.toBeNull();
 		expect(img?.getAttribute("src")).toBe("/brand/mark.svg");
 	});

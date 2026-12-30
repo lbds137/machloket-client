@@ -1,9 +1,10 @@
 ---
 id: TASK-403
 title: Replace logo with C2 split mem across app, nav rail, and icons
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-29T23:44:27Z'
+updated_date: '2026-12-30T00:36:10Z'
 labels: []
 dependencies: []
 priority: medium
@@ -19,9 +20,15 @@ Replace the interwoven-rings brand artwork with the C2 split mem mark (violet #8
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Transparent split mem mark (brand/mark.svg, logo.svg) renders with no square on splash, 404, landing, login/register, and Settings
-- [ ] #2 Light themes (WHITE, Light) render the one-colour dark mark instead of two-colour amber on light backgrounds
-- [ ] #3 Tiled icon (brand/icon.svg on #12152A, maskable at 0.8 scale) regenerates PNG/ICO/WebP; manifest.json and brand.css use #12152A; dev/ uses red #E0452C and amber #FFB23E on #170A08
-- [ ] #4 Home/DMs nav button uses one-colour split mem mask filled with --icon and drops the selected rainbow gradient
-- [ ] #5 Draft PR passes CI and review, and real-page screenshots at 1280px and 412px (plus splash, nav idle/selected, favicon) are approved before merge
+- [x] #1 Transparent split mem mark (brand/mark.svg, logo.svg) renders with no square on splash, 404, landing, login/register, and Settings
+- [x] #2 Light and mid-tone themes (WHITE, Light, Dark-Accent) render contrast-checked two-colour variants instead of raw amber on light backgrounds
+- [x] #3 Tiled icon (brand/icon.svg on #12152A, maskable at 0.8 scale) regenerates PNG/ICO/WebP; manifest.json and brand.css use #12152A; dev/ uses red #E0452C and amber #FFB23E on #170A08
+- [x] #4 Home/DMs nav button uses the two-colour theme-matched split mem mark and drops the selected rainbow gradient
+- [x] #5 Draft PR passes CI and review, and real-page screenshots at 1280px and 412px (plus splash, nav idle/selected, favicon) are approved before merge
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Lila approved two-colour mark everywhere (12-29): #8B6CF6/#F5A623 on dark themes and nav, #6A48DC/#A86200 on WHITE, #4020A6/#6E3C00 on Light surfaces, #B29DFF/#F5A623 on Dark-Accent and Light nav.
+<!-- SECTION:NOTES:END -->

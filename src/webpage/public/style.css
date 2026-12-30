@@ -1980,11 +1980,10 @@ textarea:focus,
 	mask-size: contain !important;
 }
 
-.svg-home {
-	mask-image: url(./brand/mark.svg);
-	mask-repeat: no-repeat;
-	mask-position: center;
-	mask-size: contain !important;
+.svgicon.svg-home {
+	mask: none;
+	-webkit-mask: none;
+	background: transparent var(--brand-mark-nav) center / contain no-repeat;
 }
 
 .svg-settings {
@@ -3697,11 +3696,18 @@ span.instanceStatus {
 	color: var(--primary-text-prominent);
 }
 
-/* Amber on light surfaces drops to ~2:1; render the transparent mark in one dark colour
-   on light themes (no square behind it on any theme). */
+/* Theme-matched two-colour mark on light and mid-tone surfaces (TASK-403). */
 .WHITE-theme .brandMark,
-.Light-theme .brandMark {
-	filter: brightness(0);
+.Light-theme .brandMark,
+.Dark-Accent-theme .brandMark {
+	overflow: clip;
+	object-fit: contain;
+	object-position: 9999px 0;
+	background-color: transparent;
+	background-image: var(--brand-mark);
+	background-position: center;
+	background-repeat: no-repeat;
+	background-size: contain;
 }
 
 .home .svgicon {
@@ -3709,8 +3715,9 @@ span.instanceStatus {
 }
 
 .home .svg-home {
-	width: 42px;
-	height: 42px;
+	width: 38px;
+	height: 38px;
+	background: transparent var(--brand-mark-nav) center / contain no-repeat;
 }
 
 .home .svg-plus {
