@@ -5388,6 +5388,8 @@ class Channel extends SnowFlake {
 				: "false";
 		}
 		this.refreshUploadButton();
+		const buttonCol = document.getElementById("buttonCol");
+		if (buttonCol) buttonCol.style.display = canMessage ? "" : "none";
 		(document.getElementById("gifTB") as HTMLElement).style.display = canMessage ? "" : "none";
 		(document.getElementById("stickerTB") as HTMLElement).style.display = canMessage ? "" : "none";
 		(document.getElementById("emojiTB") as HTMLElement).style.display = canMessage ? "" : "none";

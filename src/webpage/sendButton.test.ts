@@ -46,9 +46,9 @@ it("takes focus on a phone only while there is something to send", () => {
 	composer.classList.remove("noConent");
 	expect(takesFocus(send), "typed text").toBe(true);
 	const {width, height} = send.getBoundingClientRect();
-	expect({width, height}).toEqual({width: 25, height: 25});
+	expect({width, height}).toEqual({width: 28, height: 28});
 	const picture = send.querySelector("img")!.getBoundingClientRect();
-	expect(picture.width, "the picture fits its button").toBe(25);
+	expect(picture.width, "the picture fits its button").toBe(20);
 });
 
 it("is no Tab stop on a wide page, where it isn't shown", () => {

@@ -1340,7 +1340,9 @@
 	"accountNotSaved": "Signed in for this session only: this browser's storage for Machloket is full, so you'll need to sign in again after a reload.",
 	"accountEndedElsewhere": "$1 was logged out in another tab. Sign in again to use this account.",
 	"settings": {
+		"back": "Back",
 		"clear": "Clear",
+		"close": "Close",
 		"feedback": "Give feedback about this design",
 		"img": "Upload image",
 		"fileReadFailed": "Couldn't read that file. Try picking it again.",
