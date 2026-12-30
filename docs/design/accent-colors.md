@@ -20,14 +20,14 @@ Machloket uses two user-customizable accent colours—**Primary** (violet `#8B6C
 
 ## 2. Primary Role (`--accent-color`)
 
-- **Primary action buttons** (`--primary-button-bg` / `--primary-button-text`):
+- **Primary action buttons** (`--primary-button-bg` / `--primary-button-text`, with a `1px solid var(--focus)` border so black/near-black primary picks stay >= 3:1 visible against dark cards):
   - Bot `Primary` interaction buttons (`.buttonPrimary`).
   - Email verification screen primary action (`.verifyEmailActions button.primary`).
   - BetMidrash and BetMidrash AMOLED sign-in / registration submit button (`.dialogModal:has(.authBrand) .FormSettings > button`).
 - **Keyboard focus & toggles** (`--focus`):
   - Focus outlines (`:focus-visible`) and focused text-field / select borders.
   - Active permission switch track (`.permSwitch.active`).
-  - Native checkboxes (`input[type="checkbox"] { accent-color: var(--focus); }`).
+  - Native controls (`input[type="checkbox"]`, `input[type="radio"]`, `input[type="range"]`, `progress`, `.Mplayer` seek bar, `.selectSheetMarker` including selected radio circle).
 - **Active chips, highlights & jump flash**:
   - `.bot` badge and `.gifProviderTabs button.active` (`--accent-label-bg`).
   - `@mention` inline chips (`.mentionMD`, via `--mention`).
@@ -65,16 +65,17 @@ These colours carry meaning or user/brand authorship and never follow `--accent-
 
 ## 5. Surfaces Previously Ignoring the Accent Setting (Fixed in Unit C)
 
-| Surface                                                               | Previous behaviour                   | Unit C behaviour                                                             |
-| --------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------- |
-| BetMidrash/AMOLED sign-in submit                                      | Hardcoded `#6353d9` / `#5444c7`      | `--primary-button-bg` / 20%-darkened hover                                   |
-| BetMidrash sign-in lattice                                            | Hardcoded `--bm-violet`              | `--accent-color`                                                             |
-| BetMidrash/AMOLED channel notch, sign-in top bar, own reaction border | Hardcoded `--bm-bronze` (`--yellow`) | `--accent-secondary-edge`                                                    |
-| `.verifyEmailActions button.primary`                                  | Plain default button styling         | `--primary-button-bg` / `--primary-button-text`                              |
-| `--mention-highlight`                                                 | Hardcoded `--yellow`                 | `--accent-secondary-backdrop`                                                |
-| `--embed-bg-side`                                                     | Dark mix of `--embed-bg`             | `--accent-secondary-edge`                                                    |
-| `--icon`, checkboxes, settings hover borders, `.reaction.meReacted`   | Raw unclamped `--accent-color`       | Contrast-clamped `--brand-primary-nav`, `--focus`, `--accent-secondary-edge` |
-| In-app logo (nav rail, splash, login/register, Instance Info, 404)    | Static `<img>` / CSS `url()`         | Inline `<svg class="brandLogo">` tracking both roles                         |
+| Surface                                                                                                                                               | Previous behaviour                                                                  | Unit C behaviour                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| BetMidrash/AMOLED sign-in submit                                                                                                                      | Hardcoded `#6353d9` / `#5444c7`                                                     | `--primary-button-bg` / 20%-darkened hover                                   |
+| BetMidrash sign-in lattice                                                                                                                            | Hardcoded `--bm-violet`                                                             | `--accent-color`                                                             |
+| BetMidrash/AMOLED channel notch, sign-in top bar, own reaction border                                                                                 | Hardcoded `--bm-bronze` (`--yellow`)                                                | `--accent-secondary-edge`                                                    |
+| `.verifyEmailActions button.primary`                                                                                                                  | Plain default button styling                                                        | `--primary-button-bg` / `--primary-button-text`                              |
+| `--mention-highlight`                                                                                                                                 | Hardcoded `--yellow`                                                                | `--accent-secondary-backdrop`                                                |
+| `--embed-bg-side`                                                                                                                                     | Dark mix of `--embed-bg`                                                            | `--accent-secondary-edge`                                                    |
+| `--icon`, native controls (`checkbox`, `radio`, `range`, `progress`, `.Mplayer`, `.selectSheetMarker`), settings hover borders, `.reaction.meReacted` | Raw unclamped `--accent-color`, `--blue`, `--primary-text-soft`, or browser default | Contrast-clamped `--brand-primary-nav`, `--focus`, `--accent-secondary-edge` |
+| Filled primary buttons (`.buttonPrimary`, `.verifyEmailActions button.primary`, BetMidrash auth submit)                                               | No border at rest (vanished against dark cards when primary was black/near-black)   | `1px solid var(--focus)` (>= 3:1 visible edge across all pairs)              |
+| In-app logo (nav rail, splash, login/register, Instance Info, 404)                                                                                    | Static `<img>` / CSS `url()`                                                        | Inline `<svg class="brandLogo">` tracking both roles                         |
 
 ## 6. Older Themes Participation
 

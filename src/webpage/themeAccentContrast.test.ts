@@ -848,5 +848,85 @@ describe.each([...THEMES, "Dark-Accent"])(
 			}
 			expectFloor(4.5, readings);
 		});
+
+		it("routes native controls and selection markers through --focus across primaries", () => {
+			for (const primary of ["#8B6CF6", "#1A9E8F", "#000000"]) {
+				use(theme, primary);
+				const focus = themeColor("--focus");
+				const find = mount(
+					`<input type="checkbox" id="cb" />` +
+						`<input type="radio" id="rb" />` +
+						`<input type="range" id="rg" />` +
+						`<progress id="pr" value="50" max="100"></progress>` +
+						`<div class="Mplayer"><input type="range" id="mp" /></div>` +
+						`<div class="selectSheetRow selectSheetSelected">` +
+						`<input type="checkbox" class="selectSheetMarker" id="smCb" />` +
+						`<span class="selectSheetMarker" id="smSpan"></span>` +
+						`</div>`,
+				);
+				for (const sel of ["#cb", "#rb", "#rg", "#pr", "#mp", "#smCb"]) {
+					const raw = getComputedStyle(find(sel)).accentColor;
+					expect(raw, `${sel} accent-color is set at ${primary}`).not.toBe("auto");
+					expect(rgba(raw), `${sel} accent-color at ${primary}`).toEqual(focus);
+				}
+				expect(
+					rgba(getComputedStyle(find("#smSpan")).borderTopColor),
+					`#smSpan border-color at ${primary}`,
+				).toEqual(focus);
+			}
+		});
+
+		it("keeps filled primary buttons at a >= 3:1 visible edge even at black/near-black primary", () => {
+			const readings: Record<string, number> = {};
+			for (const [primary, secondary] of ACCENT_PAIRS) {
+				use(theme, primary, secondary);
+				const find = mount(
+					`<div id="verifyHost" style="background: var(--secondary-bg)" class="verifyEmailActions">` +
+						`<button type="button" class="primary">Resend</button></div>` +
+						`<div id="botHost" style="background: var(--primary-bg)">` +
+						`<button type="button" class="interButton buttonPrimary">Go</button></div>` +
+						`<div id="authHostCard" class="dialogModal" style="background: var(--card-bg)">` +
+						`<div class="authBrand"></div><form class="FormSettings"><button type="submit">Login</button></form></div>` +
+						`<div id="authHostSec" class="dialogModal" style="background: var(--secondary-bg)">` +
+						`<div class="authBrand"></div><form class="FormSettings"><button type="submit">Login</button></form></div>`,
+				);
+				const targets: [string, HTMLElement, HTMLElement][] = [
+					[
+						".verifyEmailActions button.primary",
+						find(".verifyEmailActions button.primary"),
+						find("#verifyHost"),
+					],
+					[".buttonPrimary", find(".buttonPrimary"), find("#botHost")],
+				];
+				if (theme === "BetMidrash" || theme === "BetMidrash-AMOLED") {
+					targets.push(
+						[
+							"auth submit on --card-bg",
+							find("#authHostCard .FormSettings > button"),
+							find("#authHostCard"),
+						],
+						[
+							"auth submit on --secondary-bg",
+							find("#authHostSec .FormSettings > button"),
+							find("#authHostSec"),
+						],
+					);
+				}
+				for (const [name, btn, host] of targets) {
+					const cs = getComputedStyle(btn);
+					expect(cs.borderTopStyle, `${name} (${primary}/${secondary}) style`).toBe("solid");
+					expect(
+						parseFloat(cs.borderTopWidth),
+						`${name} (${primary}/${secondary}) width`,
+					).toBeGreaterThanOrEqual(1);
+					const hostBg = fillOf(host);
+					readings[`${name} (${primary}/${secondary})`] = contrast(
+						over(rgba(cs.borderTopColor), hostBg),
+						hostBg,
+					);
+				}
+			}
+			expectFloor(3, readings);
+		});
 	},
 );

@@ -95,7 +95,6 @@
 	--mention: color-mix(in srgb, var(--accent-backdrop) 26%, transparent);
 	--message-jump-bg: color-mix(in srgb, var(--accent-backdrop) 12%, transparent);
 	--brand-mark: url("/brand/mark-light.svg");
-	--brand-mark-nav: url("/brand/mark-light.svg");
 }
 
 .Light-theme {
@@ -129,7 +128,6 @@
 	   on it, 95% clears 3:1 (3.14:1, darkThemeContrast.test.ts pins it). */
 	--reply-line: color-mix(in srgb, var(--primary-text-soft) 95%, transparent);
 	--brand-mark: url("/brand/mark-deep.svg");
-	--brand-mark-nav: url("/brand/mark-bright.svg");
 }
 
 .Dark-Accent-theme {
@@ -188,7 +186,6 @@
 	--interactive-hover-bg: color-mix(in srgb, var(--black) 30%, transparent);
 	--interactive-active-bg: color-mix(in srgb, var(--black) 48%, transparent);
 	--brand-mark: url("/brand/mark-bright.svg");
-	--brand-mark-nav: url("/brand/mark-bright.svg");
 }
 
 @supports (color: rgb(from red clamp(0, r, 88) clamp(0, g, 101) clamp(0, b, 242))) {
@@ -306,7 +303,6 @@ body {
 	--disabled-opacity: 0.45;
 	--focus-ring-width: 2px;
 	--brand-mark: url("/brand/mark.svg");
-	--brand-mark-nav: url("/brand/mark.svg");
 }
 
 /* Any accent, still readable (TASK-227). In `xyz-d65`, `y` is WCAG's relative luminance: scaling
@@ -681,6 +677,7 @@ body {
 	> button {
 	background: var(--primary-button-bg);
 	color: var(--primary-button-text);
+	border: 1px solid var(--focus);
 }
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme)
 	.dialogModal:has(.authBrand)

@@ -89,7 +89,6 @@ body {
 	* {
 		flex-shrink: 1;
 		margin: 2px;
-		accent-color: var(--primary-text-soft);
 	}
 
 	.flexttb {
@@ -194,6 +193,7 @@ body {
 .buttonPrimary {
 	--interColor: var(--primary-button-bg);
 	--interText: var(--primary-button-text);
+	border: 1px solid var(--focus);
 }
 
 .buttonPremium {
@@ -1268,7 +1268,10 @@ input[type="color"]::-webkit-color-swatch-wrapper {
 	margin-inline: 0;
 }
 
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"],
+progress {
 	accent-color: var(--focus);
 }
 
@@ -1464,7 +1467,7 @@ textarea {
 	flex-shrink: 0;
 	width: 18px;
 	height: 18px;
-	accent-color: var(--blue);
+	accent-color: var(--focus);
 }
 
 /* The single choice's leading radio circle (multi uses a real checkbox above). */
@@ -1475,8 +1478,8 @@ span.selectSheetMarker {
 }
 
 .selectSheetRow.selectSheetSelected span.selectSheetMarker {
-	border-color: var(--blue);
-	background: radial-gradient(circle, var(--blue) 42%, transparent 46%);
+	border-color: var(--focus);
+	background: radial-gradient(circle, var(--focus) 42%, transparent 46%);
 }
 
 .selectSheetRow.selectSheetDisabled {
@@ -10039,6 +10042,7 @@ textarea.interactionModalInput {
 .verifyEmailActions button.primary {
 	background: var(--primary-button-bg);
 	color: var(--primary-button-text);
+	border: 1px solid var(--focus);
 }
 
 .verifyEmailActions button.primary:where(:enabled:not([aria-busy="true"])):hover,

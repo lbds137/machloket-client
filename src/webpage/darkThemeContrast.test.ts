@@ -4,7 +4,12 @@ import {userEvent} from "vitest/browser";
 await import("./localuser");
 const {Dialog} = await import("./settings");
 const {MarkDown} = await import("./markdown");
-const {UserPreferences} = await import("./utils/storage/userPreferences");
+const {
+	DEFAULT_PRIMARY_COLOR,
+	DEFAULT_SECONDARY_COLOR,
+	LEGACY_DEFAULT_ACCENT_COLOR,
+	UserPreferences,
+} = await import("./utils/storage/userPreferences");
 const {Permissions} = await import("./permissions");
 const {RoleList} = await import("./role");
 const {I18n} = await import("./i18n");
@@ -17,9 +22,10 @@ const {default: style} = await import("./public/style.css?inline");
 const {default: themes} = await import("./themes.css?inline");
 document.head.insertAdjacentHTML("beforeend", `<style>${style}</style><style>${themes}</style>`);
 
-const DEFAULT_ACCENT = "#5865F2";
+const LEGACY_ACCENT = LEGACY_DEFAULT_ACCENT_COLOR;
 const DARK_ACCENT_TEST_ACCENTS = [
-	DEFAULT_ACCENT,
+	DEFAULT_PRIMARY_COLOR,
+	LEGACY_ACCENT,
 	"#5800f2",
 	"#000000",
 	"#ffff00",
@@ -29,13 +35,14 @@ const DARK_ACCENT_TEST_ACCENTS = [
 ];
 
 function label(theme: string, accent: string) {
-	return `${theme}${accent === DEFAULT_ACCENT ? "" : ` at ${accent}`}`;
+	return `${theme}${accent === DEFAULT_PRIMARY_COLOR ? "" : ` at ${accent}`}`;
 }
 
 afterEach(() => {
 	document.body.className = "";
 	document.body.replaceChildren();
 	document.documentElement.style.removeProperty("--accent-color");
+	document.documentElement.style.removeProperty("--accent-secondary");
 });
 
 /** Draws message text the way a message does, on a page in `theme`. */
@@ -120,16 +127,18 @@ function hoveredRowBackground(rowEl: HTMLElement) {
 	return active;
 }
 
-/** Every built-in theme at the default accent, plus Dark-Accent at bright accents that must
- *  hold the same floors (its default accent stays in the list for the look pin). */
+/** Every built-in theme at the default primary and legacy accents, plus Dark-Accent at bright
+ *  accents that must hold the same floors (the legacy accent stays in the list for the look pin). */
 const cases: {theme: string; accent: string}[] = [
-	...["Dark", "WHITE", "Light", "Onyx", "Fuzzy", "BetMidrash", "BetMidrash-AMOLED"].map(
-		(theme) => ({theme, accent: DEFAULT_ACCENT}),
+	...["Dark", "WHITE", "Light", "Onyx", "Fuzzy", "BetMidrash", "BetMidrash-AMOLED"].flatMap(
+		(theme) => [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT].map((accent) => ({theme, accent})),
 	),
-	...[DEFAULT_ACCENT, "#ffff00", "#00ff00", "#00ffff", "#ffffff"].map((accent) => ({
-		theme: "Dark-Accent",
-		accent,
-	})),
+	...[DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT, "#ffff00", "#00ff00", "#00ffff", "#ffffff"].map(
+		(accent) => ({
+			theme: "Dark-Accent",
+			accent,
+		}),
+	),
 ];
 
 // The reply spine is the line from a reply's avatar up to the replied-to line:
@@ -154,7 +163,14 @@ for (const {theme, accent} of cases) {
 		// A mention's overlay outranks the hover rule (same specificity, later), so a hovered
 		// mention still shows the page through it; `.replying:hover` shares its rule with
 		// `.replying:has(:focus-visible)` and computes its own color-mix over `--primary-hover`.
-		backdrops.mentioned = over(getComputedStyle(row("mentioned").div).backgroundColor, page);
+		for (const secondary of [DEFAULT_SECONDARY_COLOR, "#ffffff", "#000000"]) {
+			document.documentElement.style.setProperty("--accent-secondary", secondary);
+			backdrops[`mentioned (${secondary})`] = over(
+				getComputedStyle(row("mentioned").div).backgroundColor,
+				page,
+			);
+		}
+		document.documentElement.style.setProperty("--accent-secondary", DEFAULT_SECONDARY_COLOR);
 		const replyingRow = row("replying").div;
 		const replying = getComputedStyle(replyingRow).backgroundColor;
 		backdrops.replying = over(replying, page);
@@ -232,7 +248,9 @@ for (const {theme, accent} of cases) {
 // staying visibly softer than primary text.
 it("Dark-Accent text meets 4.5:1 AA at every accent and never drops below the default's", () => {
 	const defaultRatios = (() => {
-		document.documentElement.style.setProperty("--accent-color", DEFAULT_ACCENT);
+		// Baseline uses LEGACY_ACCENT because the Dark-Accent clamp ceiling equals it;
+		// DEFAULT_PRIMARY_COLOR is verified in DARK_ACCENT_TEST_ACCENTS below.
+		document.documentElement.style.setProperty("--accent-color", LEGACY_ACCENT);
 		document.body.className = "Dark-Accent-theme";
 		const page = themeColor("--primary-bg");
 		const secondary = themeColor("--secondary-bg");
@@ -384,20 +402,27 @@ it("Dark-Accent mention chips keep primary text at 4.5:1 AA resting and hovered 
 		};
 		const page = themeColor("--primary-bg");
 		const hover = over(themeColor("--primary-hover"), page);
-		const mentionedOverlay = getComputedStyle(row("mentioned")).backgroundColor;
 		const replyingRow = row("replying");
 		const replyingOverlay = getComputedStyle(replyingRow).backgroundColor;
 		const replyingHoverOverlay = hoveredRowBackground(replyingRow);
-		expect(channels(mentionedOverlay)[3], `mentioned row paints at ${accent}`).toBeGreaterThan(0);
 		expect(channels(replyingOverlay)[3], `replying row paints at ${accent}`).toBeGreaterThan(0);
 		const backdrops: Record<string, string> = {
 			page,
 			hover,
-			mentioned: over(mentionedOverlay, page),
-			"mentioned + hover": over(mentionedOverlay, hover),
 			replying: over(replyingOverlay, page),
 			"replying + hover": over(replyingHoverOverlay, page),
 		};
+		for (const secondary of [DEFAULT_SECONDARY_COLOR, "#ffffff", "#000000"]) {
+			document.documentElement.style.setProperty("--accent-secondary", secondary);
+			const mentionedOverlay = getComputedStyle(row("mentioned")).backgroundColor;
+			expect(
+				channels(mentionedOverlay)[3],
+				`mentioned row paints at ${accent} / ${secondary}`,
+			).toBeGreaterThan(0);
+			backdrops[`mentioned (${secondary})`] = over(mentionedOverlay, page);
+			backdrops[`mentioned + hover (${secondary})`] = over(mentionedOverlay, hover);
+		}
+		document.documentElement.style.setProperty("--accent-secondary", DEFAULT_SECONDARY_COLOR);
 		// Tie the hover read to the actual `.mentionMD:hover::before` rule in style.css so a
 		// rule edit away from `var(--mention)` cannot bypass this check silently.
 		const mentionHoverRule = style.match(/\.mentionMD:hover::before[^{]*\{[^}]*\}/)?.[0] ?? "";
@@ -454,10 +479,11 @@ it("Dark-Accent's clamp ceiling matches the proven safe surface ceiling", () => 
 	).toBeGreaterThanOrEqual(4.5);
 });
 
-// TASK-193 look pin: the clamp ceiling matches the default accent's own channels, so the
-// default accent passes through unclamped and its three core surface mixes stay unchanged.
-it("the default accent's Dark-Accent page colour is unchanged by the clamp", () => {
-	document.documentElement.style.setProperty("--accent-color", DEFAULT_ACCENT);
+// TASK-193 look pin: the clamp ceiling matches the legacy default accent's (#5865F2) own
+// channels, so the legacy default passes through unclamped and its three core surface mixes
+// stay unchanged.
+it("the legacy default accent's Dark-Accent page colour is unchanged by the clamp", () => {
+	document.documentElement.style.setProperty("--accent-color", LEGACY_ACCENT);
 	document.body.className = "Dark-Accent-theme";
 	// Captured from the pre-clamp behavior at the default accent, where clamped == raw bit-exact:
 	// secondary color(srgb 0.192627 0.206902 0.361726), channels color(srgb 0.219765 0.236078 0.41302).
@@ -600,13 +626,13 @@ function shownColor(element: Element) {
 }
 
 const themeAccents = [
-	["Dark", [DEFAULT_ACCENT]],
-	["WHITE", [DEFAULT_ACCENT]],
-	["Light", [DEFAULT_ACCENT]],
-	["Onyx", [DEFAULT_ACCENT]],
-	["Fuzzy", [DEFAULT_ACCENT]],
-	["BetMidrash", [DEFAULT_ACCENT, "#000000", "#ffff00"]],
-	["BetMidrash-AMOLED", [DEFAULT_ACCENT, "#000000", "#ffff00"]],
+	["Dark", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT]],
+	["WHITE", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT]],
+	["Light", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT]],
+	["Onyx", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT]],
+	["Fuzzy", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT]],
+	["BetMidrash", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT, "#000000", "#ffff00"]],
+	["BetMidrash-AMOLED", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT, "#000000", "#ffff00"]],
 	["Dark-Accent", DARK_ACCENT_TEST_ACCENTS],
 ] as const;
 
@@ -838,7 +864,7 @@ it("the composer's edge takes its room from the padding: a line sits 10px inside
 
 it("a button in the composer in focus shows its own ring, not the text's edge", async () => {
 	document.body.className = "Dark-theme";
-	document.documentElement.style.setProperty("--accent-color", DEFAULT_ACCENT);
+	document.documentElement.style.setProperty("--accent-color", DEFAULT_PRIMARY_COLOR);
 	document.body.innerHTML = `<div class="outerTypeBox"><button class="composerIconBtn"></button><div id="typebox" contenteditable="true"></div></div>`;
 	const composer = document.querySelector<HTMLElement>(".outerTypeBox")!;
 	const edge = () => getComputedStyle(composer).boxShadow;
@@ -901,7 +927,10 @@ function pseudoContrast(element: Element, pseudo: string) {
 	return contrast(over(`rgba(${r}, ${g}, ${b}, ${a * Number(opacity)})`, under), under);
 }
 
-for (const [theme, accents] of [...themeAccents, ["no", [DEFAULT_ACCENT]] as const]) {
+for (const [theme, accents] of [
+	...themeAccents,
+	["no", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT]] as const,
+]) {
 	it(`a button's label reads at 4.5:1 on ${theme}, at rest, under the pointer and in focus`, async () => {
 		document.body.className = theme + "-theme";
 		const button = document.createElement("button");
@@ -952,7 +981,7 @@ for (const [theme, accents] of [...themeAccents, ["no", [DEFAULT_ACCENT]] as con
 
 it("nothing in a dialog cuts off the focus ring of a button or a checkbox", async () => {
 	document.body.className = "Dark-theme";
-	document.documentElement.style.setProperty("--accent-color", DEFAULT_ACCENT);
+	document.documentElement.style.setProperty("--accent-color", DEFAULT_PRIMARY_COLOR);
 	const dialog = new Dialog("Discard your report?");
 	dialog.options.addButtonInput("", "Alone", () => {});
 	dialog.options.addCheckboxInput("Checked", () => {});

@@ -67,3 +67,29 @@ it("boots past an unparseable userinfos without overwriting it", () => {
 		else localStorage.removeItem("userinfos");
 	}
 });
+
+it("applies stored primary and secondary accents synchronously on boot", () => {
+	const storedPrefs = localStorage.getItem("userPreferences");
+	const rootStyle = document.documentElement.style;
+	const prevPrimary = rootStyle.getPropertyValue("--accent-color");
+	const prevSecondary = rootStyle.getPropertyValue("--accent-secondary");
+	rootStyle.removeProperty("--accent-color");
+	rootStyle.removeProperty("--accent-secondary");
+	localStorage.setItem(
+		"userPreferences",
+		JSON.stringify({version: 2, accentColor: "#1a9e8f", secondaryAccentColor: "#f26d5b"}),
+	);
+	try {
+		setDefaults();
+		// Read immediately with no await: must already be applied before first paint.
+		expect(rootStyle.getPropertyValue("--accent-color")).toBe("#1a9e8f");
+		expect(rootStyle.getPropertyValue("--accent-secondary")).toBe("#f26d5b");
+	} finally {
+		if (storedPrefs !== null) localStorage.setItem("userPreferences", storedPrefs);
+		else localStorage.removeItem("userPreferences");
+		if (prevPrimary) rootStyle.setProperty("--accent-color", prevPrimary);
+		else rootStyle.removeProperty("--accent-color");
+		if (prevSecondary) rootStyle.setProperty("--accent-secondary", prevSecondary);
+		else rootStyle.removeProperty("--accent-secondary");
+	}
+});
