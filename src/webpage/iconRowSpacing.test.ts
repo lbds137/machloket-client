@@ -40,7 +40,7 @@ function importFromApp(doc: Document, selector: string): HTMLElement {
 function expectUniformRow(
 	items: {label: string; target: HTMLElement; drawn: HTMLElement}[],
 	label: string,
-	{checkTargetEqual = true, checkDrawnEqual = true} = {},
+	{checkTargetEqual = true, checkDrawnEqual = true, allowZeroTargetGap = false} = {},
 ) {
 	expect(items.length, `${label}: at least 2 visible items`).toBeGreaterThanOrEqual(2);
 	const boxes = items.map((item) => {
@@ -84,7 +84,11 @@ function expectUniformRow(
 		drawnGaps.push(boxes[i].d.left - boxes[i - 1].d.right);
 	}
 	for (let i = 0; i < targetGaps.length; i++) {
-		expect(targetGaps[i], `${label}: target gap[${i}] > 0`).toBeGreaterThan(0);
+		if (allowZeroTargetGap) {
+			expect(targetGaps[i], `${label}: target gap[${i}] >= 0`).toBeGreaterThanOrEqual(0);
+		} else {
+			expect(targetGaps[i], `${label}: target gap[${i}] > 0`).toBeGreaterThan(0);
+		}
 		expect(
 			Math.abs(targetGaps[i] - targetGaps[0]),
 			`${label}: target gaps ${JSON.stringify(targetGaps)}`,
@@ -171,9 +175,21 @@ describe("icon row spacing token and parity", () => {
 			drawn: header.querySelector<HTMLElement>("#updateIcon .svgicon")!,
 		});
 
-		expectUniformRow(items, `topbar-${width}`);
+		expectUniformRow(items, `topbar-${width}`, {allowZeroTargetGap: width <= 600});
 
-		// #inboxCount must not overlap the next visible neighbor icon drawing (single digit and "+99").
+		if (width <= 600) {
+			for (const item of items) {
+				const t = item.target.getBoundingClientRect();
+				const d = item.drawn.getBoundingClientRect();
+				expect(t.width, `topbar-${width} ${item.label} target width`).toBeCloseTo(40, 0.5);
+				expect(t.height, `topbar-${width} ${item.label} target height`).toBeCloseTo(40, 0.5);
+				expect(d.width, `topbar-${width} ${item.label} drawn width`).toBeCloseTo(24, 0.5);
+				expect(d.height, `topbar-${width} ${item.label} drawn height`).toBeCloseTo(24, 0.5);
+			}
+		}
+
+		// #inboxCount must not overlap the next visible neighbor icon drawing or cover the top of #inboxM (single digit and "+99").
+		const inboxDrawn = items[2].drawn.getBoundingClientRect();
 		const nextDrawn = items[3].drawn.getBoundingClientRect();
 		for (const count of ["3", "+99"]) {
 			badge.textContent = count;
@@ -182,6 +198,10 @@ describe("icon row spacing token and parity", () => {
 				badgeRect.right,
 				`inboxCount "${count}" right (${badgeRect.right}) clears next icon (${nextDrawn.left})`,
 			).toBeLessThanOrEqual(nextDrawn.left + 0.5);
+			expect(
+				badgeRect.bottom - inboxDrawn.top,
+				`inboxCount "${count}" vertical overlap on #inboxM (${badgeRect.bottom - inboxDrawn.top}px)`,
+			).toBeLessThanOrEqual(6);
 		}
 	});
 
@@ -380,6 +400,14 @@ describe("icon row spacing token and parity", () => {
 			})),
 			"settings-header",
 		);
+		for (const btn of hdrButtons) {
+			const t = btn.getBoundingClientRect();
+			const d = btn.querySelector<HTMLElement>(".svgicon")!.getBoundingClientRect();
+			expect(t.width, "desktop .exitsettings width").toBeCloseTo(32, 0.5);
+			expect(t.height, "desktop .exitsettings height").toBeCloseTo(32, 0.5);
+			expect(d.width, "desktop .exitsettings icon width").toBeCloseTo(24, 0.5);
+			expect(d.height, "desktop .exitsettings icon height").toBeCloseTo(24, 0.5);
+		}
 
 		const headerActionButtons = Array.from(
 			doc.querySelectorAll<HTMLButtonElement>(".settingsHeaderActions > button"),
@@ -392,5 +420,44 @@ describe("icon row spacing token and parity", () => {
 			})),
 			"settings-header-actions",
 		);
+
+		frame?.remove();
+		const {doc: phoneDoc} = mountInFrame(412);
+		phoneDoc.body.insertAdjacentHTML(
+			"beforeend",
+			`<div class="settingsHeaderBtns flexltr">
+				<button type="button" class="exitsettings settingsback" aria-label="Back"><span class="svgicon svg-backReturn"></span></button>
+				<button type="button" class="exitsettings" aria-label="Close"><span class="svgicon svg-x"></span></button>
+			</div>`,
+		);
+		const phoneHdrButtons = Array.from(
+			phoneDoc.querySelectorAll<HTMLButtonElement>(".settingsHeaderBtns > button"),
+		);
+		expectUniformRow(
+			phoneHdrButtons.map((btn, i) => ({
+				label: `settings-hdr-phone-${i}`,
+				target: btn,
+				drawn: btn.querySelector<HTMLElement>(".svgicon")!,
+			})),
+			"settings-header-phone",
+		);
+		for (const btn of phoneHdrButtons) {
+			const t = btn.getBoundingClientRect();
+			const d = btn.querySelector<HTMLElement>(".svgicon")!.getBoundingClientRect();
+			expect(t.width, "phone .exitsettings width").toBeCloseTo(40, 0.5);
+			expect(t.height, "phone .exitsettings height").toBeCloseTo(40, 0.5);
+			expect(d.width, "phone .exitsettings icon width").toBeCloseTo(24, 0.5);
+			expect(d.height, "phone .exitsettings icon height").toBeCloseTo(24, 0.5);
+		}
+		const phoneT0 = phoneHdrButtons[0].getBoundingClientRect();
+		const phoneT1 = phoneHdrButtons[1].getBoundingClientRect();
+		const phoneD0 = phoneHdrButtons[0]
+			.querySelector<HTMLElement>(".svgicon")!
+			.getBoundingClientRect();
+		const phoneD1 = phoneHdrButtons[1]
+			.querySelector<HTMLElement>(".svgicon")!
+			.getBoundingClientRect();
+		expect(phoneT1.left - phoneT0.right, "phone settings target gap").toBeCloseTo(4, 0.5);
+		expect(phoneD1.left - phoneD0.right, "phone settings drawn gap").toBeCloseTo(20, 0.5);
 	});
 });
