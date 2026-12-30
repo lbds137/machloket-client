@@ -274,6 +274,8 @@ describe("production brand assets and surfaces", () => {
 				"no-theme": "/brand/mark.svg",
 				"Onyx-theme": "/brand/mark.svg",
 				"Fuzzy-theme": "/brand/mark.svg",
+				"BetMidrash-theme": "/brand/mark.svg",
+				"BetMidrash-AMOLED-theme": "/brand/mark.svg",
 				"WHITE-theme": "/brand/mark-light.svg",
 				"Light-theme": "/brand/mark-bright.svg",
 				"Dark-Accent-theme": "/brand/mark-bright.svg",
@@ -321,7 +323,14 @@ describe("production brand assets and surfaces", () => {
 			expect(getComputedStyle(img).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 			expect(getComputedStyle(img).boxShadow).toBe("none");
 
-			for (const theme of ["Dark-theme", "Onyx-theme", "Fuzzy-theme", "no-theme"]) {
+			for (const theme of [
+				"Dark-theme",
+				"Onyx-theme",
+				"Fuzzy-theme",
+				"BetMidrash-theme",
+				"BetMidrash-AMOLED-theme",
+				"no-theme",
+			]) {
 				document.body.className = theme;
 				const cs = getComputedStyle(img);
 				expect(cs.filter, theme).toBe("none");
@@ -390,6 +399,8 @@ describe("production brand assets and surfaces", () => {
 				["no-theme", ["#5865F2"]],
 				["Onyx-theme", ["#5865F2"]],
 				["Fuzzy-theme", ["#5865F2"]],
+				["BetMidrash-theme", ["#5865F2", "#000000", "#ffff00"]],
+				["BetMidrash-AMOLED-theme", ["#5865F2", "#000000", "#ffff00"]],
 				["WHITE-theme", ["#5865F2"]],
 				["Light-theme", ["#5865F2"]],
 				["Dark-Accent-theme", ["#5865F2", "#ffffff", "#ffff00", "#000000"]],

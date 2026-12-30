@@ -29,6 +29,8 @@ export const enum ThemeOption {
 	DarkAccent = "Dark-Accent",
 	Onyx = "Onyx",
 	Fuzzy = "Fuzzy",
+	BetMidrash = "BetMidrash",
+	BetMidrashAmoled = "BetMidrash-AMOLED",
 }
 export const ThemeOptionValues = [
 	ThemeOption.Dark,
@@ -37,6 +39,8 @@ export const ThemeOptionValues = [
 	ThemeOption.DarkAccent,
 	ThemeOption.Onyx,
 	ThemeOption.Fuzzy,
+	ThemeOption.BetMidrash,
+	ThemeOption.BetMidrashAmoled,
 ];
 
 export type ContentAction = "show" | "blur" | "block";

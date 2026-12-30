@@ -321,7 +321,9 @@ body {
 	.Dark-theme,
 	.no-theme,
 	.Onyx-theme,
-	.Fuzzy-theme {
+	.Fuzzy-theme,
+	.BetMidrash-theme,
+	.BetMidrash-AMOLED-theme {
 		--accent-backdrop: color(
 			from var(--accent-color) xyz-d65 calc(x * min(1, 0.178 / max(y, 0.001)))
 				calc(y * min(1, 0.178 / max(y, 0.001))) calc(z * min(1, 0.178 / max(y, 0.001)))
@@ -411,6 +413,213 @@ body {
 	--green: #95ff82;
 	--blue: #85a7ff;
 	--yellow: #ffc382;
+}
+
+/* BetMidrash — deep midnight indigo, ivory ink, violet primary, bronze-gold notches. */
+.BetMidrash-theme {
+	color-scheme: dark;
+	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-fill));
+	--primary-bg: #0e1019;
+	--primary-hover: #161a2a;
+	--primary-text: #eceef5;
+	--primary-text-soft: #9fa9c4;
+
+	--secondary-bg: #141827;
+	--secondary-hover: #1c2136;
+
+	--servers-bg: #0b0d15;
+	--channels-bg: #121522;
+	--channel-selected: #222742;
+	--typebox-bg: #161a2b;
+
+	--button-bg: #1f253c;
+	--button-hover: #2b3352;
+	--spoiler-bg: #4c5270;
+	--link: #8dc8ff;
+
+	--primary-text-prominent: #f7f8fc;
+	--dock-bg: #101320;
+	--dock-hover: #1a1f34;
+	--card-bg: #0c0e17;
+
+	--red: #ff6b72;
+	--green: #52c99d;
+	--blue: #7d9eff;
+	--yellow: #e3b868;
+	--mention-highlight: #e3b868;
+	--bm-violet: #7d6cf0;
+	--bm-bronze: #e3b868;
+	--bm-border: #272e4a;
+}
+
+/* BetMidrash AMOLED — true-black main grounds with lifted midnight-indigo surfaces and hairlines. */
+.BetMidrash-AMOLED-theme {
+	color-scheme: dark;
+	--primary-button-bg: color-mix(in srgb, #777777 10%, var(--accent-fill));
+	--primary-bg: #000000;
+	--primary-hover: #0f121f;
+	--primary-text: #eceef5;
+	--primary-text-soft: #9fa9c4;
+
+	--secondary-bg: #0c0e18;
+	--secondary-hover: #15192b;
+
+	--servers-bg: #000000;
+	--channels-bg: #000000;
+	--channel-selected: #181d33;
+	--typebox-bg: #0d101c;
+
+	--button-bg: #171c30;
+	--button-hover: #222947;
+	--spoiler-bg: #4c5270;
+	--link: #8dc8ff;
+
+	--primary-text-prominent: #f7f8fc;
+	--dock-bg: #000000;
+	--dock-hover: #14182a;
+	--card-bg: #0b0d16;
+
+	--red: #ff6b72;
+	--green: #52c99d;
+	--blue: #7d9eff;
+	--yellow: #e3b868;
+	--mention-highlight: #e3b868;
+	--bm-violet: #7d6cf0;
+	--bm-bronze: #e3b868;
+	--bm-border: #252c47;
+}
+
+/* Hairline dividers for BetMidrash and BetMidrash AMOLED (zero layout shift). */
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) #servers {
+	box-shadow: inset -1px 0 0 var(--bm-border);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .channelflex {
+	box-shadow: inset -1px 0 0 var(--bm-border);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) #sideContainDiv {
+	box-shadow: inset 1px 0 0 var(--bm-border);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .header {
+	border-bottom-color: transparent;
+	box-shadow: inset 0 -1px 0 var(--bm-border);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) #userdock {
+	box-shadow: inset 0 1px 0 var(--bm-border);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) :is(.contextmenu, .settingsCard, .embed) {
+	border: 1px solid var(--bm-border);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) :is(.accountSwitcher, .nonimagecenter) {
+	border: 1px solid var(--bm-border);
+	box-shadow: 0 0 24px var(--shadow);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .reaction:not(.reactionClosed) {
+	border: 1px solid var(--bm-border);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme)
+	.reaction:not(.reactionClosed):is(:hover, :focus-visible) {
+	border-color: color-mix(in srgb, var(--primary-text-soft), transparent);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .reaction.meReacted:not(.reactionClosed) {
+	border-color: var(--bm-bronze);
+}
+
+/* 2px control corners (radius only; wrapped in :where() so ID/multi-class rules like
+   #user-actions > * and mobile .dialogModal:has(.interactionModal) keep their own shapes,
+   and explicit exclusions protect circular/pill buttons and tags). */
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme)
+	:where(
+		button:not(.servericon):not(.permSwitch):not(.permBtn):not(.muteVoiceIcon):not(
+				.callVoiceIcon
+			):not(.muteOptDiv):not(.joinb):not(.forumTag),
+		select,
+		input[type="text"],
+		input[type="password"],
+		input[type="search"],
+		input[type="date"],
+		input[type="number"],
+		input:not([type]),
+		textarea,
+		.outerTypeBox,
+		.searchBox,
+		.editMessage,
+		.fancySelect,
+		.channelbutton,
+		.SettingsButton,
+		.reaction,
+		.embed,
+		.embed-color,
+		.contextmenu,
+		.settingsCard,
+		.nonimagecenter,
+		.accountSwitcher
+	),
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) input::file-selector-button,
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) :is(#logindiv, #invitebody) {
+	border-radius: 2px;
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme)
+	.nonimagecenter:not(.dialogModal:has(.interactionModal))
+	> :is(.flexttb, .flexltr) {
+	border-radius: 2px;
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .embed-color .embed {
+	border-radius: 0 2px 2px 0;
+}
+
+/* Bronze-gold notches and sign-in card polish. */
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .viewChannel > .channelbutton {
+	box-shadow: inset 2px 0 0 var(--bm-bronze);
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .dialogModal:has(.authBrand) {
+	border: 1px solid var(--bm-border);
+	border-top: 2px solid var(--bm-bronze);
+}
+.BetMidrash-AMOLED-theme .nonimagecenter > .flexttb,
+.BetMidrash-AMOLED-theme .nonimagecenter > .flexltr {
+	background: var(--card-bg);
+}
+/* Darkened from --bm-violet (#7d6cf0, 3.98:1 vs white) to pass 4.5:1 AA on the submit label. */
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme)
+	.dialogModal:has(.authBrand)
+	.FormSettings
+	> button {
+	background: #6353d9;
+	color: #ffffff;
+}
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme)
+	.dialogModal:has(.authBrand)
+	.FormSettings
+	> button:where(:enabled:not([aria-busy="true"])):is(:hover, :focus-visible) {
+	background: #5444c7;
+}
+
+/* Sign-in-only faint geometric lattice backdrop (never behind chat, never on AMOLED). */
+.BetMidrash-theme .background:has(.authBrand) {
+	background-color: rgb(11 13 23 / 0.94);
+	background-image:
+		radial-gradient(
+			ellipse 68% 54% at 50% 24%,
+			color-mix(in srgb, var(--bm-violet) 16%, transparent),
+			transparent 65%
+		),
+		repeating-linear-gradient(
+			45deg,
+			color-mix(in srgb, var(--bm-violet) 5.5%, transparent) 0 1px,
+			transparent 1px 44px
+		),
+		repeating-linear-gradient(
+			-45deg,
+			color-mix(in srgb, var(--bm-violet) 5.5%, transparent) 0 1px,
+			transparent 1px 44px
+		);
+}
+.BetMidrash-theme .background.solidBackground:has(.authBrand) {
+	background-color: #0b0d17;
+}
+.BetMidrash-AMOLED-theme .background.solidBackground:has(.authBrand) {
+	background-color: #000000;
+	background-image: none;
 }
 
 /* Reduced-motion override lives in themes.css after `body` so it wins over the default

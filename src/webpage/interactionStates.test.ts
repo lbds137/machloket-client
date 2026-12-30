@@ -773,7 +773,16 @@ describe("interaction-state UX standard enforcement (TASK-220)", () => {
 		}
 	});
 
-	for (const theme of ["Dark-Accent", "Dark", "Onyx", "Fuzzy", "WHITE", "Light"]) {
+	for (const theme of [
+		"Dark-Accent",
+		"Dark",
+		"Onyx",
+		"Fuzzy",
+		"BetMidrash",
+		"BetMidrash-AMOLED",
+		"WHITE",
+		"Light",
+	]) {
 		it(`shared interaction tokens resolve, composer icons and hovered timestamps clear AA on ${theme}`, () => {
 			const accents = theme === "Dark-Accent" ? DARK_ACCENT_TEST_ACCENTS : ["#5865F2"];
 			for (const accent of accents) {

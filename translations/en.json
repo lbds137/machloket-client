@@ -835,7 +835,9 @@
 			"Light": "Light",
 			"Dark-Accent": "Dark-Accent",
 			"Onyx": "Onyx",
-			"Fuzzy": "Fuzzy"
+			"Fuzzy": "Fuzzy",
+			"BetMidrash": "BetMidrash",
+			"BetMidrash-AMOLED": "BetMidrash AMOLED"
 		},
 		"appearance": "Appearance",
 		"notifications": "Notifications",

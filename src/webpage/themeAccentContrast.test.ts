@@ -32,7 +32,7 @@ const ACCENTS = [
 	"#800000",
 ];
 // Dark-Accent mixes the accent into every surface; darkThemeContrast.test.ts holds its floors.
-const THEMES = ["Dark", "no", "WHITE", "Light", "Onyx", "Fuzzy"];
+const THEMES = ["Dark", "no", "WHITE", "Light", "Onyx", "Fuzzy", "BetMidrash", "BetMidrash-AMOLED"];
 
 afterEach(() => {
 	document.body.replaceChildren();

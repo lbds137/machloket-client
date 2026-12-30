@@ -4755,7 +4755,16 @@ class Localuser {
 		settings.addSection(sectionLabel("settingsCategories.user.appSettings", "App settings"));
 		{
 			const appearance = settings.addButton(I18n.localuser.appearance());
-			const themes = ["Dark", "WHITE", "Light", "Dark-Accent", "Onyx", "Fuzzy"];
+			const themes = [
+				"Dark",
+				"WHITE",
+				"Light",
+				"Dark-Accent",
+				"Onyx",
+				"Fuzzy",
+				"BetMidrash",
+				"BetMidrash-AMOLED",
+			];
 			appearance.addSelect(
 				I18n.localuser["theme:"](),
 				async (_) => {
