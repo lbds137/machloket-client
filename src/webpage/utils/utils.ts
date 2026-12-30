@@ -4,7 +4,7 @@ import {fix} from "./cssMagic.js";
 import {messageFrom, messageTo} from "./serviceType.js";
 import {isLoopback, trimTrailingSlashes} from "./netUtils";
 import {getLocalSettings, ServiceWorkerMode, setLocalSettings} from "./storage/localSettings";
-import {getPreferences} from "./storage/userPreferences";
+import {getPreferences, getPreferencesSync} from "./storage/userPreferences";
 import {animatePrefs, effectiveAnimateMode} from "./gifPlayback.js";
 import {getDeveloperSettings} from "./storage/devSettings";
 import {
@@ -698,21 +698,20 @@ function serialisedLength(value: unknown): number {
 		return Infinity;
 	}
 }
+export function applyAccentColors(primary: string, secondary: string): void {
+	document.documentElement.style.setProperty("--accent-color", primary);
+	document.documentElement.style.setProperty("--accent-secondary", secondary);
+}
+
 // Runs at module load on every page. It writes only when a default was missing, and a refused
 // write (a full store) is logged, not thrown: a throw here stops the app booting.
 // Deliberate exception to saveAccounts as the one userinfos writer (alongside
 // userPreferences.ts's one-time legacy `userinfos.preferences.volume` cleanup and
 // Specialuser.saveFieldsQuietly's partial-fields fallback): it fills in defaults on the stored
 // list itself, and a refusal must not put a defaults-only list in the overlay.
-export function applyAccentColors(primary: string, secondary: string): void {
-	document.documentElement.style.setProperty("--accent-color", primary);
-	document.documentElement.style.setProperty("--accent-secondary", secondary);
-}
-
 export function setDefaults() {
-	getPreferences().then((perfs) =>
-		applyAccentColors(perfs.accentColor, perfs.secondaryAccentColor),
-	);
+	const perfs = getPreferencesSync();
+	applyAccentColors(perfs.accentColor, perfs.secondaryAccentColor);
 	const stored = localStorage.getItem("userinfos");
 	let parsed; // stays JSON.parse's any, as before
 	try {

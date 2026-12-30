@@ -202,6 +202,11 @@ export async function getPreferences(): Promise<UserPreferences> {
 	return readPreferences();
 }
 
+/** Synchronous read for boot-time styling before first paint (migration already ran at module load). */
+export function getPreferencesSync(): UserPreferences {
+	return readPreferences();
+}
+
 /** Overwrites stored preferences with `prefs`. Note: unlike `updatePreferences`, this serializes
  * only known `UserPreferences` fields and therefore drops any unknown keys on disk. */
 export async function setPreferences(prefs: UserPreferences): Promise<void> {

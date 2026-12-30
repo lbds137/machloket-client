@@ -4765,7 +4765,11 @@ class Localuser {
 			const themes = ThemeOptionValues;
 			let savedPrimary = prefs.accentColor;
 			let savedSecondary = prefs.secondaryAccentColor;
+			let previewPrimary = savedPrimary;
+			let previewSecondary = savedSecondary;
+			const prevOnHide = settings.onhide;
 			settings.onhide = () => {
+				prevOnHide();
 				applyAccentColors(savedPrimary, savedSecondary);
 			};
 			appearance.addSelect(
@@ -4788,6 +4792,7 @@ class Localuser {
 				async (value) => {
 					prefs.accentColor = value;
 					savedPrimary = value;
+					previewPrimary = value;
 					applyAccentColors(savedPrimary, savedSecondary);
 					await updatePreferences({accentColor: prefs.accentColor});
 				},
@@ -4799,13 +4804,15 @@ class Localuser {
 				},
 			);
 			primaryInput.watchForChange((value) => {
-				document.documentElement.style.setProperty("--accent-color", value);
+				previewPrimary = value;
+				applyAccentColors(previewPrimary, previewSecondary);
 			});
 			const secondaryInput = appearance.addColorInput(
 				I18n.localuser.secondaryAccentColor(),
 				async (value) => {
 					prefs.secondaryAccentColor = value;
 					savedSecondary = value;
+					previewSecondary = value;
 					applyAccentColors(savedPrimary, savedSecondary);
 					await updatePreferences({secondaryAccentColor: prefs.secondaryAccentColor});
 				},
@@ -4817,7 +4824,8 @@ class Localuser {
 				},
 			);
 			secondaryInput.watchForChange((value) => {
-				document.documentElement.style.setProperty("--accent-secondary", value);
+				previewSecondary = value;
+				applyAccentColors(previewPrimary, previewSecondary);
 			});
 		}
 		{

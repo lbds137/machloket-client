@@ -286,6 +286,7 @@ it("live-previews primary and secondary colors and reverts on close without savi
 	const sEl = secondary.input.deref()!;
 	sEl.value = "#f26d5b";
 	sEl.dispatchEvent(new Event("input"));
+	expect(document.documentElement.style.getPropertyValue("--accent-color")).toBe("#1a9e8f");
 	expect(document.documentElement.style.getPropertyValue("--accent-secondary")).toBe("#f26d5b");
 
 	// Not saved yet.

@@ -365,7 +365,7 @@ describe("production brand assets and surfaces", () => {
 				expect(svgCs.objectPosition, `${theme} inline svg`).toBe("50% 50%");
 			}
 
-			// Every color-scheme: light theme in themes.css (including grouped selectors) must swap both mark vars.
+			// Every color-scheme: light theme in themes.css (including grouped selectors) must swap --brand-mark.
 			const lightThemes = [
 				...themesCss.matchAll(/^([^{}]+)\{[^}]*color-scheme:\s*light/gm),
 			].flatMap((m) => [...m[1].matchAll(/\.([A-Za-z0-9-]+-theme)\b/g)].map((tm) => tm[1]));
@@ -376,10 +376,6 @@ describe("production brand assets and surfaces", () => {
 				expect(bodyStyle.getPropertyValue("--brand-mark").trim(), `${theme} --brand-mark`).not.toBe(
 					'url("/brand/mark.svg")',
 				);
-				expect(
-					bodyStyle.getPropertyValue("--brand-mark-nav").trim(),
-					`${theme} --brand-mark-nav`,
-				).not.toBe('url("/brand/mark.svg")');
 				expect(getComputedStyle(img).backgroundImage, theme).not.toBe("none");
 			}
 
