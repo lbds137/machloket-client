@@ -2,7 +2,7 @@ import {mkdirSync} from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {expect, type Page} from "@playwright/test";
-import {EN, openMockChannel, authedTest as test} from "./fixtures";
+import {DESKTOP, EN, openMockChannel, authedTest as test} from "./fixtures";
 import {
 	MOCK_CHANNEL,
 	MOCK_CHANNEL_ID,
@@ -67,13 +67,7 @@ test("capture: floating emoji picker + bare rows (phone)", async ({page, mockIns
 // touch flags survive a viewport override, and the app's `mobile` check keys on
 // exactly those (utils/utils.ts) — override all three.
 test.describe("desktop", () => {
-	test.use({
-		viewport: {width: 1280, height: 800},
-		userAgent:
-			"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-		isMobile: false,
-		hasTouch: false,
-	});
+	test.use(DESKTOP);
 
 	test("capture: floating emoji picker (desktop)", async ({page, mockInstance}) => {
 		await openMockChannel(page);
@@ -87,10 +81,6 @@ test.describe("desktop", () => {
 	});
 });
 
-// The landing page's "Simple Yet Professional" image (public/features/settings-design.webp,
-// index.html): settings on a desktop window the old image's size, converted to WebP via:
-// `cwebp -q 85 <input.png> -o src/webpage/public/features/settings-design.webp`
-// (or `magick <input.png> -quality 85 src/webpage/public/features/settings-design.webp`).
 function avatarSvg(initials: string, bg: string): string {
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="64" fill="${bg}"/><text x="64" y="76" font-family="sans-serif" font-size="46" font-weight="700" fill="#ffffff" text-anchor="middle">${initials}</text></svg>`;
 }
@@ -383,20 +373,20 @@ const LANDING_MOCK_OPTIONS: MockInstanceOptions = {
 		makeLandingMsg(
 			"1300000000000000903",
 			LANDING_USERS.tariq,
-			"Updated <#1300000000000000204> with the river loop route — flat, shaded, and about 5 km.",
+			`Updated <#${LANDING_CHANNELS[3].id}> with the river loop route — flat, shaded, and about 5 km.`,
 			"2026-12-27T18:08:00.000Z",
 		),
 		makeLandingMsg(
 			"1300000000000000902",
 			LANDING_USERS.maya,
-			"Welcome to **Birchwood Commons**! Drop your January pick in <#1300000000000000202> before Friday evening.",
+			`Welcome to **Birchwood Commons**! Drop your January pick in <#${LANDING_CHANNELS[1].id}> before Friday evening.`,
 			"2026-12-27T18:02:00.000Z",
 			[{emoji: {id: undefined, name: "📚"}, count: 5, me: true}],
 		),
 		makeLandingMsg(
 			"1300000000000000901",
 			LANDING_USERS.tariq,
-			"Just shared the roasted squash soup recipe in <#1300000000000000203> — great after a chilly walk.",
+			`Just shared the roasted squash soup recipe in <#${LANDING_CHANNELS[2].id}> — great after a chilly walk.`,
 			"2026-12-27T17:55:00.000Z",
 		),
 		makeLandingMsg(
@@ -408,14 +398,12 @@ const LANDING_MOCK_OPTIONS: MockInstanceOptions = {
 	],
 };
 
+// The landing page's "Simple Yet Professional" image (public/features/settings-design.webp,
+// index.html): settings on a desktop window the old image's size, converted to WebP via:
+// `cwebp -q 85 <input.png> -o src/webpage/public/features/settings-design.webp`
+// (or `magick <input.png> -quality 85 src/webpage/public/features/settings-design.webp`).
 test.describe("landing", () => {
-	test.use({
-		viewport: {width: 1208, height: 1002},
-		userAgent:
-			"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-		isMobile: false,
-		hasTouch: false,
-	});
+	test.use({...DESKTOP, viewport: {width: 1208, height: 1002}});
 
 	test("capture: settings (landing feature image)", async ({page, mockInstance}) => {
 		await openMockChannel(page);
@@ -432,17 +420,15 @@ test.describe("landing", () => {
 
 test.describe("landing hero slides (TASK-128)", () => {
 	test.use({
+		...DESKTOP,
 		viewport: {width: 1520, height: 800},
-		userAgent:
-			"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-		isMobile: false,
-		hasTouch: false,
 		mockInstanceOptions: LANDING_MOCK_OPTIONS,
 	});
 
 	test("capture: landing SS1 chat view", async ({page, mockInstance}) => {
 		void mockInstance;
 		await installLandingArtRoutes(page);
+		await page.clock.setFixedTime(new Date("2026-12-28T15:00:00.000Z"));
 		await openMockChannel(page);
 		await expect(page.getByText("Birchwood Commons", {exact: true}).first()).toBeVisible();
 		await expect(page.getByText("Cardamom", {exact: false}).first()).toBeVisible();
@@ -518,6 +504,7 @@ test.describe("landing mobile (TASK-128)", () => {
 	test("capture: landing mobile chat view", async ({page, mockInstance}) => {
 		void mockInstance;
 		await installLandingArtRoutes(page);
+		await page.clock.setFixedTime(new Date("2026-12-28T15:00:00.000Z"));
 		await openMockChannel(page);
 		await expect(page.getByText("Cardamom", {exact: false}).first()).toBeVisible();
 		await shot(page, "landing-mobile.png");
@@ -525,13 +512,7 @@ test.describe("landing mobile (TASK-128)", () => {
 });
 
 test.describe("landing page verify", () => {
-	test.use({
-		viewport: {width: 1280, height: 900},
-		userAgent:
-			"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-		isMobile: false,
-		hasTouch: false,
-	});
+	test.use({...DESKTOP, viewport: {width: 1280, height: 900}});
 
 	test("verify: landing page desktop + phone width", async ({page, mockInstance}) => {
 		void mockInstance;
