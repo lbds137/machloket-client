@@ -3855,8 +3855,16 @@ class Settings extends Buttons {
 
 		background.append(this.generateHTML(this.hideButtons));
 
-		const back = document.createElement("span");
-		back.classList.add("exitsettings", "svgicon", "svg-backReturn", "settingsback");
+		const headerBtns = document.createElement("div");
+		headerBtns.classList.add("settingsHeaderBtns", "flexltr");
+
+		const back = document.createElement("button");
+		back.type = "button";
+		back.classList.add("exitsettings", "settingsback");
+		back.setAttribute("aria-label", navLabel("settings.back", "Back"));
+		const backIcon = document.createElement("span");
+		backIcon.classList.add("svgicon", "svg-backReturn");
+		back.append(backIcon);
 		back.style.display = "none";
 		this._backButton = back;
 		back.onclick = () => {
@@ -3882,14 +3890,20 @@ class Settings extends Buttons {
 			mainArea.classList.add("mobileHidden");
 			this._hideMobileBack();
 		};
-		background.append(back);
+		headerBtns.append(back);
 
-		const exit = document.createElement("span");
-		exit.classList.add("exitsettings", "svgicon", "svg-x");
-		background.append(exit);
+		const exit = document.createElement("button");
+		exit.type = "button";
+		exit.classList.add("exitsettings");
+		exit.setAttribute("aria-label", navLabel("settings.close", "Close"));
+		const exitIcon = document.createElement("span");
+		exitIcon.classList.add("svgicon", "svg-x");
+		exit.append(exitIcon);
+		headerBtns.append(exit);
 		exit.onclick = (_) => {
 			this.hide();
 		};
+		background.append(headerBtns);
 		background.addEventListener("keyup", (event) => {
 			if (event.key === "Escape") {
 				event.preventDefault();

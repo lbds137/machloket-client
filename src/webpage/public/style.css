@@ -2326,7 +2326,7 @@ textarea:focus,
 #searchX {
 	position: absolute;
 	top: 6px;
-	right: 13px;
+	right: 6px;
 	width: 0.16in;
 	height: 0.16in;
 }
@@ -2340,7 +2340,7 @@ textarea:focus,
 	content: "";
 	position: absolute;
 	top: 2px;
-	right: 8px;
+	right: 2px;
 	width: 24px;
 	height: 24px;
 	border-radius: 4px;
@@ -2379,14 +2379,15 @@ textarea:focus,
 
 #pinnedM,
 #inboxM {
-	width: 0.25in;
-	height: 0.25in;
+	width: 24px;
+	height: 24px;
 }
 
 #inboxCount {
 	position: absolute;
-	top: -6px;
-	right: -6px;
+	top: 0;
+	right: 0;
+	box-sizing: border-box;
 	height: 14px;
 	padding: 0 4px;
 	min-width: 14px;
@@ -2587,14 +2588,6 @@ textarea:focus,
 
 #buttonCol > .composerIconBtn {
 	margin: 0;
-}
-
-#upload {
-	margin-right: 4px;
-}
-
-#emojiTB {
-	margin-left: 2px;
 }
 
 .selectarrow {
@@ -4349,6 +4342,7 @@ span.instanceStatus {
 
 #user-actions {
 	flex: none;
+	gap: var(--icon-row-gap, 4px);
 }
 
 #userpfp {
@@ -4366,12 +4360,23 @@ span.instanceStatus {
 }
 
 #user-actions > * {
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	box-sizing: border-box;
+	width: 32px;
+	height: 32px;
 	padding: 0;
 	border-radius: 50%;
 	color: var(--user-info-text);
 	background: var(--user-info-bg);
 	cursor: pointer;
+}
+
+#user-actions .svgicon {
+	width: 20px;
+	height: 20px;
+	margin: 0;
 }
 
 #user-actions > :hover,
@@ -4385,9 +4390,6 @@ span.instanceStatus {
 }
 
 #settings {
-	width: 22px;
-	height: 22px;
-	margin: 6px;
 	background: var(--user-info-text);
 	transition: background 0.15s ease;
 }
@@ -4395,7 +4397,15 @@ span.instanceStatus {
 /* Message Area */
 
 .channelnamediv {
+	gap: var(--icon-row-gap, 4px);
 	background: var(--main-header-bg);
+}
+
+.channelnamediv > .headerIconBtn {
+	box-sizing: border-box;
+	width: 32px;
+	height: 32px;
+	border-radius: 6px;
 }
 
 #channelTitle {
@@ -4724,6 +4734,7 @@ img.animatedGif:focus-visible {
 	display: flex;
 	position: relative;
 	flex-direction: row;
+	gap: var(--icon-row-gap, 4px);
 	padding: 9px;
 	max-height: 50svh;
 	border: 1px solid var(--text-input-edge);
@@ -4761,7 +4772,7 @@ img.animatedGif:focus-visible {
 	box-sizing: border-box;
 	width: 3in;
 	height: 28px;
-	margin: 0 0.1in;
+	margin: 0;
 	padding: 0 9px;
 	border: 1px solid var(--text-input-edge);
 	border-radius: 4px;
@@ -4939,9 +4950,13 @@ img.animatedGif:focus-visible {
 
 .messageButtons,
 .controls {
+	display: flex;
+	align-items: center;
+	gap: var(--icon-row-gap, 4px);
 	position: absolute;
 	top: -16px;
 	right: 16px;
+	padding: 2px;
 	border-radius: 4px;
 	overflow: hidden;
 	background: var(--secondary-bg);
@@ -4952,8 +4967,14 @@ img.animatedGif:focus-visible {
 
 .messageButtons button,
 .controls button {
-	padding: 8px;
-	border-radius: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 28px;
+	height: 28px;
+	padding: 4px;
+	border-radius: 4px;
 	background: transparent;
 	transition: none;
 	cursor: pointer;
@@ -5915,16 +5936,22 @@ img.bigembedimg {
 }
 
 #memberlisttoggleicon {
-	display: block;
-	flex-grow: 0;
-	margin-left: 0;
-	padding: 12px 0;
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 32px;
+	height: 32px;
+	margin: 0;
+	padding: 0;
+	border-radius: 6px;
 	cursor: pointer;
 }
 
 #memberlisttoggleicon span {
-	width: 16px;
-	height: 16px;
+	width: 24px;
+	height: 24px;
 }
 
 #page:has(#memberlisttoggle:checked) #memberlisttoggleicon span {
@@ -8140,7 +8167,7 @@ fieldset input[type="radio"] {
 	display: flex;
 	align-items: center;
 	flex-shrink: 0;
-	gap: 4px;
+	gap: var(--icon-row-gap, 4px);
 }
 
 .roleDeleteBtn {
@@ -8215,36 +8242,53 @@ fieldset input[type="radio"] {
 		0 0 1px var(--primary-text);
 }
 
-.exitsettings {
+.settingsHeaderBtns {
 	display: flex;
+	align-items: center;
+	gap: var(--icon-row-gap, 4px);
 	position: absolute;
 	top: calc(var(--safe-top) + 10px);
 	right: 12px;
 	z-index: 10;
+}
+
+.exitsettings {
+	display: flex;
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
 	width: 28px;
 	height: 28px;
-	padding: 5px;
+	padding: 4px;
 	border: none;
 	border-radius: 6px;
+	background: transparent;
 	cursor: pointer;
-	transition: transform 0.15s ease;
+	transition:
+		background 0.15s ease,
+		transform 0.1s ease;
+}
+
+.exitsettings > .svgicon {
+	width: 20px;
+	height: 20px;
+	background: var(--primary-text-soft);
+	transition: background 0.15s ease;
 }
 
 .exitsettings:hover,
 .exitsettings:focus-visible {
+	background: var(--interactive-hover-bg);
+}
+
+.exitsettings:hover > .svgicon,
+.exitsettings:focus-visible > .svgicon {
 	background: var(--primary-text-prominent);
 }
 
 .exitsettings:active {
+	background: var(--interactive-active-bg);
 	transform: scale(var(--interactive-press-scale));
-}
-
-.settingsback {
-	right: 44px;
-	margin-right: 8px;
 }
 
 #loading > .centeritem {
@@ -8341,6 +8385,11 @@ fieldset input[type="radio"] {
 		align-items: center;
 		height: 32px;
 		transition: width 0.2s;
+	}
+
+	.searchMeta:not(.searching) {
+		justify-content: center;
+		width: 32px;
 	}
 }
 
@@ -8481,15 +8530,7 @@ fieldset input[type="radio"] {
 	}
 
 	.channelnamediv {
-		padding: 0;
-	}
-
-	/* 18b: the header's closed state — with the members icon retired, three actions remain
-		(pins, search, inbox); breathing room between them instead of the cramped cluster. */
-	#pinnedMDiv,
-	.searchMeta,
-	#inboxMDiv {
-		padding: 0 8px;
+		padding: 0 8px 0 0;
 	}
 
 	/* The size and place of .searchBack, which stands in for it while searching. */
@@ -8838,8 +8879,8 @@ fieldset input[type="radio"] {
 
 	.outerTypeBox:not(.noConent) {
 		#mobileSend {
-			width: 25px;
-			margin-left: 4px;
+			width: 28px;
+			margin-left: 0;
 			visibility: visible;
 			transition:
 				width 0.2s,
@@ -8850,9 +8891,11 @@ fieldset input[type="radio"] {
 
 		#buttonCol {
 			width: 0;
+			margin-right: calc(-1 * var(--icon-row-gap, 4px));
 			visibility: hidden;
 			transition:
 				width 0.2s,
+				margin-right 0.2s,
 				visibility 0s linear 0.2s;
 		}
 	}
@@ -8880,9 +8923,10 @@ fieldset input[type="radio"] {
 /* Hidden, not only zero wide, so Tab passes it by. */
 #mobileSend {
 	width: 0;
-	height: 25px;
-	margin: -3px 0;
+	height: 28px;
+	margin: -4px 0 -4px calc(-1 * var(--icon-row-gap, 4px));
 	border-radius: 50%;
+	overflow: hidden;
 	visibility: hidden;
 	transition:
 		width 0.2s,
@@ -8890,8 +8934,9 @@ fieldset input[type="radio"] {
 		visibility 0s linear 0.2s;
 
 	> img {
-		width: 100%;
-		height: 100%;
+		flex-shrink: 0;
+		width: 20px;
+		height: 20px;
 	}
 
 	/* Outside the picture, whose blue would hide it. */
@@ -8901,13 +8946,14 @@ fieldset input[type="radio"] {
 }
 
 #buttonCol {
-	width: 58px;
+	width: calc(56px + var(--icon-row-gap, 4px));
 	margin: -4px 0;
-	gap: 2px;
+	gap: var(--icon-row-gap, 4px);
 	overflow: hidden;
 	visibility: visible;
 	transition:
 		width 0.2s,
+		margin-right 0.2s,
 		visibility 0s;
 }
 
@@ -9138,7 +9184,18 @@ fieldset input[type="radio"] {
 }
 
 .vr-message {
-	border-right: 1px solid var(--black) !important;
+	position: relative;
+}
+
+.vr-message::after {
+	content: "";
+	position: absolute;
+	top: 4px;
+	bottom: 4px;
+	right: calc(-1 * (var(--icon-row-gap, 4px) + 1px) / 2);
+	width: 1px;
+	background: var(--black);
+	pointer-events: none;
 }
 
 .gifmenu .title {
