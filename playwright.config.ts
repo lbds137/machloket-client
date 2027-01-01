@@ -43,6 +43,9 @@ export default defineConfig({
 		// zone: pinned so a baseline doesn't depend on the machine's.
 		locale: "en-US",
 		timezoneId: "UTC",
+		// Default theme follows prefers-color-scheme; pin dark so baselines and default-boot
+		// assertions stay deterministic (light-OS boot is tested via emulateMedia).
+		colorScheme: "dark",
 		// A red CI run uploads test-results/ — traces are what make the artifact useful.
 		trace: "retain-on-failure",
 	},
