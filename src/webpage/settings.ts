@@ -1080,6 +1080,7 @@ class SelectInput implements OptionsElement<number> {
 	readonly owner: Options;
 	readonly onSubmit: (str: number) => void;
 	options: readonly string[];
+	groups?: readonly {label: string; count: number}[];
 	index: number;
 	select!: WeakRef<HTMLSelectElement>;
 	radio: boolean;
@@ -1093,13 +1094,22 @@ class SelectInput implements OptionsElement<number> {
 		onSubmit: (str: number) => void,
 		options: readonly string[],
 		owner: Options,
-		{defaultIndex = 0, radio = false} = {},
+		{
+			defaultIndex = 0,
+			radio = false,
+			groups,
+		}: {
+			defaultIndex?: number;
+			radio?: boolean;
+			groups?: readonly {label: string; count: number}[];
+		} = {},
 	) {
 		this.label = label;
 		this.index = defaultIndex;
 		this.owner = owner;
 		this.onSubmit = onSubmit;
 		this.options = options;
+		this.groups = groups;
 		this.radio = radio;
 	}
 	generateHTML(): HTMLDivElement {
@@ -1158,10 +1168,29 @@ class SelectInput implements OptionsElement<number> {
 		const select = document.createElement("select");
 
 		select.onchange = this.onChange.bind(this, -1);
-		for (const thing of this.options) {
-			const option = document.createElement("option");
-			option.textContent = thing;
-			select.appendChild(option);
+		const validGroups =
+			this.groups &&
+			this.groups.every((g) => g.count >= 0) &&
+			this.groups.reduce((sum, g) => sum + g.count, 0) === this.options.length;
+		if (validGroups) {
+			let offset = 0;
+			for (const group of this.groups!) {
+				const optgroup = document.createElement("optgroup");
+				optgroup.label = group.label;
+				for (const thing of this.options.slice(offset, offset + group.count)) {
+					const option = document.createElement("option");
+					option.textContent = thing;
+					optgroup.appendChild(option);
+				}
+				select.appendChild(optgroup);
+				offset += group.count;
+			}
+		} else {
+			for (const thing of this.options) {
+				const option = document.createElement("option");
+				option.textContent = thing;
+				select.appendChild(option);
+			}
 		}
 		this.select = new WeakRef(select);
 		select.selectedIndex = this.index;
@@ -2032,11 +2061,20 @@ class Options implements OptionsElement<void> {
 		label: string,
 		onSubmit: (str: number) => void,
 		selections: readonly string[],
-		{defaultIndex = 0, radio = false} = {},
+		{
+			defaultIndex = 0,
+			radio = false,
+			groups,
+		}: {
+			defaultIndex?: number;
+			radio?: boolean;
+			groups?: readonly {label: string; count: number}[];
+		} = {},
 	) {
 		const select = new SelectInput(label, onSubmit, selections, this, {
 			defaultIndex,
 			radio,
+			groups,
 		});
 		this.options.push(select);
 		this.generate(select);

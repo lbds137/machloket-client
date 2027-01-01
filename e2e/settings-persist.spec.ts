@@ -23,26 +23,42 @@ test("theme change in Appearance updates body theme class and persists across a 
 	page,
 }) => {
 	await openMockChannel(page);
-	await expect(page.locator("body")).toHaveClass(/\bOnyx-theme\b/);
+	await expect(page.locator("body")).toHaveClass(/\bBetMidrash-theme\b/);
 
 	const appearance = await openSettingsCard(page, "App settings", "Appearance", "#card-appearance");
 	const themeSelect = appearance
 		.locator(".optionElement")
 		.filter({has: page.locator("span", {hasText: /^Theme$/})})
 		.locator("select");
-	await expect(themeSelect).toHaveValue("Onyx");
+	await expect(themeSelect).toHaveValue("BetMidrash");
 
 	await themeSelect.selectOption({label: "Light"});
 	await page.locator(".savediv button").click();
 	await expect(page.locator("body")).toHaveClass(/\bLight-theme\b/);
-	await expect(page.locator("body")).not.toHaveClass(/\bOnyx-theme\b/);
+	await expect(page.locator("body")).not.toHaveClass(/\bBetMidrash-theme\b/);
 
 	// Re-boot through a channel deep link: a plain reload keeps the settings URL and parks the
 	// guild view half-booted (settings-content-controls.spec.ts).
 	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_CHANNEL_ID}`);
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
 	await expect(page.locator("body")).toHaveClass(/\bLight-theme\b/);
-	await expect(page.locator("body")).not.toHaveClass(/\bOnyx-theme\b/);
+	await expect(page.locator("body")).not.toHaveClass(/\bBetMidrash-theme\b/);
+});
+
+test("fresh boot with light OS scheme defaults to BetMidrash-Light without overwriting saved choices", async ({
+	page,
+}) => {
+	await page.emulateMedia({colorScheme: "light"});
+	await openMockChannel(page);
+	await expect(page.locator("body")).toHaveClass(/\bBetMidrash-Light-theme\b/);
+
+	await page.evaluate(() => {
+		localStorage.setItem("userPreferences", JSON.stringify({version: 2, theme: "Onyx"}));
+	});
+	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_CHANNEL_ID}`);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await expect(page.locator("body")).toHaveClass(/\bOnyx-theme\b/);
+	await expect(page.locator("body")).not.toHaveClass(/\bBetMidrash-Light-theme\b/);
 });
 
 test("Privacy spoiler Block selection survives a subsequent preference write and reload", async ({

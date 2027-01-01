@@ -118,6 +118,8 @@ import {AccountSwitcher} from "./utils/switcher.js";
 import {Favorites} from "./favorites.js";
 import {
 	AnimateTristateValues,
+	BETMIDRASH_THEME_FAMILY,
+	CLASSIC_THEME_OPTIONS,
 	DEFAULT_PRIMARY_COLOR,
 	DEFAULT_SECONDARY_COLOR,
 	getPreferences,
@@ -4785,6 +4787,16 @@ class Localuser {
 				),
 				{
 					defaultIndex: themes.indexOf(prefs.theme),
+					groups: [
+						{
+							label: I18n.localuser.themeGroups.machloket(),
+							count: BETMIDRASH_THEME_FAMILY.length,
+						},
+						{
+							label: I18n.localuser.themeGroups.classic(),
+							count: CLASSIC_THEME_OPTIONS.length,
+						},
+					],
 				},
 			);
 			const primaryInput = appearance.addColorInput(

@@ -35,6 +35,7 @@ const THEMES = [
 	["Onyx", "Onyx-theme"],
 	["Fuzzy", "Fuzzy-theme"],
 	["BetMidrash", "BetMidrash-theme"],
+	["BetMidrash-Light", "BetMidrash-Light-theme"],
 	["BetMidrash-AMOLED", "BetMidrash-AMOLED-theme"],
 ] as const;
 

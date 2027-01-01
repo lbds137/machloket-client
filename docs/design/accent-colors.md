@@ -23,7 +23,7 @@ Machloket uses two user-customizable accent colours—**Primary** (violet `#8B6C
 - **Primary action buttons** (`--primary-button-bg` / `--primary-button-text`, with a `1px solid var(--focus)` border so black/near-black primary picks stay >= 3:1 visible against dark cards):
   - Bot `Primary` interaction buttons (`.buttonPrimary`).
   - Email verification screen primary action (`.verifyEmailActions button.primary`).
-  - BetMidrash and BetMidrash AMOLED sign-in / registration submit button (`.dialogModal:has(.authBrand) .FormSettings > button`).
+  - BetMidrash, BetMidrash Light, and BetMidrash AMOLED sign-in / registration submit button (`.dialogModal:has(.authBrand) .FormSettings > button`).
 - **Keyboard focus & toggles** (`--focus`):
   - Focus outlines (`:focus-visible`) and focused text-field / select borders.
   - Active permission switch track (`.permSwitch.active`).
@@ -50,7 +50,7 @@ Machloket uses two user-customizable accent colours—**Primary** (violet `#8B6C
   - `.reaction.meReacted:not(.reactionClosed)`: border `--accent-secondary-edge` (non-colour cue: `--reaction-reacted-bg` fill and reaction count).
 - **Untinted embed left edge**:
   - `--embed-bg-side` defaults to `--accent-secondary-edge`. Embeds that carry an explicit `embed.color` keep their own colour.
-- **BetMidrash & BetMidrash AMOLED structural notches**:
+- **BetMidrash, BetMidrash Light & BetMidrash AMOLED structural notches**:
   - Active channel left bar (`.viewChannel > .channelbutton`).
   - Sign-in modal top bar (`.dialogModal:has(.authBrand)`).
 
@@ -79,8 +79,8 @@ These colours carry meaning or user/brand authorship and never follow `--accent-
 
 ## 6. Older Themes Participation
 
-- All themes (`Dark`, `no-theme`, `Onyx`, `Fuzzy`, `WHITE`, `Light`, `Dark-Accent`, `BetMidrash`, `BetMidrash-AMOLED`) participate in both Primary and Secondary roles for the shared surfaces above (including inline logo, `.mentioned` row highlight, `.reaction.meReacted` border, untinted `--embed-bg-side`, `.replying`, `.verifyEmailActions button.primary`, checkboxes, hover borders, and `--icon`).
-- Older themes keep their existing geometry—no new channel-notch or auth-card borders are added outside BetMidrash / BetMidrash AMOLED.
+- All themes (`Dark`, `no-theme`, `Onyx`, `Fuzzy`, `WHITE`, `Light`, `Dark-Accent`, `BetMidrash`, `BetMidrash-Light`, `BetMidrash-AMOLED`) participate in both Primary and Secondary roles for the shared surfaces above (including inline logo, `.mentioned` row highlight, `.reaction.meReacted` border, untinted `--embed-bg-side`, `.replying`, `.verifyEmailActions button.primary`, checkboxes, hover borders, and `--icon`).
+- Older themes keep their existing geometry—no new channel-notch or auth-card borders are added outside BetMidrash / BetMidrash Light / BetMidrash AMOLED.
 - `Dark-Accent` keeps its proven per-channel surface-mix clamp ceiling `rgb(from var(--accent-color) clamp(0, r, 88) clamp(0, g, 101) clamp(0, b, 242))` so pinned-light soft text stays >= 4.5:1 on `--primary-bg`, `--message-jump-bg`, and `.replying` for every accent (including `#8B6CF6` and `#ffffff`).
 
 ## 7. Contrast Clamping & Non-Colour Cues
@@ -99,7 +99,10 @@ In engines supporting CSS relative colors in `xyz-d65` (`y` = WCAG relative lumi
 | `Dark-Accent`                                                           | `--accent-secondary-edge`                                         | `Y_min = 0.460`             | >= 3:1 on clamped Dark-Accent panels                                 |
 | `Dark-Accent`                                                           | `--accent-secondary-backdrop`                                     | `Y_max = 0.300`             | >= 4.5:1 under light text on 10% `.mentioned` tint                   |
 | `Dark-Accent`                                                           | `--brand-primary`, `--brand-secondary`                            | `Y_min = 0.355`             | >= 3:1 on Dark-Accent `--primary-bg`, `--secondary-bg`, `--blank-bg` |
-| Light (`WHITE`, `Light`)                                                | `--accent-backdrop`, `--accent-secondary-backdrop`                | `Y_min = 0.178`             | >= 4.5:1 under dark text (chips, `.mentioned` tint)                  |
+| Light (`WHITE`, `Light`, `BetMidrash-Light`)                            | `--accent-backdrop`, `--accent-secondary-backdrop`                | `Y_min = 0.178`             | >= 4.5:1 under dark text (chips, `.mentioned` tint)                  |
+| `BetMidrash-Light`                                                      | `--focus`                                                         | `Y_max = 0.115`             | >= 3:1 on alabaster/slate panels & selected rows                     |
+| `BetMidrash-Light`                                                      | `--accent-secondary-edge`                                         | `Y_max = 0.155`             | >= 3:1 on alabaster/slate panels & selected rows                     |
+| `BetMidrash-Light`                                                      | `--brand-primary`, `--brand-secondary`                            | `Y_max = 0.175`             | >= 3:1 on `--primary-bg`, `--secondary-bg`, `--blank-bg`             |
 | `WHITE`                                                                 | `--focus`                                                         | `Y_max = 0.115`             | >= 3:1 on white/light panels                                         |
 | `WHITE`                                                                 | `--accent-secondary-edge`                                         | `Y_max = 0.155`             | >= 3:1 on white/light panels & selected rows                         |
 | `WHITE`                                                                 | `--brand-primary`, `--brand-secondary`                            | `Y_max = 0.200`             | >= 3:1 on `--primary-bg`, `--secondary-bg`, `--blank-bg`             |

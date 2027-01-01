@@ -6,6 +6,7 @@ await import("../../localuser");
 const {
 	DEFAULT_PRIMARY_COLOR,
 	DEFAULT_SECONDARY_COLOR,
+	defaultTheme,
 	getPreferences,
 	LEGACY_DEFAULT_ACCENT_COLOR,
 	migrateOldPreferences,
@@ -32,7 +33,7 @@ it("a malformed store reads as defaults instead of throwing", async () => {
 		expect.anything(),
 	);
 	// The claim is "defaults", not just "no throw": the theme must survive as its default.
-	expect((await getPreferences()).theme).toBe(ThemeOption.Onyx);
+	expect((await getPreferences()).theme).toBe(defaultTheme());
 	warn.mockRestore();
 });
 
@@ -127,7 +128,7 @@ it.each(["null", "[]", '"hello"', "42"])(
 		const read = await getPreferences();
 		expect(read).toBeInstanceOf(UserPreferences);
 		expect(Object.keys(read)).toEqual(Object.keys(new UserPreferences()));
-		expect(read.theme).toBe(ThemeOption.Onyx);
+		expect(read.theme).toBe(defaultTheme());
 		expect(warn).toHaveBeenCalled();
 		warn.mockRestore();
 	},
@@ -172,6 +173,69 @@ it("TASK-66: migrateOldPreferences removes legacy userinfos.preferences.volume a
 	} finally {
 		if (savedUserinfos !== null) localStorage.setItem("userinfos", savedUserinfos);
 		else localStorage.removeItem("userinfos");
+	}
+});
+
+it("defaultTheme follows prefers-color-scheme: light and falls back to BetMidrash", () => {
+	const matchMediaSpy = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+		matches: query === "(prefers-color-scheme: light)",
+		media: query,
+		onchange: null,
+		addListener: () => {},
+		removeListener: () => {},
+		addEventListener: () => {},
+		removeEventListener: () => {},
+		dispatchEvent: () => false,
+	}));
+	try {
+		expect(defaultTheme()).toBe(ThemeOption.BetMidrashLight);
+		expect(new UserPreferences().theme).toBe(ThemeOption.BetMidrashLight);
+	} finally {
+		matchMediaSpy.mockRestore();
+	}
+
+	const darkSpy = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+		matches: false,
+		media: query,
+		onchange: null,
+		addListener: () => {},
+		removeListener: () => {},
+		addEventListener: () => {},
+		removeEventListener: () => {},
+		dispatchEvent: () => false,
+	}));
+	try {
+		expect(defaultTheme()).toBe(ThemeOption.BetMidrash);
+		expect(new UserPreferences().theme).toBe(ThemeOption.BetMidrash);
+	} finally {
+		darkSpy.mockRestore();
+	}
+});
+
+it("preserves saved theme choices and legacy theme migration even when system asks for light", async () => {
+	const matchMediaSpy = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+		matches: query === "(prefers-color-scheme: light)",
+		media: query,
+		onchange: null,
+		addListener: () => {},
+		removeListener: () => {},
+		addEventListener: () => {},
+		removeEventListener: () => {},
+		dispatchEvent: () => false,
+	}));
+	try {
+		for (const saved of [ThemeOption.Onyx, ThemeOption.Dark]) {
+			localStorage.setItem("userPreferences", JSON.stringify({version: 2, theme: saved}));
+			expect((await getPreferences()).theme).toBe(saved);
+		}
+		localStorage.removeItem("userPreferences");
+		localStorage.setItem("theme", ThemeOption.Onyx);
+		await migrateOldPreferences();
+		expect((await getPreferences()).theme).toBe(ThemeOption.Onyx);
+		expect(localStorage.getItem("theme")).toBeNull();
+	} finally {
+		matchMediaSpy.mockRestore();
+		localStorage.removeItem("theme");
 	}
 });
 

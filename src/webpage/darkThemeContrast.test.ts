@@ -63,8 +63,21 @@ function themeColor(name: string) {
 	return color;
 }
 
-/** `[r, g, b, a]` (channels 0–255, alpha 0–1) of a computed colour: `rgb(…)`, `rgba(…)` or `color(srgb …)`. */
+const colorCanvas = document.createElement("canvas");
+colorCanvas.width = colorCanvas.height = 1;
+const colorPaint = colorCanvas.getContext("2d", {willReadFrequently: true})!;
+
+/** `[r, g, b, a]` (channels 0–255, alpha 0–1) of any computed colour, including `color(xyz-d65 …)`. */
 function channels(color: string) {
+	if (color.startsWith("color(") && !color.startsWith("color(srgb")) {
+		colorPaint.clearRect(0, 0, 1, 1);
+		colorPaint.fillStyle = "#010203";
+		colorPaint.fillStyle = color;
+		expect(colorPaint.fillStyle, `canvas takes ${color}`).not.toBe("#010203");
+		colorPaint.fillRect(0, 0, 1, 1);
+		const [r, g, b, a] = colorPaint.getImageData(0, 0, 1, 1).data;
+		return [r, g, b, a / 255];
+	}
 	const nums = color.match(/-?\d+(\.\d+)?(e-?\d+)?/g)!.map(Number);
 	const srgb = color.startsWith("color(");
 	const [r, g, b] = nums.slice(0, 3).map((v) => (srgb ? v * 255 : v));
@@ -82,14 +95,14 @@ function luminance(color: string) {
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-for (const theme of ["Onyx", "Fuzzy", "BetMidrash", "BetMidrash-AMOLED"]) {
+for (const theme of ["Onyx", "Fuzzy", "BetMidrash", "BetMidrash-Light", "BetMidrash-AMOLED"]) {
 	it(`a hidden spoiler shows as a bar you can see on ${theme}`, () => {
 		const spoiler = render("before ||secret|| after", theme).querySelector(".spoiler")!;
 		const bar = getComputedStyle(spoiler).backgroundColor;
 		const page = themeColor("--primary-bg");
 
-		// Discord's hidden spoiler is a solid grey bar, clearly lighter than the page.
-		expect(luminance(bar) - luminance(page)).toBeGreaterThan(0.04);
+		// Discord's hidden spoiler is a solid bar clearly separated from the page.
+		expect(Math.abs(luminance(bar) - luminance(page))).toBeGreaterThan(0.04);
 		// …and the words stay hidden in it.
 		expect(getComputedStyle(spoiler).color).toBe(bar);
 	});
@@ -130,9 +143,16 @@ function hoveredRowBackground(rowEl: HTMLElement) {
 /** Every built-in theme at the default primary and legacy accents, plus Dark-Accent at bright
  *  accents that must hold the same floors (the legacy accent stays in the list for the look pin). */
 const cases: {theme: string; accent: string}[] = [
-	...["Dark", "WHITE", "Light", "Onyx", "Fuzzy", "BetMidrash", "BetMidrash-AMOLED"].flatMap(
-		(theme) => [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT].map((accent) => ({theme, accent})),
-	),
+	...[
+		"Dark",
+		"WHITE",
+		"Light",
+		"Onyx",
+		"Fuzzy",
+		"BetMidrash",
+		"BetMidrash-Light",
+		"BetMidrash-AMOLED",
+	].flatMap((theme) => [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT].map((accent) => ({theme, accent}))),
 	...[DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT, "#ffff00", "#00ff00", "#00ffff", "#ffffff"].map(
 		(accent) => ({
 			theme: "Dark-Accent",
@@ -485,7 +505,7 @@ it("Dark-Accent's clamp ceiling matches the proven safe surface ceiling", () => 
 it("the legacy default accent's Dark-Accent page colour is unchanged by the clamp", () => {
 	document.documentElement.style.setProperty("--accent-color", LEGACY_ACCENT);
 	document.body.className = "Dark-Accent-theme";
-	// Captured from the pre-clamp behavior at the default accent, where clamped == raw bit-exact:
+	// Captured from the pre-clamp behavior at the legacy accent, where clamped == raw bit-exact:
 	// secondary color(srgb 0.192627 0.206902 0.361726), channels color(srgb 0.219765 0.236078 0.41302).
 	expect(channels(themeColor("--primary-bg")).slice(0, 3).map(Math.round)).toEqual([72, 76, 126]);
 	expect(channels(themeColor("--secondary-bg")).slice(0, 3).map(Math.round)).toEqual([49, 53, 92]);
@@ -632,6 +652,7 @@ const themeAccents = [
 	["Onyx", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT]],
 	["Fuzzy", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT]],
 	["BetMidrash", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT, "#000000", "#ffff00"]],
+	["BetMidrash-Light", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT, "#000000", "#ffff00"]],
 	["BetMidrash-AMOLED", [DEFAULT_PRIMARY_COLOR, LEGACY_ACCENT, "#000000", "#ffff00"]],
 	["Dark-Accent", DARK_ACCENT_TEST_ACCENTS],
 ] as const;
@@ -1083,7 +1104,7 @@ for (const [theme, accents] of themeAccents) {
 	});
 }
 
-for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
+for (const theme of ["BetMidrash", "BetMidrash-Light", "BetMidrash-AMOLED"]) {
 	it(`the sign-in submit button keeps 4.5:1 label contrast at rest and hover on ${theme}`, async () => {
 		document.body.className = theme + "-theme";
 		const wrap = document.createElement("div");
@@ -1114,7 +1135,7 @@ for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
 	});
 }
 
-for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
+for (const theme of ["BetMidrash", "BetMidrash-Light", "BetMidrash-AMOLED"]) {
 	it(`the offline status dot is a 3:1 hollow ring distinct from online on ${theme}`, () => {
 		document.body.className = theme + "-theme";
 		const wrap = document.createElement("div");
@@ -1177,11 +1198,11 @@ for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
 				`${theme} profile offline ring (${profileRing} on ${secondaryBg})`,
 			).toBeGreaterThanOrEqual(3);
 
-			// PR #553 r2 L3: also check the ring directly against the dot's --black border and --primary-bg center.
-			const dotBorder = themeColor("--black");
+			// PR #553 r2 L3: also check the ring directly against the dot's actual border and --primary-bg center.
+			const dotBorder = profileStyle.borderTopColor;
 			expect(
 				contrast(over(profileRing, dotBorder), dotBorder),
-				`${theme} offline ring vs --black border`,
+				`${theme} offline ring vs dot border (${dotBorder})`,
 			).toBeGreaterThanOrEqual(3);
 			expect(
 				contrast(over(profileRing, pageBg), pageBg),

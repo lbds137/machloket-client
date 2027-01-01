@@ -834,14 +834,19 @@
 		"team:": "Team:",
 		"theme:": "Theme",
 		"themeNames": {
-			"Dark": "Dark",
-			"WHITE": "WHITE",
-			"Light": "Light",
-			"Dark-Accent": "Dark-Accent",
-			"Onyx": "Onyx",
-			"Fuzzy": "Fuzzy",
 			"BetMidrash": "BetMidrash",
-			"BetMidrash-AMOLED": "BetMidrash AMOLED"
+			"BetMidrash-Light": "BetMidrash Light",
+			"BetMidrash-AMOLED": "BetMidrash AMOLED",
+			"Onyx": "Onyx",
+			"Dark": "Dark",
+			"Dark-Accent": "Dark-Accent",
+			"Fuzzy": "Fuzzy",
+			"Light": "Light",
+			"WHITE": "WHITE"
+		},
+		"themeGroups": {
+			"machloket": "Machloket",
+			"classic": "Classic"
 		},
 		"appearance": "Appearance",
 		"notifications": "Notifications",

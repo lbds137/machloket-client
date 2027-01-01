@@ -3733,6 +3733,7 @@ span.instanceStatus {
 /* Theme-matched two-colour mark on light and mid-tone surfaces for static <img> marks (TASK-403). */
 .WHITE-theme img.brandMark,
 .Light-theme img.brandMark,
+.BetMidrash-Light-theme img.brandMark,
 .Dark-Accent-theme img.brandMark {
 	overflow: clip;
 	object-fit: contain;

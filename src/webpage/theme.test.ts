@@ -21,10 +21,40 @@ it("setTheme applies the Onyx body class the picker writes", async () => {
 	expect(document.body.className).toBe("Onyx-theme");
 });
 
-it("Onyx is the default theme for fresh accounts", async () => {
+it("BetMidrash family is the default theme for fresh accounts, following light scheme", async () => {
 	const {UserPreferences, ThemeOption} = await import("./utils/storage/userPreferences");
 
-	expect(new UserPreferences().theme).toBe(ThemeOption.Onyx);
+	const darkSpy = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+		matches: false,
+		media: query,
+		onchange: null,
+		addListener: () => {},
+		removeListener: () => {},
+		addEventListener: () => {},
+		removeEventListener: () => {},
+		dispatchEvent: () => false,
+	}));
+	try {
+		expect(new UserPreferences().theme).toBe(ThemeOption.BetMidrash);
+	} finally {
+		darkSpy.mockRestore();
+	}
+
+	const lightSpy = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+		matches: query === "(prefers-color-scheme: light)",
+		media: query,
+		onchange: null,
+		addListener: () => {},
+		removeListener: () => {},
+		addEventListener: () => {},
+		removeEventListener: () => {},
+		dispatchEvent: () => false,
+	}));
+	try {
+		expect(new UserPreferences().theme).toBe(ThemeOption.BetMidrashLight);
+	} finally {
+		lightSpy.mockRestore();
+	}
 });
 
 it("setTheme applies the Fuzzy body class the picker writes", async () => {
@@ -33,9 +63,9 @@ it("setTheme applies the Fuzzy body class the picker writes", async () => {
 	expect(document.body.className).toBe("Fuzzy-theme");
 });
 
-it("the theme picker offers Fuzzy", async () => {
-	// The picker's list is a local array in showusersettings (localuser.ts), so it is read where
-	// the settings tab builds it: the select the Themes tab adds, the one listing the themes.
+it("the theme picker groups the BetMidrash family first under Machloket and keeps classic themes below", async () => {
+	// The picker's list is built in showusersettings (localuser.ts): inspect both the addSelect
+	// call arguments and the rendered <optgroup> structure.
 	const options = Object.getPrototypeOf(new Settings("").addButton("probe"));
 	const select = vi.spyOn(options, "addSelect");
 	try {
@@ -46,16 +76,29 @@ it("the theme picker offers Fuzzy", async () => {
 		});
 		// The tabs after the profile may fail on this stub user; the themes tab is built before that.
 		await localuser.showusersettings().catch(() => {});
-		const themes = select.mock.calls
-			.map((call) => call[2] as readonly string[])
-			.find((list) => list.includes("Onyx"));
+		const callIndex = select.mock.calls.findIndex((c) =>
+			(c[2] as readonly string[]).includes("Onyx"),
+		);
 
-		expect(themes).toBeDefined();
-		expect(themes).toContain("Fuzzy");
-		const bmIdx = themes!.indexOf("BetMidrash");
-		const bmAmoledIdx = themes!.indexOf("BetMidrash AMOLED");
-		expect(bmIdx).toBeGreaterThan(-1);
-		expect(bmAmoledIdx).toBe(bmIdx + 1);
+		expect(callIndex).toBeGreaterThanOrEqual(0);
+		const themes = select.mock.calls[callIndex][2] as readonly string[];
+		expect(themes.slice(0, 3)).toEqual(["BetMidrash", "BetMidrash Light", "BetMidrash AMOLED"]);
+		expect(themes.slice(3)).toEqual(
+			expect.arrayContaining(["Onyx", "Dark", "Dark-Accent", "Fuzzy", "Light", "WHITE"]),
+		);
+		expect(themes).toHaveLength(9);
+
+		const selectInput = select.mock.results[callIndex].value as {generateHTML: () => HTMLElement};
+		const themeSelectEl = selectInput.generateHTML().querySelector("select");
+		expect(themeSelectEl).not.toBeNull();
+		const groups = [...themeSelectEl!.querySelectorAll("optgroup")];
+		expect(groups.map((g) => g.label)).toEqual(["Machloket", "Classic"]);
+		expect([...groups[0].querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+			"BetMidrash",
+			"BetMidrash Light",
+			"BetMidrash AMOLED",
+		]);
+		expect(groups[1].querySelectorAll("option")).toHaveLength(6);
 	} finally {
 		select.mockRestore();
 	}
@@ -84,9 +127,12 @@ it("the Fuzzy class computes Fuzzy's own variables, not the base's", async () =>
 	}
 });
 
-it("setTheme applies BetMidrash and BetMidrash-AMOLED body classes", async () => {
+it("setTheme applies BetMidrash, BetMidrash-Light, and BetMidrash-AMOLED body classes", async () => {
 	await setTheme("BetMidrash");
 	expect(document.body.className).toBe("BetMidrash-theme");
+
+	await setTheme("BetMidrash-Light");
+	expect(document.body.className).toBe("BetMidrash-Light-theme");
 
 	await setTheme("BetMidrash-AMOLED");
 	expect(document.body.className).toBe("BetMidrash-AMOLED-theme");
@@ -101,7 +147,7 @@ function resolveCssColor(expr: string): string {
 	return resolved;
 }
 
-it("BetMidrash and BetMidrash-AMOLED apply their palettes and keep the lattice sign-in only", async () => {
+it("BetMidrash, BetMidrash-Light, and BetMidrash-AMOLED apply their palettes and keep the lattice sign-in only", async () => {
 	const link = document.createElement("link");
 	link.rel = "stylesheet";
 	link.href = "/themes.css";
@@ -185,6 +231,34 @@ it("BetMidrash and BetMidrash-AMOLED apply their palettes and keep the lattice s
 		expect(getComputedStyle(submit).backgroundColor).not.toBe(expectedBg);
 		document.documentElement.style.removeProperty("--accent-color");
 
+		await setTheme("BetMidrash-Light");
+		computed = getComputedStyle(document.body);
+		expect(computed.getPropertyValue("--primary-bg").trim()).toBe("#f7f7fb");
+		expect(computed.getPropertyValue("--channels-bg").trim()).toBe("#eff0f7");
+		expect(computed.getPropertyValue("--servers-bg").trim()).toBe("#e2e4f0");
+		expect(computed.getPropertyValue("--secondary-bg").trim()).toBe("#e8eaf4");
+		expect(computed.getPropertyValue("--link").trim()).toBe("#1a56b8");
+		expect(computed.getPropertyValue("--yellow").trim()).toBe("#9a6700");
+		expect(getComputedStyle(bg).backgroundImage).not.toBe("none");
+		expect(getComputedStyle(nonSolidBg).backgroundImage).not.toBe("none");
+		expect(getComputedStyle(nonSolidBg).backgroundColor).toBe("rgba(235, 237, 247, 0.94)");
+		expect(getComputedStyle(chat).backgroundImage).toBe("none");
+		const lightSubmitBg = resolveCssColor("var(--primary-button-bg)");
+		expect(getComputedStyle(submit).backgroundColor).toBe(lightSubmitBg);
+		expect(getComputedStyle(modal).borderTopColor).toBe(
+			resolveCssColor("var(--accent-secondary-edge)"),
+		);
+		submit.disabled = false;
+		submit.removeAttribute("aria-busy");
+		submit.focus();
+		expect(submit.matches(":focus-visible"), "light enabled submit matches :focus-visible").toBe(
+			true,
+		);
+		expect(getComputedStyle(submit).backgroundColor).toBe(
+			resolveCssColor("color-mix(in srgb, var(--primary-button-bg), black 20%)"),
+		);
+		submit.blur();
+
 		await setTheme("BetMidrash-AMOLED");
 		computed = getComputedStyle(document.body);
 		expect(computed.getPropertyValue("--primary-bg").trim()).toBe("#000000");
@@ -235,7 +309,7 @@ it("BetMidrash corner and reaction overrides keep circular buttons, pills, and c
 	wrap.innerHTML = `<div id="user-actions"><button type="button"></button></div><button type="button" class="joinb"></button><button type="button" class="forumTag"></button><button type="button" class="reaction reactionClosed" style="transition: none"></button><button type="button" class="reaction meReacted" style="transition: none"></button><div class="embed"></div><div class="contextmenu"></div>`;
 	document.body.append(wrap);
 	try {
-		for (const theme of ["BetMidrash", "BetMidrash-AMOLED"]) {
+		for (const theme of ["BetMidrash", "BetMidrash-Light", "BetMidrash-AMOLED"]) {
 			await setTheme(theme);
 			const expectedBorder = resolveCssColor("var(--bm-border)");
 			expect(getComputedStyle(wrap.querySelector(".embed")!).borderTopColor, theme).toBe(
