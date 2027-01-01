@@ -38,7 +38,7 @@ it("a malformed store reads as defaults instead of throwing", async () => {
 });
 
 it("a valid store survives the read", async () => {
-	// Light, not the Onyx default: a default-valued pin can't fail on a dropped field —
+	// Light, not the BetMidrash default: a default-valued pin can't fail on a dropped field —
 	// the constructor would refill it and the read would look faithful.
 	const prefs = new UserPreferences({theme: ThemeOption.Light, notificationVolume: 42});
 	await setPreferences(prefs);
