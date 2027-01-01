@@ -24,8 +24,13 @@ test("Appearance holds the theme and accent controls; Notifications holds the so
 	await openLeaf(page, "Appearance");
 	const appearanceCard = page.locator("#card-appearance");
 	await expect(appearanceCard).toBeVisible();
-	// Exactly one select (the theme picker), offering the built-in themes.
-	await expect(appearanceCard.locator("select")).toContainText("Onyx");
+	// Exactly one select (the theme picker), grouped with the BetMidrash family first under Machloket.
+	const themeSelect = appearanceCard.locator("select");
+	const machloketGroup = themeSelect.locator('optgroup[label="Machloket"] option');
+	await expect(machloketGroup).toHaveText(["BetMidrash", "BetMidrash Light", "BetMidrash AMOLED"]);
+	const classicGroup = themeSelect.locator('optgroup[label="Classic"] option');
+	await expect(classicGroup).toHaveCount(6);
+	await expect(themeSelect.locator('optgroup[label="Classic"]')).toContainText("Onyx");
 	await expect(appearanceCard.getByText("Primary accent color:")).toBeVisible();
 	await expect(appearanceCard.getByText("Secondary accent color:")).toBeVisible();
 

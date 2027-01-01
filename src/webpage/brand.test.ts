@@ -290,6 +290,7 @@ describe("production brand assets and surfaces", () => {
 					"Onyx-theme",
 					"Fuzzy-theme",
 					"BetMidrash-theme",
+					"BetMidrash-Light-theme",
 					"BetMidrash-AMOLED-theme",
 					"WHITE-theme",
 					"Light-theme",
@@ -352,6 +353,7 @@ describe("production brand assets and surfaces", () => {
 			for (const [theme, expectedAsset] of [
 				["WHITE-theme", "/brand/mark-light.svg"],
 				["Light-theme", "/brand/mark-deep.svg"],
+				["BetMidrash-Light-theme", "/brand/mark-light.svg"],
 				["Dark-Accent-theme", "/brand/mark-bright.svg"],
 			] as const) {
 				document.body.className = theme;
@@ -369,7 +371,11 @@ describe("production brand assets and surfaces", () => {
 			const lightThemes = [
 				...themesCss.matchAll(/^([^{}]+)\{[^}]*color-scheme:\s*light/gm),
 			].flatMap((m) => [...m[1].matchAll(/\.([A-Za-z0-9-]+-theme)\b/g)].map((tm) => tm[1]));
-			expect([...new Set(lightThemes)].sort()).toEqual(["Light-theme", "WHITE-theme"]);
+			expect([...new Set(lightThemes)].sort()).toEqual([
+				"BetMidrash-Light-theme",
+				"Light-theme",
+				"WHITE-theme",
+			]);
 			for (const theme of lightThemes) {
 				document.body.className = theme;
 				const bodyStyle = getComputedStyle(document.body);
@@ -430,6 +436,7 @@ describe("production brand assets and surfaces", () => {
 				"Onyx-theme",
 				"Fuzzy-theme",
 				"BetMidrash-theme",
+				"BetMidrash-Light-theme",
 				"BetMidrash-AMOLED-theme",
 				"WHITE-theme",
 				"Light-theme",

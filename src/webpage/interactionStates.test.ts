@@ -779,6 +779,7 @@ describe("interaction-state UX standard enforcement (TASK-220)", () => {
 		"Onyx",
 		"Fuzzy",
 		"BetMidrash",
+		"BetMidrash-Light",
 		"BetMidrash-AMOLED",
 		"WHITE",
 		"Light",

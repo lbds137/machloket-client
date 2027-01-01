@@ -92,7 +92,7 @@ test("changing a setting on a full store applies it for the session and shows on
 }) => {
 	void mockInstance;
 	await loginAndOpenChannel(page);
-	await expect(page.locator("body")).toHaveClass(/\bOnyx-theme\b/);
+	await expect(page.locator("body")).toHaveClass(/\bBetMidrash-theme\b/);
 
 	await stubFullLocalStorage(page, {timing: "now"});
 

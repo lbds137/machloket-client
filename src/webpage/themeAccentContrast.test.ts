@@ -58,7 +58,17 @@ const ACCENT_PAIRS: [string, string][] = [
 	["#fefefe", "#fdfdfd"],
 ];
 // Dark-Accent mixes the accent into every surface; darkThemeContrast.test.ts holds its floors.
-const THEMES = ["Dark", "no", "WHITE", "Light", "Onyx", "Fuzzy", "BetMidrash", "BetMidrash-AMOLED"];
+const THEMES = [
+	"Dark",
+	"no",
+	"WHITE",
+	"Light",
+	"Onyx",
+	"Fuzzy",
+	"BetMidrash",
+	"BetMidrash-Light",
+	"BetMidrash-AMOLED",
+];
 
 afterEach(() => {
 	document.body.replaceChildren();
@@ -830,7 +840,11 @@ describe.each([...THEMES, "Dark-Accent"])(
 				const targets: [string, HTMLElement][] = [
 					[".verifyEmailActions button.primary", find(".verifyEmailActions button.primary")],
 				];
-				if (theme === "BetMidrash" || theme === "BetMidrash-AMOLED") {
+				if (
+					theme === "BetMidrash" ||
+					theme === "BetMidrash-Light" ||
+					theme === "BetMidrash-AMOLED"
+				) {
 					targets.push([".dialogModal auth submit", find(".dialogModal .FormSettings > button")]);
 				}
 				for (const [name, btn] of targets) {
@@ -898,7 +912,11 @@ describe.each([...THEMES, "Dark-Accent"])(
 					],
 					[".buttonPrimary", find(".buttonPrimary"), find("#botHost")],
 				];
-				if (theme === "BetMidrash" || theme === "BetMidrash-AMOLED") {
+				if (
+					theme === "BetMidrash" ||
+					theme === "BetMidrash-Light" ||
+					theme === "BetMidrash-AMOLED"
+				) {
 					targets.push(
 						[
 							"auth submit on --card-bg",

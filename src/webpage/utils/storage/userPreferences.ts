@@ -23,25 +23,45 @@ export const AnimateTristateValues = [
 export const DEFAULT_ANIMATE_GIFS: AnimateTristateValue = AnimateTristateValue.OnlyOnHover;
 
 export const enum ThemeOption {
-	Dark = "Dark",
-	White = "WHITE",
-	Light = "Light",
-	DarkAccent = "Dark-Accent",
-	Onyx = "Onyx",
-	Fuzzy = "Fuzzy",
 	BetMidrash = "BetMidrash",
+	BetMidrashLight = "BetMidrash-Light",
 	BetMidrashAmoled = "BetMidrash-AMOLED",
+	Onyx = "Onyx",
+	Dark = "Dark",
+	DarkAccent = "Dark-Accent",
+	Fuzzy = "Fuzzy",
+	Light = "Light",
+	White = "WHITE",
 }
-export const ThemeOptionValues = [
-	ThemeOption.Dark,
-	ThemeOption.White,
-	ThemeOption.Light,
-	ThemeOption.DarkAccent,
-	ThemeOption.Onyx,
-	ThemeOption.Fuzzy,
+export const BETMIDRASH_THEME_FAMILY: readonly ThemeOption[] = [
 	ThemeOption.BetMidrash,
+	ThemeOption.BetMidrashLight,
 	ThemeOption.BetMidrashAmoled,
 ];
+export const CLASSIC_THEME_OPTIONS: readonly ThemeOption[] = [
+	ThemeOption.Onyx,
+	ThemeOption.Dark,
+	ThemeOption.DarkAccent,
+	ThemeOption.Fuzzy,
+	ThemeOption.Light,
+	ThemeOption.White,
+];
+export const ThemeOptionValues: readonly ThemeOption[] = [
+	...BETMIDRASH_THEME_FAMILY,
+	...CLASSIC_THEME_OPTIONS,
+];
+
+/** Default theme for users with no saved choice: follows system light preference. */
+export function defaultTheme(): ThemeOption {
+	if (
+		typeof window !== "undefined" &&
+		typeof window.matchMedia === "function" &&
+		window.matchMedia("(prefers-color-scheme: light)").matches
+	) {
+		return ThemeOption.BetMidrashLight;
+	}
+	return ThemeOption.BetMidrash;
+}
 
 export const LEGACY_DEFAULT_ACCENT_COLOR = "#5865F2";
 export const DEFAULT_PRIMARY_COLOR = "#8B6CF6";
@@ -147,7 +167,7 @@ export class UserPreferences {
 	animateIcons: AnimateTristateValue = AnimateTristateValue.OnlyOnHover;
 	animateGifs: AnimateTristateValue = DEFAULT_ANIMATE_GIFS;
 	renderJoinAvatars: boolean = true;
-	theme: ThemeOption = ThemeOption.Onyx;
+	theme: ThemeOption = defaultTheme();
 	accentColor: string = DEFAULT_PRIMARY_COLOR;
 	secondaryAccentColor: string = DEFAULT_SECONDARY_COLOR;
 	emojiFont?: string;
@@ -202,7 +222,7 @@ export async function getPreferences(): Promise<UserPreferences> {
 	return readPreferences();
 }
 
-/** Synchronous read for boot-time styling before first paint (migration already ran at module load). */
+/** Synchronous read for boot-time styling before first paint; parseStoredPreferences applies v2 accent migration on every read. */
 export function getPreferencesSync(): UserPreferences {
 	return readPreferences();
 }
