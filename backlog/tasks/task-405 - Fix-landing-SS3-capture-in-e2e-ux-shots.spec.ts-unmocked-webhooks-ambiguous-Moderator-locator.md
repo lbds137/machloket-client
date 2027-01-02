@@ -3,9 +3,10 @@ id: TASK-405
 title: >-
   Fix landing SS3 capture in e2e/ux-shots.spec.ts (unmocked webhooks + ambiguous
   Moderator locator)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T02:23:21Z'
+updated_date: '2027-01-02T07:34:49Z'
 labels: []
 dependencies: []
 priority: low

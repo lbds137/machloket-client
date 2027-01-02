@@ -337,6 +337,9 @@ function makeLandingMsg(
 	};
 }
 
+// Fixed clock for landing captures: pins relative timestamps on the 2026-12-27 messages.
+const LANDING_NOW = new Date("2026-12-28T15:00:00.000Z");
+
 const LANDING_MOCK_OPTIONS: MockInstanceOptions = {
 	guildName: "Birchwood Commons",
 	userOverrides: LANDING_USERS.maya,
@@ -428,7 +431,7 @@ test.describe("landing hero slides (TASK-128)", () => {
 	test("capture: landing SS1 chat view", async ({page, mockInstance}) => {
 		void mockInstance;
 		await installLandingArtRoutes(page);
-		await page.clock.setFixedTime(new Date("2026-12-28T15:00:00.000Z"));
+		await page.clock.setFixedTime(LANDING_NOW);
 		await openMockChannel(page);
 		await expect(page.getByText("Birchwood Commons", {exact: true}).first()).toBeVisible();
 		await expect(page.getByText("Cardamom", {exact: false}).first()).toBeVisible();
@@ -460,7 +463,7 @@ test.describe("landing hero slides (TASK-128)", () => {
 	test("capture: landing SS3 server roles settings", async ({page, mockInstance}) => {
 		void mockInstance;
 		await installLandingArtRoutes(page);
-		for (const ep of ["invites", "bans", "widget", "templates"]) {
+		for (const ep of ["invites", "bans", "widget", "templates", "webhooks"]) {
 			await page.route(`**/api/v9/guilds/${MOCK_GUILD_ID}/${ep}`, (route) =>
 				route.request().method() === "GET"
 					? route.fulfill({
@@ -483,11 +486,13 @@ test.describe("landing hero slides (TASK-128)", () => {
 		});
 		await expect(rolesTab).toBeVisible();
 		await rolesTab.click();
-		await expect(page.getByText("Moderator", {exact: true}).first()).toBeVisible();
-		await page.getByText("Moderator", {exact: true}).first().click();
+		const settingsArea = page.locator(".settingsHTMLArea");
+		const moderatorRole = settingsArea.getByRole("button", {name: "Moderator", exact: true});
+		await expect(moderatorRole).toBeVisible();
+		await moderatorRole.click();
 		const manageChannelsLabel = (EN.permissions.readableNames as unknown as Record<string, string>)
 			.MANAGE_CHANNELS;
-		await expect(page.getByText(manageChannelsLabel, {exact: true}).first()).toBeVisible();
+		await expect(settingsArea.getByText(manageChannelsLabel, {exact: true})).toBeVisible();
 		await shot(page, "landing-ss3.png");
 	});
 });
@@ -504,7 +509,7 @@ test.describe("landing mobile (TASK-128)", () => {
 	test("capture: landing mobile chat view", async ({page, mockInstance}) => {
 		void mockInstance;
 		await installLandingArtRoutes(page);
-		await page.clock.setFixedTime(new Date("2026-12-28T15:00:00.000Z"));
+		await page.clock.setFixedTime(LANDING_NOW);
 		await openMockChannel(page);
 		await expect(page.getByText("Cardamom", {exact: false}).first()).toBeVisible();
 		await shot(page, "landing-mobile.png");
