@@ -219,7 +219,7 @@ describe("public docs consistency", () => {
 			version?: string;
 			packages?: Record<string, {version?: string}>;
 		};
-		expect(packageJson.version).toMatch(/^0\.\d+\.\d+$/);
+		expect(packageJson.version).toMatch(/^0\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
 		expect(packageLock.version).toBe(packageJson.version);
 		expect(packageLock.packages?.[""]?.version).toBe(packageJson.version);
 	});

@@ -22,11 +22,12 @@ Machloket stays on `0.x` (`0.MINOR.PATCH`). This policy covers the user-visible 
 
 - **Start from the first bump (`v0.3.0`):** create annotated `v<version>` tags on `main` starting with `v0.3.0` around the `2027-01-11` public opening.
 - **No tags for old versions:** do not create `v0.2.0` or earlier fork tags retroactively.
-- **Tag merged `main` only:** never tag a PR branch or draft commit. After `automerge` lands the batch-completing PR on `main`:
+- **Tag merged `main` only:** never tag a PR branch or draft commit. After `automerge` lands the batch-completing PR on `main`, verify the exact merge commit SHA (so a later backlog push or PR cannot slip under the tag) and tag that commit:
 
 ```bash
 git fetch origin
-git tag -a v0.3.0 origin/main -m "Machloket v0.3.0"
+git log -5 --oneline origin/main
+git tag -a v0.3.0 <merged-sha> -m "Machloket v0.3.0"
 git push origin v0.3.0
 ```
 
@@ -34,5 +35,5 @@ git push origin v0.3.0
 
 `.github/workflows/merge-freeze.yml` holds merges to `main` from `2027-01-10` through `2027-01-12` (`America/New_York`) unless the repository owner adds the `freeze-override` label to their own PR.
 
-- Either land the `0.3.0` bump PR before `2027-01-10`, or merge it with `freeze-override` once approved.
-- After it merges to `main`, create and push the `v0.3.0` annotated tag using the commands above.
+- Either land the `0.3.0` bump PR before `2027-01-10`, or merge it with `freeze-override` once approved (if the label is added after `automerge` has already run, re-run `automerge` or merge by hand, since `claude-code-review.yml` does not re-trigger on `labeled`).
+- After it merges to `main`, create and push the `v0.3.0` annotated tag on the merged commit SHA using the commands above.
