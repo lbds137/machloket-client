@@ -4,7 +4,7 @@ import {userEvent} from "vitest/browser";
 // The app's modules import each other in cycles that evaluate correctly only in the entry's
 // order (index.ts imports localuser first).
 const {Localuser} = await import("./localuser");
-const {setTheme} = await import("./utils/utils");
+const {setTheme, watchSystemTheme} = await import("./utils/utils");
 const {Settings} = await import("./settings");
 
 afterEach(() => {
@@ -347,5 +347,69 @@ it("BetMidrash corner and reaction overrides keep circular buttons, pills, and c
 		wrap.remove();
 		styleLink.remove();
 		themesLink.remove();
+	}
+});
+
+it("watchSystemTheme tracks live OS light/dark changes only while theme is unpicked or pre-v3 Onyx", async () => {
+	let isLight = false;
+	const listeners = new Set<EventListener>();
+	const spy = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+		matches: isLight && query === "(prefers-color-scheme: light)",
+		media: query,
+		onchange: null,
+		addListener: () => {},
+		removeListener: () => {},
+		addEventListener: (_event: string, listener: EventListenerOrEventListenerObject) => {
+			if (typeof listener === "function") listeners.add(listener);
+		},
+		removeEventListener: (_event: string, listener: EventListenerOrEventListenerObject) => {
+			if (typeof listener === "function") listeners.delete(listener);
+		},
+		dispatchEvent: () => false,
+	}));
+	const fire = (light: boolean) => {
+		isLight = light;
+		for (const listener of listeners) listener(new Event("change"));
+	};
+	const stop = watchSystemTheme();
+	try {
+		// Unpicked first boot follows OS live and never writes theme to storage.
+		localStorage.removeItem("userPreferences");
+		await setTheme();
+		expect(document.body.className).toBe("BetMidrash-theme");
+		fire(true);
+		expect(document.body.className).toBe("BetMidrash-Light-theme");
+		fire(false);
+		expect(document.body.className).toBe("BetMidrash-theme");
+		expect(localStorage.getItem("userPreferences")).toBeNull();
+
+		// Pre-v3 saved Onyx counts as unpicked and follows OS live.
+		localStorage.setItem("userPreferences", JSON.stringify({version: 2, theme: "Onyx"}));
+		await setTheme();
+		expect(document.body.className).toBe("BetMidrash-theme");
+		fire(true);
+		expect(document.body.className).toBe("BetMidrash-Light-theme");
+
+		// Saved Dark stays put when OS changes.
+		localStorage.setItem("userPreferences", JSON.stringify({version: 2, theme: "Dark"}));
+		await setTheme();
+		expect(document.body.className).toBe("Dark-theme");
+		fire(false);
+		expect(document.body.className).toBe("Dark-theme");
+		fire(true);
+		expect(document.body.className).toBe("Dark-theme");
+
+		// Explicit v3 Onyx stays put when OS changes.
+		localStorage.setItem("userPreferences", JSON.stringify({version: 3, theme: "Onyx"}));
+		await setTheme();
+		expect(document.body.className).toBe("Onyx-theme");
+		fire(false);
+		expect(document.body.className).toBe("Onyx-theme");
+		fire(true);
+		expect(document.body.className).toBe("Onyx-theme");
+	} finally {
+		stop();
+		spy.mockRestore();
+		localStorage.removeItem("userPreferences");
 	}
 });

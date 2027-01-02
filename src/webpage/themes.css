@@ -562,6 +562,91 @@ body {
 				calc(z + 1.089 * max(0, 0.38 - y))
 		);
 	}
+	/* BetMidrash role-colour contrast clamping: keep each role's hue while moving luminance
+	   to >= 4.5:1 against the actual row or mention-pill surface it sits on. Raw stops live on
+	   :root as --role-${id}-c1..c3 and are clamped here on the element so var() resolves per
+	   surface. Classic themes never declare --bm-userbg and remain unchanged. */
+	:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) {
+		--bm-role-min-y: 0.25;
+	}
+	:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) :is(.mentioned, .replying) {
+		--bm-role-min-y: 0.31;
+	}
+	:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .mentionMD {
+		--bm-role-min-y: 0.5;
+	}
+	:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme) .mentionMD:is(:hover, :focus-visible) {
+		--bm-role-min-y: 0.82;
+	}
+	:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme)
+		:is(.username, .mentionMD, .memberListStyle span) {
+		/* Convex blend toward D65 white (0.95047, 1, 1.08883) stays inside sRGB gamut with zero
+		   channel clipping while preserving chromaticity/hue at high luminance floors. */
+		--bm-role-c1: color(
+			from var(--userbg-c1) xyz-d65
+				calc(x + (0.95047 - x) * max(0, (var(--bm-role-min-y) - y) / max(1 - y, 0.001)))
+				max(y, var(--bm-role-min-y))
+				calc(z + (1.08883 - z) * max(0, (var(--bm-role-min-y) - y) / max(1 - y, 0.001)))
+		);
+		--bm-role-c2: color(
+			from var(--userbg-c2) xyz-d65
+				calc(x + (0.95047 - x) * max(0, (var(--bm-role-min-y) - y) / max(1 - y, 0.001)))
+				max(y, var(--bm-role-min-y))
+				calc(z + (1.08883 - z) * max(0, (var(--bm-role-min-y) - y) / max(1 - y, 0.001)))
+		);
+		--bm-role-c3: color(
+			from var(--userbg-c3) xyz-d65
+				calc(x + (0.95047 - x) * max(0, (var(--bm-role-min-y) - y) / max(1 - y, 0.001)))
+				max(y, var(--bm-role-min-y))
+				calc(z + (1.08883 - z) * max(0, (var(--bm-role-min-y) - y) / max(1 - y, 0.001)))
+		);
+		--bm-userbg: repeating-linear-gradient(
+			90deg,
+			var(--bm-role-c1),
+			var(--bm-role-c2) 30px,
+			var(--bm-role-c3) 60px,
+			var(--bm-role-c1) 90px
+		);
+	}
+	.BetMidrash-Light-theme {
+		--bm-role-max-y: 0.14;
+	}
+	.BetMidrash-Light-theme .liststyle:is(:hover, :focus-visible) {
+		--bm-role-max-y: 0.12;
+	}
+	.BetMidrash-Light-theme :is(.mentioned, .replying) {
+		--bm-role-max-y: 0.125;
+	}
+	.BetMidrash-Light-theme .mentionMD {
+		--bm-role-max-y: 0.1;
+	}
+	.BetMidrash-Light-theme .mentionMD:is(:hover, :focus-visible) {
+		--bm-role-max-y: 0.082;
+	}
+	.BetMidrash-Light-theme :is(.username, .mentionMD, .memberListStyle span) {
+		--bm-role-c1: color(
+			from var(--userbg-c1) xyz-d65 calc(x * min(1, var(--bm-role-max-y) / max(y, 0.001)))
+				calc(y * min(1, var(--bm-role-max-y) / max(y, 0.001)))
+				calc(z * min(1, var(--bm-role-max-y) / max(y, 0.001)))
+		);
+		--bm-role-c2: color(
+			from var(--userbg-c2) xyz-d65 calc(x * min(1, var(--bm-role-max-y) / max(y, 0.001)))
+				calc(y * min(1, var(--bm-role-max-y) / max(y, 0.001)))
+				calc(z * min(1, var(--bm-role-max-y) / max(y, 0.001)))
+		);
+		--bm-role-c3: color(
+			from var(--userbg-c3) xyz-d65 calc(x * min(1, var(--bm-role-max-y) / max(y, 0.001)))
+				calc(y * min(1, var(--bm-role-max-y) / max(y, 0.001)))
+				calc(z * min(1, var(--bm-role-max-y) / max(y, 0.001)))
+		);
+		--bm-userbg: repeating-linear-gradient(
+			90deg,
+			var(--bm-role-c1),
+			var(--bm-role-c2) 30px,
+			var(--bm-role-c3) 60px,
+			var(--bm-role-c1) 90px
+		);
+	}
 }
 
 /* True-black AMOLED mode (the Onyx look). */

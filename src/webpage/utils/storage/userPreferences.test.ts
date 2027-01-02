@@ -212,7 +212,52 @@ it("defaultTheme follows prefers-color-scheme: light and falls back to BetMidras
 	}
 });
 
-it("preserves saved theme choices and legacy theme migration even when system asks for light", async () => {
+it("unpicked default theme is never saved and follows matchMedia dynamically", async () => {
+	let isLight = false;
+	const spy = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+		matches: isLight && query === "(prefers-color-scheme: light)",
+		media: query,
+		onchange: null,
+		addListener: () => {},
+		removeListener: () => {},
+		addEventListener: () => {},
+		removeEventListener: () => {},
+		dispatchEvent: () => false,
+	}));
+	try {
+		const defaults = new UserPreferences();
+		expect(defaults.hasExplicitTheme).toBe(false);
+		expect(JSON.parse(JSON.stringify(defaults))).not.toHaveProperty("theme");
+		expect(defaults.theme).toBe(ThemeOption.BetMidrash);
+		isLight = true;
+		expect(defaults.theme).toBe(ThemeOption.BetMidrashLight);
+
+		isLight = false;
+		await setPreferences(new UserPreferences({emojiFont: "Twemoji"}));
+		const afterSet = JSON.parse(localStorage.getItem("userPreferences") ?? "{}") as Record<
+			string,
+			unknown
+		>;
+		expect(afterSet).not.toHaveProperty("theme");
+		expect((await getPreferences()).hasExplicitTheme).toBe(false);
+
+		await updatePreferences({accentColor: "#123456"});
+		const afterUpdate = JSON.parse(localStorage.getItem("userPreferences") ?? "{}") as Record<
+			string,
+			unknown
+		>;
+		expect(afterUpdate).not.toHaveProperty("theme");
+		const read = await getPreferences();
+		expect(read.hasExplicitTheme).toBe(false);
+		expect(read.theme).toBe(ThemeOption.BetMidrash);
+		isLight = true;
+		expect(read.theme).toBe(ThemeOption.BetMidrashLight);
+	} finally {
+		spy.mockRestore();
+	}
+});
+
+it("treats pre-v3 saved Onyx as unpicked, keeps every other saved theme, and keeps explicit v3 Onyx", async () => {
 	const matchMediaSpy = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
 		matches: query === "(prefers-color-scheme: light)",
 		media: query,
@@ -224,24 +269,82 @@ it("preserves saved theme choices and legacy theme migration even when system as
 		dispatchEvent: () => false,
 	}));
 	try {
-		for (const saved of [ThemeOption.Onyx, ThemeOption.Dark]) {
-			localStorage.setItem("userPreferences", JSON.stringify({version: 2, theme: saved}));
-			expect((await getPreferences()).theme).toBe(saved);
+		// Pre-v3 saved Onyx (v2, v1, unversioned) counts as unpicked.
+		for (const store of [
+			{version: 2, theme: ThemeOption.Onyx},
+			{version: 1, theme: ThemeOption.Onyx},
+			{theme: ThemeOption.Onyx},
+		]) {
+			localStorage.setItem("userPreferences", JSON.stringify(store));
+			const read = await getPreferences();
+			expect(read.version).toBe(3);
+			expect(read.hasExplicitTheme).toBe(false);
+			expect(read.theme).toBe(ThemeOption.BetMidrashLight);
+
+			await updatePreferences({accentColor: "#224466"});
+			const raw = JSON.parse(localStorage.getItem("userPreferences") ?? "{}") as Record<
+				string,
+				unknown
+			>;
+			expect(raw.version).toBe(3);
+			expect(raw).not.toHaveProperty("theme");
 		}
+
+		// Legacy "theme" === "Onyx" also counts as unpicked and is removed after migration.
 		localStorage.removeItem("userPreferences");
 		localStorage.setItem("theme", ThemeOption.Onyx);
 		await migrateOldPreferences();
-		expect((await getPreferences()).theme).toBe(ThemeOption.Onyx);
+		const migratedOnyx = await getPreferences();
+		expect(migratedOnyx.hasExplicitTheme).toBe(false);
+		expect(migratedOnyx.theme).toBe(ThemeOption.BetMidrashLight);
 		expect(localStorage.getItem("theme")).toBeNull();
+		expect(JSON.parse(localStorage.getItem("userPreferences") ?? "{}")).not.toHaveProperty("theme");
+
+		// Every other pre-v3 saved theme stays as it is even under light OS.
+		for (const saved of [
+			ThemeOption.Dark,
+			ThemeOption.DarkAccent,
+			ThemeOption.Fuzzy,
+			ThemeOption.Light,
+			ThemeOption.White,
+			ThemeOption.BetMidrash,
+			ThemeOption.BetMidrashLight,
+			ThemeOption.BetMidrashAmoled,
+		]) {
+			localStorage.setItem("userPreferences", JSON.stringify({version: 2, theme: saved}));
+			const read = await getPreferences();
+			expect(read.hasExplicitTheme, `keeps ${saved}`).toBe(true);
+			expect(read.theme, `keeps ${saved}`).toBe(saved);
+		}
+		localStorage.removeItem("userPreferences");
+		localStorage.setItem("theme", ThemeOption.Dark);
+		await migrateOldPreferences();
+		const migratedDark = await getPreferences();
+		expect(migratedDark.hasExplicitTheme).toBe(true);
+		expect(migratedDark.theme).toBe(ThemeOption.Dark);
+		expect(localStorage.getItem("theme")).toBeNull();
+
+		// An explicit Onyx pick written after this version saves version: 3 and stays Onyx.
+		localStorage.setItem("userPreferences", JSON.stringify({version: 2, theme: ThemeOption.Onyx}));
+		await updatePreferences({theme: ThemeOption.Onyx});
+		const rawExplicit = JSON.parse(localStorage.getItem("userPreferences") ?? "{}") as Record<
+			string,
+			unknown
+		>;
+		expect(rawExplicit.version).toBe(3);
+		expect(rawExplicit.theme).toBe(ThemeOption.Onyx);
+		const explicitOnyx = await getPreferences();
+		expect(explicitOnyx.hasExplicitTheme).toBe(true);
+		expect(explicitOnyx.theme).toBe(ThemeOption.Onyx);
 	} finally {
 		matchMediaSpy.mockRestore();
 		localStorage.removeItem("theme");
 	}
 });
 
-it("defaults to version 2 with Machloket violet primary and gold secondary", () => {
+it("defaults to version 3 with Machloket violet primary and gold secondary", () => {
 	const defaults = new UserPreferences();
-	expect(defaults.version).toBe(2);
+	expect(defaults.version).toBe(3);
 	expect(defaults.accentColor).toBe(DEFAULT_PRIMARY_COLOR);
 	expect(defaults.accentColor).toBe("#8B6CF6");
 	expect(defaults.secondaryAccentColor).toBe(DEFAULT_SECONDARY_COLOR);
@@ -255,7 +358,7 @@ it("migrates untouched legacy #5865F2 in pre-v2 stores to #8B6CF6", async () => 
 		JSON.stringify({version: 1, theme: ThemeOption.Dark, accentColor: "#5865F2"}),
 	);
 	const v1 = await getPreferences();
-	expect(v1.version).toBe(2);
+	expect(v1.version).toBe(3);
 	expect(v1.accentColor).toBe("#8B6CF6");
 	expect(v1.secondaryAccentColor).toBe("#F5A623");
 
@@ -264,7 +367,7 @@ it("migrates untouched legacy #5865F2 in pre-v2 stores to #8B6CF6", async () => 
 		JSON.stringify({theme: ThemeOption.Dark, accentColor: "#5865f2"}),
 	);
 	const unversioned = await getPreferences();
-	expect(unversioned.version).toBe(2);
+	expect(unversioned.version).toBe(3);
 	expect(unversioned.accentColor).toBe("#8B6CF6");
 	expect(unversioned.secondaryAccentColor).toBe("#F5A623");
 });
@@ -272,13 +375,13 @@ it("migrates untouched legacy #5865F2 in pre-v2 stores to #8B6CF6", async () => 
 it("preserves custom pre-v2 accentColor and explicit v2 #5865f2", async () => {
 	localStorage.setItem("userPreferences", JSON.stringify({version: 1, accentColor: "#123456"}));
 	const customV1 = await getPreferences();
-	expect(customV1.version).toBe(2);
+	expect(customV1.version).toBe(3);
 	expect(customV1.accentColor).toBe("#123456");
 	expect(customV1.secondaryAccentColor).toBe("#F5A623");
 
 	localStorage.setItem("userPreferences", JSON.stringify({version: 2, accentColor: "#5865f2"}));
 	const explicitV2 = await getPreferences();
-	expect(explicitV2.version).toBe(2);
+	expect(explicitV2.version).toBe(3);
 	expect(explicitV2.accentColor).toBe("#5865f2");
 });
 
@@ -312,7 +415,7 @@ it.each([
 ])("treats malformed or pre-v2 version %j as pre-v2 and migrates legacy accent", async (stored) => {
 	localStorage.setItem("userPreferences", JSON.stringify(stored));
 	const read = await getPreferences();
-	expect(read.version).toBe(2);
+	expect(read.version).toBe(3);
 	expect(read.accentColor).toBe("#8B6CF6");
 	expect(read.secondaryAccentColor).toBe("#F5A623");
 });
@@ -349,7 +452,7 @@ it("migrates pre-v2 legacy #5865F2 when updatePreferences writes an unrelated fi
 	);
 	await updatePreferences({theme: ThemeOption.Dark});
 	const read = await getPreferences();
-	expect(read.version).toBe(2);
+	expect(read.version).toBe(3);
 	expect(read.theme).toBe(ThemeOption.Dark);
 	expect(read.accentColor).toBe("#8B6CF6");
 	expect(read.secondaryAccentColor).toBe("#F5A623");

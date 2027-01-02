@@ -351,3 +351,43 @@ it("persists both primary and secondary colors together", async () => {
 		expect(saved.secondaryAccentColor).toBe("#ee8833");
 	});
 });
+
+it("saving another Appearance setting without touching Theme keeps theme unpicked, while picking Onyx persists v3 Onyx", async () => {
+	const {selectByLabel, colorByLabel} = await openSettings();
+	const themeSelect = selectByLabel(I18n.localuser["theme:"]());
+	const accentInput = colorByLabel(I18n.localuser.accentColor());
+
+	// Submit both without changing themeSelect (mirrors clicking Save after editing accent only).
+	const colorEl = accentInput.input.deref()!;
+	colorEl.value = "#336699";
+	colorEl.dispatchEvent(new Event("input"));
+	themeSelect.submit();
+	accentInput.submit();
+
+	await vi.waitFor(async () => {
+		expect((await getPreferences()).accentColor).toBe("#336699");
+	});
+	const rawUnpicked = JSON.parse(localStorage.getItem("userPreferences") ?? "{}") as Record<
+		string,
+		unknown
+	>;
+	expect(rawUnpicked).not.toHaveProperty("theme");
+	expect((await getPreferences()).hasExplicitTheme).toBe(false);
+
+	// Picking Onyx explicitly saves version 3 with theme: "Onyx".
+	const onyxIndex = themeSelect.options.indexOf(I18n.localuser.themeNames.Onyx());
+	expect(onyxIndex).toBeGreaterThanOrEqual(0);
+	changeSelect(themeSelect, onyxIndex);
+	themeSelect.submit();
+
+	await vi.waitFor(async () => {
+		expect(document.body.className).toBe("Onyx-theme");
+	});
+	const rawOnyx = JSON.parse(localStorage.getItem("userPreferences") ?? "{}") as Record<
+		string,
+		unknown
+	>;
+	expect(rawOnyx.version).toBe(3);
+	expect(rawOnyx.theme).toBe(ThemeOption.Onyx);
+	expect((await getPreferences()).hasExplicitTheme).toBe(true);
+});

@@ -45,16 +45,55 @@ test("theme change in Appearance updates body theme class and persists across a 
 	await expect(page.locator("body")).not.toHaveClass(/\bBetMidrash-theme\b/);
 });
 
-test("fresh boot with light OS scheme defaults to BetMidrash-Light without overwriting saved choices", async ({
+test("unpicked theme tracks OS light/dark live, pre-v3 Onyx moves, saved Dark and explicit v3 Onyx stay", async ({
 	page,
 }) => {
-	await page.emulateMedia({colorScheme: "light"});
+	// 1. First boot on dark follows OS live to light without saving theme.
+	await page.emulateMedia({colorScheme: "dark"});
 	await openMockChannel(page);
+	await expect(page.locator("body")).toHaveClass(/\bBetMidrash-theme\b/);
+	await page.emulateMedia({colorScheme: "light"});
 	await expect(page.locator("body")).toHaveClass(/\bBetMidrash-Light-theme\b/);
+	expect(
+		await page.evaluate(() => {
+			const raw = JSON.parse(localStorage.getItem("userPreferences") ?? "{}") as Record<
+				string,
+				unknown
+			>;
+			return raw.theme;
+		}),
+	).toBeUndefined();
 
+	// 2. Pre-v3 saved Onyx (no explicit-pick record) counts as unpicked and moves to default.
 	await page.evaluate(() => {
 		localStorage.setItem("userPreferences", JSON.stringify({version: 2, theme: "Onyx"}));
 	});
+	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_CHANNEL_ID}`);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await expect(page.locator("body")).toHaveClass(/\bBetMidrash-Light-theme\b/);
+	await expect(page.locator("body")).not.toHaveClass(/\bOnyx-theme\b/);
+
+	// 3. Saved Dark stays Dark even under light OS.
+	await page.evaluate(() => {
+		localStorage.setItem("userPreferences", JSON.stringify({version: 2, theme: "Dark"}));
+	});
+	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_CHANNEL_ID}`);
+	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
+	await expect(page.locator("body")).toHaveClass(/\bDark-theme\b/);
+
+	// 4. An explicit Onyx pick saved in Settings stays Onyx across reload and OS changes.
+	const appearance = await openSettingsCard(page, "App settings", "Appearance", "#card-appearance");
+	const themeSelect = appearance
+		.locator(".optionElement")
+		.filter({has: page.locator("span", {hasText: /^Theme$/})})
+		.locator("select");
+	await themeSelect.selectOption({label: "Onyx"});
+	await page.locator(".savediv button").click();
+	await expect(page.locator("body")).toHaveClass(/\bOnyx-theme\b/);
+	await page.emulateMedia({colorScheme: "dark"});
+	await page.emulateMedia({colorScheme: "light"});
+	await expect(page.locator("body")).toHaveClass(/\bOnyx-theme\b/);
+
 	await page.goto(`/channels/${MOCK_GUILD_ID}/${MOCK_CHANNEL_ID}`);
 	await expect(page.locator("#loading")).toHaveClass(/doneloading/, {timeout: 15_000});
 	await expect(page.locator("body")).toHaveClass(/\bOnyx-theme\b/);

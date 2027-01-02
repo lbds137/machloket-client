@@ -4774,9 +4774,12 @@ class Localuser {
 				prevOnHide();
 				applyAccentColors(savedPrimary, savedSecondary);
 			};
-			appearance.addSelect(
+			let themeTouched = false;
+			const themeSelect = appearance.addSelect(
 				I18n.localuser["theme:"](),
 				async (_) => {
+					if (!themeTouched) return;
+					themeTouched = false;
 					prefs.theme = themes[_] as ThemeOption;
 					await updatePreferences({theme: prefs.theme});
 
@@ -4799,6 +4802,9 @@ class Localuser {
 					],
 				},
 			);
+			themeSelect.watchForChange(() => {
+				themeTouched = true;
+			});
 			const primaryInput = appearance.addColorInput(
 				I18n.localuser.accentColor(),
 				async (value) => {
