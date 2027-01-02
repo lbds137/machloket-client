@@ -48,7 +48,7 @@ function mountInFrame(width: number, themeClass: string, extraCss = "") {
 	frame.style.cssText = `width: ${width}px; height: 900px; border: 0`;
 	document.body.append(frame);
 	const doc = frame.contentDocument!;
-	doc.head.insertAdjacentHTML("beforeend", `<style>${themesCss}\n${styleCss}\n${extraCss}</style>`);
+	doc.head.insertAdjacentHTML("beforeend", `<style>${styleCss}\n${themesCss}\n${extraCss}</style>`);
 	doc.body.className = themeClass;
 	return {doc, win: frame.contentWindow!};
 }
@@ -476,5 +476,25 @@ describe("TASK-413: role=alert, aria-describedby, edit clear, and resubmit clear
 		expect(emailInput.hasAttribute("aria-invalid")).toBe(false);
 		expect(emailInput.hasAttribute("aria-describedby")).toBe(false);
 		expect(check.hasAttribute("aria-describedby")).toBe(false);
+	});
+
+	it("renders HTML-like error messages as plain text and wraps long unbreakable tokens at 412px", () => {
+		const {doc} = mountInFrame(412, "BetMidrash-theme");
+		const opt = new Options("Wrap", undefined as never);
+		const form = opt.addForm("", () => {}, {submitText: "Save", vsmaller: true});
+		const email = form.addTextInput("Email:", "email");
+		const formEl = form.generateHTML();
+		makeAuthWrapper(doc, formEl);
+
+		const payload = '<img src=x onerror="window.__xss=1">' + "a".repeat(80);
+		form.error("email", payload);
+
+		const row = form.options.html.get(email)!.deref()!;
+		const errEl = row.querySelector<HTMLElement>(".suberrora")!;
+		expect(errEl.querySelector("img")).toBeNull();
+		expect(errEl.textContent).toBe(payload);
+		expect(errEl.getBoundingClientRect().right).toBeLessThanOrEqual(
+			formEl.getBoundingClientRect().right + 0.5,
+		);
 	});
 });

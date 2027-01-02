@@ -3874,6 +3874,7 @@ class Form implements OptionsElement<object> {
 			const div = document.createElement("div");
 			div.id = "form-error-" + ++Form.nextErrorId;
 			div.setAttribute("role", "alert");
+			// `.suberror` is retained for existing test/e2e selector compatibility (the fade animation was removed).
 			div.classList.add("suberror", "suberrora");
 			e.append(div);
 			element = div;
@@ -3911,6 +3912,9 @@ class Form implements OptionsElement<object> {
 		if (!Form.errorClearBound.has(e)) {
 			Form.errorClearBound.add(e);
 			const onEdit = (ev: Event) => {
+				if (!e.querySelector(':scope > .suberror, :scope > .suberrora, [aria-invalid="true"]')) {
+					return;
+				}
 				const target = ev.target;
 				if (!(target instanceof HTMLElement)) return;
 				const owner = target.closest(".optionElement");
