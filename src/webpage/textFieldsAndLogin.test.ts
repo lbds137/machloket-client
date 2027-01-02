@@ -6,7 +6,7 @@ import styleCss from "./public/style.css?inline";
 import themesCss from "./themes.css?inline";
 
 const {Localuser} = await import("./localuser");
-const {Form} = await import("./settings");
+const {Form, Options} = await import("./settings");
 const {InteractionModal} = await import("./interactions/modal");
 const {I18n} = await import("./i18n");
 await I18n.done;
@@ -58,20 +58,58 @@ const UNIFIED_FIELDS: [string, string, string, boolean][] = [
 	["no-type input", `<input>`, "input", false],
 	["textarea", `<textarea></textarea>`, "textarea", false],
 	["select", `<select><option>One</option></select>`, "select", false],
-	["outerTypeBox", `<div class="outerTypeBox"><div id="typebox" contenteditable="true"></div></div>`, ".outerTypeBox", false],
+	[
+		"outerTypeBox",
+		`<div class="outerTypeBox"><div id="typebox" contenteditable="true"></div></div>`,
+		".outerTypeBox",
+		false,
+	],
 	["searchBox", `<div contenteditable="true" class="searchBox"></div>`, ".searchBox", false],
 	["searchGifBar", `<input class="searchGifBar">`, ".searchGifBar", false],
 	["editMessage", `<div contenteditable="true" class="editMessage"></div>`, ".editMessage", false],
 	["fancySelect", `<div class="fancySelect"><input type="text"></div>`, ".fancySelect", false],
 	["settingsCard input", `<div class="settingsCard"><input type="text"></div>`, "input", true],
-	["settingsCard textarea", `<div class="settingsCard"><textarea></textarea></div>`, "textarea", true],
-	["settingsCard select", `<div class="settingsCard"><select><option>A</option></select></div>`, "select", true],
+	[
+		"settingsCard textarea",
+		`<div class="settingsCard"><textarea></textarea></div>`,
+		"textarea",
+		true,
+	],
+	[
+		"settingsCard select",
+		`<div class="settingsCard"><select><option>A</option></select></div>`,
+		"select",
+		true,
+	],
 	["interactionModalInput", `<input class="interactionModalInput">`, "input", false],
 	["automodField input", `<div class="automodField"><input type="text"></div>`, "input", true],
-	["automodField textarea", `<div class="automodField"><textarea></textarea></div>`, "textarea", true],
-	["automodField select", `<div class="automodField"><select><option>A</option></select></div>`, "select", true],
-	["automodActionDetails input", `<div class="automodActionDetails"><input type="text"></div>`, "input", true],
-	["automodActionDetails select", `<div class="automodActionDetails"><select><option>A</option></select></div>`, "select", true],
+	[
+		"automodField textarea",
+		`<div class="automodField"><textarea></textarea></div>`,
+		"textarea",
+		true,
+	],
+	[
+		"automodField select",
+		`<div class="automodField"><select><option>A</option></select></div>`,
+		"select",
+		true,
+	],
+	[
+		"automodActionDetails input",
+		`<div class="automodActionDetails"><input type="text"></div>`,
+		"input",
+		false,
+	],
+	[
+		"automodActionDetails select",
+		`<div class="automodActionDetails"><select><option>A</option></select></div>`,
+		"select",
+		false,
+	],
+	["settingsSearch", `<input type="text" class="settingsSearch">`, "input", false],
+	["profile input", `<div class="profile hypoprofile"><input></div>`, "input", false],
+	["emojiNameInput", `<input type="text" class="emojiNameInput">`, "input", false],
 ];
 
 let frame: HTMLIFrameElement | undefined;
@@ -137,7 +175,10 @@ function luminance([r, g, b]: [number, number, number, number]): number {
 	return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-function contrast(a: [number, number, number, number], b: [number, number, number, number]): number {
+function contrast(
+	a: [number, number, number, number],
+	b: [number, number, number, number],
+): number {
 	const la = luminance(a);
 	const lb = luminance(b);
 	return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
@@ -162,19 +203,21 @@ describe("Unit B Part 3: BetMidrash unified corners and background", () => {
 		it(`unifies borderRadius=2px and field-bg on every text field in ${theme}`, () => {
 			const {doc, win} = mountInFrame(1280, theme);
 			const expectedBg = resolveColor(doc, win, "var(--field-bg)");
+			const expectedCardBg = resolveColor(doc, win, "var(--field-bg-card)");
 			const failures: string[] = [];
 
-			for (const [label, html, boxSel] of UNIFIED_FIELDS) {
+			for (const [label, html, boxSel, isCardField] of UNIFIED_FIELDS) {
 				const wrap = doc.createElement("div");
 				wrap.innerHTML = html;
 				doc.body.append(wrap);
 				const box = wrap.querySelector<HTMLElement>(boxSel)!;
 				const cs = win.getComputedStyle(box);
+				const wantBg = isCardField ? expectedCardBg : expectedBg;
 				if (cs.borderRadius !== "2px") {
 					failures.push(`${label}: borderRadius=${cs.borderRadius} (expected 2px)`);
 				}
-				if (cs.backgroundColor !== expectedBg) {
-					failures.push(`${label}: bg=${cs.backgroundColor} (expected ${expectedBg})`);
+				if (cs.backgroundColor !== wantBg) {
+					failures.push(`${label}: bg=${cs.backgroundColor} (expected ${wantBg})`);
 				}
 				wrap.remove();
 			}
@@ -196,73 +239,143 @@ describe("Unit B Part 3: BetMidrash unified corners and background", () => {
 
 describe("Unit B Part 3: hover, focus, error, and disabled states", () => {
 	it("shows distinct hover, focus (inset + >=3:1), error (>=3:1 across all surfaces), and disabled cues across all 9 themes", async () => {
-		for (const theme of ALL_THEMES) {
-			const {doc, win} = mountInFrame(1280, theme);
-			const borderHover = resolveColor(doc, win, "var(--field-border-hover)");
-			const borderFocus = resolveColor(doc, win, "var(--field-border-focus)");
-			const borderError = resolveColor(doc, win, "var(--field-border-error)");
-			const disabledOpacity = parseFloat(
-				win.getComputedStyle(doc.body).getPropertyValue("--disabled-opacity").trim(),
-			);
+		const styleEl = document.createElement("style");
+		styleEl.textContent = `${themesCss}\n${styleCss}\n* { transition: none !important; animation: none !important; }`;
+		document.head.append(styleEl);
+		const prevClass = document.body.className;
+		const wrap = document.createElement("div");
+		document.body.append(wrap);
+		try {
+			for (const theme of ALL_THEMES) {
+				document.body.className = theme;
+				wrap.replaceChildren();
+				const borderHover = resolveColor(document, window, "var(--field-border-hover)");
+				const borderFocus = resolveColor(document, window, "var(--field-border-focus)");
+				const borderError = resolveColor(document, window, "var(--field-border-error)");
+				const disabledOpacity = parseFloat(
+					window.getComputedStyle(document.body).getPropertyValue("--disabled-opacity").trim(),
+				);
 
-			const input = doc.createElement("input");
-			input.type = "text";
-			doc.body.append(input);
+				const input = document.createElement("input");
+				input.type = "text";
+				wrap.append(input);
 
-			// Hover
-			await userEvent.hover(input);
-			expect(win.getComputedStyle(input).borderTopColor, `${theme} hover`).toBe(borderHover);
-			await userEvent.unhover(input);
+				// Hover
+				await userEvent.hover(input);
+				expect(window.getComputedStyle(input).borderTopColor, `${theme} hover`).toBe(borderHover);
+				await userEvent.unhover(input);
 
-			// Focus
-			input.focus();
-			const focusCs = win.getComputedStyle(input);
-			expect(focusCs.borderTopColor, `${theme} focus border`).toBe(borderFocus);
-			expect(focusCs.boxShadow, `${theme} focus inset`).toContain("inset");
+				// Focus
+				input.focus();
+				const focusCs = window.getComputedStyle(input);
+				expect(focusCs.borderTopColor, `${theme} focus border`).toBe(borderFocus);
+				expect(focusCs.boxShadow, `${theme} focus inset`).toContain("inset");
 
-			// Error border + contrast against every surface
-			input.blur();
-			input.setAttribute("aria-invalid", "true");
-			const errCs = win.getComputedStyle(input);
-			expect(errCs.borderTopColor, `${theme} invalid border`).toBe(borderError);
-			expect(errCs.boxShadow, `${theme} invalid inset`).toContain("inset");
+				// Error border + contrast against every surface
+				input.blur();
+				input.setAttribute("aria-invalid", "true");
+				const errCs = window.getComputedStyle(input);
+				expect(errCs.borderTopColor, `${theme} invalid border`).toBe(borderError);
+				expect(errCs.boxShadow, `${theme} invalid inset`).toContain("inset");
 
-			const errBg = toRgba(errCs.backgroundColor);
-			const errFg = toRgba(borderError);
-			for (const surface of TEXT_SURFACES) {
-				const under = toRgba(resolveColor(doc, win, `var(${surface})`));
-				const ratio = contrast(over(errFg, over(errBg, under)), under);
-				expect(ratio, `${theme} error border on ${surface}`).toBeGreaterThanOrEqual(3);
+				const errBg = toRgba(errCs.backgroundColor);
+				const errFg = toRgba(borderError);
+				for (const surface of TEXT_SURFACES) {
+					const under = toRgba(resolveColor(document, window, `var(${surface})`));
+					const ratio = contrast(over(errFg, over(errBg, under)), under);
+					expect(ratio, `${theme} error border on ${surface}`).toBeGreaterThanOrEqual(3);
+				}
+
+				// Focused + invalid keeps error border and shows focus outline
+				input.focus();
+				const bothCs = window.getComputedStyle(input);
+				expect(bothCs.borderTopColor, `${theme} focus+invalid border`).toBe(borderError);
+				expect(bothCs.outlineStyle, `${theme} focus+invalid outlineStyle`).toBe("solid");
+				expect(bothCs.outlineColor, `${theme} focus+invalid outlineColor`).toBe(borderFocus);
+
+				// Hovering an invalid input or focusing an invalid input inside .settingsCard keeps error border
+				input.blur();
+				await userEvent.hover(input);
+				expect(window.getComputedStyle(input).borderTopColor, `${theme} hover+invalid`).toBe(
+					borderError,
+				);
+				await userEvent.unhover(input);
+
+				const cardWrap = document.createElement("div");
+				cardWrap.className = "settingsCard";
+				const cardInput = document.createElement("input");
+				cardInput.type = "text";
+				cardInput.setAttribute("aria-invalid", "true");
+				cardWrap.append(cardInput);
+				wrap.append(cardWrap);
+				cardInput.focus();
+				expect(
+					window.getComputedStyle(cardInput).borderTopColor,
+					`${theme} settingsCard focus+invalid`,
+				).toBe(borderError);
+				cardWrap.remove();
+
+				// Disabled input and read-only composer
+				input.removeAttribute("aria-invalid");
+				input.disabled = true;
+				const disCs = window.getComputedStyle(input);
+				expect(parseFloat(disCs.opacity), `${theme} disabled opacity`).toBeCloseTo(
+					disabledOpacity,
+					2,
+				);
+				expect(disCs.cursor, `${theme} disabled cursor`).toBe("not-allowed");
+
+				const composer = document.createElement("div");
+				composer.className = "outerTypeBox";
+				composer.innerHTML = `<div id="typebox" contenteditable="false"></div>`;
+				wrap.append(composer);
+				const disComposerCs = window.getComputedStyle(composer);
+				expect(parseFloat(disComposerCs.opacity), `${theme} disabled composer opacity`).toBeCloseTo(
+					disabledOpacity,
+					2,
+				);
+				expect(disComposerCs.cursor, `${theme} disabled composer cursor`).toBe("not-allowed");
 			}
-
-			// Focused + invalid keeps error border and shows focus outline
-			input.focus();
-			const bothCs = win.getComputedStyle(input);
-			expect(bothCs.borderTopColor, `${theme} focus+invalid border`).toBe(borderError);
-			expect(bothCs.outlineStyle, `${theme} focus+invalid outlineStyle`).toBe("solid");
-			expect(bothCs.outlineColor, `${theme} focus+invalid outlineColor`).toBe(borderFocus);
-
-			// Disabled input and read-only composer
-			input.removeAttribute("aria-invalid");
-			input.disabled = true;
-			const disCs = win.getComputedStyle(input);
-			expect(parseFloat(disCs.opacity), `${theme} disabled opacity`).toBeCloseTo(disabledOpacity, 2);
-			expect(disCs.cursor, `${theme} disabled cursor`).toBe("not-allowed");
-
-			const composer = doc.createElement("div");
-			composer.className = "outerTypeBox";
-			composer.innerHTML = `<div id="typebox" contenteditable="false"></div>`;
-			doc.body.append(composer);
-			const disComposerCs = win.getComputedStyle(composer);
-			expect(parseFloat(disComposerCs.opacity), `${theme} disabled composer opacity`).toBeCloseTo(
-				disabledOpacity,
-				2,
-			);
-			expect(disComposerCs.cursor, `${theme} disabled composer cursor`).toBe("not-allowed");
-
-			frame!.remove();
-			frame = undefined;
+		} finally {
+			wrap.remove();
+			styleEl.remove();
+			document.body.className = prevClass;
 		}
+	});
+
+	it("applies focus border and inset ring to specialized text fields", () => {
+		const {doc, win} = mountInFrame(1280, "BetMidrash-theme");
+		const borderFocus = resolveColor(doc, win, "var(--field-border-focus)");
+		const specialized: [string, string, string][] = [
+			["automodField input", `<div class="automodField"><input type="text"></div>`, "input"],
+			[
+				"automodActionDetails input",
+				`<div class="automodActionDetails"><input type="text"></div>`,
+				"input",
+			],
+			["searchGifBar", `<input class="searchGifBar">`, "input"],
+			["interactionModalInput", `<input class="interactionModalInput">`, "input"],
+			["settingsSearch", `<input type="text" class="settingsSearch">`, "input"],
+			["profile input", `<div class="profile hypoprofile"><input></div>`, "input"],
+			["emojiNameInput", `<input type="text" class="emojiNameInput">`, "input"],
+		];
+		const failures: string[] = [];
+		for (const [label, html, sel] of specialized) {
+			const wrap = doc.createElement("div");
+			wrap.innerHTML = html;
+			doc.body.append(wrap);
+			const el = wrap.querySelector<HTMLElement>(sel)!;
+			el.focus();
+			const cs = win.getComputedStyle(el);
+			if (cs.borderTopColor !== borderFocus) {
+				failures.push(`${label}: borderTopColor=${cs.borderTopColor} (expected ${borderFocus})`);
+			}
+			if (!cs.boxShadow.includes("inset")) {
+				failures.push(`${label}: missing inset focus ring (boxShadow=${cs.boxShadow})`);
+			}
+			wrap.remove();
+		}
+		expect(failures).toEqual([]);
 	});
 });
 
@@ -298,7 +411,7 @@ describe("Unit B Part 3: Login and Register button width matches fields", () => 
 
 describe("Unit B Part 3: aria-invalid wiring in Form and InteractionModal", () => {
 	it("sets aria-invalid on Form.makeError and clears on edit or Form.clearError", () => {
-		const form = new Form("/test", () => {});
+		const form = new Form("test", new Options("test", undefined as never), () => {});
 		const email = form.addTextInput("Email", "email");
 		const html = form.generateHTML();
 		document.body.append(html);
@@ -362,28 +475,36 @@ describe("Unit B Part 3: aria-invalid wiring in Form and InteractionModal", () =
 
 describe("Unit B Part 3: CSS source guard", () => {
 	it("routes unified text-field rules through --field-* tokens", () => {
-		const outerMatch = styleCss.match(/\.outerTypeBox\s*\{([^}]*)\}/)?.[1] ?? "";
+		const outerMatch = styleCss.match(/^\.outerTypeBox\s*\{([^}]*)\}/m)?.[1] ?? "";
 		expect(outerMatch).toContain("var(--field-bg)");
 		expect(outerMatch).toContain("var(--field-border)");
 		expect(outerMatch).toContain("var(--field-radius)");
 
-		const searchMatch = styleCss.match(/\.searchBox\s*\{([^}]*)\}/)?.[1] ?? "";
+		const searchMatch = styleCss.match(/^\.searchBox\s*\{([^}]*)\}/m)?.[1] ?? "";
 		expect(searchMatch).toContain("var(--field-bg)");
 		expect(searchMatch).toContain("var(--field-border)");
 		expect(searchMatch).toContain("var(--field-radius)");
 
-		const gifMatch = styleCss.match(/\.searchGifBar\s*\{([^}]*)\}/)?.[1] ?? "";
+		const gifMatch = styleCss.match(/^\.searchGifBar\s*\{([^}]*)\}/m)?.[1] ?? "";
 		expect(gifMatch).toContain("var(--field-bg)");
 		expect(gifMatch).toContain("var(--field-border)");
 		expect(gifMatch).toContain("var(--field-radius)");
 
-		const modalMatch = styleCss.match(/\.interactionModalInput\s*\{([^}]*)\}/)?.[1] ?? "";
+		const modalMatch = styleCss.match(/^\.interactionModalInput\s*\{([^}]*)\}/m)?.[1] ?? "";
 		expect(modalMatch).toContain("var(--field-bg)");
 		expect(modalMatch).toContain("var(--field-border)");
 		expect(modalMatch).toContain("var(--field-radius)");
 
-		const createMatch = styleCss.match(/\.createAccount\s*\{([^}]*)\}/)?.[1] ?? "";
+		const createMatch = styleCss.match(/^\.createAccount\s*\{([^}]*)\}/m)?.[1] ?? "";
 		expect(createMatch).not.toContain("width: 94%");
 		expect(createMatch).toContain("calc(100% - 32px)");
+	});
+
+	it("disables --field-transition under prefers-reduced-motion: reduce", () => {
+		const reducedBlock =
+			themesCss.match(
+				/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)\s*\{([\s\S]*?\}\s*\})/,
+			)?.[1] ?? "";
+		expect(reducedBlock).toContain("--field-transition: none");
 	});
 });
