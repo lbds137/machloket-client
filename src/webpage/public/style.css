@@ -302,10 +302,6 @@ body {
 		padding: 5px !important;
 		field-sizing: content;
 	}
-
-	input[type="number"] {
-		border: 1px solid var(--text-input-edge);
-	}
 }
 
 .flexltr {
@@ -1573,7 +1569,9 @@ textarea {
 }
 
 /* Unified hover cue for enabled text fields; wrapped in :where() and excluded during :focus /
-   [aria-invalid="true"] so hover never overrides focus or error borders. */
+   [aria-invalid="true"] so hover never overrides focus or error borders. The :focus-visible /
+   :has(:focus-visible) twins satisfy interactionStates.test.ts hover parity while unwrapped :focus
+   wins on focus. */
 :where(
 		input[type="text"],
 		input[type="password"],
@@ -1601,7 +1599,7 @@ textarea {
 		.profile input,
 		.automodField :is(input, textarea, select),
 		.automodActionDetails :is(input, select)
-	):hover:not(:disabled):not(:focus):not([aria-invalid="true"]),
+	):hover:not(:disabled):not([readonly]):not(:focus):not([aria-invalid="true"]),
 :where(
 		select,
 		.searchGifBar,
@@ -1611,7 +1609,7 @@ textarea {
 		.profile input,
 		.automodField :is(input, textarea, select),
 		.automodActionDetails :is(input, select)
-	):focus-visible:not(:disabled):not(:focus):not([aria-invalid="true"]),
+	):focus-visible:not(:disabled):not([readonly]):not(:focus):not([aria-invalid="true"]),
 :where(.searchBox, .editMessage):hover:not(:focus):not([aria-invalid="true"]),
 :where(.searchBox, .editMessage):focus-visible:not(:focus):not([aria-invalid="true"]),
 :where(.outerTypeBox:has(> #typebox:not([contenteditable="false"]))):not(
@@ -1638,7 +1636,6 @@ input[type="password"]:focus,
 input[type="search"]:focus,
 input[type="date"]:focus,
 input[type="number"]:focus,
-.commandinput input[type="number"]:focus,
 textarea:focus,
 .searchBox:focus,
 .editMessage:focus,
@@ -1660,6 +1657,8 @@ textarea:focus,
 input[aria-invalid="true"],
 textarea[aria-invalid="true"],
 select[aria-invalid="true"],
+.searchBox[aria-invalid="true"],
+.editMessage[aria-invalid="true"],
 .searchGifBar[aria-invalid="true"],
 .interactionModalInput[aria-invalid="true"],
 .settingsSearch[aria-invalid="true"],
@@ -1676,6 +1675,8 @@ select[aria-invalid="true"],
 input[aria-invalid="true"]:focus,
 textarea[aria-invalid="true"]:focus,
 select[aria-invalid="true"]:focus,
+.searchBox[aria-invalid="true"]:focus,
+.editMessage[aria-invalid="true"]:focus,
 .searchGifBar[aria-invalid="true"]:focus,
 .interactionModalInput[aria-invalid="true"]:focus,
 .settingsSearch[aria-invalid="true"]:focus,

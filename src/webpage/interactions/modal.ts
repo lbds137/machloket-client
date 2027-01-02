@@ -93,7 +93,7 @@ type Field = {
 };
 
 const INVALID_CONTROL_SELECTOR =
-	'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), textarea, select';
+	'input:not([type="checkbox" i]):not([type="radio" i]):not([type="file" i]):not([type="hidden" i]):not([type="color" i]):not([type="range" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]):not([type="image" i]), textarea, select';
 const invalidClearBound = new WeakSet<HTMLElement>();
 
 function setFieldInvalid(field: Field, invalid: boolean) {

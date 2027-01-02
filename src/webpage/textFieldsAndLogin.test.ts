@@ -315,6 +315,37 @@ describe("Unit B Part 3: hover, focus, error, and disabled states", () => {
 				).toBe(borderError);
 				cardWrap.remove();
 
+				// Command number input and contenteditable searchBox/editMessage keep error border.
+				const cmdWrap = document.createElement("div");
+				cmdWrap.className = "commandinput";
+				cmdWrap.innerHTML = `<input type="number" aria-invalid="true">`;
+				wrap.append(cmdWrap);
+				const cmdInput = cmdWrap.querySelector("input")!;
+				expect(
+					window.getComputedStyle(cmdInput).borderTopColor,
+					`${theme} cmd number invalid`,
+				).toBe(borderError);
+				cmdInput.focus();
+				expect(
+					window.getComputedStyle(cmdInput).borderTopColor,
+					`${theme} cmd number focus+invalid`,
+				).toBe(borderError);
+				cmdWrap.remove();
+
+				const sb = document.createElement("div");
+				sb.className = "searchBox";
+				sb.contentEditable = "true";
+				sb.setAttribute("aria-invalid", "true");
+				wrap.append(sb);
+				expect(window.getComputedStyle(sb).borderTopColor, `${theme} searchBox invalid`).toBe(
+					borderError,
+				);
+				sb.focus();
+				expect(window.getComputedStyle(sb).borderTopColor, `${theme} searchBox focus+invalid`).toBe(
+					borderError,
+				);
+				sb.remove();
+
 				// Disabled input and read-only composer
 				input.removeAttribute("aria-invalid");
 				input.disabled = true;
@@ -500,11 +531,11 @@ describe("Unit B Part 3: CSS source guard", () => {
 		expect(createMatch).toContain("calc(100% - 32px)");
 	});
 
-	it("disables --field-transition under prefers-reduced-motion: reduce", () => {
+	it("disables --field-transition with valid transition value under prefers-reduced-motion: reduce", () => {
 		const reducedBlock =
 			themesCss.match(
 				/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)\s*\{([\s\S]*?\}\s*\})/,
 			)?.[1] ?? "";
-		expect(reducedBlock).toContain("--field-transition: none");
+		expect(reducedBlock).toContain("--field-transition: border-color 0s, box-shadow 0s");
 	});
 });
