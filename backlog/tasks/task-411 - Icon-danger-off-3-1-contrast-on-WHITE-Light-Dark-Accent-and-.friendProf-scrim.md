@@ -1,10 +1,10 @@
 ---
 id: TASK-411
 title: Icon danger/off 3:1 contrast on WHITE/Light/Dark-Accent and .friendProf scrim
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2027-01-02T04:09:10Z'
-updated_date: '2027-01-02T04:40:09Z'
+updated_date: '2027-01-02T10:35:59Z'
 labels:
   - a11y
   - themes
