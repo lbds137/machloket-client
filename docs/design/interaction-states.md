@@ -15,7 +15,7 @@ Defined on `body` (inherited by every theme and overridden under `prefers-reduce
 | `--focus-ring-width`        | `2px`                                                                                     | same           | Focus ring thickness (paired with `var(--focus)`)                              |
 | `--text-input-edge`         | `color-mix(in srgb, var(--primary-text) 78%, transparent)`                                | same           | Resting edge of every text field, at 3:1 or more on every theme (WCAG 1.4.11)  |
 
-Theme-specific surface hover tokens (`--primary-hover`, `--secondary-hover`, `--button-hover`, `--channel-hover`, `--sidebar-hover`, `--dock-hover`, `--settings-panel-hover`, `--spoiler-hover`, `--mention`) remain the surface hover palette for their respective panes. Hardcoded literal colours (`#hex`, `rgb()`, `rgba()`, named colours) are forbidden in interaction-state rules; the sole documented exception is the dual `#000000` + `#ffffff` high-contrast focus ring and dark scrim over arbitrary user media frames (`.gifPauseBtn`, `.messageimgdiv` focus halo, `img.animatedGif`).
+Theme-specific surface hover tokens (`--primary-hover`, `--secondary-hover`, `--button-hover`, `--channel-hover`, `--sidebar-hover`, `--dock-hover`, `--settings-panel-hover`, `--spoiler-hover`, `--mention`) remain the surface hover palette for their respective panes. Hardcoded literal colours (`#hex`, `rgb()`, `rgba()`, named colours) are forbidden in interaction-state rules; the sole documented exception is the dual `#000000` + `#ffffff` high-contrast focus ring and dark scrim over arbitrary user media/banner frames (`.gifPauseBtn`, `.friendProf`, `.messageimgdiv` focus halo, `img.animatedGif`).
 
 ## Control Classes
 
@@ -74,7 +74,7 @@ Only browser scrollbar pseudo-elements (`::-webkit-scrollbar-track:hover`, `::-w
 
 ## Reduced Motion
 
-`@media (prefers-reduced-motion: reduce)` sets `--interactive-press-scale: 1` in `src/webpage/themes.css` (after the `body` token block so it wins stylesheet load order) and disables hover transforms on `.reaction` and `.emojiSelect` at the end of `src/webpage/public/style.css` (after their hover rules so it wins the cascade), leaving surface tint, border, and underline cues without motion.
+`@media (prefers-reduced-motion: reduce)` sets `--interactive-press-scale: 1` in `src/webpage/themes.css` (after the `body` token block so it wins stylesheet load order) and disables hover transforms on `.reaction` and `.emojiSelect` at the end of `src/webpage/public/style.css` (after their hover rules so it wins the cascade), leaving surface tint, border, and underline cues without motion. Short 150 ms colour-only fades (`transition: background 0.15s ease` on icon colour lifts) carry no spatial movement or scaling and are intentionally retained under `prefers-reduced-motion: reduce` (WCAG 2.3.3), while press scales, hover transforms, and `--field-transition` are neutralised.
 
 ## Scope & Generalization Note
 

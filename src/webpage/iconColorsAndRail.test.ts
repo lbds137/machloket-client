@@ -148,7 +148,10 @@ describe("icon colour role tokens and CSS source guard", () => {
 			const resolved = resolveColor(doc, win, `var(${token})`);
 			expect(toRgba(resolved)[3], `${theme} ${token} paints`).toBeGreaterThan(0);
 		}
-		expect(bodyStyle.getPropertyValue("--icon-active").trim(), `${theme} drops unused --icon-active`).toBe("");
+		expect(
+			bodyStyle.getPropertyValue("--icon-active").trim(),
+			`${theme} drops unused --icon-active`,
+		).toBe("");
 	});
 
 	it("keeps source-only guards computed styles cannot replace", () => {
@@ -232,11 +235,26 @@ describe("WCAG 1.4.11 contrast for --icon-danger, --icon-off, and .friendProf sc
 				const waitRatio = readRatio("fp-wait");
 				const hasRatio = readRatio("fp-has");
 
-				expect(addRatio, `${theme} .friendProf svg-addfriend on ${bannerName}`).toBeGreaterThanOrEqual(3);
-				expect(waitRatio, `${theme} .friendProf svg-waitfriend on ${bannerName}`).toBeGreaterThanOrEqual(3);
-				expect(hasRatio, `${theme} .friendProf svg-hasfriend on ${bannerName}`).toBeGreaterThanOrEqual(3);
-				expect(waitRatio, `${theme} .friendProf svg-waitfriend dimmer than add on ${bannerName}`).toBeLessThan(addRatio);
-				expect(hasRatio, `${theme} .friendProf svg-hasfriend dimmer than add on ${bannerName}`).toBeLessThan(addRatio);
+				expect(
+					addRatio,
+					`${theme} .friendProf svg-addfriend on ${bannerName}`,
+				).toBeGreaterThanOrEqual(3);
+				expect(
+					waitRatio,
+					`${theme} .friendProf svg-waitfriend on ${bannerName}`,
+				).toBeGreaterThanOrEqual(3);
+				expect(
+					hasRatio,
+					`${theme} .friendProf svg-hasfriend on ${bannerName}`,
+				).toBeGreaterThanOrEqual(3);
+				expect(
+					waitRatio,
+					`${theme} .friendProf svg-waitfriend dimmer than add on ${bannerName}`,
+				).toBeLessThan(addRatio);
+				expect(
+					hasRatio,
+					`${theme} .friendProf svg-hasfriend dimmer than add on ${bannerName}`,
+				).toBeLessThan(addRatio);
 
 				host.remove();
 			}

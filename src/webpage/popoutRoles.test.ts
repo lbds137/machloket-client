@@ -306,13 +306,24 @@ it("updates .friendProf icon class, mask, and colour cleanly when moving 1 -> 0,
 			for (const r of waiters) r();
 		};
 
+		const maskFor = (iconClass: string) => {
+			const probe = document.createElement("span");
+			probe.className = `svgicon ${iconClass}`;
+			document.body.append(probe);
+			const mask = getComputedStyle(probe).maskImage;
+			probe.remove();
+			return mask;
+		};
+		const addMask = maskFor("svg-addfriend");
+		const waitMask = maskFor("svg-waitfriend");
+
 		// 1 (friend) -> 0 (none / add-friend)
 		await notify(0);
 		await vi.waitFor(() => {
 			expect(friendSpan.classList.contains("svg-addfriend")).toBe(true);
 			expect(friendSpan.classList.contains("svg-hasfriend")).toBe(false);
 		});
-		expect(getComputedStyle(friendSpan).maskImage).toContain("addfriend.svg");
+		expect(getComputedStyle(friendSpan).maskImage).toBe(addMask);
 		expect(getComputedStyle(friendSpan).backgroundColor).toBe("rgb(255, 255, 255)");
 
 		// 0 -> 1 (friend) -> 4 (outgoing pending)
@@ -326,7 +337,7 @@ it("updates .friendProf icon class, mask, and colour cleanly when moving 1 -> 0,
 			expect(friendSpan.classList.contains("svg-waitfriend")).toBe(true);
 			expect(friendSpan.classList.contains("svg-hasfriend")).toBe(false);
 		});
-		expect(getComputedStyle(friendSpan).maskImage).toContain("waitfriend.svg");
+		expect(getComputedStyle(friendSpan).maskImage).toBe(waitMask);
 
 		// 4 (pending) -> 0 (none / add-friend)
 		await notify(0);
@@ -334,7 +345,7 @@ it("updates .friendProf icon class, mask, and colour cleanly when moving 1 -> 0,
 			expect(friendSpan.classList.contains("svg-addfriend")).toBe(true);
 			expect(friendSpan.classList.contains("svg-waitfriend")).toBe(false);
 		});
-		expect(getComputedStyle(friendSpan).maskImage).toContain("addfriend.svg");
+		expect(getComputedStyle(friendSpan).maskImage).toBe(addMask);
 		expect(getComputedStyle(friendSpan).backgroundColor).toBe("rgb(255, 255, 255)");
 	} finally {
 		document.body.className = prevClass;

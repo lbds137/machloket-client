@@ -2224,16 +2224,25 @@ select[aria-invalid="true"]:focus,
 .svgicon.svg-hasfriend {
 	background: var(--icon-off);
 }
+/* High-contrast scrim over arbitrary user profile banners (matches .gifPauseBtn media-overlay pattern). */
 .friendProf {
 	width: 20px;
 	height: 20px;
 	position: absolute;
 	right: 10px;
 	top: 10px;
-	background: #0000009e;
+	background: rgba(0, 0, 0, 0.72);
+	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
 	padding: 6px;
 	border-radius: 100%;
 	cursor: pointer;
+}
+.friendProf > .svgicon {
+	background: #ffffff;
+}
+.friendProf > .svgicon.svg-waitfriend,
+.friendProf > .svgicon.svg-hasfriend {
+	background: rgba(255, 255, 255, 0.78);
 }
 .forumIcon {
 	width: 28px;
