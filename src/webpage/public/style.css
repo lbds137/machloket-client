@@ -4206,7 +4206,7 @@ span.instanceStatus {
 		font-size: 0.9rem;
 		font-weight: 600;
 		color: transparent;
-		background-image: var(--userbg, linear-gradient(var(--primary-text)));
+		background-image: var(--bm-userbg, var(--userbg, linear-gradient(var(--primary-text))));
 		background-clip: text, border-box;
 		transition: all 0.2s ease;
 	}
@@ -5168,7 +5168,10 @@ img.animatedGif:focus-visible {
 	font-weight: bold;
 	word-break: break-all;
 	cursor: pointer;
-	background-image: var(--userbg, linear-gradient(var(--primary-text), var(--primary-text)));
+	background-image: var(
+		--bm-userbg,
+		var(--userbg, linear-gradient(var(--primary-text), var(--primary-text)))
+	);
 	-webkit-background-clip: text;
 	background-clip: text;
 	-webkit-text-fill-color: transparent;
@@ -5493,7 +5496,10 @@ span .quote:last-of-type .quoteline {
 	padding: 1px 2px;
 	border-radius: 4px;
 	color: transparent;
-	background-image: var(--userbg, linear-gradient(var(--primary-text), var(--primary-text)));
+	background-image: var(
+		--bm-userbg,
+		var(--userbg, linear-gradient(var(--primary-text), var(--primary-text)))
+	);
 	background-clip: text;
 	cursor: pointer;
 }
@@ -5933,7 +5939,7 @@ img.bigembedimg {
 	}
 
 	> .ellipsis {
-		background-image: var(--userbg, linear-gradient(var(--primary-text-soft)));
+		background-image: var(--bm-userbg, var(--userbg, linear-gradient(var(--primary-text-soft))));
 	}
 }
 
@@ -5944,7 +5950,7 @@ img.bigembedimg {
 	}
 
 	> .ellipsis {
-		background-image: var(--userbg, linear-gradient(var(--primary-text)));
+		background-image: var(--bm-userbg, var(--userbg, linear-gradient(var(--primary-text))));
 	}
 }
 

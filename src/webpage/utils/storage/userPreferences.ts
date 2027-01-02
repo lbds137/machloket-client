@@ -157,9 +157,10 @@ function applyValidPreferences(target: UserPreferences, raw: Record<string, unkn
 
 export class UserPreferences {
 	/** Bump when a stored-shape change needs a migration; parseStoredPreferences reads it.
-	 * Stores written before this field existed read as pre-v2 and upgrade untouched legacy
-	 * defaults on read. */
-	version: number = 2;
+	 * Stores written before v2 upgrade untouched legacy accent defaults on read; stores written
+	 * before v3 treat a saved Onyx theme (which had no explicit-pick record) as unpicked so it
+	 * follows the OS-aware BetMidrash default while keeping every other saved theme as-is. */
+	version: number = 3;
 
 	locale: string = navigator.language || "en";
 
@@ -167,7 +168,7 @@ export class UserPreferences {
 	animateIcons: AnimateTristateValue = AnimateTristateValue.OnlyOnHover;
 	animateGifs: AnimateTristateValue = DEFAULT_ANIMATE_GIFS;
 	renderJoinAvatars: boolean = true;
-	theme: ThemeOption = defaultTheme();
+	#theme?: ThemeOption;
 	accentColor: string = DEFAULT_PRIMARY_COLOR;
 	secondaryAccentColor: string = DEFAULT_SECONDARY_COLOR;
 	emojiFont?: string;
@@ -178,8 +179,32 @@ export class UserPreferences {
 	notificationVolume: number = 75;
 	customNotificationSounds: NotificationSoundConfig[] = [];
 
+	get theme(): ThemeOption {
+		return this.#theme ?? defaultTheme();
+	}
+	set theme(value: ThemeOption) {
+		this.#theme = value;
+	}
+	get hasExplicitTheme(): boolean {
+		return this.#theme !== undefined;
+	}
+	clearThemeChoice(): void {
+		this.#theme = undefined;
+	}
+	toJSON(): Record<string, unknown> {
+		const out: Record<string, unknown> = {...(this as unknown as Record<string, unknown>)};
+		if (this.#theme !== undefined) {
+			out.theme = this.#theme;
+		}
+		return out;
+	}
+
 	constructor(init?: Partial<UserPreferences>) {
 		if (!init || typeof init !== "object" || Array.isArray(init)) return;
+		if (init instanceof UserPreferences) {
+			applyValidPreferences(this, init.toJSON());
+			return;
+		}
 		applyValidPreferences(this, init as Record<string, unknown>);
 	}
 }
@@ -201,14 +226,19 @@ function readRawPreferences(): Record<string, unknown> | null {
 }
 
 function parseStoredPreferences(raw: Record<string, unknown>): UserPreferences {
-	const isPreV2 =
-		typeof raw.version !== "number" || !Number.isFinite(raw.version) || raw.version < 2;
+	const rawVersion =
+		typeof raw.version === "number" && Number.isFinite(raw.version) ? raw.version : 0;
+	const isPreV2 = rawVersion < 2;
+	const isPreV3 = rawVersion < 3;
 	const prefs = new UserPreferences(raw as Partial<UserPreferences>);
-	if (isPreV2) {
-		if (prefs.accentColor.toUpperCase() === LEGACY_DEFAULT_ACCENT_COLOR) {
-			prefs.accentColor = DEFAULT_PRIMARY_COLOR;
+	if (isPreV2 && prefs.accentColor.toUpperCase() === LEGACY_DEFAULT_ACCENT_COLOR) {
+		prefs.accentColor = DEFAULT_PRIMARY_COLOR;
+	}
+	if (isPreV3) {
+		if (prefs.hasExplicitTheme && prefs.theme === ThemeOption.Onyx) {
+			prefs.clearThemeChoice();
 		}
-		prefs.version = 2;
+		prefs.version = 3;
 	}
 	return prefs;
 }
@@ -248,7 +278,8 @@ export async function updatePreferences(patch: Partial<UserPreferences>): Promis
 			}
 		}
 	}
-	Object.assign(merged, prefs);
+	Object.assign(merged, prefs.toJSON());
+	if (!prefs.hasExplicitTheme) delete merged.theme;
 	saveSetting("userPreferences", JSON.stringify(merged));
 }
 
@@ -276,7 +307,10 @@ export async function migrateOldPreferences(): Promise<void> {
 
 	const oldTheme = localStorage.getItem("theme");
 	if (oldTheme !== null) {
-		prefs.theme = oldTheme as ThemeOption;
+		// Pre-v3 legacy Onyx had no record of an explicit pick, so it counts as unpicked.
+		if (oldTheme !== ThemeOption.Onyx && ThemeOptionValues.includes(oldTheme as ThemeOption)) {
+			prefs.theme = oldTheme as ThemeOption;
+		}
 		migratedKeys.push("theme");
 	}
 
@@ -333,7 +367,7 @@ export async function migrateOldPreferences(): Promise<void> {
 	if (migratedKeys.length === 0 && !volumeChanged && !legacyVolumeFound) return;
 	let prefsSaved = true;
 	if (migratedKeys.length > 0 || volumeChanged) {
-		prefsSaved = trySetItem("userPreferences", JSON.stringify(new UserPreferences(prefs)));
+		prefsSaved = trySetItem("userPreferences", JSON.stringify(prefs));
 		if (prefsSaved) {
 			clearSettingOverlay("userPreferences");
 			for (const key of migratedKeys) localStorage.removeItem(key);

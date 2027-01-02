@@ -103,9 +103,34 @@ let instances:
 	| null = null;
 let instancesLoaded = false;
 await setTheme();
+let stopSystemThemeWatch: (() => void) | undefined;
+watchSystemTheme();
 export async function setTheme(theme?: string) {
 	const prefs = await getPreferences();
 	document.body.className = (theme || prefs.theme) + "-theme";
+}
+/** Follows live OS light/dark changes while the user has not explicitly picked a theme. */
+export function watchSystemTheme(): () => void {
+	stopSystemThemeWatch?.();
+	stopSystemThemeWatch = undefined;
+	if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+		return () => {};
+	}
+	const mq = window.matchMedia("(prefers-color-scheme: light)");
+	if (!mq || typeof mq.addEventListener !== "function") {
+		return () => {};
+	}
+	const onChange = () => {
+		const prefs = getPreferencesSync();
+		if (!prefs.hasExplicitTheme) {
+			document.body.className = prefs.theme + "-theme";
+		}
+	};
+	mq.addEventListener("change", onChange);
+	stopSystemThemeWatch = () => {
+		mq.removeEventListener("change", onChange);
+	};
+	return stopSystemThemeWatch;
 }
 export type {PendingLogoutEntry};
 export const PENDING_LOGOUT_MAX_ATTEMPTS = 10;

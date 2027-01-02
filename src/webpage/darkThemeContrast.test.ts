@@ -11,6 +11,9 @@ const {
 	UserPreferences,
 } = await import("./utils/storage/userPreferences");
 const {Permissions} = await import("./permissions");
+const {Guild} = await import("./guild");
+const {Role} = await import("./role");
+const {Member} = await import("./member");
 const {RoleList} = await import("./role");
 const {I18n} = await import("./i18n");
 
@@ -1210,6 +1213,286 @@ for (const theme of ["BetMidrash", "BetMidrash-Light", "BetMidrash-AMOLED"]) {
 			).toBeGreaterThanOrEqual(3);
 		} finally {
 			wrap.remove();
+		}
+	});
+}
+
+function canvasRgb(cssColor: string): string {
+	expect(cssColor, `valid CSS color syntax: ${cssColor}`).toMatch(/^(?:rgba?\(|color\()/);
+	colorPaint.clearRect(0, 0, 1, 1);
+	colorPaint.fillStyle = "#010203";
+	colorPaint.fillStyle = cssColor;
+	expect(colorPaint.fillStyle, `canvas accepts ${cssColor}`).not.toBe("#010203");
+	colorPaint.fillRect(0, 0, 1, 1);
+	const [r, g, b] = colorPaint.getImageData(0, 0, 1, 1).data;
+	return `rgb(${r}, ${g}, ${b})`;
+}
+
+function firstBgImageStopRgb(el: HTMLElement, what: string): string {
+	const bgImage = getComputedStyle(el).backgroundImage;
+	expect(bgImage, `${what} has gradient background-image`).toContain("gradient(");
+	const match = bgImage.match(/(?:rgba?|color)\([^)]+\)/);
+	expect(match, `${what} background-image stop color (${bgImage})`).not.toBeNull();
+	return canvasRgb(match![0]);
+}
+
+function roleFixture(colorHex: number, disableColors = true) {
+	const roleId = "9900000000000000001";
+	const guild = Object.assign(Object.create(Guild.prototype), {
+		id: "9900000000000000000",
+		owner: {
+			perminfo: {user: {disableColors, gradientColors: false}},
+		},
+	}) as InstanceType<typeof Guild>;
+	const role = Object.assign(Object.create(Role.prototype), {
+		id: roleId,
+		name: "TestRole",
+		position: 1,
+		color: colorHex,
+		hoist: false,
+		owner: guild,
+		permissions: {allow: 0n},
+	}) as InstanceType<typeof Role>;
+	role.roleLoad();
+	const member = Object.assign(Object.create(Member.prototype), {
+		id: "9900000000000000010",
+		owner: guild,
+		roleIds: new Set([roleId]),
+		user: {id: "9900000000000000010"},
+	}) as import("./member").Member;
+	Object.defineProperty(member, "roles", {value: [role], configurable: true});
+	return {
+		roleId,
+		guild,
+		member,
+		cleanup: () => {
+			document.documentElement.style.removeProperty(`--role-${roleId}`);
+			document.documentElement.style.removeProperty(`--role-${roleId}-c1`);
+			document.documentElement.style.removeProperty(`--role-${roleId}-c2`);
+			document.documentElement.style.removeProperty(`--role-${roleId}-c3`);
+		},
+	};
+}
+
+function assertHuePreserved(renderedRgb: string, kind: "blue" | "yellow" | "grey", what: string) {
+	const [r, g, b] = channels(renderedRgb);
+	if (kind === "blue") {
+		expect(b, `${what} blue dominant (${renderedRgb})`).toBeGreaterThan(g);
+		expect(b, `${what} blue dominant (${renderedRgb})`).toBeGreaterThan(r);
+	} else if (kind === "yellow") {
+		expect(r, `${what} yellow warm (${renderedRgb})`).toBeGreaterThan(b);
+		expect(g, `${what} yellow warm (${renderedRgb})`).toBeGreaterThan(b);
+	} else {
+		const spread = Math.max(r, g, b) - Math.min(r, g, b);
+		expect(spread, `${what} grey stays achromatic (${renderedRgb})`).toBeLessThanOrEqual(2);
+	}
+}
+
+const ROLE_CONTRAST_SAMPLES = [
+	{name: "dark blue", hex: 0x1a3580, kind: "blue"},
+	{name: "yellow", hex: 0xf5d000, kind: "yellow"},
+	{name: "mid-grey", hex: 0x808080, kind: "grey"},
+] as const;
+
+for (const theme of ["BetMidrash", "BetMidrash-AMOLED", "BetMidrash-Light"]) {
+	for (const sample of ROLE_CONTRAST_SAMPLES) {
+		it(`${theme} clamps ${sample.name} role colour text to >= 4.5:1 on every row and mention pill`, async () => {
+			document.body.className = `${theme}-theme`;
+			const {member, cleanup} = roleFixture(sample.hex);
+			const wrap = document.createElement("div");
+			wrap.innerHTML =
+				`<div class="messagediv plainRow" style="transition: none">` +
+				`<span class="username">Author</span>` +
+				`<span class="mentionMD">@Author</span>` +
+				`</div>` +
+				`<div class="messagediv mentioned" style="transition: none">` +
+				`<span class="username">Author</span>` +
+				`<span class="mentionMD">@Author</span>` +
+				`</div>` +
+				`<div class="messagediv replying" style="transition: none">` +
+				`<span class="username">Author</span>` +
+				`</div>` +
+				`<div class="memberList" style="background: var(--channels-bg)">` +
+				`<div class="flexltr liststyle memberListStyle" style="transition: none">` +
+				`<span class="ellipsis" style="transition: none">Author</span>` +
+				`</div>` +
+				`</div>`;
+			document.body.append(wrap);
+			try {
+				const plainRow = wrap.querySelector<HTMLElement>(".plainRow")!;
+				const plainName = plainRow.querySelector<HTMLElement>(".username")!;
+				const plainMention = plainRow.querySelector<HTMLElement>(".mentionMD")!;
+				const mentionedRow = wrap.querySelector<HTMLElement>(".mentioned")!;
+				const mentionedName = mentionedRow.querySelector<HTMLElement>(".username")!;
+				const mentionedMention = mentionedRow.querySelector<HTMLElement>(".mentionMD")!;
+				const replyingRow = wrap.querySelector<HTMLElement>(".replying")!;
+				const replyingName = replyingRow.querySelector<HTMLElement>(".username")!;
+				const memberItem = wrap.querySelector<HTMLElement>(".liststyle")!;
+				const memberName = memberItem.querySelector<HTMLElement>("span")!;
+				for (const el of [
+					plainName,
+					plainMention,
+					mentionedName,
+					mentionedMention,
+					replyingName,
+					memberName,
+				]) {
+					member.bind(el);
+				}
+
+				const pageBg = themeColor("--primary-bg");
+				const pageHover = themeColor("--primary-hover");
+				const channelsBg = themeColor("--channels-bg");
+				const memberHoverBg = themeColor("--secondary-hover");
+				const check = (el: HTMLElement, bg: string, what: string) => {
+					const fg = firstBgImageStopRgb(el, what);
+					expect(
+						contrast(fg, bg),
+						`${theme} ${sample.name} ${what} (${fg} on ${bg})`,
+					).toBeGreaterThanOrEqual(4.5);
+					assertHuePreserved(fg, sample.kind, `${theme} ${sample.name} ${what}`);
+				};
+
+				// Plain row (--primary-bg and --primary-hover).
+				check(plainName, pageBg, "plain row rest");
+				check(plainName, pageHover, "plain row hover");
+
+				// Member list (--channels-bg and hovered .liststyle --secondary-hover).
+				check(memberName, channelsBg, "member list rest");
+				await userEvent.hover(memberItem);
+				check(memberName, memberHoverBg, "member list hover");
+				await userEvent.unhover(memberItem);
+
+				// Highlighted rows (.mentioned resting/hovered over --primary-hover, and .replying).
+				const mentionedRestBg = over(getComputedStyle(mentionedRow).backgroundColor, pageBg);
+				const mentionedHoverBg = over(getComputedStyle(mentionedRow).backgroundColor, pageHover);
+				check(mentionedName, mentionedRestBg, "mentioned row rest");
+				check(mentionedName, mentionedHoverBg, "mentioned row hover");
+				const replyingRestBg = over(getComputedStyle(replyingRow).backgroundColor, pageBg);
+				const replyingHoverBg = hoveredRowBackground(replyingRow);
+				check(replyingName, replyingRestBg, "replying row rest");
+				check(replyingName, replyingHoverBg, "replying row hover");
+
+				// Mention pill resting and hovered on both plain and highlighted rows.
+				const plainMentionRestBg = over(
+					getComputedStyle(plainMention, "::before").backgroundColor,
+					pageBg,
+				);
+				check(plainMention, plainMentionRestBg, "plain mention rest");
+				await userEvent.hover(plainMention);
+				const plainMentionHoverBg = over(
+					getComputedStyle(plainMention, "::before").backgroundColor,
+					pageHover,
+				);
+				check(plainMention, plainMentionHoverBg, "plain mention hover");
+				await userEvent.unhover(plainMention);
+
+				const mentionedMentionRestBg = over(
+					getComputedStyle(mentionedMention, "::before").backgroundColor,
+					mentionedRestBg,
+				);
+				check(mentionedMention, mentionedMentionRestBg, "mentioned mention rest");
+				await userEvent.hover(mentionedMention);
+				const mentionedMentionHoverBg = over(
+					getComputedStyle(mentionedMention, "::before").backgroundColor,
+					mentionedHoverBg,
+				);
+				check(mentionedMention, mentionedMentionHoverBg, "mentioned mention hover");
+				await userEvent.unhover(mentionedMention);
+			} finally {
+				wrap.remove();
+				cleanup();
+			}
+		});
+	}
+}
+
+for (const theme of ["Onyx", "Dark", "Dark-Accent", "Fuzzy", "Light", "WHITE"]) {
+	it(`Classic theme ${theme} keeps role colours completely unclamped`, () => {
+		document.body.className = `${theme}-theme`;
+		const {member, cleanup} = roleFixture(0x1a3580);
+		const rawRgb = [0x1a, 0x35, 0x80];
+		const wrap = document.createElement("div");
+		wrap.innerHTML =
+			`<div class="messagediv">` +
+			`<span class="username">Author</span>` +
+			`<span class="mentionMD">@Author</span>` +
+			`</div>`;
+		document.body.append(wrap);
+		try {
+			const name = wrap.querySelector<HTMLElement>(".username")!;
+			const mention = wrap.querySelector<HTMLElement>(".mentionMD")!;
+			member.bind(name);
+			member.bind(mention);
+			for (const [el, what] of [
+				[name, "username"],
+				[mention, "mentionMD"],
+			] as const) {
+				const rendered = channels(firstBgImageStopRgb(el, `${theme} ${what}`));
+				for (let i = 0; i < 3; i++) {
+					expect(
+						Math.abs(rendered[i] - rawRgb[i]),
+						`${theme} ${what} channel ${i} stays raw`,
+					).toBeLessThanOrEqual(1);
+				}
+			}
+		} finally {
+			wrap.remove();
+			cleanup();
+		}
+	});
+}
+
+for (const theme of ["BetMidrash", "BetMidrash-Light"]) {
+	it(`Disable role colors removes role clamp and restores theme text on ${theme}`, () => {
+		document.body.className = `${theme}-theme`;
+		// Pick a colour that is actually clamped on each theme (dark blue on dark, yellow on light).
+		const sampleHex = theme === "BetMidrash-Light" ? 0xf5d000 : 0x1a3580;
+		const {guild, member, cleanup} = roleFixture(sampleHex, true);
+		const wrap = document.createElement("div");
+		wrap.innerHTML =
+			`<div class="messagediv">` +
+			`<span class="username">Author</span>` +
+			`<span class="mentionMD">@Author</span>` +
+			`</div>` +
+			`<div class="memberList offline">` +
+			`<div class="flexltr liststyle memberListStyle">` +
+			`<span class="ellipsis">Offline</span>` +
+			`</div>` +
+			`</div>`;
+		document.body.append(wrap);
+		try {
+			const name = wrap.querySelector<HTMLElement>(".username")!;
+			const mention = wrap.querySelector<HTMLElement>(".mentionMD")!;
+			const offline = wrap.querySelector<HTMLElement>(".memberList.offline .ellipsis")!;
+			member.bind(name);
+			member.bind(mention);
+			expect(name.style.getPropertyValue("--userbg")).not.toBe("");
+			expect(name.style.getPropertyValue("--userbg-c1")).not.toBe("");
+
+			const raw = [(sampleHex >> 16) & 0xff, (sampleHex >> 8) & 0xff, sampleHex & 0xff];
+			const clamped = channels(firstBgImageStopRgb(name, `${theme} enabled username`));
+			expect(
+				Math.max(...raw.map((v, i) => Math.abs(clamped[i] - v))),
+				`${theme} role colour is actually clamped when enabled`,
+			).toBeGreaterThan(2);
+
+			// Despite the inverted flag name, false means "Disable role colors" is ON.
+			guild.owner.perminfo.user.disableColors = false;
+			member.bind(name);
+			member.bind(mention);
+			for (const prop of ["--userbg", "--userbg-c1", "--userbg-c2", "--userbg-c3"]) {
+				expect(name.style.getPropertyValue(prop), `${theme} username clears ${prop}`).toBe("");
+				expect(mention.style.getPropertyValue(prop), `${theme} mention clears ${prop}`).toBe("");
+			}
+			const primaryText = canvasRgb(themeColor("--primary-text"));
+			const primaryTextSoft = canvasRgb(themeColor("--primary-text-soft"));
+			expect(firstBgImageStopRgb(name, `${theme} disabled username`)).toBe(primaryText);
+			expect(firstBgImageStopRgb(mention, `${theme} disabled mention`)).toBe(primaryText);
+			expect(firstBgImageStopRgb(offline, `${theme} offline uncoloured`)).toBe(primaryTextSoft);
+		} finally {
+			wrap.remove();
+			cleanup();
 		}
 	});
 }
