@@ -356,6 +356,72 @@ describe("Unit B Part 3: hover, focus, error, and disabled states", () => {
 				);
 				expect(disCs.cursor, `${theme} disabled cursor`).toBe("not-allowed");
 
+				// Disabled .fancySelect fades the wrapper only (no double-opacity on inner input).
+				for (const innerAttr of ["", 'type="text"']) {
+					const fs = document.createElement("div");
+					fs.className = "fancySelect";
+					fs.innerHTML = `<input ${innerAttr} disabled>`;
+					wrap.append(fs);
+					const fsInput = fs.querySelector("input")!;
+					const fsOpacity = parseFloat(window.getComputedStyle(fs).opacity);
+					const fsInputOpacity = parseFloat(window.getComputedStyle(fsInput).opacity);
+					expect(fsOpacity, `${theme} fancySelect wrapper opacity (${innerAttr})`).toBeCloseTo(
+						disabledOpacity,
+						2,
+					);
+					expect(fsInputOpacity, `${theme} fancySelect input opacity (${innerAttr})`).toBeCloseTo(
+						1,
+						2,
+					);
+					expect(
+						fsOpacity * fsInputOpacity,
+						`${theme} fancySelect effective opacity (${innerAttr})`,
+					).toBeCloseTo(disabledOpacity, 2);
+					fs.remove();
+				}
+
+				// Non-text disabled inputs are not faded by the text-field rule.
+				for (const nonTextType of ["checkbox", "radio"]) {
+					const nt = document.createElement("input");
+					nt.type = nonTextType;
+					nt.disabled = true;
+					wrap.append(nt);
+					expect(
+						parseFloat(window.getComputedStyle(nt).opacity),
+						`${theme} disabled ${nonTextType} opacity`,
+					).toBeCloseTo(1, 2);
+					nt.remove();
+				}
+
+				// select hover and .gifmenu .title vs .searchGifBar radius split
+				const sel = document.createElement("select");
+				sel.innerHTML = `<option>One</option>`;
+				wrap.append(sel);
+				await userEvent.hover(sel);
+				expect(window.getComputedStyle(sel).borderTopColor, `${theme} select hover`).toBe(
+					borderHover,
+				);
+				await userEvent.unhover(sel);
+				sel.remove();
+
+				const fieldRadius = window
+					.getComputedStyle(document.body)
+					.getPropertyValue("--field-radius")
+					.trim();
+				const gifMenu = document.createElement("div");
+				gifMenu.className = "gifmenu";
+				gifMenu.innerHTML = `<div class="title">GIFs</div><input class="searchGifBar">`;
+				wrap.append(gifMenu);
+				expect(
+					window.getComputedStyle(gifMenu.querySelector(".title")!).borderTopLeftRadius,
+					`${theme} gifmenu title radius`,
+				).toBe("4px");
+				expect(
+					window.getComputedStyle(gifMenu.querySelector(".searchGifBar")!).borderTopLeftRadius,
+					`${theme} searchGifBar radius`,
+				).toBe(fieldRadius);
+				gifMenu.remove();
+
 				const composer = document.createElement("div");
 				composer.className = "outerTypeBox";
 				composer.innerHTML = `<div id="typebox" contenteditable="false"></div>`;
@@ -412,21 +478,22 @@ describe("Unit B Part 3: hover, focus, error, and disabled states", () => {
 
 describe("Unit B Part 3: Login and Register button width matches fields", () => {
 	for (const width of [412, 1280] as const) {
-		it(`aligns .createAccount left/right/width with Email and Password at ${width}px`, () => {
+		it(`aligns .createAccount left/right/width with Email and Password in a real Form at ${width}px`, () => {
 			const {doc} = mountInFrame(width, "BetMidrash-theme");
 			const modal = doc.createElement("div");
 			modal.className = "dialogModal nonimagecenter";
-			modal.innerHTML = `
-				<div class="flexttb">
-					<div class="FormSettings">
-						<div class="flexttb">
-							<div class="optionElement"><label>Email:</label><input type="text"></div>
-							<div class="optionElement"><label>Password:</label><input type="password"></div>
-						</div>
-						<button class="createAccount">Login</button>
-					</div>
-				</div>
-			`;
+			const inner = doc.createElement("div");
+			inner.className = "flexttb";
+			const form = new Form("login", new Options("login", undefined as never), () => {}, {
+				submitText: "Login",
+				vsmaller: true,
+			});
+			form.addTextInput("Email:", "login");
+			form.addTextInput("Password:", "password", {password: true});
+			const formEl = form.generateHTML();
+			form.button.deref()!.classList.add("createAccount");
+			inner.append(doc.adoptNode(formEl));
+			modal.append(inner);
 			doc.body.append(modal);
 			const emailRect = modal.querySelector('input[type="text"]')!.getBoundingClientRect();
 			const passRect = modal.querySelector('input[type="password"]')!.getBoundingClientRect();

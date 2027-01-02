@@ -371,6 +371,15 @@ afterEach(() => {
 	document.documentElement.style.removeProperty("--accent-color");
 });
 
+// Unified text-field hover cues explicitly exclude `:focus` (focused fields use the stronger
+// `:focus` rule right below them in style.css), so a `:focus-visible:not(:focus)` twin can never
+// match. Wrapper rules (.outerTypeBox, .fancySelect) keep their real `:has(:focus-visible)` twins.
+const TEXT_FIELD_HOVER_ALLOWLIST = [
+	/^:where\(.*input\[type="text"\].*\):hover:not\(:disabled\):not\(\[readonly\]\):not\(:focus\):not\(\[aria-invalid="true"\]\)$/,
+	/^:where\(.*select,.*\.searchGifBar.*\):hover:not\(:disabled\):not\(\[readonly\]\):not\(:focus\):not\(\[aria-invalid="true"\]\)$/,
+	/^:where\(\.searchBox, \.editMessage\):hover:not\(:focus\):not\(\[aria-invalid="true"\]\)$/,
+];
+
 function findMissingHoverParity(rules: ParsedRule[]): string[] {
 	const missing: string[] = [];
 	for (const rule of rules) {
@@ -381,6 +390,8 @@ function findMissingHoverParity(rules: ParsedRule[]): string[] {
 			if (!/:hover\b/.test(sel)) continue;
 			// Browser scrollbar pseudo-elements cannot receive keyboard focus.
 			if (/::-webkit-scrollbar/.test(sel)) continue;
+			const normSel = sel.replace(/\s+/g, " ");
+			if (TEXT_FIELD_HOVER_ALLOWLIST.some((re) => re.test(normSel))) continue;
 
 			const candidates = [
 				sel.replace(/:hover\b/g, ":focus-visible"),
