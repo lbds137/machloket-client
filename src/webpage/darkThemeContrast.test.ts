@@ -891,6 +891,7 @@ it("a button in the composer in focus shows its own ring, not the text's edge", 
 	document.documentElement.style.setProperty("--accent-color", DEFAULT_PRIMARY_COLOR);
 	document.body.innerHTML = `<div class="outerTypeBox"><button class="composerIconBtn"></button><div id="typebox" contenteditable="true"></div></div>`;
 	const composer = document.querySelector<HTMLElement>(".outerTypeBox")!;
+	composer.style.transition = "none";
 	const edge = () => getComputedStyle(composer).boxShadow;
 	document.getElementById("typebox")!.focus();
 	expect(edge()).toContain("inset");

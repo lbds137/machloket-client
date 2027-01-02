@@ -3797,9 +3797,12 @@ class Form implements OptionsElement<object> {
 	private errorControls(container: HTMLElement): HTMLElement[] {
 		return Array.from(
 			container.querySelectorAll<HTMLElement>(
-				'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), textarea, select',
+				'input:not([type="checkbox" i]):not([type="radio" i]):not([type="file" i]):not([type="hidden" i]):not([type="color" i]):not([type="range" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]):not([type="image" i]), textarea, select',
 			),
-		);
+		).filter((el) => {
+			const owner = el.closest(".optionElement");
+			return !owner || owner === container;
+		});
 	}
 	clearError(formElm: string) {
 		const elm = this.names.get(formElm);

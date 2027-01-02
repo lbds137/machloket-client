@@ -990,6 +990,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
 	body {
 		--interactive-press-scale: 1;
-		--field-transition: none;
+		/* Valid in comma-separated shorthands like .searchBox's `width 0.2s, var(--field-transition)`. */
+		--field-transition: border-color 0s, box-shadow 0s;
 	}
 }
