@@ -171,7 +171,7 @@ describe("icon colour role tokens and CSS source guard", () => {
 });
 
 describe("WCAG 1.4.11 contrast for --icon-danger, --icon-off, and .friendProf scrim", () => {
-	it.each(ALL_THEMES)(
+	it.each([...ALL_THEMES, "no-theme"] as const)(
 		"keeps --icon-danger and --icon-off >= 3:1 across all 9 icon surfaces on %s",
 		(theme) => {
 			const accents = theme === "Dark-Accent-theme" ? DARK_ACCENT_SAMPLES : ["#8B6CF6"];
@@ -302,6 +302,18 @@ describe("WCAG 1.4.11 contrast for --icon-danger, --icon-off, and .friendProf sc
 					).toBeGreaterThanOrEqual(4.5);
 				}
 
+				btn.focus({focusVisible: true} as FocusOptions);
+				expect(doc.activeElement, `${theme} (${accent}) danger menu button focused`).toBe(btn);
+				expect(
+					win.getComputedStyle(btn).color,
+					`${theme} (${accent}) focused danger label keeps --icon-danger`,
+				).toBe(expectedDanger);
+				expect(
+					win.getComputedStyle(icon).backgroundColor,
+					`${theme} (${accent}) focused danger icon keeps --icon-danger`,
+				).toBe(expectedDanger);
+				btn.blur();
+
 				frame?.remove();
 				frame = undefined;
 			}
@@ -315,16 +327,17 @@ describe("WCAG 1.4.11 contrast for --icon-danger, --icon-off, and .friendProf sc
 		);
 		expect(lightMediaMatch, "light prefers-color-scheme .no-theme block exists").not.toBeNull();
 		const lightNoThemeBody = lightMediaMatch![1];
-		const noThemeDanger = lightNoThemeBody.match(/--icon-danger\s*:\s*([^;]+);/)?.[1]?.trim();
 		// Anchor at column 0 to hit the top-level token block rather than the indented @supports block.
 		const bmLightBody = css.match(/^\.BetMidrash-Light-theme\s*\{([^}]*)\}/m)?.[1] ?? "";
-		const bmLightDanger = bmLightBody.match(/--icon-danger\s*:\s*([^;]+);/)?.[1]?.trim();
-
-		expect(noThemeDanger, "light .no-theme defines --icon-danger").toBeTruthy();
-		expect(bmLightDanger, "BetMidrash-Light defines --icon-danger").toBeTruthy();
-		expect(noThemeDanger, "light .no-theme --icon-danger matches BetMidrash-Light").toBe(
-			bmLightDanger,
-		);
+		for (const token of ["--icon-danger", "--red", "--secondary-bg", "--secondary-hover"]) {
+			const re = new RegExp(`${token}\\s*:\\s*([^;]+);`);
+			const noThemeVal = lightNoThemeBody.match(re)?.[1]?.trim();
+			const bmLightVal = bmLightBody.match(re)?.[1]?.trim();
+			expect(noThemeVal, `light .no-theme defines ${token}`).toBeTruthy();
+			expect(bmLightVal, `BetMidrash-Light defines ${token}`).toBeTruthy();
+			expect(noThemeVal, `light .no-theme ${token} matches BetMidrash-Light`).toBe(bmLightVal);
+		}
+		const noThemeDanger = lightNoThemeBody.match(/--icon-danger\s*:\s*([^;]+);/)![1].trim();
 
 		const {doc, win} = mountInFrame(1280, "BetMidrash-Light-theme");
 		const dangerVal = resolveColor(doc, win, noThemeDanger!);
