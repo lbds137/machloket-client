@@ -181,10 +181,22 @@ describe("icon row spacing token and parity", () => {
 			for (const item of items) {
 				const t = item.target.getBoundingClientRect();
 				const d = item.drawn.getBoundingClientRect();
-				expect(t.width, `topbar-${width} ${item.label} target width`).toBeCloseTo(40, 0.5);
-				expect(t.height, `topbar-${width} ${item.label} target height`).toBeCloseTo(40, 0.5);
-				expect(d.width, `topbar-${width} ${item.label} drawn width`).toBeCloseTo(24, 0.5);
-				expect(d.height, `topbar-${width} ${item.label} drawn height`).toBeCloseTo(24, 0.5);
+				expect(
+					Math.abs(t.width - 40),
+					`topbar-${width} ${item.label} target width (${t.width})`,
+				).toBeLessThanOrEqual(0.5);
+				expect(
+					Math.abs(t.height - 40),
+					`topbar-${width} ${item.label} target height (${t.height})`,
+				).toBeLessThanOrEqual(0.5);
+				expect(
+					Math.abs(d.width - 24),
+					`topbar-${width} ${item.label} drawn width (${d.width})`,
+				).toBeLessThanOrEqual(0.5);
+				expect(
+					Math.abs(d.height - 24),
+					`topbar-${width} ${item.label} drawn height (${d.height})`,
+				).toBeLessThanOrEqual(0.5);
 			}
 		}
 
@@ -225,7 +237,10 @@ describe("icon row spacing token and parity", () => {
 			update.left - members.right,
 		];
 		for (const gap of boxGaps) {
-			expect(gap, `desktop header box gaps ${JSON.stringify(boxGaps)}`).toBeCloseTo(4, 0.5);
+			expect(
+				Math.abs(gap - 4),
+				`desktop header box gaps ${JSON.stringify(boxGaps)}`,
+			).toBeLessThanOrEqual(0.5);
 		}
 
 		expectUniformRow(
@@ -302,9 +317,9 @@ describe("icon row spacing token and parity", () => {
 			desktopDoc.defaultView!.getComputedStyle(desktopBox).borderRightWidth,
 		);
 		expect(
-			boxRect.right - borderRight - padRight - emojiRect.right,
+			Math.abs(boxRect.right - borderRight - padRight - emojiRect.right),
 			"no ghost gap after #emojiTB when #mobileSend is hidden",
-		).toBeCloseTo(0, 0.5);
+		).toBeLessThanOrEqual(0.5);
 
 		frame?.remove();
 		const {doc: phoneDoc, win: phoneWin} = mountInFrame(412);
@@ -332,9 +347,9 @@ describe("icon row spacing token and parity", () => {
 		const buttonColRect = buttonCol.getBoundingClientRect();
 		const emojiRectPhone = phoneBox.querySelector<HTMLElement>("#emojiTB")!.getBoundingClientRect();
 		expect(
-			emojiRectPhone.left - buttonColRect.right,
+			Math.abs(emojiRectPhone.left - buttonColRect.right),
 			"no ghost gap from collapsed #buttonCol before #emojiTB",
-		).toBeCloseTo(0, 0.5);
+		).toBeLessThanOrEqual(0.5);
 	});
 
 	it("message hover actions, media controls, and settings header buttons use uniform target/drawn sizes and gaps", () => {
@@ -403,10 +418,22 @@ describe("icon row spacing token and parity", () => {
 		for (const btn of hdrButtons) {
 			const t = btn.getBoundingClientRect();
 			const d = btn.querySelector<HTMLElement>(".svgicon")!.getBoundingClientRect();
-			expect(t.width, "desktop .exitsettings width").toBeCloseTo(32, 0.5);
-			expect(t.height, "desktop .exitsettings height").toBeCloseTo(32, 0.5);
-			expect(d.width, "desktop .exitsettings icon width").toBeCloseTo(24, 0.5);
-			expect(d.height, "desktop .exitsettings icon height").toBeCloseTo(24, 0.5);
+			expect(
+				Math.abs(t.width - 32),
+				`desktop .exitsettings width (${t.width})`,
+			).toBeLessThanOrEqual(0.5);
+			expect(
+				Math.abs(t.height - 32),
+				`desktop .exitsettings height (${t.height})`,
+			).toBeLessThanOrEqual(0.5);
+			expect(
+				Math.abs(d.width - 24),
+				`desktop .exitsettings icon width (${d.width})`,
+			).toBeLessThanOrEqual(0.5);
+			expect(
+				Math.abs(d.height - 24),
+				`desktop .exitsettings icon height (${d.height})`,
+			).toBeLessThanOrEqual(0.5);
 		}
 
 		const headerActionButtons = Array.from(
@@ -444,10 +471,21 @@ describe("icon row spacing token and parity", () => {
 		for (const btn of phoneHdrButtons) {
 			const t = btn.getBoundingClientRect();
 			const d = btn.querySelector<HTMLElement>(".svgicon")!.getBoundingClientRect();
-			expect(t.width, "phone .exitsettings width").toBeCloseTo(40, 0.5);
-			expect(t.height, "phone .exitsettings height").toBeCloseTo(40, 0.5);
-			expect(d.width, "phone .exitsettings icon width").toBeCloseTo(24, 0.5);
-			expect(d.height, "phone .exitsettings icon height").toBeCloseTo(24, 0.5);
+			expect(Math.abs(t.width - 40), `phone .exitsettings width (${t.width})`).toBeLessThanOrEqual(
+				0.5,
+			);
+			expect(
+				Math.abs(t.height - 40),
+				`phone .exitsettings height (${t.height})`,
+			).toBeLessThanOrEqual(0.5);
+			expect(
+				Math.abs(d.width - 24),
+				`phone .exitsettings icon width (${d.width})`,
+			).toBeLessThanOrEqual(0.5);
+			expect(
+				Math.abs(d.height - 24),
+				`phone .exitsettings icon height (${d.height})`,
+			).toBeLessThanOrEqual(0.5);
 		}
 		const phoneT0 = phoneHdrButtons[0].getBoundingClientRect();
 		const phoneT1 = phoneHdrButtons[1].getBoundingClientRect();
@@ -457,7 +495,13 @@ describe("icon row spacing token and parity", () => {
 		const phoneD1 = phoneHdrButtons[1]
 			.querySelector<HTMLElement>(".svgicon")!
 			.getBoundingClientRect();
-		expect(phoneT1.left - phoneT0.right, "phone settings target gap").toBeCloseTo(4, 0.5);
-		expect(phoneD1.left - phoneD0.right, "phone settings drawn gap").toBeCloseTo(20, 0.5);
+		expect(
+			Math.abs(phoneT1.left - phoneT0.right - 4),
+			`phone settings target gap (${phoneT1.left - phoneT0.right})`,
+		).toBeLessThanOrEqual(0.5);
+		expect(
+			Math.abs(phoneD1.left - phoneD0.right - 20),
+			`phone settings drawn gap (${phoneD1.left - phoneD0.right})`,
+		).toBeLessThanOrEqual(0.5);
 	});
 });

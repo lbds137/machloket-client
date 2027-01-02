@@ -86,7 +86,7 @@ class ContextButton<x, y> implements menuPart<x, y> {
 				icon.classList.add(resolvedIcon.css, "svgicon");
 				switch (this.color) {
 					case "red":
-						icon.style.background = "var(--red)";
+						icon.style.background = "var(--icon-danger)";
 						break;
 					case "blue":
 						icon.style.background = "var(--blue)";
