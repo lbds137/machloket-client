@@ -1568,10 +1568,12 @@ textarea {
 	background: var(--field-bg-card);
 }
 
-/* Unified hover cue for enabled text fields; wrapped in :where() and excluded during :focus /
-   [aria-invalid="true"] so hover never overrides focus or error borders. The :focus-visible /
-   :has(:focus-visible) twins satisfy interactionStates.test.ts hover parity while unwrapped :focus
-   wins on focus. */
+/* Unified hover cue for enabled text fields. `:where()` keeps element/class lists from inflating
+   specificity beyond `:hover:not(...)`, while the `:not(...)` chain stays outside `:where()` so
+   hover beats resting `(0,1,1)` field rules yet never overrides `:focus` or `[aria-invalid="true"]`.
+   Text-field hover cues are allowlisted in interactionStates.test.ts because focused fields use the
+   stronger `:focus` rule below; `.outerTypeBox` and `.fancySelect` keep `:has(:focus-visible)`
+   twins for keyboard focus on child buttons. */
 :where(
 		input[type="text"],
 		input[type="password"],
@@ -1582,15 +1584,6 @@ textarea {
 		textarea
 	):hover:not(:disabled):not([readonly]):not(:focus):not([aria-invalid="true"]),
 :where(
-		input[type="text"],
-		input[type="password"],
-		input[type="search"],
-		input[type="date"],
-		input[type="number"],
-		input:not([type]),
-		textarea
-	):focus-visible:not(:disabled):not([readonly]):not(:focus):not([aria-invalid="true"]),
-:where(
 		select,
 		.searchGifBar,
 		.interactionModalInput,
@@ -1600,18 +1593,7 @@ textarea {
 		.automodField :is(input, textarea, select),
 		.automodActionDetails :is(input, select)
 	):hover:not(:disabled):not([readonly]):not(:focus):not([aria-invalid="true"]),
-:where(
-		select,
-		.searchGifBar,
-		.interactionModalInput,
-		.settingsSearch,
-		.emojiNameInput,
-		.profile input,
-		.automodField :is(input, textarea, select),
-		.automodActionDetails :is(input, select)
-	):focus-visible:not(:disabled):not([readonly]):not(:focus):not([aria-invalid="true"]),
 :where(.searchBox, .editMessage):hover:not(:focus):not([aria-invalid="true"]),
-:where(.searchBox, .editMessage):focus-visible:not(:focus):not([aria-invalid="true"]),
 :where(.outerTypeBox:has(> #typebox:not([contenteditable="false"]))):not(
 		:has(> #typebox:focus)
 	):not(:has(> #typebox[aria-invalid="true"])):hover,
@@ -1692,10 +1674,18 @@ select[aria-invalid="true"]:focus,
 	outline-offset: 2px;
 }
 
-/* Disabled text fields and read-only composer. */
-input:disabled,
-textarea:disabled,
-select:disabled,
+/* Disabled text fields and read-only composer. `.fancySelect:has(> input:disabled)` already
+   fades the whole wrapper, so exclude its inner input to avoid stacking opacity twice. */
+:is(
+		input[type="text"],
+		input[type="password"],
+		input[type="search"],
+		input[type="date"],
+		input[type="number"],
+		input:not([type]),
+		textarea,
+		select
+	):disabled:not(.fancySelect > input),
 .outerTypeBox:has(> #typebox[contenteditable="false"]) {
 	opacity: var(--disabled-opacity);
 	cursor: not-allowed;
