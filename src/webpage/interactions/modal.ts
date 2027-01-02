@@ -94,24 +94,73 @@ type Field = {
 
 const INVALID_CONTROL_SELECTOR =
 	'input:not([type="checkbox" i]):not([type="radio" i]):not([type="file" i]):not([type="hidden" i]):not([type="color" i]):not([type="range" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]):not([type="image" i]), textarea, select';
-const invalidClearBound = new WeakSet<HTMLElement>();
+const DESCRIBED_CONTROL_SELECTOR =
+	'input:not([type="hidden" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]):not([type="image" i]), textarea, select';
+let nextModalErrorId = 0;
+const errorClearBound = new WeakSet<HTMLElement>();
 
-function setFieldInvalid(field: Field, invalid: boolean) {
-	const controls = field.element.matches(INVALID_CONTROL_SELECTOR)
-		? [field.element]
-		: Array.from(field.element.querySelectorAll<HTMLElement>(INVALID_CONTROL_SELECTOR));
-	for (const control of controls) {
-		if (invalid) {
-			control.setAttribute("aria-invalid", "true");
-			if (!invalidClearBound.has(control)) {
-				invalidClearBound.add(control);
-				const clear = () => control.removeAttribute("aria-invalid");
-				control.addEventListener("input", clear);
-				control.addEventListener("change", clear);
-			}
-		} else {
-			control.removeAttribute("aria-invalid");
+function matchingControls(root: HTMLElement, selector: string): HTMLElement[] {
+	return root.matches(selector) ? [root] : Array.from(root.querySelectorAll<HTMLElement>(selector));
+}
+
+function addDescribedBy(control: HTMLElement, id: string) {
+	const existing = control.getAttribute("aria-describedby")?.trim();
+	const tokens = existing ? existing.split(/\s+/) : [];
+	if (!tokens.includes(id)) {
+		tokens.push(id);
+		control.setAttribute("aria-describedby", tokens.join(" "));
+	}
+}
+
+function removeDescribedBy(control: HTMLElement, id: string) {
+	const existing = control.getAttribute("aria-describedby")?.trim();
+	if (!existing) return;
+	const tokens = existing.split(/\s+/).filter((t) => t !== id);
+	if (tokens.length) control.setAttribute("aria-describedby", tokens.join(" "));
+	else control.removeAttribute("aria-describedby");
+}
+
+function clearFieldError(field: Field) {
+	field.error.textContent = "";
+	for (const control of matchingControls(field.element, INVALID_CONTROL_SELECTOR)) {
+		control.removeAttribute("aria-invalid");
+	}
+	if (field.error.id) {
+		for (const control of matchingControls(field.element, DESCRIBED_CONTROL_SELECTOR)) {
+			removeDescribedBy(control, field.error.id);
 		}
+	}
+}
+
+function setFieldError(field: Field, message: string | undefined) {
+	if (!message) {
+		clearFieldError(field);
+		return;
+	}
+	if (!field.error.id) field.error.id = "modal-error-" + ++nextModalErrorId;
+	field.error.setAttribute("role", "alert");
+	field.error.textContent = message;
+	for (const control of matchingControls(field.element, INVALID_CONTROL_SELECTOR)) {
+		control.setAttribute("aria-invalid", "true");
+	}
+	for (const control of matchingControls(field.element, DESCRIBED_CONTROL_SELECTOR)) {
+		addDescribedBy(control, field.error.id);
+	}
+	if (!errorClearBound.has(field.element)) {
+		errorClearBound.add(field.element);
+		const onEdit = () => {
+			if (
+				!field.error.textContent &&
+				!matchingControls(field.element, INVALID_CONTROL_SELECTOR).some((c) =>
+					c.hasAttribute("aria-invalid"),
+				)
+			) {
+				return;
+			}
+			clearFieldError(field);
+		};
+		field.element.addEventListener("input", onEdit, true);
+		field.element.addEventListener("change", onEdit, true);
 	}
 }
 
@@ -305,6 +354,7 @@ export class InteractionModal {
 		});
 
 		this.formError.classList.add("interactionModalFormError");
+		this.formError.setAttribute("role", "alert");
 		const footer = document.createElement("div");
 		footer.classList.add("interactionModalFooter", "flexltr");
 		const cancel = document.createElement("button");
@@ -417,6 +467,7 @@ export class InteractionModal {
 			wrap.append(field.element);
 		}
 		field.error.classList.add("interactionModalError");
+		field.error.setAttribute("role", "alert");
 		wrap.append(field.error);
 		this.fields.push(field);
 		return {wrap, field};
@@ -438,8 +489,7 @@ export class InteractionModal {
 		let ok = true;
 		for (const field of this.fields) {
 			const problem = field.problem();
-			field.error.textContent = problem ?? "";
-			setFieldInvalid(field, Boolean(problem));
+			setFieldError(field, problem);
 			if (problem) ok = false;
 		}
 		this.formError.textContent = "";
@@ -502,8 +552,7 @@ export class InteractionModal {
 			const fields = this.fieldsAt.get(Number(match[1]));
 			const field = fields?.[match[2] === undefined ? 0 : Number(match[2])];
 			if (field) {
-				field.error.textContent = message;
-				setFieldInvalid(field, true);
+				setFieldError(field, message);
 			}
 		}
 	}

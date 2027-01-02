@@ -413,6 +413,256 @@ describe("InteractionModal", () => {
 
 		expect(sent).toHaveLength(1);
 	});
+
+	it("wires role=alert, aria-invalid, and token-preserving aria-describedby on client errors (text, textarea, select)", async () => {
+		const modal = new InteractionModal(
+			{
+				...sampleModal(),
+				components: [
+					{
+						type: 18,
+						label: "Name",
+						component: {
+							type: 4,
+							custom_id: "name",
+							style: 1,
+							min_length: 2,
+							max_length: 32,
+							value: "",
+						},
+					},
+					{
+						type: 18,
+						label: "Backstory",
+						component: {type: 4, custom_id: "story", style: 2, required: true, value: ""},
+					},
+					{
+						type: 18,
+						label: "Model",
+						component: {
+							type: 3,
+							custom_id: "model",
+							required: true,
+							options: [
+								{label: "Small", value: "s"},
+								{label: "Large", value: "l"},
+							],
+						},
+					},
+				],
+			},
+			host(),
+		);
+		root = modal.show();
+		const name = field("name") as HTMLInputElement;
+		const story = field("story") as HTMLTextAreaElement;
+		const model = field("model") as HTMLSelectElement;
+		name.setAttribute("aria-describedby", "hint-name");
+
+		expect(await modal.submit()).toBe(false);
+
+		const seenIds = new Set<string>();
+		for (const el of [name, story, model]) {
+			const err = el.closest(".interactionModalField")!.querySelector(".interactionModalError")!;
+			expect(el.getAttribute("aria-invalid")).toBe("true");
+			expect(err.getAttribute("role")).toBe("alert");
+			expect(err.textContent).not.toBe("");
+			expect(err.id).not.toBe("");
+			expect(seenIds.has(err.id)).toBe(false);
+			seenIds.add(err.id);
+			const tokens = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+			expect(tokens).toContain(err.id);
+		}
+		expect(name.getAttribute("aria-describedby")!.split(/\s+/)).toEqual([
+			"hint-name",
+			name.closest(".interactionModalField")!.querySelector(".interactionModalError")!.id,
+		]);
+	});
+
+	it("clears aria-invalid, visible error text, and only the error id on edit (including non-bubbling input)", async () => {
+		const modal = new InteractionModal(
+			{
+				...sampleModal(),
+				components: [
+					{
+						type: 18,
+						label: "Name",
+						component: {type: 4, custom_id: "name", style: 1, min_length: 2, value: ""},
+					},
+					{
+						type: 18,
+						label: "Backstory",
+						component: {type: 4, custom_id: "story", style: 2, required: true, value: ""},
+					},
+					{
+						type: 18,
+						label: "Model",
+						component: {
+							type: 3,
+							custom_id: "model",
+							required: true,
+							options: [{label: "Small", value: "s"}],
+						},
+					},
+				],
+			},
+			host(),
+		);
+		root = modal.show();
+		const name = field("name") as HTMLInputElement;
+		const story = field("story") as HTMLTextAreaElement;
+		const model = field("model") as HTMLSelectElement;
+		name.setAttribute("aria-describedby", "existing-hint");
+
+		expect(await modal.submit()).toBe(false);
+
+		const nameErr = name
+			.closest(".interactionModalField")!
+			.querySelector(".interactionModalError")!;
+		const storyErr = story
+			.closest(".interactionModalField")!
+			.querySelector(".interactionModalError")!;
+		const modelErr = model
+			.closest(".interactionModalField")!
+			.querySelector(".interactionModalError")!;
+
+		// Non-bubbling input clears name while preserving its pre-existing aria-describedby token.
+		name.value = "Al";
+		name.dispatchEvent(new Event("input", {bubbles: false}));
+		expect(name.hasAttribute("aria-invalid")).toBe(false);
+		expect(nameErr.textContent).toBe("");
+		expect(name.getAttribute("aria-describedby")).toBe("existing-hint");
+
+		// Bubbling input clears story and removes the empty aria-describedby attribute.
+		story.value = "Hello";
+		story.dispatchEvent(new Event("input", {bubbles: true}));
+		expect(story.hasAttribute("aria-invalid")).toBe(false);
+		expect(storyErr.textContent).toBe("");
+		expect(story.hasAttribute("aria-describedby")).toBe(false);
+
+		// Change clears select.
+		model.value = "s";
+		model.dispatchEvent(new Event("change", {bubbles: true}));
+		expect(model.hasAttribute("aria-invalid")).toBe(false);
+		expect(modelErr.textContent).toBe("");
+		expect(model.hasAttribute("aria-describedby")).toBe(false);
+	});
+
+	it("wires aria-describedby without aria-invalid on required radio and checkbox groups, clearing on change", async () => {
+		const modal = new InteractionModal(
+			{
+				...sampleModal(),
+				components: [
+					{
+						type: 18,
+						label: "Tone",
+						component: {
+							type: 21,
+							custom_id: "tone",
+							required: true,
+							options: [
+								{label: "Warm", value: "warm"},
+								{label: "Dry", value: "dry"},
+							],
+						},
+					},
+					{
+						type: 18,
+						label: "Features",
+						component: {
+							type: 22,
+							custom_id: "features",
+							required: true,
+							options: [
+								{label: "Voice", value: "voice"},
+								{label: "Images", value: "images"},
+							],
+						},
+					},
+				],
+			},
+			host(),
+		);
+		root = modal.show();
+		expect(await modal.submit()).toBe(false);
+
+		for (const id of ["tone", "features"]) {
+			const group = field(id);
+			const err = group.closest(".interactionModalField")!.querySelector(".interactionModalError")!;
+			const inputs = [...group.querySelectorAll<HTMLInputElement>("input")];
+			expect(err.getAttribute("role")).toBe("alert");
+			expect(err.textContent).not.toBe("");
+			expect(err.id).not.toBe("");
+			for (const input of inputs) {
+				expect(input.hasAttribute("aria-invalid")).toBe(false);
+				expect(input.getAttribute("aria-describedby")).toBe(err.id);
+			}
+
+			inputs[0].checked = true;
+			inputs[0].dispatchEvent(new Event("change", {bubbles: true}));
+			expect(err.textContent).toBe("");
+			for (const input of inputs) {
+				expect(input.hasAttribute("aria-describedby")).toBe(false);
+			}
+		}
+	});
+
+	it("syncs server field errors and clears them on edit or valid resubmit", async () => {
+		let calls = 0;
+		captureRequests(API + "/interactions", () => {
+			calls++;
+			if (calls <= 2) {
+				return Response.json(
+					{
+						code: 50035,
+						message: "Invalid Form Body",
+						errors: {
+							"data.components.1.component.value": {
+								_errors: [{code: "BASE_TYPE_BAD_LENGTH", message: "Name is taken"}],
+							},
+						},
+					},
+					{status: 400},
+				);
+			}
+			return Response.json({type: 4}, {status: 200});
+		});
+		const modal = new InteractionModal(sampleModal(), host());
+		root = modal.show();
+		q<HTMLInputElement>('input[value="dry"]').click();
+		const name = field("name") as HTMLInputElement;
+		const nameErr = name
+			.closest(".interactionModalField")!
+			.querySelector(".interactionModalError")!;
+
+		// First submit: server error sets aria-invalid, role=alert, error id, and aria-describedby.
+		expect(await modal.submit()).toBe(false);
+		expect(name.getAttribute("aria-invalid")).toBe("true");
+		expect(nameErr.getAttribute("role")).toBe("alert");
+		expect(nameErr.textContent).toBe("Name is taken");
+		expect(name.getAttribute("aria-describedby")).toBe(nameErr.id);
+
+		// Edit clears all three.
+		name.value = "Bob";
+		name.dispatchEvent(new Event("input", {bubbles: true}));
+		expect(name.hasAttribute("aria-invalid")).toBe(false);
+		expect(nameErr.textContent).toBe("");
+		expect(name.hasAttribute("aria-describedby")).toBe(false);
+
+		// Second submit triggers server error again; third submit succeeds and clears it.
+		expect(await modal.submit()).toBe(false);
+		expect(name.getAttribute("aria-invalid")).toBe("true");
+		expect(nameErr.textContent).toBe("Name is taken");
+		expect(await modal.submit()).toBe(true);
+		expect(name.hasAttribute("aria-invalid")).toBe(false);
+		expect(nameErr.textContent).toBe("");
+		expect(name.hasAttribute("aria-describedby")).toBe(false);
+	});
+
+	it("marks the form-level error container with role=alert", () => {
+		root = new InteractionModal(sampleModal(), host()).show();
+		expect(q(".interactionModalFormError").getAttribute("role")).toBe("alert");
+	});
 });
 
 describe("INTERACTION_MODAL_CREATE from the gateway", () => {

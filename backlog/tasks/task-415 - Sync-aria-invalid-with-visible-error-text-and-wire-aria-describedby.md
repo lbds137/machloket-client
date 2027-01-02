@@ -1,9 +1,10 @@
 ---
 id: TASK-415
 title: Sync aria-invalid with visible error text and wire aria-describedby
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2027-01-02T05:25:37Z'
+updated_date: '2027-01-02T09:11:34Z'
 labels: []
 dependencies: []
 priority: low
