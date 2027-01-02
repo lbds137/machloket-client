@@ -99,6 +99,7 @@
 		--bm-border: #c9cde0;
 		--bm-offline-ring: #181c30;
 		--field-radius: 2px;
+		--icon-danger: color-mix(in srgb, var(--red) 85%, black);
 	}
 }
 
@@ -135,6 +136,8 @@
 	--message-jump-bg: color-mix(in srgb, var(--accent-backdrop) 12%, transparent);
 	--brand-mark: url("/brand/mark-light.svg");
 	--field-border-error: color-mix(in srgb, var(--red) 60%, black);
+	--icon-danger: color-mix(in srgb, var(--red) 60%, black);
+	--icon-off: color-mix(in srgb, var(--icon-resting) 90%, transparent);
 }
 
 .Light-theme {
@@ -169,6 +172,8 @@
 	--reply-line: color-mix(in srgb, var(--primary-text-soft) 95%, transparent);
 	--brand-mark: url("/brand/mark-deep.svg");
 	--field-border-error: color-mix(in srgb, var(--red) 45%, black);
+	--icon-danger: color-mix(in srgb, var(--red) 45%, black);
+	--icon-off: color-mix(in srgb, var(--icon-resting) 78%, transparent);
 }
 
 .Dark-Accent-theme {
@@ -228,6 +233,7 @@
 	--interactive-active-bg: color-mix(in srgb, var(--black) 48%, transparent);
 	--brand-mark: url("/brand/mark-bright.svg");
 	--field-border-error: color-mix(in srgb, #ffffff 45%, var(--red));
+	--icon-danger: color-mix(in srgb, #ffffff 45%, var(--red));
 }
 
 @supports (color: rgb(from red clamp(0, r, 88) clamp(0, g, 101) clamp(0, b, 242))) {
@@ -287,9 +293,9 @@ body {
 	--icon: var(--brand-primary-nav);
 	--icon-resting: var(--primary-text-soft);
 	--icon-hover: var(--primary-text-prominent);
-	--icon-active: var(--primary-text-prominent);
 	--icon-danger: var(--red);
-	--icon-off: color-mix(in srgb, var(--icon-resting) 60%, transparent);
+	/* WCAG 1.4.11 3:1 floor across all 9 icon surfaces (72% default, 78% Light, 90% WHITE). */
+	--icon-off: color-mix(in srgb, var(--icon-resting) 72%, transparent);
 	/* The accent as text sits on it, and a label filled with it; the block below keeps both
 	   readable at any accent. */
 	--accent-backdrop: var(--accent-color);
@@ -800,6 +806,7 @@ body {
 	--brand-mark: url("/brand/mark-light.svg");
 	--bm-border: #c9cde0;
 	--bm-offline-ring: #181c30;
+	--icon-danger: color-mix(in srgb, var(--red) 85%, black);
 }
 
 /* Hairline dividers (inset box-shadow, zero layout shift) and bordered cards/reactions for BetMidrash, BetMidrash AMOLED, and BetMidrash Light. */

@@ -2143,7 +2143,7 @@ class User extends SnowFlake {
 		const friendSpan = document.createElement("span");
 		friendSpan.classList.add("svgicon");
 		const updateIcon = () => {
-			friendSpan.classList.remove("svg-addfriend", "svg-waitfriend");
+			friendSpan.classList.remove("svg-addfriend", "svg-waitfriend", "svg-hasfriend");
 			if (this.relationshipType === 0 || this.relationshipType === 3) {
 				friendSpan.classList.add("svg-addfriend");
 			} else if (this.relationshipType === 4) {
