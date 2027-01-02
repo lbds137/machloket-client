@@ -3,9 +3,10 @@ id: TASK-412
 title: >-
   Unit B Part 3: unify text-field tokens/states and align Login/Register button
   width
-status: In Progress
+status: Done
 assignee: []
 created_date: '2027-01-02T04:40:36Z'
+updated_date: '2027-01-02T06:45:13Z'
 labels: []
 dependencies: []
 priority: medium

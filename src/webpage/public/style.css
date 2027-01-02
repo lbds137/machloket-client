@@ -9256,41 +9256,15 @@ fieldset input[type="radio"] {
 	}
 }
 
-.suberror {
-	animation: goout 6s forwards;
-}
-
 .suberrora {
-	/* height: .4in; */
-
-	display: flex;
-	z-index: 10000000;
-	position: absolute;
-	flex-direction: column;
-	align-items: flex-start;
-	justify-content: space-evenly;
-	box-sizing: border-box;
-	padding: 0.075in;
-	border: solid var(--primary-text) 0.02in;
-	border-radius: 0.1in;
-	font-weight: bold;
-	color: color-mix(in hsl, var(--yellow), var(--red));
-	opacity: 0;
-	background: var(--channel-hover);
-	cursor: default;
-	pointer-events: none;
-}
-
-@keyframes goout {
-	0%,
-	100% {
-		opacity: 0;
-	}
-
-	5%,
-	90% {
-		opacity: 1;
-	}
+	display: block;
+	position: static;
+	margin-top: 4px;
+	max-width: 480px;
+	font-size: 0.85em;
+	line-height: 1.35;
+	color: var(--field-error-text);
+	overflow-wrap: break-word;
 }
 
 .friendsbutton {

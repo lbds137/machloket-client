@@ -38,6 +38,7 @@
 	--dock-bg: #1b1e20;
 	--card-bg: #000000;
 	--mention: color-mix(in srgb, var(--accent-backdrop) 60%, transparent);
+	--field-error-text: color-mix(in srgb, var(--red) 75%, white);
 }
 /*TODO This is a copy of the dark theme, might want to look into other solutions*/
 .no-theme {
@@ -61,6 +62,7 @@
 	--dock-bg: #1b1e20;
 	--card-bg: #000000;
 	--mention: color-mix(in srgb, var(--accent-backdrop) 60%, transparent);
+	--field-error-text: color-mix(in srgb, var(--red) 75%, white);
 }
 /* Match BetMidrash-Light before JS runs when the OS prefers light mode. Keep tokens in sync with BetMidrash-Light below. */
 @media (prefers-color-scheme: light) {
@@ -99,6 +101,7 @@
 		--bm-border: #c9cde0;
 		--bm-offline-ring: #181c30;
 		--field-radius: 2px;
+		--field-error-text: color-mix(in srgb, var(--red) 85%, black);
 	}
 }
 
@@ -228,6 +231,7 @@
 	--interactive-active-bg: color-mix(in srgb, var(--black) 48%, transparent);
 	--brand-mark: url("/brand/mark-bright.svg");
 	--field-border-error: color-mix(in srgb, #ffffff 45%, var(--red));
+	--field-error-text: color-mix(in srgb, #ffffff 60%, var(--red));
 }
 
 @supports (color: rgb(from red clamp(0, r, 88) clamp(0, g, 101) clamp(0, b, 242))) {
@@ -267,6 +271,7 @@ body {
 	--field-border-hover: color-mix(in srgb, var(--primary-text) 92%, transparent);
 	--field-border-focus: var(--focus, var(--primary-text));
 	--field-border-error: var(--red);
+	--field-error-text: var(--field-border-error);
 	--field-radius: 6px;
 	--field-transition: border-color 0.15s ease, box-shadow 0.15s ease;
 	/* The blue darkened to sit under a white label, and its hover shade. */
@@ -800,6 +805,7 @@ body {
 	--brand-mark: url("/brand/mark-light.svg");
 	--bm-border: #c9cde0;
 	--bm-offline-ring: #181c30;
+	--field-error-text: color-mix(in srgb, var(--red) 85%, black);
 }
 
 /* Hairline dividers (inset box-shadow, zero layout shift) and bordered cards/reactions for BetMidrash, BetMidrash AMOLED, and BetMidrash Light. */
