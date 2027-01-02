@@ -495,10 +495,15 @@ describe("production brand assets and surfaces", () => {
 	});
 
 	it("keeps no-theme readable on light OS before JS runs and keeps app.html splash dark", () => {
-		expect(themesCss).toMatch(
-			/@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*\.no-theme\s*\{[^}]*color-scheme:\s*light[^}]*--primary-bg:\s*#f7f7fb[^}]*--primary-text:\s*#1a1e33[^}]*--brand-mark:\s*url\("\/brand\/mark-light\.svg"\)/s,
-		);
-		expect(themesCss).toMatch(
+		const baseIdx = themesCss.indexOf("\n.no-theme {");
+		expect(baseIdx).toBeGreaterThan(-1);
+		expect(themesCss.slice(0, baseIdx)).not.toContain(".no-theme");
+		const afterBase = themesCss.slice(baseIdx);
+		const lightTokenBlockRe =
+			/@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*\.no-theme\s*\{[^}]*color-scheme:\s*light[^}]*--primary-bg:\s*#f7f7fb[^}]*--primary-text:\s*#1a1e33[^}]*--brand-mark:\s*url\("\/brand\/mark-light\.svg"\)/gs;
+		expect([...themesCss.matchAll(lightTokenBlockRe)]).toHaveLength(1);
+		expect(afterBase).toMatch(lightTokenBlockRe);
+		expect(afterBase).toMatch(
 			/@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*\.no-theme\s*\{[^}]*--brand-primary:\s*color\(\s*from var\(--accent-color\) xyz-d65 calc\(x \* min\(1, 0\.175/s,
 		);
 		expect(styleCss).toMatch(

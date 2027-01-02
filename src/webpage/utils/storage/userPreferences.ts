@@ -202,10 +202,6 @@ export class UserPreferences {
 
 	constructor(init?: Partial<UserPreferences>) {
 		if (!init || typeof init !== "object" || Array.isArray(init)) return;
-		if (init instanceof UserPreferences) {
-			applyValidPreferences(this, init.toJSON());
-			return;
-		}
 		applyValidPreferences(this, init as Record<string, unknown>);
 	}
 }
