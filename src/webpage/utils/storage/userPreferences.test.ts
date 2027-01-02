@@ -240,6 +240,13 @@ it("unpicked default theme is never saved and follows matchMedia dynamically", a
 		>;
 		expect(afterSet).not.toHaveProperty("theme");
 		expect((await getPreferences()).hasExplicitTheme).toBe(false);
+		await updatePreferences(new UserPreferences({accentColor: "#654321"}));
+		const afterPrefsPatch = JSON.parse(localStorage.getItem("userPreferences") ?? "{}") as Record<
+			string,
+			unknown
+		>;
+		expect(afterPrefsPatch).not.toHaveProperty("theme");
+		expect((await getPreferences()).hasExplicitTheme).toBe(false);
 
 		await updatePreferences({accentColor: "#123456"});
 		const afterUpdate = JSON.parse(localStorage.getItem("userPreferences") ?? "{}") as Record<

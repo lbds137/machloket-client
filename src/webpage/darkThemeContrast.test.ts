@@ -1270,6 +1270,7 @@ function roleFixture(colorHex: number, disableColors = true) {
 			document.documentElement.style.removeProperty(`--role-${roleId}-c1`);
 			document.documentElement.style.removeProperty(`--role-${roleId}-c2`);
 			document.documentElement.style.removeProperty(`--role-${roleId}-c3`);
+			document.documentElement.style.removeProperty(`--role-${roleId}-end`);
 		},
 	};
 }
@@ -1481,7 +1482,13 @@ for (const theme of ["BetMidrash", "BetMidrash-Light"]) {
 			guild.owner.perminfo.user.disableColors = false;
 			member.bind(name);
 			member.bind(mention);
-			for (const prop of ["--userbg", "--userbg-c1", "--userbg-c2", "--userbg-c3"]) {
+			for (const prop of [
+				"--userbg",
+				"--userbg-c1",
+				"--userbg-c2",
+				"--userbg-c3",
+				"--userbg-end",
+			]) {
 				expect(name.style.getPropertyValue(prop), `${theme} username clears ${prop}`).toBe("");
 				expect(mention.style.getPropertyValue(prop), `${theme} mention clears ${prop}`).toBe("");
 			}
@@ -1496,3 +1503,131 @@ for (const theme of ["BetMidrash", "BetMidrash-Light"]) {
 		}
 	});
 }
+
+it("BetMidrash-Light clamps role colours to >= 4.5:1 even under worst-case red custom accents and inside replying mentions", async () => {
+	document.body.className = "BetMidrash-Light-theme";
+	for (const accent of ["#ff0000", "#ed0000"]) {
+		document.documentElement.style.setProperty("--accent-color", accent);
+		document.documentElement.style.setProperty("--accent-secondary", accent);
+		const {member, cleanup} = roleFixture(0xf5d000);
+		const wrap = document.createElement("div");
+		wrap.innerHTML =
+			`<div class="messagediv plainRow" style="transition: none">` +
+			`<span class="mentionMD">@Author</span>` +
+			`</div>` +
+			`<div class="messagediv replying" style="transition: none">` +
+			`<span class="username">Author</span>` +
+			`<span class="mentionMD">@Author</span>` +
+			`</div>`;
+		document.body.append(wrap);
+		try {
+			const plainMention = wrap.querySelector<HTMLElement>(".plainRow .mentionMD")!;
+			const replyingRow = wrap.querySelector<HTMLElement>(".replying")!;
+			const replyingName = replyingRow.querySelector<HTMLElement>(".username")!;
+			const replyingMention = replyingRow.querySelector<HTMLElement>(".mentionMD")!;
+			for (const el of [plainMention, replyingName, replyingMention]) member.bind(el);
+
+			const pageHover = themeColor("--primary-hover");
+			const replyingHoverBg = hoveredRowBackground(replyingRow);
+
+			// Plain hovered mention.
+			await userEvent.hover(plainMention);
+			const plainMentionHoverBg = over(
+				getComputedStyle(plainMention, "::before").backgroundColor,
+				pageHover,
+			);
+			const plainMentionFg = firstBgImageStopRgb(plainMention, `${accent} plain mention hover`);
+			expect(
+				contrast(plainMentionFg, plainMentionHoverBg),
+				`BetMidrash-Light ${accent} plain mention hover (${plainMentionFg} on ${plainMentionHoverBg})`,
+			).toBeGreaterThanOrEqual(4.5);
+			await userEvent.unhover(plainMention);
+
+			// Replying hovered author.
+			const replyingNameFg = firstBgImageStopRgb(replyingName, `${accent} replying hover username`);
+			expect(
+				contrast(replyingNameFg, replyingHoverBg),
+				`BetMidrash-Light ${accent} replying hover username (${replyingNameFg} on ${replyingHoverBg})`,
+			).toBeGreaterThanOrEqual(4.5);
+
+			// Replying mention resting and hovered over replying hover row.
+			const replyingMentionRestBg = over(
+				getComputedStyle(replyingMention, "::before").backgroundColor,
+				replyingHoverBg,
+			);
+			const replyingMentionRestFg = firstBgImageStopRgb(
+				replyingMention,
+				`${accent} replying mention rest`,
+			);
+			expect(
+				contrast(replyingMentionRestFg, replyingMentionRestBg),
+				`BetMidrash-Light ${accent} replying mention rest (${replyingMentionRestFg} on ${replyingMentionRestBg})`,
+			).toBeGreaterThanOrEqual(4.5);
+
+			await userEvent.hover(replyingMention);
+			const replyingMentionHoverBg = over(
+				getComputedStyle(replyingMention, "::before").backgroundColor,
+				replyingHoverBg,
+			);
+			const replyingMentionHoverFg = firstBgImageStopRgb(
+				replyingMention,
+				`${accent} replying mention hover`,
+			);
+			expect(
+				contrast(replyingMentionHoverFg, replyingMentionHoverBg),
+				`BetMidrash-Light ${accent} replying mention hover (${replyingMentionHoverFg} on ${replyingMentionHoverBg})`,
+			).toBeGreaterThanOrEqual(4.5);
+			await userEvent.unhover(replyingMention);
+		} finally {
+			wrap.remove();
+			cleanup();
+			document.documentElement.style.removeProperty("--accent-color");
+			document.documentElement.style.removeProperty("--accent-secondary");
+		}
+	}
+});
+
+it("BetMidrash repeats 2-stop gradient roles on a symmetric 60px cycle and 3-stop on 90px", () => {
+	document.body.className = "BetMidrash-theme";
+	const roleId = "9900000000000000002";
+	const guild = Object.assign(Object.create(Guild.prototype), {
+		id: "9900000000000000000",
+		owner: {perminfo: {user: {disableColors: true, gradientColors: false}}},
+	}) as InstanceType<typeof Guild>;
+	const twoStop = Object.assign(Object.create(Role.prototype), {
+		id: roleId,
+		name: "TwoStop",
+		position: 1,
+		color: 0x1a3580,
+		colors: {primary_color: 0x1a3580, secondary_color: 0xf5d000},
+		hoist: false,
+		owner: guild,
+		permissions: {allow: 0n},
+	}) as InstanceType<typeof Role>;
+	const member = Object.assign(Object.create(Member.prototype), {
+		id: "9900000000000000010",
+		owner: guild,
+		roleIds: new Set([roleId]),
+		user: {id: "9900000000000000010"},
+	}) as import("./member").Member;
+	Object.defineProperty(member, "roles", {value: [twoStop], configurable: true});
+	const name = document.createElement("span");
+	name.className = "username";
+	document.body.append(name);
+	try {
+		twoStop.roleLoad();
+		member.bind(name);
+		expect(document.documentElement.style.getPropertyValue(`--role-${roleId}-end`)).toBe("60px");
+		expect(getComputedStyle(name).backgroundImage).toContain("60px");
+
+		twoStop.colors = {primary_color: 0x1a3580, secondary_color: 0xf5d000, tertiary_color: 0x808080};
+		twoStop.roleLoad();
+		expect(document.documentElement.style.getPropertyValue(`--role-${roleId}-end`)).toBe("90px");
+		expect(getComputedStyle(name).backgroundImage).toContain("90px");
+	} finally {
+		name.remove();
+		for (const suffix of ["", "-c1", "-c2", "-c3", "-end"]) {
+			document.documentElement.style.removeProperty(`--role-${roleId}${suffix}`);
+		}
+	}
+});
