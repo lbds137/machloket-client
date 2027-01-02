@@ -3,9 +3,10 @@ id: TASK-410
 title: >-
   Unit B Part 2: unify icon colour roles, members icon, and 24px server-rail
   icons
-status: In Progress
+status: Done
 assignee: []
 created_date: '2027-01-02T02:04:54Z'
+updated_date: '2027-01-02T04:40:06Z'
 labels:
   - ui
   - a11y
