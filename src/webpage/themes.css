@@ -99,6 +99,7 @@
 		--bm-border: #c9cde0;
 		--bm-offline-ring: #181c30;
 		--field-radius: 2px;
+		--icon-danger: color-mix(in srgb, var(--red) 85%, black);
 	}
 }
 
@@ -805,6 +806,7 @@ body {
 	--brand-mark: url("/brand/mark-light.svg");
 	--bm-border: #c9cde0;
 	--bm-offline-ring: #181c30;
+	--icon-danger: color-mix(in srgb, var(--red) 85%, black);
 }
 
 /* Hairline dividers (inset box-shadow, zero layout shift) and bordered cards/reactions for BetMidrash, BetMidrash AMOLED, and BetMidrash Light. */

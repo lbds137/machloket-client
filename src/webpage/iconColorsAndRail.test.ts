@@ -9,6 +9,7 @@ import themesCss from "./themes.css?inline";
 
 await import("./localuser");
 const {actAsButton} = await import("./utils/viewKeys");
+const {Contextmenu} = await import("./contextmenu");
 
 const ALL_THEMES = [
 	"BetMidrash-theme",
@@ -260,6 +261,81 @@ describe("WCAG 1.4.11 contrast for --icon-danger, --icon-off, and .friendProf sc
 			}
 		},
 	);
+
+	it.each([...ALL_THEMES, "no-theme"] as const)(
+		"matches danger context-menu label and icon to --icon-danger at >= 4.5:1 AA on %s",
+		(theme) => {
+			const accents = theme === "Dark-Accent-theme" ? DARK_ACCENT_SAMPLES : ["#8B6CF6"];
+			for (const accent of accents) {
+				const {doc, win} = mountInFrame(1280, theme);
+				doc.documentElement.style.setProperty("--accent-color", accent);
+				const menu = new Contextmenu<undefined, undefined>("danger-contrast");
+				const button = menu.addButton("Leave / Delete", () => {}, {
+					color: "red",
+					icon: {css: "svg-delete"},
+				});
+				const menuDiv = document.createElement("div");
+				menuDiv.classList.add("contextmenu", "flexttb");
+				button.makeContextHTML(undefined, undefined, menuDiv);
+				const mounted = doc.importNode(menuDiv, true);
+				doc.body.append(mounted);
+
+				const btn = mounted.querySelector<HTMLButtonElement>("button.contextbutton")!;
+				const icon = btn.querySelector<HTMLElement>(".svgicon")!;
+				const expectedDanger = resolveColor(doc, win, "var(--icon-danger)");
+				const btnColor = win.getComputedStyle(btn).color;
+				const iconBg = win.getComputedStyle(icon).backgroundColor;
+
+				expect(btnColor, `${theme} (${accent}) label uses --icon-danger`).toBe(expectedDanger);
+				expect(iconBg, `${theme} (${accent}) icon uses --icon-danger`).toBe(expectedDanger);
+				expect(btnColor, `${theme} (${accent}) label matches icon`).toBe(iconBg);
+
+				for (const surface of ["--secondary-bg", "--secondary-hover"] as const) {
+					const bg = toRgba(resolveColor(doc, win, `var(${surface})`));
+					expect(
+						contrast(over(toRgba(btnColor), bg), bg),
+						`${theme} (${accent}) danger menu label on ${surface}`,
+					).toBeGreaterThanOrEqual(4.5);
+					expect(
+						contrast(over(toRgba(iconBg), bg), bg),
+						`${theme} (${accent}) danger menu icon on ${surface}`,
+					).toBeGreaterThanOrEqual(4.5);
+				}
+
+				frame?.remove();
+				frame = undefined;
+			}
+		},
+	);
+
+	it("defines --icon-danger in light no-theme matching BetMidrash-Light at >= 4.5:1 AA", () => {
+		const css = themesCss as string;
+		const lightMediaMatch = css.match(
+			/@media\s*\(\s*prefers-color-scheme:\s*light\s*\)\s*\{\s*\.no-theme\s*\{([^}]*)\}/,
+		);
+		expect(lightMediaMatch, "light prefers-color-scheme .no-theme block exists").not.toBeNull();
+		const lightNoThemeBody = lightMediaMatch![1];
+		const noThemeDanger = lightNoThemeBody.match(/--icon-danger\s*:\s*([^;]+);/)?.[1]?.trim();
+		// Anchor at column 0 to hit the top-level token block rather than the indented @supports block.
+		const bmLightBody = css.match(/^\.BetMidrash-Light-theme\s*\{([^}]*)\}/m)?.[1] ?? "";
+		const bmLightDanger = bmLightBody.match(/--icon-danger\s*:\s*([^;]+);/)?.[1]?.trim();
+
+		expect(noThemeDanger, "light .no-theme defines --icon-danger").toBeTruthy();
+		expect(bmLightDanger, "BetMidrash-Light defines --icon-danger").toBeTruthy();
+		expect(noThemeDanger, "light .no-theme --icon-danger matches BetMidrash-Light").toBe(
+			bmLightDanger,
+		);
+
+		const {doc, win} = mountInFrame(1280, "BetMidrash-Light-theme");
+		const dangerVal = resolveColor(doc, win, noThemeDanger!);
+		for (const surface of ["--secondary-bg", "--secondary-hover"] as const) {
+			const bg = toRgba(resolveColor(doc, win, `var(${surface})`));
+			expect(
+				contrast(over(toRgba(dangerVal), bg), bg),
+				`light .no-theme --icon-danger on ${surface}`,
+			).toBeGreaterThanOrEqual(4.5);
+		}
+	});
 });
 
 describe("server rail icons (Option A: 24px)", () => {

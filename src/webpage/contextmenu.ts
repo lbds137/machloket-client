@@ -100,7 +100,7 @@ class ContextButton<x, y> implements menuPart<x, y> {
 
 		switch (this.color) {
 			case "red":
-				intext.style.color = "var(--red)";
+				intext.style.color = "var(--icon-danger)";
 				break;
 			case "blue":
 				intext.style.color = "var(--blue)";
