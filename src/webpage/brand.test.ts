@@ -60,14 +60,27 @@ function cssColor(expr: string) {
 	return resolved;
 }
 
+const colorCanvas = document.createElement("canvas");
+colorCanvas.width = colorCanvas.height = 1;
+const colorPaint = colorCanvas.getContext("2d", {willReadFrequently: true})!;
+
 function channels(color: string): [number, number, number] {
 	const hex = color.match(/^#([0-9a-f]{6})$/i);
 	if (hex) {
 		const n = parseInt(hex[1], 16);
 		return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 	}
+	if (!/^(?:rgba?\(|color\(srgb )/.test(color)) {
+		colorPaint.clearRect(0, 0, 1, 1);
+		colorPaint.fillStyle = "#010203";
+		colorPaint.fillStyle = color;
+		expect(colorPaint.fillStyle, `canvas takes ${color}`).not.toBe("#010203");
+		colorPaint.fillRect(0, 0, 1, 1);
+		const [r, g, b] = colorPaint.getImageData(0, 0, 1, 1).data;
+		return [r, g, b];
+	}
 	const nums = color.match(/-?\d+(\.\d+)?(e-?\d+)?/g)!.map(Number);
-	const srgb = color.startsWith("color(");
+	const srgb = color.startsWith("color(srgb ");
 	return nums.slice(0, 3).map((v) => (srgb ? v * 255 : v)) as [number, number, number];
 }
 
@@ -336,14 +349,16 @@ describe("production brand assets and surfaces", () => {
 			expect(getComputedStyle(img).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 			expect(getComputedStyle(img).boxShadow).toBe("none");
 
-			for (const theme of [
+			const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+			const darkThemes = [
 				"Dark-theme",
 				"Onyx-theme",
 				"Fuzzy-theme",
 				"BetMidrash-theme",
 				"BetMidrash-AMOLED-theme",
-				"no-theme",
-			]) {
+				...(prefersLight ? [] : ["no-theme"]),
+			];
+			for (const theme of darkThemes) {
 				document.body.className = theme;
 				const cs = getComputedStyle(img);
 				expect(cs.filter, theme).toBe("none");
@@ -355,6 +370,7 @@ describe("production brand assets and surfaces", () => {
 				["Light-theme", "/brand/mark-deep.svg"],
 				["BetMidrash-Light-theme", "/brand/mark-light.svg"],
 				["Dark-Accent-theme", "/brand/mark-bright.svg"],
+				...(prefersLight ? ([["no-theme", "/brand/mark-light.svg"]] as const) : []),
 			] as const) {
 				document.body.className = theme;
 				const cs = getComputedStyle(img);
@@ -476,6 +492,23 @@ describe("production brand assets and surfaces", () => {
 		} finally {
 			styleEl.remove();
 		}
+	});
+
+	it("keeps no-theme readable on light OS before JS runs and keeps app.html splash dark", () => {
+		expect(themesCss).toMatch(
+			/@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*\.no-theme\s*\{[^}]*color-scheme:\s*light[^}]*--primary-bg:\s*#f7f7fb[^}]*--primary-text:\s*#1a1e33[^}]*--brand-mark:\s*url\("\/brand\/mark-light\.svg"\)/s,
+		);
+		expect(themesCss).toMatch(
+			/@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*\.no-theme\s*\{[^}]*--brand-primary:\s*color\(\s*from var\(--accent-color\) xyz-d65 calc\(x \* min\(1, 0\.175/s,
+		);
+		expect(styleCss).toMatch(
+			/@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*\.no-theme img\.brandMark\s*\{[^}]*background-image:\s*var\(--brand-mark\)/s,
+		);
+		expect(appHtml).toMatch(/#loading\s*\{\s*background:\s*#12152a;/);
+		const lightMedia = appHtml.match(
+			/@media\s*\(prefers-color-scheme:\s*light\)\s*\{([\s\S]*?)\}\s*\}/,
+		);
+		expect(lightMedia?.[1] ?? "").not.toContain("#loading");
 	});
 
 	it("shows the inline accent-reactive mark on login and register without stealing the dialog name", async () => {

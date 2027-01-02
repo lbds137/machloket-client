@@ -69,7 +69,7 @@ const colorPaint = colorCanvas.getContext("2d", {willReadFrequently: true})!;
 
 /** `[r, g, b, a]` (channels 0–255, alpha 0–1) of any computed colour, including `color(xyz-d65 …)`. */
 function channels(color: string) {
-	if (color.startsWith("color(") && !color.startsWith("color(srgb")) {
+	if (!/^(?:rgba?\(|color\(srgb )/.test(color)) {
 		colorPaint.clearRect(0, 0, 1, 1);
 		colorPaint.fillStyle = "#010203";
 		colorPaint.fillStyle = color;
@@ -79,7 +79,7 @@ function channels(color: string) {
 		return [r, g, b, a / 255];
 	}
 	const nums = color.match(/-?\d+(\.\d+)?(e-?\d+)?/g)!.map(Number);
-	const srgb = color.startsWith("color(");
+	const srgb = color.startsWith("color(srgb ");
 	const [r, g, b] = nums.slice(0, 3).map((v) => (srgb ? v * 255 : v));
 	return [r, g, b, nums[3] ?? 1];
 }

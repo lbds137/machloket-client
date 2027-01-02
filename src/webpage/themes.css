@@ -39,6 +39,44 @@
 	--card-bg: #000000;
 	--mention: color-mix(in srgb, var(--accent-backdrop) 60%, transparent);
 }
+/* Match BetMidrash-Light before JS runs when the OS prefers light mode. */
+@media (prefers-color-scheme: light) {
+	.no-theme {
+		color-scheme: light;
+		--primary-button-bg: color-mix(in srgb, #000000 10%, var(--accent-fill));
+		--primary-bg: #f7f7fb;
+		--primary-hover: #eeeff7;
+		--primary-text: #1a1e33;
+		--primary-text-soft: #464d6d;
+		--secondary-bg: #e8eaf4;
+		--secondary-hover: #dcdfee;
+		--servers-bg: #e2e4f0;
+		--channels-bg: #eff0f7;
+		--channel-selected: #d8dced;
+		--typebox-bg: #eceef6;
+		--button-bg: #dfe2ef;
+		--button-hover: #d1d5e8;
+		--button-disabled-text: var(--button-text);
+		--spoiler-bg: #c7cbe0;
+		--link: #1a56b8;
+		--black: #383e5c;
+		--primary-text-prominent: #0e1019;
+		--secondary-text: #252a45;
+		--secondary-text-soft: #424968;
+		--dock-bg: #e5e7f2;
+		--dock-hover: #d8dced;
+		--card-bg: #fcfcfe;
+		--red: #c92a3e;
+		--green: #18855c;
+		--blue: #2c5fd6;
+		--yellow: #9a6700;
+		--mention: color-mix(in srgb, var(--accent-backdrop) 26%, transparent);
+		--message-jump-bg: color-mix(in srgb, var(--accent-backdrop) 12%, transparent);
+		--brand-mark: url("/brand/mark-light.svg");
+		--bm-border: #c9cde0;
+		--bm-offline-ring: #181c30;
+	}
+}
 /*TODO This is a copy of the dark theme, might want to look into other solutions*/
 .no-theme {
 	color-scheme: dark;
@@ -61,6 +99,44 @@
 	--dock-bg: #1b1e20;
 	--card-bg: #000000;
 	--mention: color-mix(in srgb, var(--accent-backdrop) 60%, transparent);
+}
+/* Match BetMidrash-Light before JS runs when the OS prefers light mode. */
+@media (prefers-color-scheme: light) {
+	.no-theme {
+		color-scheme: light;
+		--primary-button-bg: color-mix(in srgb, #000000 10%, var(--accent-fill));
+		--primary-bg: #f7f7fb;
+		--primary-hover: #eeeff7;
+		--primary-text: #1a1e33;
+		--primary-text-soft: #464d6d;
+		--secondary-bg: #e8eaf4;
+		--secondary-hover: #dcdfee;
+		--servers-bg: #e2e4f0;
+		--channels-bg: #eff0f7;
+		--channel-selected: #d8dced;
+		--typebox-bg: #eceef6;
+		--button-bg: #dfe2ef;
+		--button-hover: #d1d5e8;
+		--button-disabled-text: var(--button-text);
+		--spoiler-bg: #c7cbe0;
+		--link: #1a56b8;
+		--black: #383e5c;
+		--primary-text-prominent: #0e1019;
+		--secondary-text: #252a45;
+		--secondary-text-soft: #424968;
+		--dock-bg: #e5e7f2;
+		--dock-hover: #d8dced;
+		--card-bg: #fcfcfe;
+		--red: #c92a3e;
+		--green: #18855c;
+		--blue: #2c5fd6;
+		--yellow: #9a6700;
+		--mention: color-mix(in srgb, var(--accent-backdrop) 26%, transparent);
+		--message-jump-bg: color-mix(in srgb, var(--accent-backdrop) 12%, transparent);
+		--brand-mark: url("/brand/mark-light.svg");
+		--bm-border: #c9cde0;
+		--bm-offline-ring: #181c30;
+	}
 }
 
 .WHITE-theme {
@@ -414,6 +490,34 @@ body {
 				calc(y * min(1, 0.175 / max(y, 0.001))) calc(z * min(1, 0.175 / max(y, 0.001)))
 		);
 	}
+	@media (prefers-color-scheme: light) {
+		.no-theme {
+			--accent-backdrop: color(
+				from var(--accent-color) xyz-d65 calc(x + 0.9505 * max(0, 0.178 - y)) max(y, 0.178)
+					calc(z + 1.089 * max(0, 0.178 - y))
+			);
+			--accent-secondary-backdrop: color(
+				from var(--accent-secondary) xyz-d65 calc(x + 0.9505 * max(0, 0.178 - y)) max(y, 0.178)
+					calc(z + 1.089 * max(0, 0.178 - y))
+			);
+			--focus: color(
+				from var(--accent-color) xyz-d65 calc(x * min(1, 0.115 / max(y, 0.001)))
+					calc(y * min(1, 0.115 / max(y, 0.001))) calc(z * min(1, 0.115 / max(y, 0.001)))
+			);
+			--accent-secondary-edge: color(
+				from var(--accent-secondary) xyz-d65 calc(x * min(1, 0.155 / max(y, 0.001)))
+					calc(y * min(1, 0.155 / max(y, 0.001))) calc(z * min(1, 0.155 / max(y, 0.001)))
+			);
+			--brand-primary: color(
+				from var(--accent-color) xyz-d65 calc(x * min(1, 0.175 / max(y, 0.001)))
+					calc(y * min(1, 0.175 / max(y, 0.001))) calc(z * min(1, 0.175 / max(y, 0.001)))
+			);
+			--brand-secondary: color(
+				from var(--accent-secondary) xyz-d65 calc(x * min(1, 0.175 / max(y, 0.001)))
+					calc(y * min(1, 0.175 / max(y, 0.001))) calc(z * min(1, 0.175 / max(y, 0.001)))
+			);
+		}
+	}
 	.WHITE-theme {
 		--focus: color(
 			from var(--accent-color) xyz-d65 calc(x * min(1, 0.115 / max(y, 0.001)))
@@ -610,6 +714,7 @@ body {
 
 	--button-bg: #dfe2ef;
 	--button-hover: #d1d5e8;
+	--button-disabled-text: var(--button-text);
 	--spoiler-bg: #c7cbe0;
 	--link: #1a56b8;
 

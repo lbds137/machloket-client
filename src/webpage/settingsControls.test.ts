@@ -66,6 +66,57 @@ it("two radio selects with the same label are separate choices", () => {
 	b.remove();
 });
 
+describe("grouped SelectInput", () => {
+	it("maps selectedIndex and onchange flatly across optgroups", () => {
+		const watched: number[] = [];
+		const picked: number[] = [];
+		const options = new Dialog("").options;
+		const control = options.addSelect("Theme", (idx) => picked.push(idx), ["A", "B", "C", "D"], {
+			defaultIndex: 2,
+			groups: [
+				{label: "Machloket", count: 2},
+				{label: "Classic", count: 2},
+			],
+		});
+		control.watchForChange((idx) => watched.push(idx));
+		const html = control.generateHTML();
+		const select = html.querySelector("select")!;
+		const groups = [...select.querySelectorAll("optgroup")];
+		expect(groups.map((g) => g.label)).toEqual(["Machloket", "Classic"]);
+		expect(groups.map((g) => g.querySelectorAll("option").length)).toEqual([2, 2]);
+		expect(select.selectedIndex).toBe(2);
+		expect(select.value).toBe("C");
+
+		select.selectedIndex = 3;
+		select.dispatchEvent(new Event("change"));
+		expect(watched).toEqual([3]);
+		control.submit();
+		expect(picked).toEqual([3]);
+	});
+
+	it("falls back to flat options when groups are invalid", () => {
+		const options = new Dialog("").options;
+		for (const badGroups of [
+			[
+				{label: "Empty", count: 0},
+				{label: "All", count: 2},
+			],
+			[
+				{label: "Frac", count: 1.5},
+				{label: "Frac2", count: 0.5},
+			],
+			[{label: "Short", count: 1}],
+		]) {
+			const html = options
+				.addSelect("Theme", () => {}, ["A", "B"], {groups: badGroups})
+				.generateHTML();
+			const select = html.querySelector("select")!;
+			expect(select.querySelectorAll("optgroup")).toHaveLength(0);
+			expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["A", "B"]);
+		}
+	});
+});
+
 describe("member search box", () => {
 	const after = (ms: number) => new Promise((r) => setTimeout(r, ms));
 	/** Answers "a" slowly and anything longer at once, the way a server might. */

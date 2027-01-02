@@ -3744,6 +3744,18 @@ span.instanceStatus {
 	background-repeat: no-repeat;
 	background-size: contain;
 }
+@media (prefers-color-scheme: light) {
+	.no-theme img.brandMark {
+		overflow: clip;
+		object-fit: contain;
+		object-position: 9999px 0;
+		background-color: transparent;
+		background-image: var(--brand-mark);
+		background-position: center;
+		background-repeat: no-repeat;
+		background-size: contain;
+	}
+}
 
 .home .svgicon:not(.svg-home) {
 	background: var(--icon);

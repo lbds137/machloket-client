@@ -1170,7 +1170,7 @@ class SelectInput implements OptionsElement<number> {
 		select.onchange = this.onChange.bind(this, -1);
 		const validGroups =
 			this.groups &&
-			this.groups.every((g) => g.count >= 0) &&
+			this.groups.every((g) => Number.isInteger(g.count) && g.count > 0) &&
 			this.groups.reduce((sum, g) => sum + g.count, 0) === this.options.length;
 		if (validGroups) {
 			let offset = 0;
