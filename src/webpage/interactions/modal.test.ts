@@ -599,7 +599,7 @@ describe("InteractionModal", () => {
 			}
 
 			inputs[0].checked = true;
-			inputs[0].dispatchEvent(new Event("change", {bubbles: true}));
+			inputs[0].dispatchEvent(new Event("change", {bubbles: id !== "tone"}));
 			expect(err.textContent).toBe("");
 			for (const input of inputs) {
 				expect(input.hasAttribute("aria-describedby")).toBe(false);
@@ -653,6 +653,7 @@ describe("InteractionModal", () => {
 		expect(await modal.submit()).toBe(false);
 		expect(name.getAttribute("aria-invalid")).toBe("true");
 		expect(nameErr.textContent).toBe("Name is taken");
+		expect(name.getAttribute("aria-describedby")).toBe(nameErr.id);
 		expect(await modal.submit()).toBe(true);
 		expect(name.hasAttribute("aria-invalid")).toBe(false);
 		expect(nameErr.textContent).toBe("");
