@@ -3461,6 +3461,7 @@ class Form implements OptionsElement<object> {
 		let ownsSubmitting = true;
 		this.subbmitting = true;
 		this.syncBusy();
+		this.clearAllErrors();
 		let sent: object | undefined;
 		const prompts = new AbortController();
 		try {
@@ -3793,8 +3794,10 @@ class Form implements OptionsElement<object> {
 			console.warn(formElm + " is not a valid form property");
 		}
 	}
-	private static readonly invalidClearBound = new WeakSet<HTMLElement>();
-	private errorControls(container: HTMLElement): HTMLElement[] {
+	private static nextErrorId = 0;
+	private static readonly errorClearBound = new WeakSet<HTMLElement>();
+	private static readonly errorTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+	private static errorControls(container: HTMLElement): HTMLElement[] {
 		return Array.from(
 			container.querySelectorAll<HTMLElement>(
 				'input:not([type="checkbox" i]):not([type="radio" i]):not([type="file" i]):not([type="hidden" i]):not([type="color" i]):not([type="range" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]):not([type="image" i]), textarea, select',
@@ -3804,38 +3807,118 @@ class Form implements OptionsElement<object> {
 			return !owner || owner === container;
 		});
 	}
+	private static describedControls(container: HTMLElement): HTMLElement[] {
+		return Array.from(
+			container.querySelectorAll<HTMLElement>(
+				'input:not([type="hidden" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]):not([type="image" i]), textarea, select',
+			),
+		).filter((el) => {
+			const owner = el.closest(".optionElement");
+			return !owner || owner === container;
+		});
+	}
+	private static addDescribedBy(control: HTMLElement, id: string) {
+		const existing = control.getAttribute("aria-describedby")?.trim();
+		const tokens = existing ? existing.split(/\s+/) : [];
+		if (!tokens.includes(id)) {
+			tokens.push(id);
+			control.setAttribute("aria-describedby", tokens.join(" "));
+		}
+	}
+	private static removeDescribedBy(control: HTMLElement, id: string) {
+		const existing = control.getAttribute("aria-describedby")?.trim();
+		if (!existing) return;
+		const tokens = existing.split(/\s+/).filter((t) => t !== id);
+		if (tokens.length) control.setAttribute("aria-describedby", tokens.join(" "));
+		else control.removeAttribute("aria-describedby");
+	}
+	private static clearContainerError(container: HTMLElement) {
+		const ids: string[] = [];
+		for (const el of container.querySelectorAll<HTMLElement>(
+			":scope > .suberror, :scope > .suberrora",
+		)) {
+			const timer = Form.errorTimers.get(el);
+			if (timer !== undefined) {
+				clearTimeout(timer);
+				Form.errorTimers.delete(el);
+			}
+			if (el.id) ids.push(el.id);
+			el.remove();
+		}
+		if (ids.length) {
+			for (const control of Form.describedControls(container)) {
+				for (const id of ids) Form.removeDescribedBy(control, id);
+			}
+		}
+		for (const control of Form.errorControls(container)) control.removeAttribute("aria-invalid");
+	}
+	private static clearOptionsErrors(opts: Options) {
+		for (const child of opts.options) {
+			const html = opts.html.get(child)?.deref();
+			if (html) Form.clearContainerError(html);
+			if (child instanceof Options) Form.clearOptionsErrors(child);
+		}
+	}
+	clearAllErrors() {
+		Form.clearOptionsErrors(this.options);
+	}
 	clearError(formElm: string) {
 		const elm = this.names.get(formElm);
 		const html = elm ? this.options.html.get(elm)?.deref() : undefined;
 		if (!html) return;
-		for (const el of html.querySelectorAll(".suberror, .suberrora")) el.remove();
-		for (const control of this.errorControls(html)) control.removeAttribute("aria-invalid");
+		Form.clearContainerError(html);
 	}
 	makeError(e: HTMLDivElement, message: string) {
-		let element = e.getElementsByClassName("suberror")[0] as HTMLElement;
+		let element = e.querySelector<HTMLElement>(":scope > .suberror, :scope > .suberrora");
 		if (!element) {
 			const div = document.createElement("div");
+			div.id = "form-error-" + ++Form.nextErrorId;
+			div.setAttribute("role", "alert");
 			div.classList.add("suberror", "suberrora");
 			e.append(div);
 			element = div;
-			setTimeout(() => {
-				element.scrollIntoView(false);
+			const target = element;
+			const timer = setTimeout(() => {
+				Form.errorTimers.delete(target);
+				if (!target.isConnected) return;
+				target.scrollIntoView(false);
 			}, 100);
+			Form.errorTimers.set(target, timer);
 		} else {
-			element.classList.remove("suberror");
-			setTimeout(() => {
-				element.classList.add("suberror");
-				element.scrollIntoView(false);
-			}, 100);
-		}
-		for (const control of this.errorControls(e)) {
-			control.setAttribute("aria-invalid", "true");
-			if (!Form.invalidClearBound.has(control)) {
-				Form.invalidClearBound.add(control);
-				const clear = () => control.removeAttribute("aria-invalid");
-				control.addEventListener("input", clear);
-				control.addEventListener("change", clear);
+			if (!element.id) element.id = "form-error-" + ++Form.nextErrorId;
+			element.setAttribute("role", "alert");
+			const prevTimer = Form.errorTimers.get(element);
+			if (prevTimer !== undefined) {
+				clearTimeout(prevTimer);
+				Form.errorTimers.delete(element);
 			}
+			element.classList.remove("suberror");
+			const target = element;
+			const timer = setTimeout(() => {
+				Form.errorTimers.delete(target);
+				if (!target.isConnected) return;
+				target.classList.add("suberror");
+				target.scrollIntoView(false);
+			}, 100);
+			Form.errorTimers.set(target, timer);
+		}
+		for (const control of Form.errorControls(e)) {
+			control.setAttribute("aria-invalid", "true");
+		}
+		for (const control of Form.describedControls(e)) {
+			Form.addDescribedBy(control, element.id);
+		}
+		if (!Form.errorClearBound.has(e)) {
+			Form.errorClearBound.add(e);
+			const onEdit = (ev: Event) => {
+				const target = ev.target;
+				if (!(target instanceof HTMLElement)) return;
+				const owner = target.closest(".optionElement");
+				if (owner && owner !== e) return;
+				Form.clearContainerError(e);
+			};
+			e.addEventListener("input", onEdit, true);
+			e.addEventListener("change", onEdit, true);
 		}
 		element.textContent = message;
 	}

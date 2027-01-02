@@ -48,10 +48,7 @@ function mountInFrame(width: number, themeClass: string, extraCss = "") {
 	frame.style.cssText = `width: ${width}px; height: 900px; border: 0`;
 	document.body.append(frame);
 	const doc = frame.contentDocument!;
-	doc.head.insertAdjacentHTML(
-		"beforeend",
-		`<style>${themesCss}\n${styleCss}\n${extraCss}</style>`,
-	);
+	doc.head.insertAdjacentHTML("beforeend", `<style>${themesCss}\n${styleCss}\n${extraCss}</style>`);
 	doc.body.className = themeClass;
 	return {doc, win: frame.contentWindow!};
 }
