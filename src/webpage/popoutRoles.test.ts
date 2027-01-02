@@ -244,3 +244,100 @@ it("a linked badge in the user popout opens in a new tab with noopener noreferre
 	expect(badge.target).toBe("_blank");
 	expect(badge.rel).toBe("noopener noreferrer");
 });
+
+it("updates .friendProf icon class, mask, and colour cleanly when moving 1 -> 0, 0 -> 1 -> 4, and 4 -> 0", async () => {
+	// @ts-expect-error Vite's ?inline import returns the stylesheet text.
+	const {default: styleCss} = await import("./public/style.css?inline");
+	// @ts-expect-error Vite's ?inline import returns the stylesheet text.
+	const {default: themesCss} = await import("./themes.css?inline");
+	const styleEl = document.createElement("style");
+	styleEl.textContent = `${styleCss}\n${themesCss}`;
+	const prevClass = document.body.className;
+	document.head.append(styleEl);
+	document.body.className = "BetMidrash-Light-theme";
+
+	try {
+		const {Localuser} = await import("./localuser");
+		const relChangeUpdateMap = new Map<string, (() => void)[]>();
+		const localuser = Object.assign(Object.create(Localuser.prototype), {
+			info: {
+				api: "http://popout.test/api/v9",
+				cdn: "http://popout.test",
+				wellknown: "http://popout.test",
+			},
+			headers: {},
+			user: {id: "me-1"},
+			userMap: new Map(),
+			guilds: [],
+			relChangeUpdateMap,
+		});
+		const user = new User(
+			{
+				id: "1553128655016763450",
+				username: "alice",
+				discriminator: "0001",
+				avatar: null,
+				bot: false,
+				public_flags: 0,
+				badge_ids: [],
+				accent_color: 0,
+				bio: "",
+				premium_type: 0,
+				premium_since: "",
+				theme_colors: null,
+			},
+			localuser,
+			true,
+		);
+		user.relationshipType = 1;
+
+		const popout = await user.buildprofile(20, 20, null, 5);
+		document.body.append(popout);
+		const friendSpan = popout.querySelector<HTMLElement>(".friendProf > .svgicon")!;
+		expect(friendSpan.classList.contains("svg-hasfriend")).toBe(true);
+
+		const notify = async (nextType: 0 | 1 | 4) => {
+			await vi.waitFor(() => {
+				expect((relChangeUpdateMap.get(user.id) ?? []).length).toBeGreaterThan(0);
+			});
+			user.relationshipType = nextType;
+			const waiters = relChangeUpdateMap.get(user.id) ?? [];
+			relChangeUpdateMap.delete(user.id);
+			for (const r of waiters) r();
+		};
+
+		// 1 (friend) -> 0 (none / add-friend)
+		await notify(0);
+		await vi.waitFor(() => {
+			expect(friendSpan.classList.contains("svg-addfriend")).toBe(true);
+			expect(friendSpan.classList.contains("svg-hasfriend")).toBe(false);
+		});
+		expect(getComputedStyle(friendSpan).maskImage).toContain("addfriend.svg");
+		expect(getComputedStyle(friendSpan).backgroundColor).toBe("rgb(255, 255, 255)");
+
+		// 0 -> 1 (friend) -> 4 (outgoing pending)
+		await notify(1);
+		await vi.waitFor(() => {
+			expect(friendSpan.classList.contains("svg-hasfriend")).toBe(true);
+			expect(friendSpan.classList.contains("svg-addfriend")).toBe(false);
+		});
+		await notify(4);
+		await vi.waitFor(() => {
+			expect(friendSpan.classList.contains("svg-waitfriend")).toBe(true);
+			expect(friendSpan.classList.contains("svg-hasfriend")).toBe(false);
+		});
+		expect(getComputedStyle(friendSpan).maskImage).toContain("waitfriend.svg");
+
+		// 4 (pending) -> 0 (none / add-friend)
+		await notify(0);
+		await vi.waitFor(() => {
+			expect(friendSpan.classList.contains("svg-addfriend")).toBe(true);
+			expect(friendSpan.classList.contains("svg-waitfriend")).toBe(false);
+		});
+		expect(getComputedStyle(friendSpan).maskImage).toContain("addfriend.svg");
+		expect(getComputedStyle(friendSpan).backgroundColor).toBe("rgb(255, 255, 255)");
+	} finally {
+		document.body.className = prevClass;
+		styleEl.remove();
+	}
+});
