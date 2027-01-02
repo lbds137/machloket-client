@@ -56,7 +56,7 @@ export function defaultTheme(): ThemeOption {
 	if (
 		typeof window !== "undefined" &&
 		typeof window.matchMedia === "function" &&
-		window.matchMedia("(prefers-color-scheme: light)").matches
+		window.matchMedia("(prefers-color-scheme: light)")?.matches
 	) {
 		return ThemeOption.BetMidrashLight;
 	}

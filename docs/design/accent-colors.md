@@ -36,7 +36,7 @@ Machloket uses two user-customizable accent colours—**Primary** (violet `#8B6C
 - **Utility icons & hover borders**:
   - Nav-rail utility icons (`.home .svg-plus`, `.home .svg-explore` via `--icon`).
   - Settings interactive card hover/focus borders (`.emojiOption`, `.settingsGridBtn`, `.inviteCard`).
-  - BetMidrash sign-in geometric lattice backdrop tint.
+  - BetMidrash & BetMidrash Light sign-in geometric lattice backdrop tint.
 - **In-app logo primary stroke**:
   - `.brandLogoStroke` path fill (`--brand-primary`, `--brand-primary-nav`, `--brand-primary-splash`).
 
