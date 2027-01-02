@@ -1,9 +1,10 @@
 ---
 id: TASK-408
 title: Keep app at 0.x and bump package.json version with tag on batch completion
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2027-01-01T23:28:24Z'
+updated_date: '2027-01-02T11:34:29Z'
 labels:
   - release
   - ops
