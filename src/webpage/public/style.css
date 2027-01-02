@@ -1800,7 +1800,7 @@ textarea:focus,
 }
 
 .svg-stopstream {
-	background-color: var(--red);
+	background-color: var(--icon-danger);
 	mask: url(./icons/stopstream.svg);
 	mask-size: contain !important;
 }
@@ -1812,7 +1812,7 @@ textarea:focus,
 }
 
 .svg-novideo {
-	background: var(--red);
+	background: var(--icon-danger);
 	mask: url(./icons/novideo.svg);
 	mask-size: contain !important;
 }
@@ -1823,7 +1823,7 @@ textarea:focus,
 }
 
 .svg-hangup {
-	background: var(--red);
+	background: var(--icon-danger);
 	mask: url(./icons/hangup.svg);
 	mask-size: contain !important;
 }
@@ -2070,14 +2070,14 @@ textarea:focus,
 	mask-size: contain !important;
 }
 .svg-waitfriend {
+	background: var(--icon-off);
 	mask: url(./icons/waitfriend.svg);
 	mask-size: contain !important;
-	opacity: 0.6;
 }
 .svg-hasfriend {
+	background: var(--icon-off);
 	mask: url(./icons/hasfriend.svg);
 	mask-size: contain !important;
-	opacity: 0.6;
 }
 .svg-channelnsfw {
 	mask: url(./icons/channelnsfw.svg);
@@ -2105,7 +2105,7 @@ textarea:focus,
 		width: 100%;
 		height: 100%;
 		color: transparent;
-		background: var(--primary-text-soft);
+		background: var(--icon-resting);
 		mask-repeat: no-repeat;
 		aspect-ratio: 1/1;
 	}
@@ -2113,6 +2113,17 @@ textarea:focus,
 	&[hidden] {
 		display: none;
 	}
+}
+/* Declared after .svgicon so danger/off roles win even when paired with .svgicon. */
+.svgicon.svg-stopstream,
+.svgicon.svg-novideo,
+.svgicon.svg-hangup,
+.svgicon.svg-micmute {
+	background: var(--icon-danger);
+}
+.svgicon.svg-waitfriend,
+.svgicon.svg-hasfriend {
+	background: var(--icon-off);
 }
 .friendProf {
 	width: 20px;
@@ -2318,7 +2329,7 @@ textarea:focus,
 	width: 22px;
 	height: 22px;
 	margin: 6px;
-	background-color: var(--red);
+	background-color: var(--icon-danger);
 	mask: url(./icons/micmute.svg);
 	mask-size: contain !important;
 }
@@ -2329,6 +2340,12 @@ textarea:focus,
 	right: 6px;
 	width: 0.16in;
 	height: 0.16in;
+	transition: background 0.15s ease;
+}
+
+#searchX:hover,
+#searchX:focus-visible {
+	background: var(--icon-hover);
 }
 
 #searchX.svg-plainx {
@@ -2368,9 +2385,18 @@ textarea:focus,
 	}
 }
 
+.headerIconBtn > .svgicon:not(.svg-update) {
+	transition: background 0.15s ease;
+}
+
 .headerIconBtn:hover,
 .headerIconBtn:focus-visible {
 	background: var(--interactive-hover-bg);
+}
+
+.headerIconBtn:hover > .svgicon:not(.svg-update),
+.headerIconBtn:focus-visible > .svgicon:not(.svg-update) {
+	background: var(--icon-hover);
 }
 
 .headerIconBtn:active:enabled {
@@ -2551,7 +2577,7 @@ textarea:focus,
 	border: none;
 	border-radius: 6px;
 	background: transparent;
-	color: var(--primary-text-soft);
+	color: var(--icon-resting);
 	cursor: pointer;
 	transition:
 		background 0.15s ease,
@@ -2562,7 +2588,7 @@ textarea:focus,
 	width: 20px !important;
 	height: 20px !important;
 	margin: 0 !important;
-	background: var(--primary-text-soft);
+	background: var(--icon-resting);
 	transition: background 0.15s ease;
 }
 
@@ -2573,7 +2599,7 @@ textarea:focus,
 
 .composerIconBtn:hover > .svgicon,
 .composerIconBtn:focus-visible > .svgicon {
-	background: var(--primary-text-prominent);
+	background: var(--icon-hover);
 }
 
 .composerIconBtn:active:enabled {
@@ -3783,14 +3809,10 @@ span.instanceStatus {
 	fill: var(--brand-secondary-nav);
 }
 
-.home .svg-plus {
-	width: 16px;
-	height: 16px;
-}
-
+.home .svg-plus,
 .home .svg-explore {
-	width: 44px;
-	height: 44px;
+	width: 24px;
+	height: 24px;
 }
 
 .lightbr {
@@ -4139,11 +4161,12 @@ span.instanceStatus {
 .addchannel > .svgicon {
 	width: 20px;
 	height: 10px;
+	transition: background 0.15s ease;
 }
 
 .addchannel:hover > .svgicon,
 .addchannel:focus-visible > .svgicon {
-	background: var(--primary-text-prominent);
+	background: var(--icon-hover);
 }
 
 .voiceuser:hover,
@@ -4396,6 +4419,11 @@ span.instanceStatus {
 	margin: 0;
 }
 
+#user-actions .svgicon:not(.svg-micmute) {
+	background: var(--icon-resting);
+	transition: background 0.15s ease;
+}
+
 #user-actions > :hover,
 #user-actions > :focus-visible {
 	background: var(--dock-hover);
@@ -4403,12 +4431,7 @@ span.instanceStatus {
 
 #user-actions > :hover .svgicon:not(.svg-micmute),
 #user-actions > :focus-visible .svgicon:not(.svg-micmute) {
-	background: var(--primary-text-prominent);
-}
-
-#settings {
-	background: var(--user-info-text);
-	transition: background 0.15s ease;
+	background: var(--icon-hover);
 }
 
 /* Message Area */
@@ -5002,7 +5025,8 @@ img.animatedGif:focus-visible {
 	display: block;
 	width: 16px;
 	height: 16px;
-	background: var(--secondary-text-soft);
+	background: var(--icon-resting);
+	transition: background 0.15s ease;
 }
 
 .changelogBody {
@@ -5041,7 +5065,7 @@ img.animatedGif:focus-visible {
 .messageButtons button:focus-visible span,
 .controls button:hover span,
 .controls button:focus-visible span {
-	background: var(--secondary-text);
+	background: var(--icon-hover);
 }
 
 .controls {
@@ -5970,15 +5994,48 @@ img.bigembedimg {
 	padding: 0;
 	border-radius: 6px;
 	cursor: pointer;
+	transition:
+		background 0.15s ease,
+		transform 0.1s ease;
 }
 
 #memberlisttoggleicon span {
 	width: 24px;
 	height: 24px;
+	background: var(--icon-resting);
+	transition: background 0.15s ease;
 }
 
-#page:has(#memberlisttoggle:checked) #memberlisttoggleicon span {
-	background: var(--primary-text-prominent);
+#page:has(#memberlisttoggle:checked) #memberlisttoggleicon {
+	background: var(--interactive-hover-bg);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--icon-resting) 35%, transparent);
+}
+
+#memberlisttoggleicon:hover,
+#memberlisttoggleicon:focus-visible {
+	background: var(--interactive-hover-bg);
+}
+
+#page:has(#memberlisttoggle:checked) #memberlisttoggleicon:hover,
+#page:has(#memberlisttoggle:checked) #memberlisttoggleicon:focus-visible {
+	background: var(--interactive-active-bg);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--icon-hover) 45%, transparent);
+}
+
+#memberlisttoggleicon:hover span,
+#memberlisttoggleicon:focus-visible span {
+	background: var(--icon-hover);
+}
+
+#memberlisttoggleicon:active {
+	background: var(--interactive-active-bg);
+	transform: scale(var(--interactive-press-scale));
+}
+
+@media (forced-colors: active) {
+	#page:has(#memberlisttoggle:checked) #memberlisttoggleicon {
+		border: 2px solid Highlight;
+	}
 }
 
 /* Context Menu */
@@ -6053,12 +6110,18 @@ img.bigembedimg {
 		right: 6px;
 		width: 0.2in;
 		height: 0.2in;
+		transition: background 0.15s ease;
 	}
 }
 
 .contextbutton:enabled:hover,
 .contextbutton:enabled:focus-visible {
 	background: var(--secondary-hover);
+}
+
+.contextbutton:enabled:hover span.svgicon,
+.contextbutton:enabled:focus-visible span.svgicon {
+	background: var(--icon-hover);
 }
 
 .contextbutton:disabled {
@@ -8295,7 +8358,7 @@ fieldset input[type="radio"] {
 .exitsettings > .svgicon {
 	width: 24px;
 	height: 24px;
-	background: var(--primary-text-soft);
+	background: var(--icon-resting);
 	transition: background 0.15s ease;
 }
 
@@ -8306,7 +8369,7 @@ fieldset input[type="radio"] {
 
 .exitsettings:hover > .svgicon,
 .exitsettings:focus-visible > .svgicon {
-	background: var(--primary-text-prominent);
+	background: var(--icon-hover);
 }
 
 .exitsettings:active {
@@ -8619,6 +8682,12 @@ fieldset input[type="radio"] {
 		width: 24px;
 		height: 24px;
 		rotate: -90deg;
+		transition: background 0.15s ease;
+	}
+
+	#maintoggleicon:hover span,
+	#maintoggleicon:focus-visible span {
+		background: var(--icon-hover);
 	}
 
 	.scroller {

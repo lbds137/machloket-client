@@ -272,6 +272,11 @@ body {
 	--button-disabled-text: color-mix(in srgb, var(--button-text), transparent);
 
 	--icon: var(--brand-primary-nav);
+	--icon-resting: var(--primary-text-soft);
+	--icon-hover: var(--primary-text-prominent);
+	--icon-active: var(--primary-text-prominent);
+	--icon-danger: var(--red);
+	--icon-off: color-mix(in srgb, var(--icon-resting) 60%, transparent);
 	/* The accent as text sits on it, and a label filled with it; the block below keeps both
 	   readable at any accent. */
 	--accent-backdrop: var(--accent-color);
