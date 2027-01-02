@@ -9,6 +9,10 @@ import hostingDoc from "../../docs/hosting.md?raw";
 // @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
 import railwayDoc from "../../docs/ops/railway-hosting.md?raw";
 // @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
+import versioningDoc from "../../docs/ops/versioning.md?raw";
+// @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
+import packageLockRaw from "../../package-lock.json?raw";
+// @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
 import staticHostDoc from "../../howToStaticallyHost.md?raw";
 // @ts-expect-error Vite's ?raw import; its vite/client types aren't loaded here
 import readme from "../../README.md?raw";
@@ -132,6 +136,7 @@ describe("public docs consistency", () => {
 			["README.md", readme as string],
 			["docs/hosting.md", hostingDoc as string],
 			["docs/ops/railway-hosting.md", railwayDoc as string],
+			["docs/ops/versioning.md", versioningDoc as string],
 			["howToStaticallyHost.md", staticHostDoc as string],
 		] as const) {
 			const links = [...text.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)]
@@ -207,5 +212,15 @@ describe("public docs consistency", () => {
 		expect(anchors.has("1-ordered-item")).toBe(false);
 		expect(anchors.has("-blockquote")).toBe(false);
 		expect(anchors.has("-a--b-")).toBe(false);
+	});
+
+	it("keeps package.json on 0.x and in sync with package-lock.json", () => {
+		const packageLock = JSON.parse(packageLockRaw as string) as {
+			version?: string;
+			packages?: Record<string, {version?: string}>;
+		};
+		expect(packageJson.version).toMatch(/^0\.\d+\.\d+$/);
+		expect(packageLock.version).toBe(packageJson.version);
+		expect(packageLock.packages?.[""]?.version).toBe(packageJson.version);
 	});
 });
