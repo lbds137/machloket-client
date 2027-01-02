@@ -605,7 +605,7 @@ body {
 			var(--bm-role-c1),
 			var(--bm-role-c2) 30px,
 			var(--bm-role-c3) 60px,
-			var(--bm-role-c1) 90px
+			var(--bm-role-c1) var(--userbg-end, 90px)
 		);
 	}
 	.BetMidrash-Light-theme {
@@ -615,13 +615,13 @@ body {
 		--bm-role-max-y: 0.12;
 	}
 	.BetMidrash-Light-theme :is(.mentioned, .replying) {
-		--bm-role-max-y: 0.125;
+		--bm-role-max-y: 0.115;
 	}
 	.BetMidrash-Light-theme .mentionMD {
-		--bm-role-max-y: 0.1;
+		--bm-role-max-y: 0.085;
 	}
 	.BetMidrash-Light-theme .mentionMD:is(:hover, :focus-visible) {
-		--bm-role-max-y: 0.082;
+		--bm-role-max-y: 0.06;
 	}
 	.BetMidrash-Light-theme :is(.username, .mentionMD, .memberListStyle span) {
 		--bm-role-c1: color(
@@ -644,7 +644,7 @@ body {
 			var(--bm-role-c1),
 			var(--bm-role-c2) 30px,
 			var(--bm-role-c3) 60px,
-			var(--bm-role-c1) 90px
+			var(--bm-role-c1) var(--userbg-end, 90px)
 		);
 	}
 }

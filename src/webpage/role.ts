@@ -103,17 +103,25 @@ class Role extends SnowFlake {
 			const grad = this.localuser.perminfo?.user?.gradientColors as boolean;
 			let c2 = prim;
 			let c3 = prim;
+			let end = "90px";
 			if (this.colors && !grad && this.colors.secondary_color) {
 				c2 = Role.numberToColor(this.colors.secondary_color);
-				c3 = this.colors.tertiary_color ? Role.numberToColor(this.colors.tertiary_color) : prim;
+				if (this.colors.tertiary_color) {
+					c3 = Role.numberToColor(this.colors.tertiary_color);
+				} else {
+					c3 = prim;
+					end = "60px";
+				}
 			}
 			document.documentElement.style.setProperty(`--role-${this.id}-c1`, prim);
 			document.documentElement.style.setProperty(`--role-${this.id}-c2`, c2);
 			document.documentElement.style.setProperty(`--role-${this.id}-c3`, c3);
+			document.documentElement.style.setProperty(`--role-${this.id}-end`, end);
 		} else {
 			document.documentElement.style.removeProperty(`--role-${this.id}-c1`);
 			document.documentElement.style.removeProperty(`--role-${this.id}-c2`);
 			document.documentElement.style.removeProperty(`--role-${this.id}-c3`);
+			document.documentElement.style.removeProperty(`--role-${this.id}-end`);
 		}
 	}
 	newJson(json: rolesjson) {

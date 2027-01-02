@@ -571,11 +571,13 @@ class Member extends SnowFlake {
 				html.style.setProperty("--userbg-c1", `var(--role-${id}-c1)`);
 				html.style.setProperty("--userbg-c2", `var(--role-${id}-c2)`);
 				html.style.setProperty("--userbg-c3", `var(--role-${id}-c3)`);
+				html.style.setProperty("--userbg-end", `var(--role-${id}-end, 90px)`);
 			} else {
 				html.style.removeProperty("--userbg");
 				html.style.removeProperty("--userbg-c1");
 				html.style.removeProperty("--userbg-c2");
 				html.style.removeProperty("--userbg-c3");
+				html.style.removeProperty("--userbg-end");
 			}
 		}
 

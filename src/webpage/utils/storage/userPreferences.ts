@@ -99,7 +99,8 @@ function isNotificationSoundConfig(value: unknown): value is NotificationSoundCo
 	return false;
 }
 
-function applyValidPreferences(target: UserPreferences, raw: Record<string, unknown>): void {
+function applyValidPreferences(target: UserPreferences, rawInput: Record<string, unknown>): void {
+	const raw = rawInput instanceof UserPreferences ? rawInput.toJSON() : rawInput;
 	if (typeof raw.version === "number" && Number.isFinite(raw.version) && raw.version >= 1) {
 		target.version = raw.version;
 	}
@@ -367,7 +368,7 @@ export async function migrateOldPreferences(): Promise<void> {
 	if (migratedKeys.length === 0 && !volumeChanged && !legacyVolumeFound) return;
 	let prefsSaved = true;
 	if (migratedKeys.length > 0 || volumeChanged) {
-		prefsSaved = trySetItem("userPreferences", JSON.stringify(prefs));
+		prefsSaved = trySetItem("userPreferences", JSON.stringify(new UserPreferences(prefs)));
 		if (prefsSaved) {
 			clearSettingOverlay("userPreferences");
 			for (const key of migratedKeys) localStorage.removeItem(key);
