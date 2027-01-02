@@ -486,7 +486,7 @@ test.describe("landing hero slides (TASK-128)", () => {
 		});
 		await expect(rolesTab).toBeVisible();
 		await rolesTab.click();
-		const settingsArea = page.locator(".settingsHTMLArea");
+		const settingsArea = page.locator(".menu.background > .Buttons > .settingsHTMLArea");
 		const moderatorRole = settingsArea.getByRole("button", {name: "Moderator", exact: true});
 		await expect(moderatorRole).toBeVisible();
 		await moderatorRole.click();
