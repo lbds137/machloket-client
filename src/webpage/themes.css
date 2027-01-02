@@ -98,6 +98,7 @@
 		--brand-mark: url("/brand/mark-light.svg");
 		--bm-border: #c9cde0;
 		--bm-offline-ring: #181c30;
+		--field-radius: 2px;
 	}
 }
 
@@ -133,6 +134,7 @@
 	--mention: color-mix(in srgb, var(--accent-backdrop) 26%, transparent);
 	--message-jump-bg: color-mix(in srgb, var(--accent-backdrop) 12%, transparent);
 	--brand-mark: url("/brand/mark-light.svg");
+	--field-border-error: color-mix(in srgb, var(--red) 60%, black);
 }
 
 .Light-theme {
@@ -166,6 +168,7 @@
 	   on it, 95% clears 3:1 (3.14:1, darkThemeContrast.test.ts pins it). */
 	--reply-line: color-mix(in srgb, var(--primary-text-soft) 95%, transparent);
 	--brand-mark: url("/brand/mark-deep.svg");
+	--field-border-error: color-mix(in srgb, var(--red) 45%, black);
 }
 
 .Dark-Accent-theme {
@@ -224,6 +227,7 @@
 	--interactive-hover-bg: color-mix(in srgb, var(--black) 30%, transparent);
 	--interactive-active-bg: color-mix(in srgb, var(--black) 48%, transparent);
 	--brand-mark: url("/brand/mark-bright.svg");
+	--field-border-error: color-mix(in srgb, #ffffff 45%, var(--red));
 }
 
 @supports (color: rgb(from red clamp(0, r, 88) clamp(0, g, 101) clamp(0, b, 242))) {
@@ -256,6 +260,15 @@ body {
 	/* A field's resting edge, over its own fill: 3:1 (WCAG 1.4.11) against what it sits on, pinned by
 	   darkThemeContrast.test.ts. */
 	--text-input-edge: color-mix(in srgb, var(--primary-text) 78%, transparent);
+	/* Unified text-field tokens (Unit B Part 3, TASK-412). */
+	--field-bg: var(--text-input-bg);
+	--field-bg-card: var(--primary-bg);
+	--field-border: var(--text-input-edge);
+	--field-border-hover: color-mix(in srgb, var(--primary-text) 92%, transparent);
+	--field-border-focus: var(--focus, var(--primary-text));
+	--field-border-error: var(--red);
+	--field-radius: 6px;
+	--field-transition: border-color 0.15s ease, box-shadow 0.15s ease;
 	/* The blue darkened to sit under a white label, and its hover shade. */
 	--blue-fill: color-mix(in srgb, var(--blue) 65%, black);
 	--blue-fill-hover: color-mix(in srgb, var(--blue) 50%, black);
@@ -790,6 +803,9 @@ body {
 }
 
 /* Hairline dividers (inset box-shadow, zero layout shift) and bordered cards/reactions for BetMidrash, BetMidrash AMOLED, and BetMidrash Light. */
+:is(.BetMidrash-theme, .BetMidrash-AMOLED-theme, .BetMidrash-Light-theme) {
+	--field-radius: 2px;
+}
 :is(.BetMidrash-theme, .BetMidrash-AMOLED-theme, .BetMidrash-Light-theme) #servers {
 	box-shadow: inset -1px 0 0 var(--bm-border);
 }
@@ -974,5 +990,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
 	body {
 		--interactive-press-scale: 1;
+		--field-transition: none;
 	}
 }

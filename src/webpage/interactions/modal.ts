@@ -92,6 +92,29 @@ type Field = {
 	submit(): Submit;
 };
 
+const INVALID_CONTROL_SELECTOR =
+	'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), textarea, select';
+const invalidClearBound = new WeakSet<HTMLElement>();
+
+function setFieldInvalid(field: Field, invalid: boolean) {
+	const controls = field.element.matches(INVALID_CONTROL_SELECTOR)
+		? [field.element]
+		: Array.from(field.element.querySelectorAll<HTMLElement>(INVALID_CONTROL_SELECTOR));
+	for (const control of controls) {
+		if (invalid) {
+			control.setAttribute("aria-invalid", "true");
+			if (!invalidClearBound.has(control)) {
+				invalidClearBound.add(control);
+				const clear = () => control.removeAttribute("aria-invalid");
+				control.addEventListener("input", clear);
+				control.addEventListener("change", clear);
+			}
+		} else {
+			control.removeAttribute("aria-invalid");
+		}
+	}
+}
+
 const base = (def: FieldDef) => ({
 	type: def.type,
 	...(def.id !== undefined ? {id: def.id} : {}),
@@ -416,6 +439,7 @@ export class InteractionModal {
 		for (const field of this.fields) {
 			const problem = field.problem();
 			field.error.textContent = problem ?? "";
+			setFieldInvalid(field, Boolean(problem));
 			if (problem) ok = false;
 		}
 		this.formError.textContent = "";
@@ -477,7 +501,10 @@ export class InteractionModal {
 			if (!match || !message) continue;
 			const fields = this.fieldsAt.get(Number(match[1]));
 			const field = fields?.[match[2] === undefined ? 0 : Number(match[2])];
-			if (field) field.error.textContent = message;
+			if (field) {
+				field.error.textContent = message;
+				setFieldInvalid(field, true);
+			}
 		}
 	}
 

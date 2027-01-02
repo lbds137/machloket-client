@@ -1210,7 +1210,11 @@ select {
 	appearance: none;
 	margin-left: 4px;
 	padding-right: 32px;
-	border: 1px solid var(--text-input-edge);
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
+	color: var(--secondary-text);
+	background: var(--field-bg);
+	transition: var(--field-transition);
 }
 
 .fileinputdiv {
@@ -1290,14 +1294,15 @@ textarea {
 		flex-wrap: wrap;
 		width: fit-content;
 		padding: 6px;
-		border-radius: 6px;
-		border: 1px solid var(--text-input-edge);
-		background: var(--text-input-bg);
+		border-radius: var(--field-radius);
+		border: 1px solid var(--field-border);
+		background: var(--field-bg);
+		transition: var(--field-transition);
 	}
 
 	&:has(> input:focus) {
-		border-color: var(--focus, var(--primary-text));
-		box-shadow: inset 0 0 0 1px var(--focus, var(--primary-text));
+		border-color: var(--field-border-focus);
+		box-shadow: inset 0 0 0 1px var(--field-border-focus);
 		/* As for the text fields: painted only by forced colours. */
 		outline: 2px solid transparent;
 		outline-offset: -2px;
@@ -1306,6 +1311,7 @@ textarea {
 	/* The menu of a forwarded bot message: it answers only on the bot's own message. */
 	&:has(> input:disabled) {
 		opacity: var(--disabled-opacity);
+		cursor: not-allowed;
 	}
 
 	> input {
@@ -1529,6 +1535,7 @@ input[type="text"],
 input[type="password"],
 input[type="search"],
 input[type="date"],
+input[type="number"],
 textarea {
 	display: block;
 	box-sizing: border-box;
@@ -1536,24 +1543,23 @@ textarea {
 	margin-top: 4px;
 	padding: 10px 12px;
 	max-width: 100%;
-	border: 1px solid var(--text-input-edge);
-	border-radius: 8px;
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
 	font-family: var(--font);
 	font-size: 0.95rem;
 	line-height: 1.5;
 	color: var(--secondary-text);
-	background: var(--text-input-bg);
-	transition:
-		border-color 0.15s ease,
-		box-shadow 0.15s ease;
+	background: var(--field-bg);
+	transition: var(--field-transition);
 }
 
 /* An input with no type is a text field too; any class of its own wins over this. */
 :where(input:not([type])) {
-	border: 1px solid var(--text-input-edge);
-	border-radius: 8px;
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
 	color: var(--secondary-text);
-	background: var(--text-input-bg);
+	background: var(--field-bg);
+	transition: var(--field-transition);
 }
 
 .settingsCard input[type="text"],
@@ -1563,17 +1569,68 @@ textarea {
 .settingsCard input[type="number"],
 .settingsCard textarea,
 .settingsCard select {
-	background: var(--primary-bg);
+	background: var(--field-bg-card);
+}
+
+/* Unified hover cue for enabled text fields; wrapped in :where() and excluded during :focus /
+   [aria-invalid="true"] so hover never overrides focus or error borders. */
+:where(
+		input[type="text"],
+		input[type="password"],
+		input[type="search"],
+		input[type="date"],
+		input[type="number"],
+		input:not([type]),
+		textarea
+	):hover:not(:disabled):not([readonly]):not(:focus):not([aria-invalid="true"]),
+:where(
+		input[type="text"],
+		input[type="password"],
+		input[type="search"],
+		input[type="date"],
+		input[type="number"],
+		input:not([type]),
+		textarea
+	):focus-visible:not(:disabled):not([readonly]):not(:focus):not([aria-invalid="true"]),
+:where(
+		select,
+		.searchGifBar,
+		.interactionModalInput,
+		.settingsSearch,
+		.emojiNameInput,
+		.profile input,
+		.automodField :is(input, textarea, select),
+		.automodActionDetails :is(input, select)
+	):hover:not(:disabled):not(:focus):not([aria-invalid="true"]),
+:where(
+		select,
+		.searchGifBar,
+		.interactionModalInput,
+		.settingsSearch,
+		.emojiNameInput,
+		.profile input,
+		.automodField :is(input, textarea, select),
+		.automodActionDetails :is(input, select)
+	):focus-visible:not(:disabled):not(:focus):not([aria-invalid="true"]),
+:where(.searchBox, .editMessage):hover:not(:focus):not([aria-invalid="true"]),
+:where(.searchBox, .editMessage):focus-visible:not(:focus):not([aria-invalid="true"]),
+:where(.outerTypeBox:has(> #typebox:not([contenteditable="false"]))):not(
+		:has(> #typebox:focus)
+	):not(:has(> #typebox[aria-invalid="true"])):hover,
+:where(.outerTypeBox:has(> #typebox:not([contenteditable="false"]))):not(
+		:has(> #typebox:focus)
+	):not(:has(> #typebox[aria-invalid="true"])):has(:focus-visible),
+:where(.fancySelect:has(> input:enabled)):not(:has(> input:focus)):not(
+		:has(> input[aria-invalid="true"])
+	):hover,
+:where(.fancySelect:has(> input:enabled)):not(:has(> input:focus)):not(
+		:has(> input[aria-invalid="true"])
+	):has(:focus-visible) {
+	border-color: var(--field-border-hover);
 }
 
 /* Focus thickens the edge as well as colouring it, and inside the field, where a scrolling or
    clipping box around it can't cut it off. It replaces any shadow the field has of its own. */
-.settingsCard input[type="text"]:focus,
-.settingsCard input[type="password"]:focus,
-.settingsCard input[type="search"]:focus,
-.settingsCard input[type="date"]:focus,
-.settingsCard input[type="number"]:focus,
-.settingsCard textarea:focus,
 select:focus,
 input:not([type]):focus,
 input[type="text"]:focus,
@@ -1584,12 +1641,63 @@ input[type="number"]:focus,
 .commandinput input[type="number"]:focus,
 textarea:focus,
 .searchBox:focus,
-.editMessage:focus {
-	border-color: var(--focus, var(--primary-text));
-	box-shadow: inset 0 0 0 1px var(--focus, var(--primary-text));
+.editMessage:focus,
+.searchGifBar:focus,
+.interactionModalInput:focus,
+.settingsSearch:focus,
+.emojiNameInput:focus,
+.profile input:focus,
+.automodField :is(input, textarea, select):focus,
+.automodActionDetails :is(input, select):focus {
+	border-color: var(--field-border-focus);
+	box-shadow: inset 0 0 0 1px var(--field-border-focus);
 	/* Unseen, except where forced colours take the shadow away and paint this instead. */
 	outline: 2px solid transparent;
 	outline-offset: -2px;
+}
+
+/* Error state: distinct border and inset edge; kept on focus with an outer focus outline. */
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+select[aria-invalid="true"],
+.searchGifBar[aria-invalid="true"],
+.interactionModalInput[aria-invalid="true"],
+.settingsSearch[aria-invalid="true"],
+.emojiNameInput[aria-invalid="true"],
+.profile input[aria-invalid="true"],
+.automodField :is(input, textarea, select)[aria-invalid="true"],
+.automodActionDetails :is(input, select)[aria-invalid="true"],
+.fancySelect:has(> input[aria-invalid="true"]),
+.outerTypeBox:has(> #typebox[aria-invalid="true"]) {
+	border-color: var(--field-border-error);
+	box-shadow: inset 0 0 0 1px var(--field-border-error);
+}
+
+input[aria-invalid="true"]:focus,
+textarea[aria-invalid="true"]:focus,
+select[aria-invalid="true"]:focus,
+.searchGifBar[aria-invalid="true"]:focus,
+.interactionModalInput[aria-invalid="true"]:focus,
+.settingsSearch[aria-invalid="true"]:focus,
+.emojiNameInput[aria-invalid="true"]:focus,
+.profile input[aria-invalid="true"]:focus,
+.automodField :is(input, textarea, select)[aria-invalid="true"]:focus,
+.automodActionDetails :is(input, select)[aria-invalid="true"]:focus,
+.fancySelect:has(> input[aria-invalid="true"]:focus),
+.outerTypeBox:has(> #typebox[aria-invalid="true"]:focus) {
+	border-color: var(--field-border-error);
+	box-shadow: inset 0 0 0 1px var(--field-border-error);
+	outline: var(--focus-ring-width) solid var(--field-border-focus);
+	outline-offset: 2px;
+}
+
+/* Disabled text fields and read-only composer. */
+input:disabled,
+textarea:disabled,
+select:disabled,
+.outerTypeBox:has(> #typebox[contenteditable="false"]) {
+	opacity: var(--disabled-opacity);
+	cursor: not-allowed;
 }
 
 ::-webkit-calendar-picker-indicator {
@@ -2698,10 +2806,11 @@ textarea:focus,
 
 .editMessage {
 	padding: calc(0.05in - 1px);
-	border: 1px solid var(--text-input-edge);
-	border-radius: 0.04in;
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
 	white-space: preserve-breaks;
-	background: var(--typebox-bg);
+	background: var(--field-bg);
+	transition: var(--field-transition);
 }
 
 #gimmefile {
@@ -3149,9 +3258,11 @@ span.instanceStatus {
 }
 
 .createAccount {
+	display: block;
 	box-sizing: border-box;
-	width: 94%;
-	margin-bottom: 16px;
+	width: calc(100% - 32px);
+	max-width: 480px;
+	margin: 16px;
 	padding: 8px;
 	text-align: center;
 	font-size: 1.15rem;
@@ -4777,14 +4888,15 @@ img.animatedGif:focus-visible {
 	gap: var(--icon-row-gap, 4px);
 	padding: 9px;
 	max-height: 50svh;
-	border: 1px solid var(--text-input-edge);
-	border-radius: 4px;
-	background: var(--typebox-bg);
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
+	background: var(--field-bg);
+	transition: var(--field-transition);
 }
 
 .outerTypeBox:has(> #typebox:focus) {
-	border-color: var(--focus, var(--primary-text));
-	box-shadow: inset 0 0 0 1px var(--focus, var(--primary-text));
+	border-color: var(--field-border-focus);
+	box-shadow: inset 0 0 0 1px var(--field-border-focus);
 	/* As for the text fields: painted only by forced colours. */
 	outline: 2px solid transparent;
 	outline-offset: -2px;
@@ -4814,14 +4926,16 @@ img.animatedGif:focus-visible {
 	height: 28px;
 	margin: 0;
 	padding: 0 9px;
-	border: 1px solid var(--text-input-edge);
-	border-radius: 4px;
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
 	/* The height between the edges: it is what centers the text and the caret. */
 	line-height: 26px;
 	overflow: hidden;
 	white-space: nowrap;
-	background: var(--dock-bg);
-	transition: width 0.2s;
+	background: var(--field-bg);
+	transition:
+		width 0.2s,
+		var(--field-transition);
 }
 
 .spaceElm {
@@ -6162,10 +6276,11 @@ img.bigembedimg {
 		margin: 0 10px;
 		margin-bottom: 10px;
 		padding: 10px;
-		border: 1px solid var(--text-input-edge);
-		border-radius: 5px;
+		border: 1px solid var(--field-border);
+		border-radius: var(--field-radius);
 		font-size: 14px;
-		background: var(--secondary-bg);
+		background: var(--field-bg);
+		transition: var(--field-transition);
 	}
 }
 
@@ -7307,11 +7422,12 @@ fieldset input[type="radio"] {
 	width: 100%;
 	margin: 0 0 8px;
 	padding: 8px 12px;
-	border: 1px solid var(--text-input-edge);
-	border-radius: 8px;
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
 	font-size: 0.85rem;
 	color: var(--primary-text);
-	background: var(--secondary-bg);
+	background: var(--field-bg);
+	transition: var(--field-transition);
 }
 
 .settingsBuildInfo {
@@ -7724,16 +7840,17 @@ fieldset input[type="radio"] {
 .emojiNameInput {
 	width: 100%;
 	padding: 1px 3px;
-	border: 1px solid var(--text-input-edge);
-	border-radius: 3px;
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
 	font-size: 0.7rem;
 	font-family: var(--font);
 	color: var(--primary-text);
-	background: var(--primary-bg);
+	background: var(--field-bg);
 	text-align: center;
 	box-sizing: border-box;
 	position: relative;
 	z-index: 2;
+	transition: var(--field-transition);
 }
 
 .emojiGridDel {
@@ -7905,6 +8022,11 @@ fieldset input[type="radio"] {
 }
 
 .optionElement input[type="text"],
+.optionElement input[type="password"],
+.optionElement input[type="search"],
+.optionElement input[type="date"],
+.optionElement input[type="number"],
+.optionElement input:not([type]),
 .optionElement textarea,
 .optionElement .fileinputdiv {
 	max-width: 480px;
@@ -8409,6 +8531,11 @@ fieldset input[type="radio"] {
 	}
 
 	.optionElement input[type="text"],
+	.optionElement input[type="password"],
+	.optionElement input[type="search"],
+	.optionElement input[type="date"],
+	.optionElement input[type="number"],
+	.optionElement input:not([type]),
 	.optionElement textarea,
 	.optionElement .fileinputdiv {
 		width: 100%;
@@ -9302,8 +9429,10 @@ fieldset input[type="radio"] {
 }
 
 .searchGifBar {
-	border: 1px solid var(--text-input-edge);
-	background: var(--card-bg);
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
+	background: var(--field-bg);
+	transition: var(--field-transition);
 }
 
 .vr-message {
@@ -9358,7 +9487,6 @@ fieldset input[type="radio"] {
 		height: 0.3in;
 		margin: 0.15in 0.15in 0 0.15in;
 		padding: 0 0.1in;
-		border-radius: 4px;
 		font-size: 0.2in;
 	}
 
@@ -9368,6 +9496,10 @@ fieldset input[type="radio"] {
 		background: var(--primary-text);
 		cursor: pointer;
 	}
+}
+
+.gifmenu .title {
+	border-radius: 4px;
 }
 
 img.error {
@@ -9758,10 +9890,12 @@ img.error::after {
 	box-sizing: border-box;
 	width: 100%;
 	padding: 10px;
-	border-radius: 4px;
-	background: var(--secondary-bg);
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
+	background: var(--field-bg);
 	color: var(--primary-text);
 	font: inherit;
+	transition: var(--field-transition);
 }
 textarea.interactionModalInput {
 	min-height: 5.5em;
@@ -10452,11 +10586,12 @@ textarea.interactionModalInput {
 	max-width: 100%;
 	box-sizing: border-box;
 	padding: 8px 10px;
-	border: 1px solid var(--text-input-edge);
-	border-radius: 6px;
-	background: var(--primary-bg);
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
+	background: var(--field-bg-card);
 	color: var(--primary-text);
 	font: inherit;
+	transition: var(--field-transition);
 }
 
 .automodCounter {
@@ -10505,11 +10640,12 @@ textarea.interactionModalInput {
 	max-width: 100%;
 	box-sizing: border-box;
 	padding: 8px 10px;
-	border: 1px solid var(--text-input-edge);
-	border-radius: 6px;
-	background: var(--secondary-bg);
+	border: 1px solid var(--field-border);
+	border-radius: var(--field-radius);
+	background: var(--field-bg);
 	color: var(--primary-text);
 	font: inherit;
+	transition: var(--field-transition);
 }
 
 .automodCheckList {

@@ -3793,11 +3793,20 @@ class Form implements OptionsElement<object> {
 			console.warn(formElm + " is not a valid form property");
 		}
 	}
+	private static readonly invalidClearBound = new WeakSet<HTMLElement>();
+	private errorControls(container: HTMLElement): HTMLElement[] {
+		return Array.from(
+			container.querySelectorAll<HTMLElement>(
+				'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), textarea, select',
+			),
+		);
+	}
 	clearError(formElm: string) {
 		const elm = this.names.get(formElm);
 		const html = elm ? this.options.html.get(elm)?.deref() : undefined;
 		if (!html) return;
 		for (const el of html.querySelectorAll(".suberror, .suberrora")) el.remove();
+		for (const control of this.errorControls(html)) control.removeAttribute("aria-invalid");
 	}
 	makeError(e: HTMLDivElement, message: string) {
 		let element = e.getElementsByClassName("suberror")[0] as HTMLElement;
@@ -3815,6 +3824,15 @@ class Form implements OptionsElement<object> {
 				element.classList.add("suberror");
 				element.scrollIntoView(false);
 			}, 100);
+		}
+		for (const control of this.errorControls(e)) {
+			control.setAttribute("aria-invalid", "true");
+			if (!Form.invalidClearBound.has(control)) {
+				Form.invalidClearBound.add(control);
+				const clear = () => control.removeAttribute("aria-invalid");
+				control.addEventListener("input", clear);
+				control.addEventListener("change", clear);
+			}
 		}
 		element.textContent = message;
 	}
