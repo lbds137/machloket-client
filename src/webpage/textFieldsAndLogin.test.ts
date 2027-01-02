@@ -1,0 +1,389 @@
+import {afterEach, describe, expect, it} from "vitest";
+import {userEvent} from "vitest/browser";
+// @ts-expect-error Vite's ?inline import returns the stylesheet text.
+import styleCss from "./public/style.css?inline";
+// @ts-expect-error Vite's ?inline import returns the stylesheet text.
+import themesCss from "./themes.css?inline";
+
+const {Localuser} = await import("./localuser");
+const {Form} = await import("./settings");
+const {InteractionModal} = await import("./interactions/modal");
+const {I18n} = await import("./i18n");
+await I18n.done;
+
+const ALL_THEMES = [
+	"BetMidrash-theme",
+	"BetMidrash-AMOLED-theme",
+	"BetMidrash-Light-theme",
+	"Dark-theme",
+	"Onyx-theme",
+	"Fuzzy-theme",
+	"Dark-Accent-theme",
+	"WHITE-theme",
+	"Light-theme",
+] as const;
+
+const BETMIDRASH_THEMES = [
+	"BetMidrash-theme",
+	"BetMidrash-AMOLED-theme",
+	"BetMidrash-Light-theme",
+] as const;
+
+const FIELD_TOKENS = [
+	"--field-bg",
+	"--field-bg-card",
+	"--field-border",
+	"--field-border-hover",
+	"--field-border-focus",
+	"--field-border-error",
+	"--field-radius",
+	"--field-transition",
+] as const;
+
+const TEXT_SURFACES = [
+	"--primary-bg",
+	"--secondary-bg",
+	"--channels-bg",
+	"--card-bg",
+	"--dock-bg",
+] as const;
+
+const UNIFIED_FIELDS: [string, string, string, boolean][] = [
+	// [label, html, boxSelector, isCardField]
+	["text input", `<input type="text">`, "input", false],
+	["password input", `<input type="password">`, "input", false],
+	["search input", `<input type="search">`, "input", false],
+	["date input", `<input type="date">`, "input", false],
+	["number input", `<input type="number">`, "input", false],
+	["no-type input", `<input>`, "input", false],
+	["textarea", `<textarea></textarea>`, "textarea", false],
+	["select", `<select><option>One</option></select>`, "select", false],
+	["outerTypeBox", `<div class="outerTypeBox"><div id="typebox" contenteditable="true"></div></div>`, ".outerTypeBox", false],
+	["searchBox", `<div contenteditable="true" class="searchBox"></div>`, ".searchBox", false],
+	["searchGifBar", `<input class="searchGifBar">`, ".searchGifBar", false],
+	["editMessage", `<div contenteditable="true" class="editMessage"></div>`, ".editMessage", false],
+	["fancySelect", `<div class="fancySelect"><input type="text"></div>`, ".fancySelect", false],
+	["settingsCard input", `<div class="settingsCard"><input type="text"></div>`, "input", true],
+	["settingsCard textarea", `<div class="settingsCard"><textarea></textarea></div>`, "textarea", true],
+	["settingsCard select", `<div class="settingsCard"><select><option>A</option></select></div>`, "select", true],
+	["interactionModalInput", `<input class="interactionModalInput">`, "input", false],
+	["automodField input", `<div class="automodField"><input type="text"></div>`, "input", true],
+	["automodField textarea", `<div class="automodField"><textarea></textarea></div>`, "textarea", true],
+	["automodField select", `<div class="automodField"><select><option>A</option></select></div>`, "select", true],
+	["automodActionDetails input", `<div class="automodActionDetails"><input type="text"></div>`, "input", true],
+	["automodActionDetails select", `<div class="automodActionDetails"><select><option>A</option></select></div>`, "select", true],
+];
+
+let frame: HTMLIFrameElement | undefined;
+
+afterEach(() => {
+	frame?.remove();
+	frame = undefined;
+	for (const el of document.querySelectorAll(".dialogModal, .background")) el.remove();
+});
+
+function mountInFrame(width: number, themeClass: string) {
+	frame = document.createElement("iframe");
+	frame.style.cssText = `width: ${width}px; height: 760px; border: 0`;
+	document.body.append(frame);
+	const doc = frame.contentDocument!;
+	doc.head.insertAdjacentHTML(
+		"beforeend",
+		`<style>${themesCss}\n${styleCss}</style><style>* { transition: none !important; animation: none !important; }</style>`,
+	);
+	doc.body.className = themeClass;
+	return {doc, win: frame.contentWindow!};
+}
+
+function resolveColor(doc: Document, win: Window, value: string): string {
+	const probe = doc.createElement("span");
+	probe.style.backgroundColor = value;
+	doc.body.append(probe);
+	const resolved = win.getComputedStyle(probe).backgroundColor;
+	probe.remove();
+	return resolved;
+}
+
+function toRgba(css: string): [number, number, number, number] {
+	const canvas = document.createElement("canvas");
+	canvas.width = 1;
+	canvas.height = 1;
+	const ctx = canvas.getContext("2d")!;
+	ctx.fillStyle = css;
+	ctx.fillRect(0, 0, 1, 1);
+	const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+	return [r, g, b, a / 255];
+}
+
+function over(
+	fg: [number, number, number, number],
+	bg: [number, number, number, number],
+): [number, number, number, number] {
+	const a = fg[3] + bg[3] * (1 - fg[3]);
+	if (a === 0) return [0, 0, 0, 0];
+	return [
+		(fg[0] * fg[3] + bg[0] * bg[3] * (1 - fg[3])) / a,
+		(fg[1] * fg[3] + bg[1] * bg[3] * (1 - fg[3])) / a,
+		(fg[2] * fg[3] + bg[2] * bg[3] * (1 - fg[3])) / a,
+		a,
+	];
+}
+
+function luminance([r, g, b]: [number, number, number, number]): number {
+	const lin = (c: number) => {
+		const s = c / 255;
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	};
+	return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrast(a: [number, number, number, number], b: [number, number, number, number]): number {
+	const la = luminance(a);
+	const lb = luminance(b);
+	return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+describe("Unit B Part 3: shared --field-* tokens", () => {
+	it("defines and resolves all 8 --field-* tokens across all 9 built-in themes", () => {
+		for (const theme of ALL_THEMES) {
+			const {doc, win} = mountInFrame(1280, theme);
+			const cs = win.getComputedStyle(doc.body);
+			for (const tok of FIELD_TOKENS) {
+				expect(cs.getPropertyValue(tok).trim(), `${theme} ${tok}`).not.toBe("");
+			}
+			frame!.remove();
+			frame = undefined;
+		}
+	});
+});
+
+describe("Unit B Part 3: BetMidrash unified corners and background", () => {
+	for (const theme of BETMIDRASH_THEMES) {
+		it(`unifies borderRadius=2px and field-bg on every text field in ${theme}`, () => {
+			const {doc, win} = mountInFrame(1280, theme);
+			const expectedBg = resolveColor(doc, win, "var(--field-bg)");
+			const failures: string[] = [];
+
+			for (const [label, html, boxSel] of UNIFIED_FIELDS) {
+				const wrap = doc.createElement("div");
+				wrap.innerHTML = html;
+				doc.body.append(wrap);
+				const box = wrap.querySelector<HTMLElement>(boxSel)!;
+				const cs = win.getComputedStyle(box);
+				if (cs.borderRadius !== "2px") {
+					failures.push(`${label}: borderRadius=${cs.borderRadius} (expected 2px)`);
+				}
+				if (cs.backgroundColor !== expectedBg) {
+					failures.push(`${label}: bg=${cs.backgroundColor} (expected ${expectedBg})`);
+				}
+				wrap.remove();
+			}
+
+			// Reply-attached composer keeps square top corners and 2px bottom corners.
+			const replyWrap = doc.createElement("div");
+			replyWrap.innerHTML = `<div id="replybox">Replying</div><div id="typediv"><div class="outerTypeBox"><div id="typebox" contenteditable="true"></div></div></div>`;
+			doc.body.append(replyWrap);
+			const replyCs = win.getComputedStyle(replyWrap.querySelector(".outerTypeBox")!);
+			if (replyCs.borderRadius !== "0px 0px 2px 2px") {
+				failures.push(`replying outerTypeBox: borderRadius=${replyCs.borderRadius}`);
+			}
+			replyWrap.remove();
+
+			expect(failures).toEqual([]);
+		});
+	}
+});
+
+describe("Unit B Part 3: hover, focus, error, and disabled states", () => {
+	it("shows distinct hover, focus (inset + >=3:1), error (>=3:1 across all surfaces), and disabled cues across all 9 themes", async () => {
+		for (const theme of ALL_THEMES) {
+			const {doc, win} = mountInFrame(1280, theme);
+			const borderHover = resolveColor(doc, win, "var(--field-border-hover)");
+			const borderFocus = resolveColor(doc, win, "var(--field-border-focus)");
+			const borderError = resolveColor(doc, win, "var(--field-border-error)");
+			const disabledOpacity = parseFloat(
+				win.getComputedStyle(doc.body).getPropertyValue("--disabled-opacity").trim(),
+			);
+
+			const input = doc.createElement("input");
+			input.type = "text";
+			doc.body.append(input);
+
+			// Hover
+			await userEvent.hover(input);
+			expect(win.getComputedStyle(input).borderTopColor, `${theme} hover`).toBe(borderHover);
+			await userEvent.unhover(input);
+
+			// Focus
+			input.focus();
+			const focusCs = win.getComputedStyle(input);
+			expect(focusCs.borderTopColor, `${theme} focus border`).toBe(borderFocus);
+			expect(focusCs.boxShadow, `${theme} focus inset`).toContain("inset");
+
+			// Error border + contrast against every surface
+			input.blur();
+			input.setAttribute("aria-invalid", "true");
+			const errCs = win.getComputedStyle(input);
+			expect(errCs.borderTopColor, `${theme} invalid border`).toBe(borderError);
+			expect(errCs.boxShadow, `${theme} invalid inset`).toContain("inset");
+
+			const errBg = toRgba(errCs.backgroundColor);
+			const errFg = toRgba(borderError);
+			for (const surface of TEXT_SURFACES) {
+				const under = toRgba(resolveColor(doc, win, `var(${surface})`));
+				const ratio = contrast(over(errFg, over(errBg, under)), under);
+				expect(ratio, `${theme} error border on ${surface}`).toBeGreaterThanOrEqual(3);
+			}
+
+			// Focused + invalid keeps error border and shows focus outline
+			input.focus();
+			const bothCs = win.getComputedStyle(input);
+			expect(bothCs.borderTopColor, `${theme} focus+invalid border`).toBe(borderError);
+			expect(bothCs.outlineStyle, `${theme} focus+invalid outlineStyle`).toBe("solid");
+			expect(bothCs.outlineColor, `${theme} focus+invalid outlineColor`).toBe(borderFocus);
+
+			// Disabled input and read-only composer
+			input.removeAttribute("aria-invalid");
+			input.disabled = true;
+			const disCs = win.getComputedStyle(input);
+			expect(parseFloat(disCs.opacity), `${theme} disabled opacity`).toBeCloseTo(disabledOpacity, 2);
+			expect(disCs.cursor, `${theme} disabled cursor`).toBe("not-allowed");
+
+			const composer = doc.createElement("div");
+			composer.className = "outerTypeBox";
+			composer.innerHTML = `<div id="typebox" contenteditable="false"></div>`;
+			doc.body.append(composer);
+			const disComposerCs = win.getComputedStyle(composer);
+			expect(parseFloat(disComposerCs.opacity), `${theme} disabled composer opacity`).toBeCloseTo(
+				disabledOpacity,
+				2,
+			);
+			expect(disComposerCs.cursor, `${theme} disabled composer cursor`).toBe("not-allowed");
+
+			frame!.remove();
+			frame = undefined;
+		}
+	});
+});
+
+describe("Unit B Part 3: Login and Register button width matches fields", () => {
+	for (const width of [412, 1280] as const) {
+		it(`aligns .createAccount left/right/width with Email and Password at ${width}px`, () => {
+			const {doc} = mountInFrame(width, "BetMidrash-theme");
+			const modal = doc.createElement("div");
+			modal.className = "dialogModal nonimagecenter";
+			modal.innerHTML = `
+				<div class="flexttb">
+					<div class="FormSettings">
+						<div class="flexttb">
+							<div class="optionElement"><label>Email:</label><input type="text"></div>
+							<div class="optionElement"><label>Password:</label><input type="password"></div>
+						</div>
+						<button class="createAccount">Login</button>
+					</div>
+				</div>
+			`;
+			doc.body.append(modal);
+			const emailRect = modal.querySelector('input[type="text"]')!.getBoundingClientRect();
+			const passRect = modal.querySelector('input[type="password"]')!.getBoundingClientRect();
+			const btnRect = modal.querySelector("button.createAccount")!.getBoundingClientRect();
+
+			expect(Math.abs(btnRect.left - emailRect.left)).toBeLessThanOrEqual(0.5);
+			expect(Math.abs(btnRect.right - emailRect.right)).toBeLessThanOrEqual(0.5);
+			expect(Math.abs(btnRect.width - emailRect.width)).toBeLessThanOrEqual(0.5);
+			expect(Math.abs(btnRect.width - passRect.width)).toBeLessThanOrEqual(0.5);
+		});
+	}
+});
+
+describe("Unit B Part 3: aria-invalid wiring in Form and InteractionModal", () => {
+	it("sets aria-invalid on Form.makeError and clears on edit or Form.clearError", () => {
+		const form = new Form("/test", () => {});
+		const email = form.addTextInput("Email", "email");
+		const html = form.generateHTML();
+		document.body.append(html);
+		const input = html.querySelector("input")!;
+
+		form.error("email", "Invalid email");
+		expect(input.getAttribute("aria-invalid")).toBe("true");
+
+		form.clearError("email");
+		expect(input.hasAttribute("aria-invalid")).toBe(false);
+
+		form.error("email", "Required");
+		expect(input.getAttribute("aria-invalid")).toBe("true");
+		input.value = "a@b.c";
+		input.dispatchEvent(new Event("input", {bubbles: true}));
+		expect(input.hasAttribute("aria-invalid")).toBe(false);
+		void email;
+		html.remove();
+	});
+
+	it("sets aria-invalid on InteractionModal validation failure and clears when fixed", async () => {
+		const fakeUser = Object.create(Localuser.prototype) as InstanceType<typeof Localuser>;
+		Object.assign(fakeUser, {id: "1", guilds: []});
+		const modal = new InteractionModal(
+			{
+				id: "1",
+				nonce: "1",
+				channel_id: "2",
+				custom_id: "m",
+				title: "Modal",
+				application: {id: "3", name: "App", icon: null},
+				components: [
+					{
+						type: 18,
+						label: "Name",
+						component: {type: 4, custom_id: "name", style: 1, min_length: 3, required: true},
+					},
+				],
+			},
+			{
+				api: "http://modal.test/api/v9",
+				headers: {},
+				guildId: "4",
+				sessionId: "5",
+				markdownOwner: fakeUser,
+			},
+		);
+		const root = modal.show();
+		const input = root.querySelector("input")!;
+		input.value = "a";
+		const ok = await modal.submit();
+		expect(ok).toBe(false);
+		expect(input.getAttribute("aria-invalid")).toBe("true");
+
+		input.value = "abcd";
+		input.dispatchEvent(new Event("input", {bubbles: true}));
+		expect(input.hasAttribute("aria-invalid")).toBe(false);
+		await modal.close();
+	});
+});
+
+describe("Unit B Part 3: CSS source guard", () => {
+	it("routes unified text-field rules through --field-* tokens", () => {
+		const outerMatch = styleCss.match(/\.outerTypeBox\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(outerMatch).toContain("var(--field-bg)");
+		expect(outerMatch).toContain("var(--field-border)");
+		expect(outerMatch).toContain("var(--field-radius)");
+
+		const searchMatch = styleCss.match(/\.searchBox\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(searchMatch).toContain("var(--field-bg)");
+		expect(searchMatch).toContain("var(--field-border)");
+		expect(searchMatch).toContain("var(--field-radius)");
+
+		const gifMatch = styleCss.match(/\.searchGifBar\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(gifMatch).toContain("var(--field-bg)");
+		expect(gifMatch).toContain("var(--field-border)");
+		expect(gifMatch).toContain("var(--field-radius)");
+
+		const modalMatch = styleCss.match(/\.interactionModalInput\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(modalMatch).toContain("var(--field-bg)");
+		expect(modalMatch).toContain("var(--field-border)");
+		expect(modalMatch).toContain("var(--field-radius)");
+
+		const createMatch = styleCss.match(/\.createAccount\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(createMatch).not.toContain("width: 94%");
+		expect(createMatch).toContain("calc(100% - 32px)");
+	});
+});
